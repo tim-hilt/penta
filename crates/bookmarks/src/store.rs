@@ -354,15 +354,19 @@ impl Bookmarks {
     /// moves Reading Progress back, as in Books (Books ADR-0004). `NotFound`
     /// if there is no such Bookmark or it has no Article.
     pub fn save_progress(&self, id: &str, offset: u64) -> io::Result<Bookmark> {
-        let bookmark = self.read(id)?;
+        let parsed = ItemId::parse(id).ok_or(io::ErrorKind::NotFound)?;
+        let file = self.read_file(&parsed).ok_or(io::ErrorKind::NotFound)?;
+        let mut bookmark = unread_bookmark_of(&file, &parsed);
         if !bookmark.has_article {
             return Err(io::ErrorKind::NotFound.into());
         }
-        let length = utf16_length(&self.read_article(id)?);
-        let mut state = self.read_state(&bookmark.id);
-        state.progress = Some((offset.min(length), now_ms() as u64));
-        self.write_state(&bookmark.id, &state)?;
-        self.read(id)
+        let last_read = now_ms() as u64;
+        let progress = progress_of(offset, last_read, &file.body);
+        let mut state = self.read_state(id);
+        state.progress = Some((progress.offset, last_read));
+        self.write_state(id, &state)?;
+        bookmark.progress = Some(progress);
+        Ok(bookmark)
     }
 
     /// The Markup of the Bookmark `id`, oldest first: empty if it has none.

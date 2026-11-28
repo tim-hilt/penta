@@ -268,10 +268,19 @@ final class BookmarksModel {
         try? store.readImage(id: id, name: name)
     }
 
-    /// Keeps `offset` (UTF-16, into the Article's Markdown) as where the Bookmark was left.
+    /// Keeps `offset` (UTF-16, into the Article's Markdown) as where the Bookmark was left. Only
+    /// that Bookmark is updated in place: Reading Progress changes no Tag, order or match, so
+    /// nothing is reloaded.
     func saveProgress(id: String, offset: Int) {
-        _ = try? store.saveProgress(id: id, offset: UInt64(max(0, offset)))
-        reload()
+        guard let saved = try? store.saveProgress(id: id, offset: UInt64(max(0, offset))) else { return }
+        func updated(_ bookmark: Bookmark) -> Bookmark { bookmark.id == id ? saved : bookmark }
+        bookmarks = bookmarks.map(updated)
+        shown = shown.map(updated)
+        results = results.map { found in
+            var found = found
+            found.bookmark = updated(found.bookmark)
+            return found
+        }
     }
 
     /// The Markup of the Bookmark's Article; empty if it has none.

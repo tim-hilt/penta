@@ -114,6 +114,26 @@ import Testing
         #expect(text.contains("[link](https://example.com/x)"))
     }
 
+    @Test func savingReadingProgressUpdatesThatBookmarkWithoutReloadingTheLibrary() async throws {
+        let model = try model(serving(["https://example.com/long": Self.longPage]))
+        guard case .draft(let draft) = await model.prepare("https://example.com/long") else {
+            Issue.record("expected a draft")
+            return
+        }
+        let saved = try #require(model.save(draft, title: "", keepsArticle: true))
+        // A Bookmark Saved behind the model's back shows up only if the library is read again.
+        let other = try BookmarkStore.open(root: root.appending(path: "Bookmarks").path)
+        _ = try other.save(
+            address: "https://example.com/other", details: draft.details, title: "Other", tags: [],
+            article: nil, images: [:])
+
+        model.saveProgress(id: saved.id, offset: 5)
+
+        #expect(model.bookmarks.map(\.id) == [saved.id])
+        #expect(model.shown.first?.progress?.offset == 5)
+        #expect(model.bookmarks.first?.progress?.offset == 5)
+    }
+
     @Test func theUsersToggleOverridesTheDecision() async throws {
         let model = try model(
             serving([
