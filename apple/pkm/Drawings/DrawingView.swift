@@ -100,7 +100,9 @@ struct DrawingView: View {
         .focusedSceneValue(controller)
         .overlay {
             GeometryReader { container in
-                chrome(in: container.size, bottomInset: container.safeAreaInsets.bottom)
+                chrome(
+                    in: container.size, topInset: container.safeAreaInsets.top,
+                    bottomInset: container.safeAreaInsets.bottom)
             }
             .onGeometryChange(for: DrawingLayout.self, of: { DrawingLayout(containerSize: $0.size) }) {
                 layout = $0
@@ -129,17 +131,28 @@ struct DrawingView: View {
     /// Excalidraw's floating controls, laid out per `DrawingLayout` for the
     /// container's current size, so that they switch on every resize (Split
     /// View, Stage Manager, window resizing).
-    @ViewBuilder private func chrome(in size: CGSize, bottomInset: CGFloat) -> some View {
+    @ViewBuilder private func chrome(in size: CGSize, topInset: CGFloat, bottomInset: CGFloat) -> some View {
         switch DrawingLayout(containerSize: size) {
-        case .desktop: desktopChrome(in: size, bottomInset: bottomInset)
+        case .desktop: desktopChrome(in: size, topInset: topInset, bottomInset: bottomInset)
         case .mobile: mobileChrome(in: size)
         }
     }
 
-    private func desktopChrome(in size: CGSize, bottomInset: CGFloat) -> some View {
+    /// How far the top controls rise, to sit in one line with the navigation
+    /// bar's buttons (iPad) instead of below the bar.
+    private func toolbarLift(_ topInset: CGFloat) -> CGFloat {
+        #if os(macOS)
+            0
+        #else
+            DrawingLayout.navigationButtonTop - DrawingLayout.margin - topInset
+        #endif
+    }
+
+    private func desktopChrome(in size: CGSize, topInset: CGFloat, bottomInset: CGFloat) -> some View {
         ZStack {
             ToolBar(controller: controller).fixedSize()
                 .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { toolbarWidth = $0 }
+                .offset(y: toolbarLift(topInset))
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
 
             if showsProperties {
@@ -149,6 +162,7 @@ struct DrawingView: View {
                     maxHeight: DrawingLayout.propertiesMaxHeight(containerHeight: size.height, top: top)
                 )
                 .padding(.top, top - DrawingLayout.margin)
+                .offset(y: toolbarLift(topInset))
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             }
 

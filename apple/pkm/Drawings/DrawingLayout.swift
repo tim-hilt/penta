@@ -17,6 +17,8 @@ enum DrawingLayout: Equatable {
 
     /// Margin of every floating control from the container's edge.
     static let margin: CGFloat = 16
+    /// Top of the navigation bar's buttons on iPad, from the screen's top.
+    static let navigationButtonTop: CGFloat = 32
     /// Top of the desktop properties panel, below the toolbar.
     static let propertiesTop: CGFloat = 76
     /// The desktop properties panel's width.
