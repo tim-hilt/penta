@@ -1,6 +1,7 @@
 //! Articles (Bookmarks ADR-0001): the readable text of a page as the Markdown
-//! subset of ADR-0028. Readability-style scoring (text density, link density,
-//! class and id hints) finds the main text; menus, ads, comment sections,
+//! subset of ADR-0028. The main text is what the page names so (`<main>`,
+//! `<article>`, `articleBody`), or else what Readability-style scoring (text
+//! density, link density, class and id hints) finds; menus, ads, comment sections,
 //! cookie banners and footers are left out; the page's `<head>` is `extract`'s.
 //! Images stay as references to their addresses, and videos, iframes and
 //! embeds become links where they stood. Pure: the client downloads, this only reads.
@@ -17,7 +18,7 @@ pub struct Article {
     /// reads like no article, for a user who wants it anyway.
     pub markdown: String,
     /// Whether to keep `markdown` unless the user says otherwise: the main
-    /// text is long, and mostly text rather than links.
+    /// text is long, and not mostly links.
     pub reads_like_article: bool,
     /// The absolute addresses of the images `markdown` uses, each once, in
     /// order, for the client to download and hand to Save.
@@ -34,11 +35,6 @@ pub fn read_article(html: &str, address: &str) -> Article {
         writer.node(id);
     }
     let blocks = writer.finish();
-    let prose: usize = blocks
-        .iter()
-        .filter(|b| b.kind == BlockKind::Paragraph)
-        .map(|b| b.text.chars().count())
-        .sum();
     let (text, linked) =
         (main.iter().map(|&id| text_length(&dom, id))).fold((0, 0), |a, b| (a.0 + b.0, a.1 + b.1));
     let markdown = render(&blocks);
@@ -50,16 +46,17 @@ pub fn read_article(html: &str, address: &str) -> Article {
         Some(address.to_owned())
     });
     Article {
-        reads_like_article: prose >= MIN_PROSE && (linked as f64) < MAX_LINK_DENSITY * text as f64,
+        reads_like_article: text - linked >= MIN_PROSE
+            && (linked as f64) < MAX_LINK_DENSITY * text as f64,
         markdown,
         images: used,
     }
 }
 
-/// An Article has at least this many characters in paragraphs...
+/// An Article has at least this many characters of text outside links...
 const MIN_PROSE: usize = 500;
-/// ...and no more than this share of its text in links.
-const MAX_LINK_DENSITY: f64 = 0.3;
+/// ...and less than this share of its text in links: reference docs link a lot.
+const MAX_LINK_DENSITY: f64 = 0.5;
 
 fn body(dom: &Dom) -> usize {
     (0..dom.len())
@@ -177,7 +174,26 @@ fn is_hidden_or_chrome(dom: &Dom, id: usize) -> bool {
             && !words.iter().any(|w| ARTICLE.contains(&w.as_str())))
 }
 
-/// The elements that hold the main text, in page order: the best candidate
+/// The element a page names as its main text, whatever wraps it: its one
+/// `itemprop="articleBody"`, else its one `<article>`, else its one `<main>`
+/// or `role="main"`; if it holds enough text to be an Article.
+fn named_main_text(dom: &Dom) -> Option<usize> {
+    let only = |is: &dyn Fn(usize) -> bool| {
+        let mut found = (0..dom.len()).filter(|&id| is(id));
+        found.next().filter(|_| found.next().is_none())
+    };
+    [
+        only(&|id| dom.attribute(id, "itemprop") == Some("articleBody")),
+        only(&|id| dom.name(id) == "article"),
+        only(&|id| dom.name(id) == "main" || dom.attribute(id, "role") == Some("main")),
+    ]
+    .into_iter()
+    .flatten()
+    .find(|&id| !is_left_out(dom, id) && text_length(dom, id).0 >= MIN_PROSE)
+}
+
+/// The elements that hold the main text, in page order: the one the page
+/// names (see `named_main_text`), or else the best candidate
 /// (see `scores`), or else the body, with
 /// - those of its siblings that score near it or are prose of their own, as
 ///   on a page whose first paragraphs stand beside the rest;
@@ -185,6 +201,9 @@ fn is_hidden_or_chrome(dom: &Dom, id: usize) -> bool {
 ///   score at all, as on a page in `<section>`s of which one outscores the
 ///   others, or one whose text an ad splits in two.
 fn main_text(dom: &Dom) -> Vec<usize> {
+    if let Some(named) = named_main_text(dom) {
+        return vec![named];
+    }
     let scores = scores(dom);
     let best = scores.iter().fold(
         None,
@@ -862,6 +881,68 @@ mod tests {
                 prose(5).trim()
             )
         );
+    }
+
+    /// A page in the shape of Sphinx's Read the Docs theme, whose wrappers are all `nav`.
+    fn sphinx_page(body: &str) -> String {
+        format!(
+            r#"<body class="wy-body-for-nav"><div class="wy-grid-for-nav">
+            <nav class="wy-nav-side"><ul><li><a href="/a">Getting started</a></li></ul></nav>
+            <section class="wy-nav-content-wrap"><div class="wy-nav-content"><div class="rst-content">
+              <div role="navigation"><a href="/">Docs</a> / Release notes</div>
+              <div role="main" class="document"><div class="wy-alert"><p>An old version.</p></div>
+                <div itemprop="articleBody">{body}</div></div>
+              <footer><p>Built with Sphinx</p></footer>
+            </div></div></section></div></body>"#
+        )
+    }
+
+    #[test]
+    fn the_main_text_a_page_names_is_kept_whatever_wraps_it() {
+        let html = sphinx_page(&format!(
+            "<section><h1>Notes</h1><p>{}</p></section>",
+            prose(8)
+        ));
+        let article = read_article(&html, ADDRESS);
+        assert!(article.reads_like_article);
+        assert_eq!(
+            article.markdown,
+            format!("# Notes\n\n{}\n", prose(8).trim())
+        );
+    }
+
+    #[test]
+    fn a_page_of_several_articles_keeps_them_all() {
+        let post = |title: &str| {
+            format!(
+                "<article class='post'><h2>{title}</h2><p>{}</p></article>",
+                prose(8)
+            )
+        };
+        let text = markdown(&format!(
+            "<body><div>{}{}</div></body>",
+            post("One"),
+            post("Two")
+        ));
+        assert!(text.contains("## One") && text.contains("## Two"));
+    }
+
+    #[test]
+    fn release_notes_in_lists_of_api_links_are_an_article() {
+        let item = |n: u32| {
+            format!(
+                r#"<li><p>Add <a href="/api#{n}"><code>net_if_set_type_{n}()</code></a> to set the type of interface {n}.</p></li>"#
+            )
+        };
+        let html = sphinx_page(&format!(
+            "<h1>Release 4.5</h1><h2>Networking</h2><ul>{}</ul>",
+            (1..20).map(item).collect::<String>()
+        ));
+        let article = read_article(&html, ADDRESS);
+        assert!(article.reads_like_article);
+        assert!(article.markdown.contains(
+            "- Add [`net_if_set_type_7()`](https://blog.example.com/api#7) to set the type of interface 7.\n"
+        ));
     }
 
     #[test]
