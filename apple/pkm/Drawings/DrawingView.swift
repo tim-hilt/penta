@@ -315,7 +315,8 @@ extension View {
     }
 #endif
 
-/// Excalidraw's toolbar island, in its order: Tool lock, then the Tools.
+/// Excalidraw's toolbar island, in its order: Pencil-only drawing (once a
+/// Pencil was used, as excalidraw.com's pen mode), Tool lock, then the Tools.
 struct ToolBar: View {
     let controller: CanvasController
 
@@ -337,6 +338,11 @@ struct ToolBar: View {
 
     var body: some View {
         HStack(spacing: 4) {
+            if controller.pencilDetected {
+                toolButton("Pencil-only drawing", symbol: "applepencil.tip", checked: controller.pencilOnlyDrawing) {
+                    controller.setPencilOnlyDrawing(!controller.pencilOnlyDrawing)
+                }
+            }
             toolButton(
                 "Keep tool selected", symbol: controller.toolLock ? "lock" : "lock.open",
                 checked: controller.toolLock
@@ -377,8 +383,9 @@ struct ToolBar: View {
 /// The phone toolbar island (docs/layout-reference §4.2): one slot per Tool
 /// family, spread over the bar's width; tapping a family's armed Tool again
 /// offers the rest of the family. Tool lock, which has no slot on
-/// excalidraw.com's phone bar, is an icon button at the end. Pencil-only
-/// drawing sits in the main menu (iPad only, see `offersPencilOnlyDrawing`).
+/// excalidraw.com's phone bar, is an icon button at the end, after Pencil-only
+/// drawing once a Pencil was used (iPad only; also in the main menu, see
+/// `offersPencilOnlyDrawing`).
 private struct MobileToolBar: View {
     let controller: CanvasController
     @Binding var family: FamilyPopoverState
@@ -391,7 +398,14 @@ private struct MobileToolBar: View {
                 slot(index)
                 Spacer(minLength: 0)
             }
-            lockButton
+            if controller.pencilDetected {
+                toggle("Pencil-only drawing", symbol: "applepencil.tip", on: controller.pencilOnlyDrawing) {
+                    controller.setPencilOnlyDrawing($0)
+                }
+            }
+            toggle("Keep tool selected", symbol: controller.toolLock ? "lock" : "lock.open", on: controller.toolLock) {
+                controller.setToolLock($0)
+            }
         }
         .padding(4)
         .island()
@@ -414,12 +428,13 @@ private struct MobileToolBar: View {
             action: { family.anchors[index] = $0 })
     }
 
-    private var lockButton: some View {
-        let on = controller.toolLock
-        return Button {
-            controller.setToolLock(!on)
+    private func toggle(
+        _ name: LocalizedStringResource, symbol: String, on: Bool, set: @escaping (Bool) -> Void
+    ) -> some View {
+        Button {
+            set(!on)
         } label: {
-            Image(systemName: on ? "lock" : "lock.open")
+            Image(systemName: symbol)
                 .font(.subheadline)
                 .foregroundStyle(on ? Chrome.checkedGlyph : .primary)
                 .controlButton()
@@ -427,7 +442,7 @@ private struct MobileToolBar: View {
         }
         .buttonStyle(.plain)
         .buttonPointer()
-        .accessibilityLabel("Keep tool selected")
+        .accessibilityLabel(Text(name))
         .accessibilityAddTraits(on ? .isSelected : [])
     }
 }

@@ -67,6 +67,22 @@ import Testing
         #expect(!next.editor.pencilOnlyDrawing())
     }
 
+    /// The toolbar shows the setting once it matters, as excalidraw.com's pen
+    /// mode button: otherwise fingers stop drawing without a visible reason.
+    @Test func theToolbarOffersItOnceAPencilWasUsedAndKeepsOfferingIt() {
+        let settings = UserDefaults.isolated()
+        let first = Launch(settings: settings)
+        first.tap(.finger)
+        #expect(!first.controller.pencilDetected)
+
+        first.tap(.pencil)
+        #expect(first.controller.pencilDetected)
+
+        first.controller.setPencilOnlyDrawing(false)
+        #expect(first.controller.pencilDetected)
+        #expect(Launch(settings: settings).controller.pencilDetected)
+    }
+
     @Test func switchingItOnBeforeAnyPencilIsKept() {
         let settings = UserDefaults.isolated()
         Launch(settings: settings).controller.setPencilOnlyDrawing(true)

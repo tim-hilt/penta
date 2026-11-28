@@ -780,6 +780,10 @@ final class CanvasController {
     /// Pencil input; it is stored in `settings` once it is on or the user
     /// chose, and restored into each editor before it is first read.
     private(set) var pencilOnlyDrawing = false
+    /// Whether a Pencil was used (or the user chose the setting): the toolbar
+    /// then offers Pencil-only drawing, as excalidraw.com its pen mode, so
+    /// that fingers never stop drawing without a visible reason.
+    private(set) var pencilDetected = false
     /// Whether resizing and drawing show Dimensions: the user's choice, kept per Device
     /// in `settings` and restored into each editor; off by default.
     private(set) var showDimensions = false
@@ -846,6 +850,7 @@ final class CanvasController {
         if pencilOnlyDrawing != (stored ?? false) {
             settings.set(pencilOnlyDrawing, forKey: Self.pencilOnlyKey)
         }
+        pencilDetected = settings.object(forKey: Self.pencilOnlyKey) != nil
     }
 
     func zoomIn() { canvas?.perform { $0.zoomIn() } }
