@@ -4,42 +4,48 @@ import SwiftUI
 /// list is its home; a Filter opens on top of it.
 struct TasksView: View {
     @Environment(TasksModel.self) private var model
-    @State private var isAdding = false
-
-    /// Whether the New Task or a Task's sheet covers this Context.
-    private var isTaskSheetShown: Bool { isAdding || !model.editing.isEmpty }
 
     var body: some View {
         // In the Tasks tab's stack, rooted here at the Filters list, with a Filter pushed on it
         // (its path is `model.openFilterPath`).
         FiltersList()
             .addButton(
-                "New Filter", identifier: "add-filter", isCovered: model.filterRequest != nil || isTaskSheetShown,
+                "New Filter", identifier: "add-filter",
+                isCovered: model.filterRequest != nil || !model.editing.isEmpty,
                 action: model.newFilter
             )
             .navigationTitle(model.title(of: .filters))
             #if os(iOS)
                 .toolbar { SettingsToolbarItem() }
             #endif
-            .navigationDestination(for: String.self) { id in
-                TaskListView(emptyText: "No Open Tasks match.")
-                    .addButton(
-                        "New Task", identifier: "add-task",
-                        isCovered: model.filterRequest != nil || isTaskSheetShown
-                    ) { isAdding = true }
-                    .navigationTitle(model.title(of: .filter(id)))
-                    .toolbar {
-                        ToolbarItem { SortMenu() }
-                        #if os(iOS)
-                            SettingsToolbarItem()
-                        #endif
-                    }
-                    #if os(iOS)
-                        .navigationBarTitleDisplayMode(.inline)
-                    #endif
-                    .taskSheets(isAdding: $isAdding, isInFront: true)
+            .navigationDestination(for: String.self) { FilterView(id: $0) }
+            .taskSheets(isAdding: .constant(false), isInFront: model.openFilterPath.isEmpty)
+    }
+}
+
+/// The Tasks the Filter `id` matches, with its Sort menu and a "+" for a new Task.
+struct FilterView: View {
+    @Environment(TasksModel.self) private var model
+    @State private var isAdding = false
+    let id: String
+
+    var body: some View {
+        TaskListView(emptyText: "No Open Tasks match.")
+            .addButton(
+                "New Task", identifier: "add-task",
+                isCovered: model.filterRequest != nil || isAdding || !model.editing.isEmpty
+            ) { isAdding = true }
+            .navigationTitle(model.title(of: .filter(id)))
+            .toolbar {
+                ToolbarItem { SortMenu() }
+                #if os(iOS)
+                    SettingsToolbarItem()
+                #endif
             }
-            .taskSheets(isAdding: $isAdding, isInFront: model.openFilterPath.isEmpty)
+            #if os(iOS)
+                .navigationBarTitleDisplayMode(.inline)
+            #endif
+            .taskSheets(isAdding: $isAdding, isInFront: true)
     }
 }
 

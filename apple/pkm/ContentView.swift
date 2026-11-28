@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// The single window: the five Contexts as tabs (a tab bar on an iPhone, a sidebar on an iPad
-/// and a Mac, whose Tasks section lists the Filters), each with its own stack of
+/// The single window: the five Contexts as tabs (a tab bar on an iPhone, a sidebar on an iPad),
+/// or in a Mac's sidebar, whose Tasks section lists the Filters; each with its own stack of
 /// pushed screens; or, while a Drawing or a Book is open, that alone. On
 /// iPhone and iPad Settings is a sheet over the tabs.
 struct ContentView: View {
@@ -31,7 +31,11 @@ struct ContentView: View {
                 // A new Reader per Book, so that nothing of the previous one carries over.
                 OpenBookView(book: book, onGoToGallery: library.closeBook).id(book.id)
             } else {
-                tabs
+                #if os(macOS)
+                    split
+                #else
+                    tabs
+                #endif
             }
         }
         #if os(iOS)
@@ -85,77 +89,104 @@ extension View {
 }
 
 extension ContentView {
-    private var tabs: some View {
+    /// The shown Context, Filters list or Filter, as the sidebar's selection.
+    private var destination: Binding<TabDestination> {
         let isStacked = sizeClass == .compact
-        let selection = Binding(
+        return Binding(
             get: { TabDestination(selected: navigation.selected, list: tasks.list, isStacked: isStacked) },
             set: { $0.select(in: navigation, tasks: tasks) })
-        return TabView(selection: selection) {
-            // Tasks: one tab in the tab bar, a section of the Filters list and its Filters in the sidebar.
-            #if os(iOS)
-                Tab(value: TabDestination.context(.tasks)) {
-                    tasksStack
-                } label: {
-                    AppContext.tasks.label
-                }
-                .defaultVisibility(.hidden, for: .sidebar)
-            #endif
-            // Not in a stack: the tab bar of a phone would show them (`defaultVisibility` doesn't hide them there).
-            // Each shows the one Tasks stack, so that a folded sidebar (only the Tasks tab) leaves a Filter
-            // its way back to the Filters list; only the selected one, as they share its path.
-            if !isStacked {
-                TabSection {
-                    Tab("Filters", systemImage: "line.3.horizontal.decrease", value: TabDestination.filters) {
-                        if selection.wrappedValue == .filters { tasksStack }
-                    }
-                    #if os(iOS)
-                        .defaultVisibility(.hidden, for: .tabBar)
-                    #endif
-                    ForEach(tasks.filters) { filter in
-                        Tab(
-                            filter.title, systemImage: "line.3.horizontal.decrease",
-                            value: TabDestination.filter(filter.id)
-                        ) {
-                            if selection.wrappedValue == .filter(filter.id) { tasksStack }
-                        }
-                        // Nothing at 0.
-                        .badge(Int(filter.matches))
-                        .contextMenu { FilterMenu(filter: filter) }
-                        #if os(iOS)
-                            .defaultVisibility(.hidden, for: .tabBar)
-                        #endif
-                    }
-                } header: {
-                    AppContext.tasks.label
-                }
-                .sectionActions {
-                    Button("New Filter", systemImage: "plus", action: tasks.newFilter)
-                        .accessibilityIdentifier("add-filter-sidebar")
-                }
-            }
-            ForEach(AppContext.allCases.filter { $0 != .tasks }) { context in
-                Tab(value: TabDestination.context(context)) {
-                    NavigationStack(path: path(of: context)) { root(of: context) }
-                } label: {
-                    context.label
-                }
-            }
-        }
-        #if os(iOS)
-            .defaultAdaptableTabBarPlacement(.sidebar)
-        #endif
-        .tabViewStyle(.sidebarAdaptable)
-        .filterRequests()
-        #if os(iOS)
-            .tabBarMinimizeBehavior(.onScrollDown)
-            .addButtonAccessory()
-        #endif
     }
 
     /// Tasks' first screen, the Filters list, with the Filter shown pushed on it.
     private var tasksStack: some View {
         NavigationStack(path: path(of: .tasks)) { root(of: .tasks) }
     }
+
+    #if os(macOS)
+        /// The Contexts sidebar, as in Mail, beside what it selects.
+        private var split: some View {
+            NavigationSplitView {
+                ContextsSidebar(selection: destination)
+            } detail: {
+                detail(of: destination.wrappedValue)
+            }
+            .filterRequests()
+        }
+
+        /// The stack of the sidebar's selection. Nothing is pushed on the Filters list: the sidebar always
+        /// leads back to it, and opening a Filter there selects that Filter's row.
+        @ViewBuilder private func detail(of destination: TabDestination) -> some View {
+            switch destination {
+            case .filters:
+                NavigationStack(path: Binding(get: { [] }, set: { $0.last.map { tasks.list = .filter($0) } })) {
+                    root(of: .tasks)
+                }
+            case .filter(let id):
+                NavigationStack { FilterView(id: id) }.id(id)
+            case .context(let context):
+                NavigationStack(path: path(of: context)) { root(of: context) }.id(context)
+            }
+        }
+    #else
+        private var tabs: some View {
+            let isStacked = sizeClass == .compact
+            let selection = destination
+            return TabView(selection: selection) {
+                // Tasks: one tab in the tab bar, a section of the Filters list and its Filters in the sidebar.
+                Tab(value: TabDestination.context(.tasks)) {
+                    tasksStack
+                } label: {
+                    AppContext.tasks.label
+                }
+                .defaultVisibility(.hidden, for: .sidebar)
+                // Not in a stack: the tab bar of a phone would show them (`defaultVisibility` doesn't hide them there).
+                // Each shows the one Tasks stack, so that a folded sidebar (only the Tasks tab) leaves a Filter
+                // its way back to the Filters list; only the selected one, as they share its path.
+                if !isStacked {
+                    TabSection {
+                        Tab(value: TabDestination.filters) {
+                            if selection.wrappedValue == .filters { tasksStack }
+                        } label: {
+                            Label("Filter List", systemImage: "list.bullet")
+                        }
+                        .badge(tasks.filters.count)
+                        .defaultVisibility(.hidden, for: .tabBar)
+                        // Not nested in a "Filters" section: the tab bar of a folded sidebar would show that.
+                        ForEach(tasks.filters) { filter in
+                            Tab(
+                                filter.title, systemImage: "line.3.horizontal.decrease",
+                                value: TabDestination.filter(filter.id)
+                            ) {
+                                if selection.wrappedValue == .filter(filter.id) { tasksStack }
+                            }
+                            // Nothing at 0.
+                            .badge(Int(filter.matches))
+                            .contextMenu { FilterMenu(filter: filter) }
+                            .defaultVisibility(.hidden, for: .tabBar)
+                        }
+                    } header: {
+                        AppContext.tasks.label
+                    }
+                    .sectionActions {
+                        Button("New Filter", systemImage: "plus", action: tasks.newFilter)
+                            .accessibilityIdentifier("add-filter-sidebar")
+                    }
+                }
+                ForEach(AppContext.allCases.filter { $0 != .tasks }) { context in
+                    Tab(value: TabDestination.context(context)) {
+                        NavigationStack(path: path(of: context)) { root(of: context) }
+                    } label: {
+                        context.label
+                    }
+                }
+            }
+            .defaultAdaptableTabBarPlacement(.sidebar)
+            .tabViewStyle(.sidebarAdaptable)
+            .filterRequests()
+            .tabBarMinimizeBehavior(.onScrollDown)
+            .addButtonAccessory()
+        }
+    #endif
 
     /// What is pushed over the Context's first screen: Tasks and, where the editor doesn't fit
     /// beside the list, Notes push by path, Bookmarks too, the others push nothing.

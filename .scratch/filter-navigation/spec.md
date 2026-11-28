@@ -127,3 +127,7 @@ The **Filters list** is the home of the Tasks Context everywhere, and every Filt
 - `TabSection` headers can't be selected, which is why the Filters list is a "Filters" row and not the Tasks header itself.
 - Native sidebar reordering stores a per-Device order in `TabViewCustomization`, which the app can't read; that's why reordering stays in the Filters list.
 - The Tasks glossary already defines **Filters list** and no longer has **Favorite**.
+
+## Comments
+
+- The Mac's sidebar is a `NavigationSplitView` with a `List`, laid out as in Mail: "Tasks", then "Filter List" (badge: how many Filters), then a foldable "Filters" group. A Mac `TabView` sidebar can't nest or fold sections, puts sections after loose tabs, and a Filter tab's stack appearing with a pushed path reset it, so Filters didn't open. iPad keeps the `TabView`: a nested section or a sectioned Context shows wrongly in the tab bar of a folded sidebar.
