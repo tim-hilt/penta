@@ -29,6 +29,21 @@ enum TasksList: Hashable {
     }
 }
 
+/// What the Filter sheet or its Delete confirmation is open for.
+enum FilterRequest: Identifiable {
+    case new
+    case edit(Filter)
+    case delete(Filter)
+
+    /// Distinguishes the sheets: one per Filter edited.
+    var id: String {
+        switch self {
+        case .new: "new"
+        case .edit(let filter), .delete(let filter): filter.id
+        }
+    }
+}
+
 /// The Tasks Context's state: the list being shown, from the core's store.
 @MainActor @Observable
 final class TasksModel {
@@ -438,14 +453,31 @@ final class TasksModel {
         reload()
     }
 
-    /// Creates a Filter at the end of the Filters list. False, creating nothing, if the Title is
-    /// empty, the Query can't be read (see `checkQuery`) or the Group by is refused (see `checkGroupBy`).
+    /// Creates a Filter at the end of the Filters list and shows it. False, creating nothing, if the
+    /// Title is empty, the Query can't be read (see `checkQuery`) or the Group by is refused (see `checkGroupBy`).
     @discardableResult
     func addFilter(title: String, query: String, groupBy: String = "") -> Bool {
-        guard (try? store.createFilter(title: title, query: query, groupBy: groupBy)) != nil else { return false }
+        guard let filter = try? store.createFilter(title: title, query: query, groupBy: groupBy) else { return false }
         reload()
+        list = .filter(filter.id)
         return true
     }
+
+    /// What the Filter sheet or its Delete confirmation is open for; `nil` while neither is. Every
+    /// entry point (a "+", a context menu, File › New Filter) sets it through the actions below.
+    private(set) var filterRequest: FilterRequest?
+
+    /// Opens the Filter sheet to create a Filter.
+    func newFilter() { filterRequest = .new }
+
+    /// Opens the Filter sheet to change `filter`.
+    func edit(_ filter: Filter) { filterRequest = .edit(filter) }
+
+    /// Asks whether to Delete `filter`.
+    func confirmDeleting(_ filter: Filter) { filterRequest = .delete(filter) }
+
+    /// Closes the Filter sheet or the confirmation, changing nothing.
+    func closeFilterRequest() { filterRequest = nil }
 
     /// Changes a Filter's Title, Query and Group by. False, changing nothing, if `addFilter` would refuse them.
     @discardableResult

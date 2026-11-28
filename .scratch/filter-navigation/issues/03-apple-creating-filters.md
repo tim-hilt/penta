@@ -7,12 +7,12 @@ Spec: .scratch/filter-navigation/spec.md
 
 **Blocked by:** 02
 
-**Status:** ready-for-agent
+**Status:** in-review
 
-- [ ] One Tasks model action opens the Filter sheet; every entry point calls it
-- [ ] Toolbar "+" on the Filters list; empty state offers creating one
-- [ ] `sectionActions` "+" on the sidebar's Tasks section
-- [ ] Context menu of Filter rows (sidebar and Filters list): New Filter…, Edit, Delete
-- [ ] File › New Filter ⇧⌘N, after New, disabled outside Tasks
-- [ ] Saving selects the new Filter (pushed on iPhone); `TasksModelTests` cover it
-- [ ] A UI test creates a Filter from the toolbar "+" and lands on it
+- [x] One Tasks model action opens the Filter sheet; every entry point calls it
+- [x] Toolbar "+" on the Filters list; empty state offers creating one
+- [x] `sectionActions` "+" on the sidebar's Tasks section
+- [x] Context menu of Filter rows (sidebar and Filters list): New Filter…, Edit, Delete
+- [x] File › New Filter ⇧⌘N, after New, disabled outside Tasks
+- [x] Saving selects the new Filter (pushed on iPhone); `TasksModelTests` cover it
+- [x] A UI test creates a Filter from the toolbar "+" and lands on it

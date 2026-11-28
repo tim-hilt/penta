@@ -1,13 +1,10 @@
 import SwiftUI
 
 /// The Filters list: each Filter with its Query and how many Open Tasks it matches, opening on
-/// tap and ordered by dragging; swiping a row (a context menu on the Mac) edits or Deletes it, the
-/// latter after a confirmation. An empty list offers to create one.
+/// tap and ordered by dragging; swiping a row edits or Deletes it (`FilterMenu`: its context
+/// menu too). An empty list offers to create one.
 struct FiltersList: View {
     @Environment(TasksModel.self) private var model
-    @Binding var editing: Filter?
-    @State private var deleting: Filter?
-    let onNew: () -> Void
 
     var body: some View {
         if model.filters.isEmpty {
@@ -16,34 +13,74 @@ struct FiltersList: View {
             } description: {
                 Text("No Filters yet.")
             } actions: {
-                Button("New Filter", action: onNew)
+                Button("New Filter", action: model.newFilter)
             }
         } else {
             List {
                 ForEach(model.filters) { filter in
                     NavigationLink(value: filter.id) { FilterRow(filter: filter) }
                         .swipeActions(edge: .trailing) {
-                            Button("Delete", systemImage: "trash", role: .destructive) { deleting = filter }
-                            Button("Edit", systemImage: "pencil") { editing = filter }.tint(.accentColor)
+                            Button("Delete", systemImage: "trash", role: .destructive) { model.confirmDeleting(filter) }
+                            Button("Edit", systemImage: "pencil") { model.edit(filter) }.tint(.accentColor)
                         }
-                        .contextMenu {
-                            Button("Edit", systemImage: "pencil") { editing = filter }
-                            Button("Delete", systemImage: "trash", role: .destructive) { deleting = filter }
-                        }
+                        .contextMenu { FilterMenu(filter: filter) }
                 }
                 .onMove { model.moveFilters(from: $0, to: $1) }
             }
             .listStyle(.plain)
-            .sheet(item: $editing) { FilterSheet(editing: $0) }
+        }
+    }
+}
+
+/// The context menu of a Filter's row, in the sidebar and in the Filters list.
+struct FilterMenu: View {
+    @Environment(TasksModel.self) private var model
+    let filter: Filter
+
+    var body: some View {
+        Button("New Filter…", systemImage: "plus", action: model.newFilter)
+        Button("Edit", systemImage: "pencil") { model.edit(filter) }
+        Button("Delete", systemImage: "trash", role: .destructive) { model.confirmDeleting(filter) }
+    }
+}
+
+extension View {
+    /// The Filter sheet (new, or editing) and the Delete confirmation, for `model.filterRequest`.
+    /// Once, over the whole window, so that every entry point shows the same sheet.
+    func filterRequests() -> some View { modifier(FilterRequests()) }
+}
+
+private struct FilterRequests: ViewModifier {
+    @Environment(TasksModel.self) private var model
+
+    private var sheet: Binding<FilterRequest?> {
+        Binding(
+            get: {
+                switch model.filterRequest {
+                case .new, .edit: model.filterRequest
+                default: nil
+                }
+            },
+            set: { if $0 == nil { model.closeFilterRequest() } })
+    }
+
+    private var deleting: Filter? {
+        if case .delete(let filter) = model.filterRequest { filter } else { nil }
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .sheet(item: sheet) { request in
+                if case .edit(let filter) = request { FilterSheet(editing: filter) } else { FilterSheet() }
+            }
             .confirmationDialog(
                 "Delete “\(deleting?.title ?? "")”?",
-                isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
+                isPresented: Binding(get: { deleting != nil }, set: { if !$0 { model.closeFilterRequest() } }),
                 titleVisibility: .visible, presenting: deleting
             ) { filter in
                 Button("Delete", role: .destructive) { model.deleteFilter(filter.id) }
                 Button("Cancel", role: .cancel) {}
             }
-        }
     }
 }
 

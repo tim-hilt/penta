@@ -35,6 +35,7 @@ struct PkmApp: App {
             }
             .commands {
                 GoCommands(navigation: navigation)
+                FilterCommands(navigation: navigation, tasks: tasks)
                 ReaderCommands(settings: readerSettings)
                 CanvasCommands()
                 ImportCommands()
@@ -53,6 +54,7 @@ struct PkmApp: App {
                     .appliesAppearance()
             }
             .commands {
+                FilterCommands(navigation: navigation, tasks: tasks)
                 CanvasCommands()
                 FormatCommands()
             }

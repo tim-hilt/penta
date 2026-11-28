@@ -5,8 +5,6 @@ import SwiftUI
 struct TasksView: View {
     @Environment(TasksModel.self) private var model
     @State private var isAdding = false
-    @State private var isAddingFilter = false
-    @State private var editingFilter: Filter?
 
     /// Whether the New Task or a Task's sheet covers this Context.
     private var isTaskSheetShown: Bool { isAdding || !model.editing.isEmpty }
@@ -14,11 +12,11 @@ struct TasksView: View {
     var body: some View {
         // In the Tasks tab's stack, rooted here at the Filters list, with a Filter pushed on it
         // (its path is `model.openFilterPath`).
-        FiltersList(editing: $editingFilter) { isAddingFilter = true }
+        FiltersList()
             .addButton(
-                "New Filter", identifier: "add-filter",
-                isCovered: isAddingFilter || editingFilter != nil || isTaskSheetShown
-            ) { isAddingFilter = true }
+                "New Filter", identifier: "add-filter", isCovered: model.filterRequest != nil || isTaskSheetShown,
+                action: model.newFilter
+            )
             .navigationTitle(model.title(of: .filters))
             #if os(iOS)
                 .toolbar { SettingsToolbarItem() }
@@ -27,7 +25,6 @@ struct TasksView: View {
                 FilterScreen(id: id, isAdding: $isAdding, isCovered: isTaskSheetShown)
             }
             .taskSheets(isAdding: $isAdding, isInFront: true)
-            .sheet(isPresented: $isAddingFilter) { FilterSheet() }
     }
 }
 
@@ -41,7 +38,9 @@ private struct FilterScreen: View {
 
     var body: some View {
         TaskListView(emptyText: "No Open Tasks match.")
-            .addButton("New Task", identifier: "add-task", isCovered: isCovered) { isAdding = true }
+            .addButton("New Task", identifier: "add-task", isCovered: isCovered || model.filterRequest != nil) {
+                isAdding = true
+            }
             .navigationTitle(model.title(of: .filter(id)))
             .toolbar {
                 ToolbarItem { SortMenu() }

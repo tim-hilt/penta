@@ -774,11 +774,30 @@ import Testing
         let model = try openModelWithoutFilters()
         model.addFilter(title: "A", query: "@a")
         let id = model.filters[0].id
+        model.list = .filters
         #expect(model.openFilterPath.isEmpty)
         model.openFilterPath = [id]
         #expect(model.list == .filter(id))
         #expect(model.openFilterPath == [id])
         model.openFilterPath = []
+        #expect(model.list == .filters)
+    }
+
+    @Test func aSavedNewFilterIsShownAtTheEndOfTheOrder() throws {
+        let model = try openModelWithoutFilters()
+        model.addFilter(title: "A", query: "@a")
+        model.list = .filters
+        model.newFilter()
+        #expect(model.filterRequest != nil)
+        #expect(model.addFilter(title: "B", query: "@b"))
+        #expect(model.filters.map(\.title) == ["A", "B"])
+        #expect(model.list == .filter(model.filters[1].id))
+        #expect(model.openFilterPath == [model.filters[1].id])
+    }
+
+    @Test func aRefusedNewFilterIsNotShown() throws {
+        let model = try openModelWithoutFilters()
+        #expect(!model.addFilter(title: "", query: "@a"))
         #expect(model.list == .filters)
     }
 
@@ -894,6 +913,7 @@ import Testing
             model.add(title: title, priority: priority, tags: ["work"])
         }
         model.addFilter(title: "Work", query: "@work")
+        model.list = .filters
         #expect(model.sort == nil)  // the Filters list has none
         model.list = .filter(model.filters[0].id)
         #expect(model.sort == .manual)

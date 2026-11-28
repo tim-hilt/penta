@@ -83,6 +83,23 @@ import XCTest
         XCTAssertFalse(app.staticTexts["Book the dentist"].exists)
     }
 
+    /// The Filters list's "+" asks for a Filter, and saving it opens that Filter.
+    func testCreatingAFilterFromTheToolbarPlusLandsOnIt() {
+        app.navigationBars.firstMatch.buttons["Filters"].tap()  // the Filter shown is pushed on the list
+        let plus = app.buttons["add-filter"]
+        XCTAssertTrue(plus.waitForExistence(timeout: 5))
+        plus.tap()
+        let title = app.textFields["filter-title"]
+        XCTAssertTrue(title.waitForExistence(timeout: 5))
+        title.tap()
+        title.typeText("Everything")
+        let query = app.textFields["filter-query"]
+        query.tap()
+        query.typeText("*")
+        app.buttons["Add"].tap()
+        XCTAssertTrue(app.navigationBars["Everything"].waitForExistence(timeout: 5))
+    }
+
     func testABlockerOpensOnTopAndBackReturns() {
         app.staticTexts["Book the dentist"].tap()
         XCTAssertTrue(showsForm(of: "Book the dentist"))

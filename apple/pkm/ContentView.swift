@@ -120,12 +120,17 @@ extension ContentView {
                         }
                         // Nothing at 0.
                         .badge(Int(filter.matches))
+                        .contextMenu { FilterMenu(filter: filter) }
                         #if os(iOS)
                             .defaultVisibility(.hidden, for: .tabBar)
                         #endif
                     }
                 } header: {
                     AppContext.tasks.label
+                }
+                .sectionActions {
+                    Button("New Filter", systemImage: "plus", action: tasks.newFilter)
+                        .accessibilityIdentifier("add-filter-sidebar")
                 }
             }
             ForEach(AppContext.allCases.filter { $0 != .tasks }) { context in
@@ -140,6 +145,7 @@ extension ContentView {
             .defaultAdaptableTabBarPlacement(.sidebar)
         #endif
         .tabViewStyle(.sidebarAdaptable)
+        .filterRequests()
         #if os(iOS)
             .tabBarMinimizeBehavior(.onScrollDown)
             .addButtonAccessory()
