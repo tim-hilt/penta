@@ -121,9 +121,8 @@ extension AppNavigationTests {
             core: try Library.open(root: root.appending(path: "Books").path),
             coversFolder: root.appending(path: "Covers"),
             defaults: UserDefaults(suiteName: root.lastPathComponent)!)
-        let tasks = TasksModel(
-            store: try TaskStore.withFavorites(
-                root: root.appending(path: "Tasks").path))
+        let tasks = TasksModel(store: try TaskStore.withFilters(root: root.appending(path: "Tasks").path))
+        tasks.list = .filter(tasks.filters[0].id)
         let bookmarks = BookmarksModel(store: try BookmarkStore.open(root: root.appending(path: "Bookmarks").path))
         let links = AppLinks(
             navigation: AppNavigation(remembering: device()), gallery: gallery, library: library, tasks: tasks,
@@ -161,22 +160,28 @@ extension AppNavigationTests {
         #expect(gallery.open == nil)
     }
 
-    @Test func aTaskLinkOpensTheTaskOverTheFirstFavoriteShowingItAndAnUnknownOneShowsTheStartList() throws {
-        let (links, _, _, tasks, _) = try makeLinks()
+    @Test func aTaskLinkOpensTheTaskOverTheShownFilterIfItShowsItElseTheFirstFilterThatDoes() throws {
+        let (links, _, _, tasks, _) = try makeLinks()  // Filters: All Tasks, Active, Backlog
+        let all = tasks.filters[0].id
         tasks.add(title: "Later", tags: ["backlog"])
         let id = try #require(tasks.tasks.first?.id)
-        let start = tasks.list
-        tasks.addFilter(title: "Backlog only", query: "@backlog")
-        tasks.setFavorite(tasks.filters.last!.id, to: true)
-        tasks.list = .filters
 
+        // The shown Filter shows the Task.
+        tasks.list = .filter(tasks.filters[2].id)
         links.follow(URL(string: "pkm://tasks/\(id)")!)
         #expect(links.navigation.selected == .tasks)
-        #expect(tasks.list == start)
+        #expect(tasks.list == .filter(tasks.filters[2].id))
         #expect(tasks.editing == [id])
 
+        // It doesn't: the first Filter in order that does.
+        tasks.list = .filter(tasks.filters[1].id)
+        links.follow(URL(string: "pkm://tasks/\(id)")!)
+        #expect(tasks.list == .filter(all))
+        #expect(tasks.editing == [id])
+
+        tasks.list = .filter(tasks.filters[1].id)
         links.follow(URL(string: "pkm://tasks/unknown")!)
-        #expect(tasks.list == start)
+        #expect(tasks.list == .filters)
         #expect(tasks.editing.isEmpty)
     }
 

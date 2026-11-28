@@ -8,7 +8,7 @@ extension TasksModel {
 
     /// The Tasks for this launch: the Tasks folder. For UI tests and screenshots
     /// (`-UITesting…`) it is empty and temporary, with sample Tasks and the
-    /// Favorites All Tasks, Active and Backlog when
+    /// Filters All Tasks (shown), Active and Backlog when
     /// launched with `-UITestingOpenTasks`, the sheet of "Buy milk" open with
     /// `-UITestingOpenTaskSheet`, and also a Filter, with the Filters list shown with
     /// `-UITestingOpenFilters` and the Filter itself with `-UITestingOpenFilter`. With
@@ -27,8 +27,7 @@ extension TasksModel {
         let opensGrouped = arguments.contains("-UITestingOpenGroupedFilter")
         if opensSheet || opensFilters || opensFilter || opensGrouped || arguments.contains("-UITestingOpenTasks") {
             for (title, query) in [("All Tasks", "*"), ("Active", "!@backlog"), ("Backlog", "@backlog")] {
-                guard let filter = try? store.createFilter(title: title, query: query, groupBy: "") else { continue }
-                try? store.setFavorite(id: filter.id, favorite: true)
+                _ = try? store.createFilter(title: title, query: query, groupBy: "")
             }
             let samples = [
                 (
@@ -66,15 +65,12 @@ extension TasksModel {
             _ = try? store.create(title: "Learn Rust", priority: 4, tags: ["backlog"])
             _ = try? store.create(title: "Try *italic*, **bold** and `code`", priority: 4, tags: ["backlog"])
             if opensFilters || opensFilter {
-                // Favorites enough to overflow the bar on an iPhone.
+                // Filters enough to fill the Filters list on an iPhone.
                 for (title, query) in [
                     ("Home and health", "@home | @health"), ("Shopping", "@shopping"), ("Work", "@work"),
                     ("Errands", "@errands"), ("Someday", "@someday"),
                 ] {
-                    guard let filter = try? store.createFilter(title: title, query: query, groupBy: "") else {
-                        continue
-                    }
-                    try? store.setFavorite(id: filter.id, favorite: true)
+                    _ = try? store.createFilter(title: title, query: query, groupBy: "")
                 }
             }
         }
@@ -83,8 +79,9 @@ extension TasksModel {
             grouped = try? store.createFilter(title: "Projects", query: "!@backlog", groupBy: "@home @backlog")
         }
         let model = TasksModel(store: store)
+        // The Filters list is where a Device starts; the samples open on All Tasks.
+        if !opensFilters, let first = model.filters.first { model.list = .filter(first.id) }
         if let grouped { model.list = .filter(grouped.id) }
-        if opensFilters { model.list = .filters }
         if opensFilter, let filter = model.filters.first { model.list = .filter(filter.id) }
         if opensSheet, let task = model.tasks.first { model.startEditing(task) }
         return model

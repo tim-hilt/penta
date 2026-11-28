@@ -8,14 +8,15 @@ import Testing
     let root = FileManager.default.temporaryDirectory
         .appending(path: UUID().uuidString, directoryHint: .isDirectory)
 
+    /// A model on a Device that has the Filters All Tasks (shown), Active and Backlog.
     func openModel() throws -> TasksModel {
-        TasksModel(
-            store: try TaskStore.withFavorites(
-                root: root.appending(path: "Tasks").path))
+        let model = TasksModel(store: try TaskStore.withFilters(root: root.appending(path: "Tasks").path))
+        model.list = .filter(model.filters[0].id)
+        return model
     }
 
     /// A model on a Device that has no Filters.
-    func openModelWithoutFavorites() throws -> TasksModel {
+    func openModelWithoutFilters() throws -> TasksModel {
         TasksModel(store: try TaskStore.open(root: root.appending(path: "Tasks").path))
     }
 
@@ -265,9 +266,10 @@ import Testing
 
     @Test func aCloseIsCommittedWhenItsToastGoesAway() async throws {
         let model = TasksModel(
-            store: try TaskStore.withFavorites(
+            store: try TaskStore.withFilters(
                 root: root.appending(path: "Tasks").path),
             revertWindow: .milliseconds(20))
+        model.list = .filter(model.filters[0].id)
         model.add(title: "Gone")
         model.close(model.tasks[0], as: .rejected)
         try await Task.sleep(for: .milliseconds(300))
@@ -743,7 +745,7 @@ import Testing
     }
 
     @Test func aTaskAddedInAFilterGetsTheTagsItsQueryRequires() throws {
-        let model = try openModelWithoutFavorites()
+        let model = try openModelWithoutFilters()
         model.addFilter(title: "Work", query: "@work & !@review")
         model.addFilter(title: "Either", query: "@a | @b")
         model.addFilter(title: "All", query: "*")
@@ -759,7 +761,7 @@ import Testing
     }
 
     @Test func aQueryTakesWildcardsSuggestingNothingForThemAndMarkingThoseThatFitNoTag() throws {
-        let model = try openModelWithoutFavorites()
+        let model = try openModelWithoutFilters()
         model.add(title: "t", tags: ["work-backlog"])
         #expect(TasksModel.allowedQueryText("@*Backlog") == "@*backlog")
         #expect(model.suggestQueryTags("@*back").isEmpty)
@@ -768,88 +770,50 @@ import Testing
         #expect(model.filters[0].matches == 1)
     }
 
-    @Test func theBarListsTheFavoritesInTheFiltersOrderThenFilters() throws {
-        let model = try openModelWithoutFavorites()
-        #expect(model.bar == [.filters])
-        for title in ["A", "B", "C"] { model.addFilter(title: title, query: "@a") }
-        let ids = model.filters.map(\.id)
-        model.setFavorite(ids[2], to: true)
-        model.setFavorite(ids[0], to: true)
-        #expect(model.bar == [.filter(ids[0]), .filter(ids[2]), .filters])
-        model.moveFilters(from: IndexSet(integer: 2), to: 0)
-        #expect(model.bar == [.filter(ids[2]), .filter(ids[0]), .filters])
-        model.setFavorite(ids[2], to: false)
-        #expect(model.bar == [.filter(ids[0]), .filters])
-    }
-
-    @Test func aFilterIsUnderFiltersUnlessItIsAFavoriteOpenedFromTheBar() throws {
-        let model = try openModelWithoutFavorites()
-        model.addFilter(title: "A", query: "@a")
-        let id = model.filters[0].id
-        model.list = .filter(id)
-        #expect(model.barEntry == .filters)
-        model.setFavorite(id, to: true)
-        model.list = .filter(id)
-        #expect(model.barEntry == .filter(id))
-        model.openFilterPath = [id]
-        #expect(model.barEntry == .filters, "a Favorite opened from the Filters list")
-    }
-
     @Test func aFilterOpenOnTopOfTheFiltersListIsTheNavigationPathAndGoingBackLeavesIt() throws {
-        let model = try openModelWithoutFavorites()
+        let model = try openModelWithoutFilters()
         model.addFilter(title: "A", query: "@a")
         let id = model.filters[0].id
         #expect(model.openFilterPath.isEmpty)
         model.openFilterPath = [id]
         #expect(model.list == .filter(id))
+        #expect(model.openFilterPath == [id])
         model.openFilterPath = []
         #expect(model.list == .filters)
-        model.setFavorite(id, to: true)
-        model.openFilterPath = [id]
-        #expect(model.openFilterPath == [id], "a Favorite is pushed too")
-        model.list = .filter(id)
-        #expect(model.openFilterPath.isEmpty, "a Favorite opened from the bar is not pushed")
-        model.openFilterPath = []
-        #expect(model.list == .filter(id), "popping nothing leaves the bar's Favorite")
     }
 
-    @Test func eachDeviceOpensTheLastListElseTheFirstFavoriteElseTheFiltersList() throws {
+    @Test func eachDeviceOpensTheLastListElseTheFiltersList() throws {
         let defaults = UserDefaults.isolated()
-        let store = try TaskStore.withFavorites(
-            root: root.appending(path: "Tasks").path)
+        let store = try TaskStore.withFilters(root: root.appending(path: "Tasks").path)
         let first = TasksModel(store: store, defaults: defaults)
-        let allTasks = TasksList.filter(first.filters[0].id)
-        #expect(first.list == allTasks)
+        #expect(first.list == .filters, "no last list")
         first.addFilter(title: "A", query: "@a")
         let id = first.filters.last!.id
-        for list in [TasksList.filters, .filter(id)] {
+        for list in [TasksList.filter(id), .filters] {
             first.list = list
             #expect(TasksModel(store: store, defaults: defaults).list == list)
         }
+        first.list = .filter(id)
         // Deleted on another Device, while this one was closed.
         TasksModel(store: store).deleteFilter(id)
-        #expect(TasksModel(store: store, defaults: defaults).list == allTasks)
+        #expect(TasksModel(store: store, defaults: defaults).list == .filters)
         // A list an older version stored is gone.
         defaults.set("backlog", forKey: "lastTasksList")
-        #expect(TasksModel(store: store, defaults: defaults).list == allTasks)
-        for filter in first.filters { first.setFavorite(filter.id, to: false) }
-        #expect(TasksModel(store: store).list == .filters)
+        #expect(TasksModel(store: store, defaults: defaults).list == .filters)
     }
 
     @Test func aFilterShownThatSyncDeletesShowsTheFiltersList() throws {
-        let model = try openModelWithoutFavorites()
+        let model = try openModelWithoutFilters()
         model.addFilter(title: "A", query: "@a")
         let id = model.filters[0].id
-        model.setFavorite(id, to: true)
         model.list = .filter(id)
-        try openModel().deleteFilter(id)
+        try openModelWithoutFilters().deleteFilter(id)
         model.syncDidChange()
         #expect(model.list == .filters)
-        #expect(model.bar == [.filters])
     }
 
     @Test func aFilterKeepsNamingATagAfterItIsDeleted() throws {
-        let model = try openModelWithoutFavorites()
+        let model = try openModelWithoutFilters()
         model.add(title: "t", tags: ["x"])
         model.addFilter(title: "F", query: "!@x")
         model.deleteTag("x")
@@ -858,7 +822,7 @@ import Testing
     }
 
     @Test func aFilterIsCreatedAtTheEndOfTheListAndShowsTheOpenTasksItsQueryMatches() throws {
-        let model = try openModelWithoutFavorites()
+        let model = try openModelWithoutFilters()
         model.add(title: "Reply", tags: ["work"])
         model.add(title: "Review", tags: ["work", "in-review"])
         model.add(title: "Milk", tags: ["home"])
@@ -878,7 +842,7 @@ import Testing
     }
 
     @Test func aFilterWithoutTitleOrWithAnUnreadableQueryIsRefused() throws {
-        let model = try openModelWithoutFavorites()
+        let model = try openModelWithoutFilters()
         #expect(!model.addFilter(title: "  ", query: "@work"))
         #expect(!model.addFilter(title: "Work", query: "@work &"))
         #expect(model.filters.isEmpty)
@@ -887,7 +851,7 @@ import Testing
     }
 
     @Test func aTaskLeavesAFilterAsSoonAsItNoLongerMatches() throws {
-        let model = try openModelWithoutFavorites()
+        let model = try openModelWithoutFilters()
         model.add(title: "Reply", tags: ["work"])
         model.addFilter(title: "Work", query: "@work")
         model.list = .filter(model.filters[0].id)
@@ -898,7 +862,7 @@ import Testing
     }
 
     @Test func addingFromAFilterWithItsTagsStaysInItAndShowsInTheFiltersThatMatch() throws {
-        let model = try openModelWithoutFavorites()
+        let model = try openModelWithoutFilters()
         model.addFilter(title: "Work", query: "@work")
         let filter = TasksList.filter(model.filters[0].id)
         model.list = filter
@@ -912,7 +876,7 @@ import Testing
     }
 
     @Test func aTaskIsDraggedInAFilterWithoutChangingOtherFilters() throws {
-        let model = try openModelWithoutFavorites()
+        let model = try openModelWithoutFilters()
         for title in ["one", "two", "three"] { model.add(title: title, tags: ["work"]) }
         model.addFilter(title: "Work", query: "@work")
         model.addFilter(title: "Other", query: "@work")
@@ -925,7 +889,7 @@ import Testing
     }
 
     @Test func theSortMenuStateFollowsTheFilterShownAndSortsItsTasks() throws {
-        let model = try openModelWithoutFavorites()
+        let model = try openModelWithoutFilters()
         for (title, priority) in [("low", 4), ("high", 1), ("mid", 2)] as [(String, UInt8)] {
             model.add(title: title, priority: priority, tags: ["work"])
         }
@@ -976,7 +940,7 @@ import Testing
     }
 
     @Test func aTaskMovesInASortedFilterWhenItsPriorityChanges() throws {
-        let model = try openModelWithoutFavorites()
+        let model = try openModelWithoutFilters()
         for (title, priority) in [("low", 3), ("high", 1)] as [(String, UInt8)] {
             model.add(title: title, priority: priority, tags: ["work"])
         }
@@ -1024,7 +988,7 @@ import Testing
     }
 
     @Test func aTaskLeavesAFilterWhenItsTagIsRemoved() throws {
-        let model = try openModelWithoutFavorites()
+        let model = try openModelWithoutFilters()
         model.add(title: "t", tags: ["work"])
         model.addFilter(title: "Work", query: "@work")
         model.list = .filter(model.filters[0].id)
@@ -1033,7 +997,7 @@ import Testing
     }
 
     @Test func aTaskChangesGroupWhenItsTagIsToggled() throws {
-        let model = try openModelWithoutFavorites()
+        let model = try openModelWithoutFilters()
         model.add(title: "t", tags: ["work"])
         model.add(title: "other", tags: ["work", "b"])  // makes "b" known
         #expect(model.addFilter(title: "Work", query: "@work", groupBy: "b"))
@@ -1064,7 +1028,7 @@ import Testing
     }
 
     @Test func aTaskThatLeavesAFilterAndComesBackStartsAtTheEnd() throws {
-        let model = try openModelWithoutFavorites()
+        let model = try openModelWithoutFilters()
         for title in ["one", "two", "three"] { model.add(title: title, tags: ["work"]) }
         model.addFilter(title: "Work", query: "@work")
         model.addFilter(title: "All", query: "*")
@@ -1084,7 +1048,7 @@ import Testing
     }
 
     @Test func aFilterIsEditedKeepingItsPlaceAndRefusingWhatCreatingRefuses() throws {
-        let model = try openModelWithoutFavorites()
+        let model = try openModelWithoutFilters()
         model.addFilter(title: "Work", query: "@work")
         model.addFilter(title: "Home", query: "@home")
         let id = model.filters[0].id
@@ -1159,7 +1123,7 @@ import Testing
     }
 
     @Test func deletingAFilterLeavesTheTasksAndLeavesItsOpenList() throws {
-        let model = try openModelWithoutFavorites()
+        let model = try openModelWithoutFilters()
         model.add(title: "Reply", tags: ["work"])
         model.addFilter(title: "Work", query: "@work")
         model.addFilter(title: "Home", query: "@home")
@@ -1174,7 +1138,7 @@ import Testing
     }
 
     @Test func filtersAreReorderedAndCountTheirActiveTasks() throws {
-        let model = try openModelWithoutFavorites()
+        let model = try openModelWithoutFilters()
         model.add(title: "one", tags: ["a"])
         model.add(title: "two", tags: ["a"])
         model.addFilter(title: "A", query: "@a")
@@ -1190,13 +1154,13 @@ import Testing
 }
 
 extension TaskStore {
-    /// A store whose Filters are the Favorites All Tasks, Active and Backlog, the
+    /// A store whose Filters are All Tasks, Active and Backlog, the
     /// lists most tests start from; created once, when there are no Filters.
-    static func withFavorites(root: String) throws -> TaskStore {
+    static func withFilters(root: String) throws -> TaskStore {
         let store = try TaskStore.open(root: root)
         guard try store.filters().isEmpty else { return store }
         for (title, query) in [("All Tasks", "*"), ("Active", "!@backlog"), ("Backlog", "@backlog")] {
-            try store.setFavorite(id: store.createFilter(title: title, query: query, groupBy: "").id, favorite: true)
+            try store.createFilter(title: title, query: query, groupBy: "")
         }
         return store
     }

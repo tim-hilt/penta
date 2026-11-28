@@ -125,17 +125,6 @@ import XCTest
         XCTAssertFalse(app.navigationBars["Buy milk"].buttons["Find the oat milk"].exists)
     }
 
-    /// Picks `list` from the title menu: the title on iPhone and iPad, a segmented control on the Mac.
-    private func showList(_ list: String) {
-        #if os(macOS)
-            app.radioButtons[list].tap()
-        #else
-            let title = NSPredicate(format: "NOT identifier IN {'settings', 'sort-menu'}")
-            app.navigationBars.firstMatch.buttons.matching(title).firstMatch.tap()
-            app.buttons[list].firstMatch.tap()
-        #endif
-    }
-
     /// The trailing toolbar ends with Settings, after the Context's own Sort.
     func testTheSettingsGearFollowsTheSortMenu() throws {
         #if os(macOS)
@@ -147,23 +136,18 @@ import XCTest
         XCTAssertLessThan(sort.frame.minX, gear.frame.minX)
     }
 
-    func testTheListSwitchSwitchesTheLists() throws {
-        showList("Backlog")
-        XCTAssertTrue(app.staticTexts["Learn Rust"].waitForExistence(timeout: 5))
-        XCTAssertFalse(app.staticTexts["Book the dentist"].exists)
-        showList("Active")
-        XCTAssertTrue(app.staticTexts["Book the dentist"].waitForExistence(timeout: 5))
-    }
-
-    func testAFavoriteOpenedFromTheFiltersListIsPushedOnIt() {
-        showList("Filters")
+    /// A Filter is pushed on the Filters list, and "‹ Filters" returns to it.
+    func testAFilterIsPushedOnTheFiltersListAndBackLeavesIt() {
+        app.navigationBars.firstMatch.buttons["Filters"].tap()
+        XCTAssertTrue(app.staticTexts["@backlog"].waitForExistence(timeout: 5))
         app.staticTexts["@backlog"].tap()
         XCTAssertTrue(app.staticTexts["Learn Rust"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.staticTexts["Book the dentist"].exists)
         app.staticTexts["Learn Rust"].tap()  // its sheet shows over the pushed Filter
         XCTAssertTrue(showsForm(of: "Learn Rust"))
         app.swipeDown(velocity: .fast)
         XCTAssertTrue(app.navigationBars["Learn Rust"].waitForNonExistence(timeout: 5))
-        app.navigationBars["Backlog"].buttons.element(boundBy: 0).tap()
+        app.navigationBars["Backlog"].buttons["Filters"].tap()
         XCTAssertTrue(app.staticTexts["@backlog"].waitForExistence(timeout: 5))
     }
 

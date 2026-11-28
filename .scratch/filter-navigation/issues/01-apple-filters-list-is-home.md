@@ -7,14 +7,14 @@ Spec: .scratch/filter-navigation/spec.md
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** in-review
 
-- [ ] The Tasks model has no bar: the shown list is the Filters list or a Filter, always pushed over the Filters list
-- [ ] Launch opens the last list if it still exists, else the Filters list (no "first Favorite" fallback)
-- [ ] Deleting the shown Filter (locally or through Sync) shows the Filters list
-- [ ] A link's home Filter: the shown one if it shows the Task, else the first in order that does
-- [ ] The title menu (`tasksTitleMenu`) is removed; a Filter's title is its Title; the Sort menu stays on a Filter
-- [ ] Re-tapping the Tasks tab pops to the Filters list
-- [ ] `TasksModelTests` cover launch, Deleted fallback and link home; the bar/Favorite navigation tests are replaced
-- [ ] A UI test: Filters list → Filter → "‹ Filters"; the title-menu UI tests are replaced
-- [ ] `make screenshot SCREEN=tasks` reviewed on iphone and ipad
+- [x] The Tasks model has no bar: the shown list is the Filters list or a Filter, always pushed over the Filters list
+- [x] Launch opens the last list if it still exists, else the Filters list (no "first Favorite" fallback)
+- [x] Deleting the shown Filter (locally or through Sync) shows the Filters list
+- [x] A link's home Filter: the shown one if it shows the Task, else the first in order that does
+- [x] The title menu (`tasksTitleMenu`) is removed; a Filter's title is its Title; the Sort menu stays on a Filter
+- [x] Re-tapping the Tasks tab pops to the Filters list
+- [x] `TasksModelTests` cover launch, Deleted fallback and link home; the bar/Favorite navigation tests are replaced
+- [x] A UI test: Filters list → Filter → "‹ Filters"; the title-menu UI tests are replaced
+- [x] `make screenshot SCREEN=tasks` reviewed on iphone and ipad

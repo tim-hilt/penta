@@ -41,13 +41,10 @@ final class TasksModel {
     /// The list shown; this Device opens on it again.
     var list: TasksList = .filters {
         didSet {
-            isPushed = false
             defaults?.set(list.stored, forKey: Self.lastListKey)
             reload()
         }
     }
-    /// Whether the Filter shown was opened from the Filters list, which a Favorite can be too.
-    private var isPushed = false
     /// The Tasks of the open sheet's stack, by id, first opened first: a Blocker
     /// or Subtask opened from a Task is pushed on it. Empty when no sheet is open. Over the
     /// list shown, which opening a Blocker never changes.
@@ -77,14 +74,14 @@ final class TasksModel {
     private(set) var allTags: [TagEntry] = []
 
     /// Opens the sheet of the Open Task a link or address names, as the only one in the stack,
-    /// over the list shown if it holds the Task, else over the first Favorite that does. `nil` opens
-    /// no sheet; an unknown or Closed `id` shows the list a Device opens on without a last one.
+    /// over the list shown if it holds the Task, else over the first Filter in order that does. `nil` opens
+    /// no sheet; an unknown or Closed `id` shows the Filters list.
     func openLinked(id: String?) {
         closeEditing()
         guard let id else { return }
-        let candidates = [list] + filters.filter(\.favorite).map { TasksList.filter($0.id) }
+        let candidates = [list] + filters.map { TasksList.filter($0.id) }
         guard let task = task(id: id) else {
-            list = startList
+            list = .filters
             return
         }
         if let home = candidates.first(where: { tasks(in: $0).contains { $0.id == id } }) { list = home }
@@ -151,39 +148,24 @@ final class TasksModel {
     /// The Close that can still be Reverted, for the toast.
     private(set) var pendingClose: Closing?
 
-    /// The bar's entries: the Favorites in the Filters list's order, then Filters.
-    var bar: [TasksList] {
-        filters.filter(\.favorite).map { .filter($0.id) } + [.filters]
-    }
-
-    /// Where a Device with no usable last list starts: the first Favorite, or the Filters list.
-    private var startList: TasksList {
-        filters.first(where: \.favorite).map { .filter($0.id) } ?? .filters
-    }
-
-    /// The bar's entry that shows the list shown: a Filter opened from the Filters list, or that
-    /// isn't a Favorite, is under Filters.
-    var barEntry: TasksList {
-        !isPushed && bar.contains(list) ? list : .filters
-    }
-
-    /// The Filter open on top of the Filters list, as the navigation path; going back leaves
-    /// it. A Favorite opened from the bar is no part of it.
-    var openFilterPath: [String] {
-        get { if case .filter(let id) = list, barEntry == .filters { [id] } else { [] } }
-        set {
-            if let id = newValue.last {
-                list = .filter(id)
-                isPushed = true
-            } else if !openFilterPath.isEmpty {
-                list = .filters
-            }
+    /// The name of a list: a Filter's Title, or "Filters".
+    func title(of list: TasksList) -> String {
+        switch list {
+        case .filters: String(localized: "Filters")
+        case .filter(let id): filters.first { $0.id == id }?.title ?? ""
         }
     }
 
+    /// The navigation path of the Tasks Context, rooted at the Filters list: the Filter shown, if any,
+    /// is pushed on it. Going back (an empty path) shows the Filters list.
+    var openFilterPath: [String] {
+        get { list.filterID.map { [$0] } ?? [] }
+        set { list = newValue.last.map { .filter($0) } ?? .filters }
+    }
+
     /// A Close is saved once its toast has been shown for `revertWindow`. `defaults` holds the last
-    /// list, which opens again unless it is a Filter that is gone; then the first Favorite, or the Filters
-    /// list. `nil` remembers nothing.
+    /// list, which opens again unless it is a Filter that is gone; then the Filters list. `nil` remembers
+    /// nothing.
     init(store: TaskStore, revertWindow: Duration = .seconds(5), defaults: UserDefaults? = nil) {
         self.store = store
         self.revertWindow = revertWindow
@@ -194,7 +176,7 @@ final class TasksModel {
         {
             list = last
         } else {
-            list = startList
+            list = .filters
         }
     }
 
@@ -471,12 +453,6 @@ final class TasksModel {
         guard (try? store.editFilter(id: id, title: title, query: query, groupBy: groupBy)) != nil else { return false }
         reload()
         return true
-    }
-
-    /// Marks a Filter as a Favorite, which gives it an entry in the bar, or unmarks it.
-    func setFavorite(_ id: String, to favorite: Bool) {
-        try? store.setFavorite(id: id, favorite: favorite)
-        reload()
     }
 
     /// Deletes a Filter; no Task changes. Showing it, the Filters list shows instead.

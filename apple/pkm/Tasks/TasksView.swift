@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// The Tasks Context: the Filters and the Tasks they match, as Todoist-style rows. A Filter
-/// opens on top of the Filters list; a Favorite picked from the title menu is shown directly.
+/// The Tasks Context: the Filters and the Tasks they match, as Todoist-style rows. The Filters
+/// list is its home; a Filter opens on top of it.
 struct TasksView: View {
     @Environment(TasksModel.self) private var model
     @State private var isAdding = false
@@ -12,48 +12,33 @@ struct TasksView: View {
     private var isTaskSheetShown: Bool { isAdding || !model.editing.isEmpty }
 
     var body: some View {
-        // In the Tasks tab's stack, whose path is `model.openFilterPath`.
-        Group {
-            switch model.barEntry {
-            case .filter:
-                TaskListView(emptyText: "No Open Tasks match.")
-            case .filters:
-                FiltersList(editing: $editingFilter) { isAddingFilter = true }
-            }
-        }
-        .addButton(
-            model.barEntry == .filters ? "New Filter" : "New Task",
-            identifier: model.barEntry == .filters ? "add-filter" : "add-task",
-            isCovered: isAddingFilter || editingFilter != nil || isTaskSheetShown
-        ) {
-            if model.barEntry == .filters { isAddingFilter = true } else { isAdding = true }
-        }
-        #if os(iOS)
-            .tasksTitleMenu(model)
-        #endif
-        // One toolbar, so that its order holds: a parent's items come before a child's.
-        .toolbar {
-            #if os(macOS)
-                ToolbarItem(placement: .principal) { TasksBar() }
-            #endif
-            if model.barEntry != .filters { ToolbarItem { SortMenu() } }
+        // In the Tasks tab's stack, rooted here at the Filters list, with a Filter pushed on it
+        // (its path is `model.openFilterPath`).
+        FiltersList(editing: $editingFilter) { isAddingFilter = true }
+            .addButton(
+                "New Filter", identifier: "add-filter",
+                isCovered: isAddingFilter || editingFilter != nil || isTaskSheetShown
+            ) { isAddingFilter = true }
+            .navigationTitle(model.title(of: .filters))
             #if os(iOS)
-                SettingsToolbarItem()
+                .toolbar { SettingsToolbarItem() }
             #endif
-        }
-        .navigationDestination(for: String.self) { id in
-            TaskListView(emptyText: "No Open Tasks match.")
-                .addButton("New Task", identifier: "add-task", isCovered: isTaskSheetShown) { isAdding = true }
-                .taskSheets(isAdding: $isAdding, isInFront: true)
-                .toolbar { ToolbarItem { SortMenu() } }
-                .navigationTitle(model.title(of: .filter(id)))
-                #if os(iOS)
-                    .navigationBarTitleDisplayMode(.inline)
-                #endif
-        }
-        // Outside the switch, not on the content that swaps between empty and list when a Task is added.
-        .taskSheets(isAdding: $isAdding, isInFront: model.openFilterPath.isEmpty)
-        .sheet(isPresented: $isAddingFilter) { FilterSheet() }
+            .navigationDestination(for: String.self) { id in
+                TaskListView(emptyText: "No Open Tasks match.")
+                    .addButton("New Task", identifier: "add-task", isCovered: isTaskSheetShown) { isAdding = true }
+                    .navigationTitle(model.title(of: .filter(id)))
+                    .toolbar {
+                        ToolbarItem { SortMenu() }
+                        #if os(iOS)
+                            SettingsToolbarItem()
+                        #endif
+                    }
+                    #if os(iOS)
+                        .navigationBarTitleDisplayMode(.inline)
+                    #endif
+            }
+            .taskSheets(isAdding: $isAdding, isInFront: true)
+            .sheet(isPresented: $isAddingFilter) { FilterSheet() }
     }
 }
 
