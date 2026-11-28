@@ -12,9 +12,6 @@ xcuserdata/
 # Playwright CLI output (may contain credentials)
 .playwright-cli/
 
-.scratch/
-
-
 # Rust build output and the artefacts `make core-apple` generates
 /target/
 /apple/Generated/

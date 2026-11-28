@@ -92,9 +92,9 @@ _Avoid_: Filter (that is the saved whole), rule, search
 A `*` in a Query's Tag, standing for any characters or none, so that it matches every Tag that fits: `@*backlog`, `@*family*`, `@*` for any Tag.
 _Avoid_: Glob, pattern, regex
 
-**Favorite**:
-A Filter shown in the Tasks bar, to be reached in one step.
-_Avoid_: Pin, star, shortcut (that is Quick Add's)
+**Filters list**:
+Every Filter in the user's order, each with how many Tasks it matches; where Filters are created, edited, reordered and Deleted.
+_Avoid_: Filter manager, overview, Favorites
 
 **Delete a Filter**:
 Ending a Filter on every Device; no Task changes.
