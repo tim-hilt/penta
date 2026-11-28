@@ -58,7 +58,7 @@ export class TasksSidebar {
     const { selected, settings } = this.navigation;
     const shown = selected === "tasks" && settings === undefined ? model.list : undefined;
     const row = (title: string, list: TasksList, count?: number) => {
-      const open = button("tasks-sidebar-row", "", () => this.show(list));
+      const open = button("tasks-sidebar-row", "", () => this.navigation.selectList(list));
       open.append(make("span", "tasks-sidebar-title", [title]));
       if (count) open.append(make("span", "tasks-sidebar-count", [String(count)]));
       const current =
@@ -81,12 +81,6 @@ export class TasksSidebar {
         return item;
       }),
     );
-  }
-
-  /** Selects Tasks, and in it `list`. */
-  private show(list: TasksList): void {
-    this.navigation.select("tasks");
-    this.model.list = list;
   }
 
   /** Selects Tasks, as the saved Filter is shown there, and asks for the Filter. */

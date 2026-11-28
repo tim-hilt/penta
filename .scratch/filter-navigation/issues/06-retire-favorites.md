@@ -7,7 +7,7 @@ Spec: .scratch/filter-navigation/spec.md
 
 **Blocked by:** 01, 04
 
-**Status:** in-review
+**Status:** done
 
 - [x] The store's listed Filter has no `favorite`; setting it is removed (Rust, wasm bindings, Apple bindings)
 - [x] New Filter files carry no `favorite:`; Rust tests: a file with `favorite: true` reads, merges and Syncs

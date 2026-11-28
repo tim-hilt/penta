@@ -82,7 +82,6 @@ extension TasksModel {
         // The Filters list is where a Device starts; the samples open on All Tasks.
         if !opensFilters, let first = model.filters.first { model.list = .filter(first.id) }
         if let grouped { model.list = .filter(grouped.id) }
-        if opensFilter, let filter = model.filters.first { model.list = .filter(filter.id) }
         if opensSheet, let task = model.tasks.first { model.startEditing(task) }
         return model
     }

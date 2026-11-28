@@ -7,7 +7,7 @@ Spec: .scratch/filter-navigation/spec.md
 
 **Blocked by:** None (can start immediately)
 
-**Status:** in-review
+**Status:** done
 
 - [x] The web Tasks model has no bar and no "first Favorite" fallback; launch, Deleted fallback and link home match 01
 - [x] `/tasks` resolves to the last list, else `/tasks/filters`; `Navigation.test.ts` covers it

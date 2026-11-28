@@ -7,7 +7,7 @@ Spec: .scratch/filter-navigation/spec.md
 
 **Blocked by:** 04
 
-**Status:** in-review
+**Status:** done
 
 - [x] Sidebar Tasks section with "Filters" row, Filters in order, counts (none at 0), fold toggle starting unfolded
 - [x] "+" on hover or while Tasks is selected; toolbar "+" on the Filters list

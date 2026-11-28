@@ -21,6 +21,11 @@ async function sidebar() {
   document.body.append(element);
   const view = new TasksSidebar(model, navigation, element);
   model.onChange = () => view.update();
+  // As in App: the address names the list shown.
+  navigation.onChange = () => {
+    if (navigation.list) model.list = navigation.list;
+    view.update();
+  };
   const rows = () => [...element.querySelectorAll(".tasks-sidebar-row")].map((r) => r.textContent);
   return { model, element, view, rows, navigation };
 }
@@ -54,7 +59,11 @@ describe("the Tasks section of the sidebar", () => {
     expect(model.list).toEqual({ kind: "filter", id: model.filters[0].id });
     expect(element.querySelector("[aria-current]")?.textContent).toBe("Home");
 
+    navigation.select("notes");
+    const entries = history.length;
     await userEvent.click(element.querySelector(".tasks-sidebar-row")!);
+    expect(navigation.selected).toBe("tasks");
+    expect(history.length).toBe(entries + 1);
     expect(model.list).toEqual({ kind: "filters" });
     expect(element.querySelector("[aria-current]")?.textContent).toBe("Filters");
     element.remove();

@@ -7,7 +7,7 @@ Spec: .scratch/filter-navigation/spec.md
 
 **Blocked by:** None (can start immediately)
 
-**Status:** in-review
+**Status:** done
 
 - [x] The Tasks model has no bar: the shown list is the Filters list or a Filter, always pushed over the Filters list
 - [x] Launch opens the last list if it still exists, else the Filters list (no "first Favorite" fallback)

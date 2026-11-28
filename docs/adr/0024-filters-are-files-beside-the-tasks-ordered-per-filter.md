@@ -1,6 +1,6 @@
 # Filters are files beside the Tasks, each with its own order of Tasks
 
-> Amended by ADR-0025 and the Filter navigation spec (`.scratch/filter-navigation/spec.md`): a Filter has no `favorite`; files still carrying it read and merge, and new ones are written without it.
+> Amended by the Filter navigation spec (`.scratch/filter-navigation/spec.md`): a Filter has no `favorite`; files still carrying it read and merge, and new ones are written without it.
 >
 > Amended by ADR-0025: Filters match every Open Task, keep a `sort`, and unplaced Tasks follow by `created`, not Active's order.
 

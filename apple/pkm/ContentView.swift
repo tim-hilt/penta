@@ -101,6 +101,8 @@ extension ContentView {
                 .defaultVisibility(.hidden, for: .sidebar)
             #endif
             // Not in a stack: the tab bar of a phone would show them (`defaultVisibility` doesn't hide them there).
+            // Each shows the one Tasks stack, so that a folded sidebar (only the Tasks tab) leaves a Filter
+            // its way back to the Filters list; only the selected one, as they share its path.
             if !isStacked {
                 TabSection {
                     Tab("Filters", systemImage: "line.3.horizontal.decrease", value: TabDestination.filters) {
@@ -114,9 +116,7 @@ extension ContentView {
                             filter.title, systemImage: "line.3.horizontal.decrease",
                             value: TabDestination.filter(filter.id)
                         ) {
-                            if selection.wrappedValue == .filter(filter.id) {
-                                NavigationStack { FilterTasksView(id: filter.id) }
-                            }
+                            if selection.wrappedValue == .filter(filter.id) { tasksStack }
                         }
                         // Nothing at 0.
                         .badge(Int(filter.matches))

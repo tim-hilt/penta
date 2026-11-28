@@ -115,19 +115,27 @@ export class Navigation {
   /** Shows `context`, as a new History entry; with an Item open, its Context shows its list again. */
   select(context: Context): void {
     if (context === this.selected && this.item === undefined && this.settings === undefined) return;
-    const place = this.withLastList({ context });
-    this.history.push(pathOf(place));
-    this.forgetPushed();
-    this.show(place);
-    this.onChange();
+    this.enter(this.withLastList({ context }));
+  }
+
+  /** Shows Tasks and in it the list `list`, from wherever the user is, as a new History entry unless it shows already. */
+  selectList(list: ListAddress): void {
+    const isShown = this.selected === "tasks" && this.item === undefined && !this.settings;
+    if (isShown && sameAddress(this.list, list)) return;
+    this.enter({ context: "tasks", list });
   }
 
   /** Shows a Settings page, as a new History entry. */
   openSettings(page: SettingsPage = "main"): void {
     if (page === this.settings) return;
-    this.history.push(pathOf({ settings: page }));
+    this.enter({ settings: page });
+  }
+
+  /** Shows `place` as a new History entry, leaving the Items open. */
+  private enter(place: Place): void {
+    this.history.push(pathOf(place));
     this.forgetPushed();
-    this.show({ settings: page });
+    this.show(place);
     this.onChange();
   }
 

@@ -357,6 +357,17 @@ describe("Navigation", () => {
     expect(navigation.list).toEqual({ kind: "filters" });
   });
 
+  it("selects a Tasks list from another Context as one entry", () => {
+    const { navigation, history } = open("/notes");
+    navigation.selectList({ kind: "filter", id: "abc" });
+    navigation.selectList({ kind: "filter", id: "abc" });
+    expect(navigation.selected).toBe("tasks");
+    expect(navigation.list).toEqual({ kind: "filter", id: "abc" });
+    expect(history.entries).toEqual(["/notes", "/tasks/filter/abc"]);
+    navigation.selectList({ kind: "filters" });
+    expect(history.entries).toEqual(["/notes", "/tasks/filter/abc", "/tasks/filters"]);
+  });
+
   it("settles the address of the list shown without an entry", () => {
     const { navigation, history } = open("/tasks");
     navigation.settleList({ kind: "filter", id: "abc" });

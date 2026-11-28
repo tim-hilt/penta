@@ -83,9 +83,29 @@ import XCTest
         XCTAssertFalse(app.staticTexts["Book the dentist"].exists)
     }
 
+    /// Tapping the Tasks tab again pops the Filter shown, as in other iOS apps.
+    func testTappingTheTasksTabAgainShowsTheFiltersList() throws {
+        let tab = app.tabBars.buttons["Tasks"]
+        try XCTSkipUnless(tab.exists, "no tab bar")
+        tab.tap()
+        XCTAssertTrue(app.staticTexts["@backlog"].waitForExistence(timeout: 5))
+    }
+
+    /// A folded sidebar gives the stack of a phone: the Filter shown leads back to the Filters list.
+    func testAFilterLeadsBackToTheFiltersListWithTheSidebarFolded() throws {
+        try XCTSkipIf(app.windows.firstMatch.horizontalSizeClass == .compact, "a phone has no sidebar")
+        let toggle = app.buttons["ToggleSidebar"]
+        try XCTSkipUnless(toggle.waitForExistence(timeout: 5), "no sidebar to fold")
+        toggle.tap()
+        let back = app.navigationBars["All Tasks"].buttons["Filters"]
+        XCTAssertTrue(back.waitForExistence(timeout: 5))
+        back.tap()
+        XCTAssertTrue(app.staticTexts["@backlog"].waitForExistence(timeout: 5))
+    }
+
     /// The Filters list's "+" asks for a Filter, and saving it opens that Filter.
     func testCreatingAFilterFromTheToolbarPlusLandsOnIt() {
-        app.navigationBars.firstMatch.buttons["Filters"].tap()  // the Filter shown is pushed on the list
+        app.navigationBars["All Tasks"].buttons["Filters"].tap()  // the Filter shown is pushed on the list
         let plus = app.buttons["add-filter"]
         XCTAssertTrue(plus.waitForExistence(timeout: 5))
         plus.tap()
@@ -165,7 +185,7 @@ import XCTest
 
     /// A Filter is pushed on the Filters list, and "‹ Filters" returns to it.
     func testAFilterIsPushedOnTheFiltersListAndBackLeavesIt() {
-        app.navigationBars.firstMatch.buttons["Filters"].tap()
+        app.navigationBars["All Tasks"].buttons["Filters"].tap()
         XCTAssertTrue(app.staticTexts["@backlog"].waitForExistence(timeout: 5))
         app.staticTexts["@backlog"].tap()
         XCTAssertTrue(app.staticTexts["Learn Rust"].waitForExistence(timeout: 5))

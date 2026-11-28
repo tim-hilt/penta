@@ -7,7 +7,7 @@ Spec: .scratch/filter-navigation/spec.md
 
 **Blocked by:** 01
 
-**Status:** in-review
+**Status:** done
 
 - [x] Tasks is a `TabSection` (header folds only) with a "Filters" tab, then one tab per Filter in order, badged with its count, none at 0
 - [x] No tab reorder customization; fold state not stored, starts unfolded
@@ -17,3 +17,7 @@ Spec: .scratch/filter-navigation/spec.md
 - [x] Selection follows the model: picking a row shows that list; a Deleted Filter falls back to "Filters"
 - [x] A UI test picks a Filter row in the sidebar (Mac or iPad)
 - [x] `make screenshot SCREEN=tasks` reviewed on mac, ipad and iphone
+
+## Comments
+
+Review: every Tasks tab (Filters and each Filter) shows the one stack rooted at the Filters list, so a folded iPad sidebar (only the Tasks tab) still has "‹ Filters"; `testAFilterLeadsBackToTheFiltersListWithTheSidebarFolded` covers it.

@@ -7,7 +7,7 @@ Spec: .scratch/filter-navigation/spec.md
 
 **Blocked by:** 02
 
-**Status:** in-review
+**Status:** done
 
 - [x] One Tasks model action opens the Filter sheet; every entry point calls it
 - [x] Toolbar "+" on the Filters list; empty state offers creating one
