@@ -101,7 +101,6 @@ pub struct Filter {
     pub title: String,
     /// As the user typed it.
     pub query: String,
-    pub favorite: bool,
     pub sort: FilterSort,
     /// The Tags the Filter's Tasks are split by, in the order of their Groups,
     /// without `@`; none if it isn't Grouped.
@@ -150,7 +149,6 @@ impl Tasks {
             file.set_scalar("title", &title);
             file.set_scalar("query", query);
             write_group_by(&mut file, &group_by);
-            file.set_scalar("favorite", "false");
             file.set_scalar("position", position.to_string());
             file.set_scalar("updated", iso8601(now_ms()));
             self.files.write(&path, &file.render())?;
@@ -159,7 +157,7 @@ impl Tasks {
     }
 
     /// Changes the Title, Query and Group by of the Filter `id`, which keeps its
-    /// place, Favorite flag and order. A Tag newly in Group by starts its Group
+    /// place and order. A Tag newly in Group by starts its Group
     /// in the order the Filter showed before; one taken out loses its Group's
     /// order. Refuses what `create_filter` refuses, before saving anything,
     /// and fails with `NotFound` if there is no such Filter.
@@ -182,12 +180,6 @@ impl Tasks {
             set_places(file, &places);
         })?;
         Ok(self.filter(id)?)
-    }
-
-    /// Marks the Filter `id` as a Favorite, or unmarks it. Fails with `NotFound`
-    /// if there is no such Filter.
-    pub fn set_favorite(&self, id: &str, favorite: bool) -> io::Result<()> {
-        self.rewrite_filter(id, |file| file.set_scalar("favorite", favorite.to_string()))
     }
 
     /// Moves the Filter `id` before the Filter `before` in the Filters list, or
@@ -817,7 +809,6 @@ fn stored_of(file: &Document) -> Option<Stored> {
             id: file.scalar("id")?.to_owned(),
             title: file.scalar("title")?.to_owned(),
             query: file.scalar("query")?.to_owned(),
-            favorite: file.scalar("favorite") == Some("true"),
             sort: FilterSort::read(file.scalar("sort")),
             group_by: group_by_of(file),
             matches: 0,
@@ -877,7 +868,6 @@ mod tests {
             ["Work", "Home"]
         );
         assert_eq!(listed[0].query, "@work & !@in-review");
-        assert!(!listed[0].favorite);
     }
 
     #[test]
@@ -891,7 +881,7 @@ mod tests {
         assert_eq!(file.scalar("id"), Some(filter.id.as_str()));
         assert_eq!(file.scalar("title"), Some("Work"));
         assert_eq!(file.scalar("query"), Some("@work | @a"));
-        assert_eq!(file.scalar("favorite"), Some("false"));
+        assert_eq!(file.scalar("favorite"), None);
         assert_eq!(file.scalar("position"), Some("1"));
         assert!(file.scalar("updated").is_some());
     }
@@ -939,28 +929,21 @@ mod tests {
     }
 
     #[test]
-    fn a_filter_is_marked_and_unmarked_as_a_favorite_keeping_its_place() {
+    fn a_file_with_the_retired_favorite_field_reads_and_keeps_it() {
         let (files, tasks) = open();
         let a = tasks.create_filter("A", "@a", "").unwrap();
-        tasks.create_filter("B", "@b", "").unwrap();
-        tasks.set_favorite(&a.id, true).unwrap();
-        let listed = tasks.filters().unwrap();
-        assert_eq!(
-            listed.iter().map(|f| f.favorite).collect::<Vec<_>>(),
-            [true, false]
-        );
-        assert_eq!(names(&tasks), ["A", "B"]);
-        let text = files
-            .read(Path::new(&format!("Filters/{}.md", a.id)))
+        let path = format!("Filters/{}.md", a.id);
+        let text = files.read(Path::new(&path)).unwrap();
+        files
+            .write(
+                Path::new(&path),
+                &text.replace("position:", "favorite: true\nposition:"),
+            )
             .unwrap();
-        assert_eq!(
-            Document::parse(&text).unwrap().scalar("favorite"),
-            Some("true")
-        );
-        tasks.set_favorite(&a.id, false).unwrap();
-        assert!(!tasks.filters().unwrap()[0].favorite);
-        let missing = tasks.set_favorite("aaaaaaaaaaaa", true).unwrap_err();
-        assert_eq!(missing.kind(), io::ErrorKind::NotFound);
+        assert_eq!(names(&tasks), ["A"]);
+        tasks.edit_filter(&a.id, "A2", "@a", "").unwrap();
+        let file = Document::parse(&files.read(Path::new(&path)).unwrap()).unwrap();
+        assert_eq!(file.scalar("favorite"), Some("true"));
     }
 
     #[test]
@@ -1703,11 +1686,10 @@ mod tests {
         files
             .write(
                 Path::new(&path),
-                &text.replace("favorite:", "sort: created ascending\nfavorite:"),
+                &text.replace("position:", "sort: created ascending\nposition:"),
             )
             .unwrap();
         assert_eq!(shown(&tasks, &f), ["a", "b", "c", "d", "e"]);
-        tasks.set_favorite(&f.id, true).unwrap();
         tasks
             .move_in_filter(&f.id, None, &ids[4], Some(&ids[0]))
             .unwrap();

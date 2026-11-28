@@ -48,7 +48,6 @@ pub struct Filter {
     pub title: String,
     /// As the user typed it.
     pub query: String,
-    pub favorite: bool,
     /// What the Filter is Sorted by.
     #[wasm_bindgen(js_name = sortKey)]
     pub sort_key: FilterSortKey,
@@ -71,7 +70,6 @@ impl From<pkm_tasks::Filter> for Filter {
             id: f.id,
             title: f.title,
             query: f.query,
-            favorite: f.favorite,
             sort_key: f.sort.key().into(),
             sort_direction: match f.sort {
                 FilterSort::Manual => None,
@@ -631,12 +629,6 @@ impl TaskStore {
             .edit_filter(id, title, query, group_by)
             .map(Into::into)
             .map_err(error)
-    }
-
-    /// Marks a Filter as a Favorite, or unmarks it.
-    #[wasm_bindgen(js_name = setFavorite)]
-    pub fn set_favorite(&self, id: &str, favorite: bool) -> Result<(), JsError> {
-        self.tasks.set_favorite(id, favorite).map_err(error)
     }
 
     /// Moves a Filter before another, or to the end of the Filters list.

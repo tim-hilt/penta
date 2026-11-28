@@ -37,12 +37,6 @@ export function filterRows(
 ): HTMLElement[] {
   return filters.map((filter) => {
     const title = make("span", "task-title", [filter.title]);
-    if (filter.favorite) {
-      const star = make("span", "filter-star", ["★"]);
-      star.setAttribute("role", "img");
-      star.setAttribute("aria-label", "Favorite");
-      title.append(" ", star);
-    }
     const text = make("span", "task-text", [title]);
     const detail = make("span", "task-description filter-query", [filter.error ?? filter.query]);
     detail.classList.toggle("error", filter.error !== undefined);

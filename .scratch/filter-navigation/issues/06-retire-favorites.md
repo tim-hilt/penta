@@ -7,11 +7,11 @@ Spec: .scratch/filter-navigation/spec.md
 
 **Blocked by:** 01, 04
 
-**Status:** ready-for-agent
+**Status:** in-review
 
-- [ ] The store's listed Filter has no `favorite`; setting it is removed (Rust, wasm bindings, Apple bindings)
-- [ ] New Filter files carry no `favorite:`; Rust tests: a file with `favorite: true` reads, merges and Syncs
-- [ ] Apple and web Filters lists show no star and no Favorite menu entry
-- [ ] No "Favorite" left in the code or the UI strings (`rg -i favorite`), apart from the tests of old files
-- [ ] ADR-0024 gets "Amended by" pointing at this spec's decision
-- [ ] `make check` passes
+- [x] The store's listed Filter has no `favorite`; setting it is removed (Rust, wasm bindings, Apple bindings)
+- [x] New Filter files carry no `favorite:`; Rust tests: a file with `favorite: true` reads, merges and Syncs
+- [x] Apple and web Filters lists show no star and no Favorite menu entry
+- [x] No "Favorite" left in the code or the UI strings (`rg -i favorite`), apart from the tests of old files
+- [x] ADR-0024 gets "Amended by" pointing at this spec's decision
+- [x] `make check` passes

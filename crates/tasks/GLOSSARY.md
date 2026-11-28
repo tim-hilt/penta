@@ -94,7 +94,7 @@ _Avoid_: Glob, pattern, regex
 
 **Filters list**:
 Every Filter in the user's order, each with how many Tasks it matches; where Filters are created, edited, reordered and Deleted.
-_Avoid_: Filter manager, overview, Favorites
+_Avoid_: Filter manager, overview
 
 **Delete a Filter**:
 Ending a Filter on every Device; no Task changes.

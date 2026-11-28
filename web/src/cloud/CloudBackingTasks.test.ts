@@ -142,7 +142,7 @@ describe("the Tasks folders", () => {
     const browser = await device();
     const tablet = await device();
     const filter =
-      "---\nid: aaaaaaaaaaaa\ntitle: Work\nquery: '@work'\nfavorite: false\nposition: 1\nupdated: 2025-01-01T00:00:00Z\n---\n";
+      "---\nid: aaaaaaaaaaaa\ntitle: Work\nquery: '@work'\nposition: 1\nupdated: 2025-01-01T00:00:00Z\n---\n";
     await browser.storage.write("Filters/aaaaaaaaaaaa.md", new TextEncoder().encode(filter));
     browser.cloud.localChange();
     await settle();

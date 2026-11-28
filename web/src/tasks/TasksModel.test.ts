@@ -29,15 +29,15 @@ beforeEach(async () => {
     ["Active", "!@backlog"],
     ["Backlog", "@backlog"],
   ]) {
-    files.store.setFavorite(files.store.createFilter(title, query, "").id, true);
+    files.store.createFilter(title, query, "");
   }
   await files.save();
   model = new TasksModel(files);
   model.list = { kind: "filter", id: model.filters[0].id };
 });
 
-/** Starts a Filters test from none: the others start with the Favorites All Tasks, Active and Backlog. */
-const deleteFavorites = () => [...model.filters].forEach((filter) => model.deleteFilter(filter));
+/** Starts a Filters test from none: the others start with the Filters All Tasks, Active and Backlog. */
+const deleteFilters = () => [...model.filters].forEach((filter) => model.deleteFilter(filter));
 
 const titles = () => model.tasks.map((task) => task.title);
 const first = () => model.tasks[0];
@@ -1000,7 +1000,7 @@ describe("Filters", () => {
   beforeEach(() => {
     let now = Date.now();
     vi.spyOn(Date, "now").mockImplementation(() => (now += 1000));
-    deleteFavorites();
+    deleteFilters();
   });
   afterEach(() => vi.restoreAllMocks());
 
@@ -1019,7 +1019,6 @@ describe("Filters", () => {
     expect(filterTitles()).toEqual(["Work", "Home"]);
     expect(filter("Work")).toMatchObject({
       query: "@work",
-      favorite: false,
       error: undefined,
     });
   });
@@ -1195,14 +1194,6 @@ describe("Filters", () => {
     expect(titles()).toEqual([]);
   });
 
-  it("saves a Favorite and reads it again", async () => {
-    model.addFilter("A", "@a");
-    model.setFavorite(filter("A"), true);
-    await model.saved();
-    const reopened = new TasksModel(await TaskFiles.open(storage));
-    expect(reopened.filters[0].favorite).toBe(true);
-  });
-
   it("Deletes a Filter after which every Task is as it was", () => {
     model.add("A", { tags: ["work"] });
     model.addFilter("Work", "@work");
@@ -1252,7 +1243,7 @@ describe("Filters", () => {
 
 describe("a Query being typed", () => {
   beforeEach(() => {
-    deleteFavorites();
+    deleteFilters();
     model.add("A", { tags: ["work", "home"] });
   });
 
@@ -1301,7 +1292,7 @@ describe("a Grouped Filter", () => {
   const groupsShown = () => model.groups.map((g) => [g.tag, g.tasks.map((t) => t.title)]);
 
   beforeEach(() => {
-    deleteFavorites();
+    deleteFilters();
     model.add("Loose");
     model.add("W", { tags: ["work"] });
     model.add("Both", { tags: ["work", "home"] });
@@ -1518,7 +1509,7 @@ describe("toggleTag", () => {
   });
 
   it("moves a Task to its new Groups in a Grouped Filter", () => {
-    deleteFavorites();
+    deleteFilters();
     model.add("a", { tags: ["x"] });
     model.add("other", { tags: ["y"] });
     model.addFilter("Grouped", "*", "@x @y");

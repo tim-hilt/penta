@@ -3524,7 +3524,6 @@ mod tests {
             store.delete_filter(&gone.id).unwrap();
             std::thread::sleep(std::time::Duration::from_millis(1100));
             let other = tablet.store();
-            other.set_favorite(&work.id, true).unwrap();
             other
                 .edit_filter(&gone.id, "Gone for good", "@gone", "")
                 .unwrap();
@@ -3538,7 +3537,6 @@ mod tests {
             for device in [&phone, &tablet] {
                 assert_eq!(device.filter_titles(), ["Job", "Home"]);
                 let listed = device.store().filters().unwrap();
-                assert!(listed[0].favorite);
                 assert_eq!(listed[1].query, "@home & !@wait");
             }
         }

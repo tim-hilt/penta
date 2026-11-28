@@ -91,7 +91,6 @@ export interface Filter {
   title: string;
   /** As the user typed it. */
   query: string;
-  favorite: boolean;
   sort: Sort;
   /** The Tags its Tasks are split by, as typed: `@work @private`; empty if it isn't Grouped. */
   groupBy: string;
@@ -482,11 +481,6 @@ export class TasksModel {
     this.apply(() => this.files.store.deleteFilter(filter.id));
   }
 
-  /** Marks a Filter as a Favorite, which gives it an entry in the bar, or unmarks it. */
-  setFavorite(filter: Filter, favorite: boolean): void {
-    this.apply(() => this.files.store.setFavorite(filter.id, favorite));
-  }
-
   /** Moves a Filter before `before` in the Filters list, or, with none, to its end. */
   moveFilter(filter: Filter, before: Filter | undefined): void {
     this.apply(() => this.files.store.moveFilter(filter.id, before?.id));
@@ -700,7 +694,6 @@ export class TasksModel {
         id: row.id,
         title: row.title,
         query: row.query,
-        favorite: row.favorite,
         sort: { key: row.sortKey, direction: row.sortDirection ?? undefined },
         groupBy: row.groupBy,
         matches: row.matches,

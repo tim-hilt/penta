@@ -73,7 +73,7 @@ import XCTest
         drawARectangle()
         app.buttons["back-to-gallery"].tap()
         openTab("Tasks")
-        XCTAssertTrue(app.buttons["add-filter"].waitForExistence(timeout: 10))  // no Favorites: the Filters list
+        XCTAssertTrue(app.buttons["add-filter"].waitForExistence(timeout: 10))  // the Filters list
 
         openDrawings()
 

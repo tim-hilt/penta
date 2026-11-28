@@ -55,7 +55,6 @@ title: …
 query: "@work & !@backlog"
 group-by: work private
 sort: priority ascending
-favorite: true
 position: 0
 updated: …
 places:

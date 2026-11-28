@@ -52,7 +52,7 @@ mod tests {
             format!("places:\n{lines}")
         };
         format!(
-            "---\nid: aaaaaaaaaaaa\ntitle: {title}\nquery: {query}\nfavorite: false\nposition: 1\n{places}updated: {updated}\n---\n"
+            "---\nid: aaaaaaaaaaaa\ntitle: {title}\nquery: {query}\nposition: 1\n{places}updated: {updated}\n---\n"
         )
         .into_bytes()
     }
@@ -219,10 +219,22 @@ mod tests {
     }
 
     #[test]
+    fn a_file_with_the_retired_favorite_field_merges() {
+        let old = |updated| {
+            let text = String::from_utf8(filter("Work", "@work", &[], updated)).unwrap();
+            text.replace("position:", "favorite: true\nposition:")
+                .into_bytes()
+        };
+        let file = merged(Some(&old(T0)), &old(T1), &old(T2));
+        assert_eq!(file.scalar("title"), Some("Work"));
+        assert_eq!(file.scalar("favorite"), Some("true"));
+    }
+
+    #[test]
     fn the_sort_merges_as_one_field_by_the_newer_update() {
         let with_sort = |sort: &str, updated| {
             let text = String::from_utf8(filter("Work", "@work", &[], updated)).unwrap();
-            text.replace("favorite:", &format!("sort: {sort}\nfavorite:"))
+            text.replace("position:", &format!("sort: {sort}\nposition:"))
                 .into_bytes()
         };
         let base = filter("Work", "@work", &[], T0);
@@ -239,7 +251,7 @@ mod tests {
     fn group_by_merges_as_one_field_by_the_newer_update() {
         let with_group_by = |tags: &str, updated| {
             let text = String::from_utf8(filter("Work", "@work", &[], updated)).unwrap();
-            text.replace("favorite:", &format!("group-by: {tags}\nfavorite:"))
+            text.replace("position:", &format!("group-by: {tags}\nposition:"))
                 .into_bytes()
         };
         let base = filter("Work", "@work", &[], T0);
