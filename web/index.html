@@ -2415,6 +2415,76 @@
       .shell-settings {
         margin-top: auto;
       }
+      /* The Tasks section: its "+" and fold toggle sit on the Tasks link's row. */
+      .shell-entry {
+        position: relative;
+      }
+      .tasks-sidebar-actions {
+        position: absolute;
+        top: 0;
+        right: 4px;
+        height: 44px;
+        display: flex;
+        align-items: center;
+      }
+      .tasks-sidebar-new,
+      .tasks-sidebar-fold {
+        width: 28px;
+        height: 28px;
+        padding: 0;
+        border: 0;
+        border-radius: 6px;
+        background: none;
+        color: inherit;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        cursor: pointer;
+      }
+      .tasks-sidebar-new {
+        opacity: 0;
+      }
+      .shell-entry:hover .tasks-sidebar-new,
+      .shell-entry.selected .tasks-sidebar-new,
+      .tasks-sidebar-new:focus-visible {
+        opacity: 1;
+      }
+      .tasks-sidebar-rows {
+        margin: 0;
+        padding: 0 0 4px 36px;
+        list-style: none;
+      }
+      .tasks-sidebar-row {
+        width: 100%;
+        min-height: 36px;
+        padding: 0 8px;
+        border: 0;
+        border-radius: 8px;
+        background: none;
+        color: inherit;
+        font: inherit;
+        text-align: left;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        cursor: pointer;
+      }
+      .tasks-sidebar-row[aria-current] {
+        background: var(--checked-fill);
+        color: var(--checked-ink);
+      }
+      .tasks-sidebar-title {
+        flex: 1;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .tasks-sidebar-count {
+        font-size: 0.875rem;
+        font-variant-numeric: tabular-nums;
+        opacity: 0.65;
+      }
       .shell-menu {
         display: none;
       }
@@ -2450,6 +2520,10 @@
         /* Clears the sidebar button: where a Context's content starts. */
         .shell {
           --shell-top: calc(max(4px, env(safe-area-inset-top)) + 48px);
+        }
+        /* Phone widths keep the Filters list as Tasks' home. */
+        .shell-section {
+          display: none;
         }
         .shell-bar {
           display: none;

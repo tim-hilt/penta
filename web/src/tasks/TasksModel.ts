@@ -463,9 +463,13 @@ export class TasksModel {
     this.apply(() => this.files.store.setSort(filter.id, key, direction));
   }
 
-  /** Creates a Filter at the end of the Filters list. False, creating nothing, if the Title is empty or the Query can't be read. */
+  /** Creates a Filter at the end of the Filters list and shows it. False, creating nothing, if the Title is empty or the Query can't be read. */
   addFilter(title: string, query: string, groupBy = ""): boolean {
-    return this.apply(() => this.files.store.createFilter(title, query, groupBy).free());
+    return this.apply(() => {
+      const created = this.files.store.createFilter(title, query, groupBy);
+      this.shownList = { kind: "filter", id: created.id };
+      created.free();
+    });
   }
 
   /** Changes a Filter's Title, Query and Group by (`@work @private`). False, changing nothing, if `addFilter` would refuse them. */

@@ -1024,6 +1024,14 @@ describe("Filters", () => {
     });
   });
 
+  it("selects the Filter it created, and stays where it was when it refuses", () => {
+    model.addFilter("Work", "@work");
+    expect(model.list).toEqual({ kind: "filter", id: model.filters[0].id });
+    model.list = { kind: "filters" };
+    model.addFilter("Bad", "@work &");
+    expect(model.list).toEqual({ kind: "filters" });
+  });
+
   it("allows two Filters of one Title", () => {
     expect(model.addFilter("Work", "@a")).toBe(true);
     expect(model.addFilter("Work", "@b")).toBe(true);

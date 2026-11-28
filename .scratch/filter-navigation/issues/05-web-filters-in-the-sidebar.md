@@ -7,10 +7,10 @@ Spec: .scratch/filter-navigation/spec.md
 
 **Blocked by:** 04
 
-**Status:** ready-for-agent
+**Status:** in-review
 
-- [ ] Sidebar Tasks section with "Filters" row, Filters in order, counts (none at 0), fold toggle starting unfolded
-- [ ] "+" on hover or while Tasks is selected; toolbar "+" on the Filters list
-- [ ] Row menu: New Filter…, Edit, Delete
-- [ ] Saving selects the new Filter; model test covers it
-- [ ] Browser tests: the section lists Filters with counts and folds; New Filter from the "+" selects it
+- [x] Sidebar Tasks section with "Filters" row, Filters in order, counts (none at 0), fold toggle starting unfolded
+- [x] "+" on hover or while Tasks is selected; toolbar "+" on the Filters list
+- [x] Row menu: New Filter…, Edit, Delete
+- [x] Saving selects the new Filter; model test covers it
+- [x] Browser tests: the section lists Filters with counts and folds; New Filter from the "+" selects it

@@ -29,6 +29,7 @@ import { NotesView } from "./notes/NotesView";
 import { Shell } from "./shell/Shell";
 import { TaskFiles } from "./tasks/TaskFiles";
 import { TasksModel } from "./tasks/TasksModel";
+import { TasksSidebar } from "./tasks/TasksSidebar";
 import { TasksView } from "./tasks/TasksView";
 
 /**
@@ -80,10 +81,12 @@ export async function startApp(
       close: () => navigation.closeItem(),
     }).element,
   );
+  const sidebar = new TasksSidebar(tasks, navigation, shell.section("tasks"));
   // A list the user opens gets its own History entry and address.
   const listShown = tasks.onChange;
   tasks.onChange = () => {
     listShown();
+    sidebar.update();
     if (!tasks.editing) navigation.showList(tasks.list);
   };
   const noteFiles = await NoteFiles.open(storage);
@@ -165,6 +168,7 @@ export async function startApp(
   // Tasks list and the Bookmarks list, and an Item ID the Device does not have is dropped from the address.
   const followAddress = () => {
     shell.update();
+    sidebar.update();
     const { selected, item } = navigation;
     const task = selected === "tasks" ? item : undefined;
     const drawing = selected === "drawings" ? item : undefined;

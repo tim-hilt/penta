@@ -19,6 +19,7 @@ describe("the Tasks Context's Filters list", () => {
     const navigation = new Navigation(browserHistory(window), localStorage);
     const model = new TasksModel(await TaskFiles.open(new MemoryStorage()));
     model.addFilter("Work", "@work");
+    model.list = { kind: "filters" };
     const noPlaces = { open: () => {}, back: () => {}, close: () => {} };
     const view = new TasksView(model, noPlaces);
     document.body.append(view.element);

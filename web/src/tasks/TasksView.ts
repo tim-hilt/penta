@@ -1,7 +1,7 @@
 import { Closing, Direction, FilterSortKey, sortKeys } from "../core/Core";
 import { button, make, onNewKey } from "../Dom";
-import { filterDialog, deleteFilterDialog } from "./FilterDialogs";
-import { filterRows } from "./FiltersList";
+import { filterDialog } from "./FilterDialogs";
+import { filterMenuItems, filterRows } from "./FiltersList";
 import { RowDrag } from "./RowDrag";
 import { RowMenu, type RowMenuItem } from "./RowMenu";
 import { tagLabel } from "./TagLabel";
@@ -179,12 +179,8 @@ export class TasksView {
     const { model, element } = this;
     return filterRows(
       model.filters,
-      {
-        open: (filter) => (model.list = { kind: "filter", id: filter.id }),
-        favorite: (filter) => model.setFavorite(filter, !filter.favorite),
-        edit: (filter) => filterDialog(model, element, filter),
-        remove: (filter) => deleteFilterDialog(model, element, filter),
-      },
+      (filter) => (model.list = { kind: "filter", id: filter.id }),
+      (filter) => filterMenuItems(model, element, filter, () => filterDialog(model, element)),
       this.menu,
       this.filterDrag,
     );

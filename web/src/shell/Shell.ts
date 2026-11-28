@@ -37,7 +37,7 @@ const gearIcon = icon(
 );
 
 /**
- * The web app's frame: the five Contexts as a sidebar with Settings pinned to
+ * The web app's frame: the five Contexts as a sidebar (a Context may add a section under its link) with Settings pinned to
  * its bottom. At phone widths (a CSS media query, see index.html) the sidebar
  * is hidden until the button at the top left of the Contexts opens it full
  * screen; picking a Context or Settings closes it. Settings is a page that
@@ -53,6 +53,8 @@ export class Shell {
   private readonly links = new Map<Context, HTMLAnchorElement>();
   private readonly gear: HTMLButtonElement;
   private readonly panes = new Map<Context, HTMLElement>();
+  private readonly entries = new Map<Context, HTMLElement>();
+  private readonly sections = new Map<Context, HTMLElement>();
 
   constructor(
     private readonly navigation: Navigation,
@@ -91,7 +93,15 @@ export class Shell {
         navigation.select(context);
       });
       this.links.set(context, link);
-      bar.append(link);
+      // Under its link, a Context may show a section of its own (phone widths hide it).
+      const section = document.createElement("div");
+      section.className = "shell-section";
+      const entry = document.createElement("div");
+      entry.className = "shell-entry";
+      entry.append(link, section);
+      this.entries.set(context, entry);
+      this.sections.set(context, section);
+      bar.append(entry);
 
       const pane = document.createElement("section");
       pane.className = "shell-pane";
@@ -122,6 +132,11 @@ export class Shell {
     return this.panes.get(context)!;
   }
 
+  /** Where a Context puts a section of its own in the sidebar, under its link; its entry is `.selected` while the Context is. */
+  section(context: Context): HTMLElement {
+    return this.sections.get(context)!;
+  }
+
   /** Shows Settings or the selected Context. */
   update(): void {
     const inSettings = this.navigation.settings !== undefined;
@@ -129,6 +144,7 @@ export class Shell {
       const selected = !inSettings && context === this.navigation.selected;
       this.panes.get(context)!.hidden = !selected;
       this.markCurrent(this.links.get(context)!, selected);
+      this.entries.get(context)!.classList.toggle("selected", selected);
     }
     this.markCurrent(this.gear, inSettings);
     this.settings.update();
