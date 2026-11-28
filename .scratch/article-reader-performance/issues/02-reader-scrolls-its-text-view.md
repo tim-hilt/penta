@@ -14,11 +14,11 @@ The 680 pt reading width and the margin stay. Offset↔point lookups lay out onl
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** in-review
 
-- [ ] Hosted view test, on a generated long Article (thousands of linked paragraphs), following `ReaderEPUBViewTests`: opening lays out only part of the text
-- [ ] Same test, with a generous time budget as in `CanvasRendererTests`: opening and restoring Reading Progress near the end stay within it
-- [ ] Hosted view test: Reading Progress saved after scrolling far down reopens at the same line
-- [ ] Hosted view test: a tap on a Highlight far down opens its popover over it
-- [ ] Checked by eye with `make screenshot` on mac, ipad and iphone; the reading width and margins are unchanged
-- [ ] `make check` passes
+- [x] Hosted view test, on a generated long Article (thousands of linked paragraphs), following `ReaderEPUBViewTests`: opening lays out only part of the text
+- [x] Same test, with a generous time budget as in `CanvasRendererTests`: opening and restoring Reading Progress near the end stay within it
+- [x] Hosted view test: Reading Progress saved after scrolling far down reopens at the same line
+- [x] Hosted view test: a tap on a Highlight far down opens its popover over it
+- [x] Checked by eye with `make screenshot` on mac, ipad and iphone; the reading width and margins are unchanged (iphone, ipad; the Mac screenshot could not capture a window)
+- [x] `make check` passes

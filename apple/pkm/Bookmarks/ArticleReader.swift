@@ -7,6 +7,7 @@ import SwiftUI
 /// offers Highlight, in the Default Highlight Color, and Comment, on the spot; a tap on either opens
 /// the Books' popover to recolor, comment on or remove it. Find (the magnifier, ⌘F on the Mac) is
 /// Article Search: a bar at the bottom marks every match in the Article and Jumps between them.
+/// The text view scrolls itself, so only the text on screen and near it is laid out and drawn.
 struct ArticleReader: View {
     @Environment(BookmarksModel.self) private var model
     @Environment(LibraryModel.self) private var library
@@ -14,8 +15,7 @@ struct ArticleReader: View {
     @Environment(\.scenePhase) private var scenePhase
     let id: String
 
-    @State private var position = ScrollPosition()
-    @State private var spot = ReadingSpot()
+    @State private var layout = ArticleLayout()
     @State private var isImmersive = false
     @State private var markdown: String?
     @State private var markup = ArticleMarkup(highlights: [], pageComments: [])
@@ -29,34 +29,25 @@ struct ArticleReader: View {
     private var bookmark: Bookmark? { model.bookmarks.first { $0.id == id } }
 
     var body: some View {
-        ScrollView {
+        Group {
             if let markdown {
+                // The text scrolls under the bars, so the view fills the screen.
                 ArticleText(
-                    markdown: markdown, layout: spot.layout,
+                    id: id, markdown: markdown, layout: layout,
                     images: ImageSource(add: { _ in nil }, read: { model.image($0, of: id) }),
                     markup: markup, found: isFinding ? FoundText(ranges: matches, current: current) : FoundText(),
-                    actions: MarkupActions(highlight: highlight, comment: comment, tap: tapped)
+                    actions: MarkupActions(highlight: highlight, comment: comment, tap: tapped, rest: saveProgress)
                 )
-                .frame(maxWidth: 680)
+                .ignoresSafeArea(.container, edges: .vertical)
                 .popover(item: $editing, attachmentAnchor: .rect(.rect(editing?.rect ?? .zero))) { edit in
                     popover(edit)
                 }
-                .padding(ReadingSpot.margin)
-                .frame(maxWidth: .infinity)
-                // Taps beside the text; those on it come from the text view.
-                .background(Color.clear.contentShape(Rectangle()).onTapGesture { isImmersive.toggle() })
             }
         }
-        .scrollPosition($position)
-        .onScrollGeometryChange(for: ReadingSpot.Sample.self, of: ReadingSpot.Sample.init) { _, sample in
-            spot.sample = sample
-            if let y = spot.restoreY() { position.scrollTo(y: y) }
-        }
-        .onScrollPhaseChange { _, phase in if phase == .idle { saveProgress() } }
         .onAppear {
             markdown = bookmark.flatMap(model.article(of:))
             markup = model.markup(of: id)
-            spot.reopen(at: bookmark?.progress.map { Int($0.offset) })
+            layout.open(at: bookmark?.progress.map { Int($0.offset) })
             if let launched = model.launchFind {
                 model.launchFind = nil
                 query = launched
@@ -120,11 +111,11 @@ struct ArticleReader: View {
 
     private func scroll(toMatch index: Int) {
         guard matches.indices.contains(index) else { return }
-        position.scrollTo(y: spot.y(ofOffset: matches[index].location))
+        layout.scroll(toOffset: matches[index].location, below: 40)
     }
 
     private func saveProgress() {
-        guard let offset = spot.offsetToSave() else { return }
+        guard let offset = layout.offsetToSave() else { return }
         model.saveProgress(id: id, offset: offset)
     }
 
@@ -147,20 +138,23 @@ struct ArticleReader: View {
     /// A tap at `point` in the text: on Markup it opens it, elsewhere it is Immersive Mode's.
     private func tapped(at point: CGPoint) {
         let length = markdown?.utf16.count ?? 0
-        if let offset = spot.layout.offset(at: point), let target = markup.target(at: offset, length: length),
+        let offset = layout.offset(at: point)
+        if let offset, let target = markup.target(at: offset, length: length),
             let range = markup.range(of: target, length: length)
         {
             open(target, over: range)
         } else {
-            #if os(iOS)
-                isImmersive.toggle()
+            #if os(macOS)
+                // Clicks on the text are for selecting it; those beside it are Immersive Mode's.
+                guard offset == nil else { return }
             #endif
+            isImmersive.toggle()
         }
     }
 
     private func open(_ target: MarkupTarget, over range: NSRange, startsEditing: Bool = false) {
         editing = MarkupEdit(
-            target: target, rect: spot.layout.rect(of: range) ?? .zero, startsEditing: startsEditing)
+            target: target, rect: layout.rect(of: range).map(layout.visible) ?? .zero, startsEditing: startsEditing)
     }
 
     @ViewBuilder private func popover(_ edit: MarkupEdit) -> some View {
@@ -256,99 +250,93 @@ private struct FindBar: View {
     }
 }
 
-/// What the text view reports: a selection to Highlight, a spot to Comment on, a tap.
+/// What the text view reports: a selection to Highlight, a spot to Comment on, a tap (at a point
+/// of the view), scrolling coming to rest.
 struct MarkupActions {
     let highlight: (NSRange) -> Void
     let comment: (Int) -> Void
     let tap: (CGPoint) -> Void
+    let rest: () -> Void
 }
 
-/// Where the Reader is in its Article, between the scroll view's points and the Article's UTF-16
-/// offsets (Bookmarks ADR-0002). Not observed: scrolling must not redraw the Reader.
+/// Where the Reader is in its Article: between the text view's points and the Article's UTF-16
+/// offsets (Bookmarks ADR-0002), and what of the Article it still has to scroll to. Looking an offset
+/// up lays out the text only up to it, never the whole Article. Not observed: scrolling must not
+/// redraw the Reader.
 @MainActor
-private final class ReadingSpot {
-    /// Space around the Article inside the scroll view.
+final class ArticleLayout {
+    /// Space around the Article inside the text view.
     static let margin: CGFloat = 16
+    /// The width of the text; a wider view is margin on both sides.
+    static let readingWidth: CGFloat = 680
 
-    /// What of the scroll view the mapping needs.
-    struct Sample: Equatable {
-        /// The content's point at the top of what is visible, below the bars.
-        var visibleY: CGFloat
-        /// How far the scroll view's own offset runs ahead of `visibleY`.
-        var insetTop: CGFloat
-
-        init() {
-            visibleY = 0
-            insetTop = 0
-        }
-
-        init(_ geometry: ScrollGeometry) {
-            visibleY = geometry.contentOffset.y + geometry.contentInsets.top
-            insetTop = geometry.contentInsets.top
-        }
+    /// The space left and right of the text in a view `width` wide.
+    static func sideInset(forWidth width: CGFloat) -> CGFloat {
+        max(margin, (width - readingWidth) / 2)
     }
 
-    let layout = ArticleLayout()
-    var sample = Sample()
+    weak var manager: NSTextLayoutManager?
+    #if canImport(UIKit)
+        fileprivate weak var textView: ArticleTextView?
+    #else
+        weak var scrollView: NSScrollView?
+    #endif
     /// The offset to scroll to once the text is laid out; nil when there is none or it was reached.
     private var pending: Int?
     private var saved: Int?
+    /// The restored Reading Progress, and how many more times to check that it stays at the top.
+    private var settling: (offset: Int, passes: Int)?
 
-    func reopen(at offset: Int?) {
+    /// Reopens where Reading Progress was left: the line at `offset` ends up at the top, as soon as
+    /// the text is in a view that has a size.
+    func open(at offset: Int?) {
         pending = offset
         saved = offset
     }
 
-    /// The scroll offset that shows the pending Reading Progress at the top, once the text is
-    /// laid out; nil if there is nothing to scroll to or it is not yet.
-    func restoreY() -> CGFloat? {
-        guard let offset = pending, layout.isLaidOut else { return nil }
-        pending = nil
-        return y(ofOffset: offset)
-    }
-
-    /// The scroll offset that shows the line holding the UTF-16 `offset` at the top, a little below the bars.
-    func y(ofOffset offset: Int) -> CGFloat {
-        max(0, layout.y(ofOffset: offset) + Self.margin - sample.insetTop - 40)
+    /// Scrolls to the pending Reading Progress if the view is ready for it. The text keeps being laid
+    /// out around it, which moves lines; the next few calls put it back.
+    func restoreIfReady() {
+        if let offset = pending, hasText, hasSize {
+            pending = nil
+            scroll(toOffset: offset)
+            settling = (offset, 3)
+        } else if let (offset, passes) = settling {
+            settling = passes > 1 ? (offset, passes - 1) : nil
+            if abs(visibleTop - (y(ofOffset: offset) + origin.y)) > 1 { scroll(toOffset: offset) }
+        }
     }
 
     /// The offset at the top of the view if it moved since it was last saved; nil while a restore
     /// is pending, so that reopening never overwrites where the user was.
     func offsetToSave() -> Int? {
-        guard pending == nil, layout.isLaidOut else { return nil }
-        let offset = layout.offset(atY: sample.visibleY - Self.margin)
+        guard let offset = topOffset() else { return nil }
         defer { saved = offset }
         return offset == saved ? nil : offset
     }
-}
 
-/// The text layout of the Article, to find where an offset is and which offset is where.
-@MainActor
-final class ArticleLayout {
-    weak var manager: NSTextLayoutManager?
-
-    var isLaidOut: Bool {
-        guard let manager else { return false }
-        return manager.offset(from: manager.documentRange.location, to: manager.documentRange.endLocation) > 0
+    /// The UTF-16 offset of the line at the top of what is visible, below the bars; nil while the
+    /// text is not shown or Reading Progress is yet to be restored.
+    func topOffset() -> Int? {
+        guard pending == nil, hasText else { return nil }
+        return offset(atY: visibleTop - origin.y)
     }
 
-    /// The UTF-16 offset of the line at `y` in the text, the last line for a `y` below it.
-    func offset(atY y: CGFloat) -> Int {
-        guard let manager else { return 0 }
-        manager.ensureLayout(for: manager.documentRange)
-        let start = manager.documentRange.location
-        guard let fragment = manager.textLayoutFragment(for: CGPoint(x: 0, y: max(0, y))) else {
-            return y > 0 ? manager.offset(from: start, to: manager.documentRange.endLocation) : 0
-        }
-        let local = y - fragment.layoutFragmentFrame.minY
-        let line = fragment.textLineFragments.last { $0.typographicBounds.minY <= local }
-        return manager.offset(from: start, to: fragment.rangeInElement.location) + (line?.characterRange.location ?? 0)
+    /// Scrolls so that the line holding the UTF-16 `offset` is at the top, `gap` below the bars;
+    /// near the end of the Article, so that its last line is at the bottom.
+    func scroll(toOffset offset: Int, below gap: CGFloat = 0) {
+        let y = y(ofOffset: offset)
+        layOut(downTo: y + visibleHeight, from: offset)
+        let end = (manager?.usageBoundsForTextContainer.maxY ?? 0) + 2 * origin.y
+        // The first line shows with the margin above it.
+        let top = y + origin.y - gap
+        setVisibleTop(top <= origin.y ? 0 : min(top, end - visibleHeight))
     }
 
-    /// The UTF-16 offset of the character under `point`; nil where there is no text.
+    /// The UTF-16 offset of the character under `point` of the view's content; nil where there is no text.
     func offset(at point: CGPoint) -> Int? {
         guard let manager else { return nil }
-        manager.ensureLayout(for: manager.documentRange)
+        let point = CGPoint(x: point.x - origin.x, y: point.y - origin.y)
         guard let fragment = manager.textLayoutFragment(for: point) else { return nil }
         let frame = fragment.layoutFragmentFrame
         let local = CGPoint(x: point.x - frame.minX, y: point.y - frame.minY)
@@ -358,19 +346,22 @@ final class ArticleLayout {
         return start + line.characterIndex(for: local)
     }
 
-    /// Where the first line of the UTF-16 `range` is drawn.
+    /// Where the first line of the UTF-16 `range` is drawn, in the view's content points.
     func rect(of range: NSRange) -> CGRect? {
-        guard let manager,
-            let start = manager.location(manager.documentRange.location, offsetBy: range.location),
-            let end = manager.location(start, offsetBy: range.length),
-            let text = NSTextRange(location: start, end: end)
-        else { return nil }
+        guard let manager, let text = textRange(of: range) else { return nil }
+        layOut(through: text.endLocation)
         var found: CGRect?
         manager.enumerateTextSegments(in: text, type: .standard, options: []) { _, frame, _, _ in
             found = frame
             return false
         }
-        return found
+        return found?.offsetBy(dx: origin.x, dy: origin.y)
+    }
+
+    /// `rect`, a rect of the view's content, as it is placed in the view's visible area, which is
+    /// where a popover over it is anchored.
+    func visible(_ rect: CGRect) -> CGRect {
+        rect.offsetBy(dx: -scrolled.x, dy: -scrolled.y)
     }
 
     /// Marks the UTF-16 `ranges` (in order) as Article Search matches, the one at `current` stronger,
@@ -391,23 +382,104 @@ final class ArticleLayout {
         }
     }
 
-    /// Where in the text the line holding the UTF-16 `offset` starts.
-    func y(ofOffset offset: Int) -> CGFloat {
-        guard let manager else { return 0 }
-        manager.ensureLayout(for: manager.documentRange)
-        guard let location = manager.location(manager.documentRange.location, offsetBy: offset),
-            let fragment = manager.textLayoutFragment(for: location)
+    /// Where in the text container the line holding the UTF-16 `offset` starts.
+    private func y(ofOffset offset: Int) -> CGFloat {
+        guard let manager, let location = manager.location(manager.documentRange.location, offsetBy: offset)
         else { return 0 }
+        layOut(through: location)
+        guard let fragment = manager.textLayoutFragment(for: location) else { return 0 }
         let local = manager.offset(from: fragment.rangeInElement.location, to: location)
         let line = fragment.textLineFragments.last { $0.characterRange.location <= local }
         return fragment.layoutFragmentFrame.minY + (line?.typographicBounds.minY ?? 0)
     }
+
+    /// The UTF-16 offset of the line at `y` in the text container, the last line for a `y` below it.
+    private func offset(atY y: CGFloat) -> Int {
+        guard let manager else { return 0 }
+        let start = manager.documentRange.location
+        guard let fragment = manager.textLayoutFragment(for: CGPoint(x: 0, y: max(0, y))) else {
+            return y > 0 ? manager.offset(from: start, to: manager.documentRange.endLocation) : 0
+        }
+        let local = y - fragment.layoutFragmentFrame.minY
+        let line = fragment.textLineFragments.last { $0.typographicBounds.minY <= local }
+        return manager.offset(from: start, to: fragment.rangeInElement.location) + (line?.characterRange.location ?? 0)
+    }
+
+    private func textRange(of range: NSRange) -> NSTextRange? {
+        guard let manager, let start = manager.location(manager.documentRange.location, offsetBy: range.location),
+            let end = manager.location(start, offsetBy: range.length)
+        else { return nil }
+        return NSTextRange(location: start, end: end)
+    }
+
+    /// Lays out the text from its start through `location`: positions below it stay unknown.
+    private func layOut(through location: NSTextLocation) {
+        guard let manager, let upTo = NSTextRange(location: manager.documentRange.location, end: location)
+        else { return }
+        manager.ensureLayout(for: upTo)
+    }
+
+    private var hasText: Bool {
+        ((manager?.textContentManager as? NSTextContentStorage)?.textStorage?.length ?? 0) > 0
+    }
+
+    /// Lays out the text from the UTF-16 `offset` on until a line ends at `y` in the text container, or the text does.
+    private func layOut(downTo y: CGFloat, from offset: Int) {
+        guard let manager, let start = manager.location(manager.documentRange.location, offsetBy: offset) else {
+            return
+        }
+        manager.enumerateTextLayoutFragments(from: start, options: .ensuresLayout) { $0.layoutFragmentFrame.maxY < y }
+    }
+
+    #if canImport(UIKit)
+        private var hasSize: Bool { (textView?.bounds.width ?? 0) > 0 }
+        /// The content's point where the text container starts.
+        private var origin: CGPoint {
+            guard let textView else { return .zero }
+            return CGPoint(x: textView.textContainerInset.left, y: textView.textContainerInset.top)
+        }
+        private var scrolled: CGPoint { textView?.contentOffset ?? .zero }
+        /// The content's point at the top of what is visible, below the bars.
+        private var visibleTop: CGFloat {
+            guard let textView else { return 0 }
+            return textView.contentOffset.y + textView.contentInset.top
+        }
+        private var visibleHeight: CGFloat {
+            guard let textView else { return 0 }
+            return textView.bounds.height - textView.contentInset.top - textView.contentInset.bottom
+        }
+        private func setVisibleTop(_ y: CGFloat) {
+            textView?.scroll(toVisibleTop: y)
+        }
+    #else
+        private var textView: NSTextView? { scrollView?.documentView as? NSTextView }
+        private var hasSize: Bool { (scrollView?.contentView.bounds.width ?? 0) > 0 }
+        private var origin: CGPoint { textView?.textContainerOrigin ?? .zero }
+        private var scrolled: CGPoint { scrollView?.contentView.bounds.origin ?? .zero }
+        private var visibleTop: CGFloat {
+            guard let scrollView else { return 0 }
+            return scrollView.contentView.bounds.origin.y + scrollView.contentInsets.top
+        }
+        private var visibleHeight: CGFloat {
+            guard let scrollView else { return 0 }
+            return scrollView.contentView.bounds.height - scrollView.contentInsets.top - scrollView.contentInsets.bottom
+        }
+        private func setVisibleTop(_ y: CGFloat) {
+            guard let scrollView else { return }
+            scrollView.contentView.scroll(to: CGPoint(x: 0, y: y - scrollView.contentInsets.top))
+            scrollView.reflectScrolledClipView(scrollView.contentView)
+        }
+    #endif
 }
 
-/// Markdown drawn as the Reader shows it: a TextKit 2 text view that can be selected from but not
-/// edited, as high as its text. Images are drawn from the kept files, so offline too. Highlights are
-/// background colors over the styled text, a Comment's spot is dotted underneath.
-@MainActor private struct ArticleText {
+/// Markdown drawn as the Reader shows it: a TextKit 2 text view that scrolls itself, so only the
+/// text near the screen is laid out, and can be selected from but not edited. Images are drawn from
+/// the kept files, so offline too. Highlights are background colors over the styled text, a
+/// Comment's spot is dotted underneath. The text is laid out `ArticleLayout.readingWidth` wide at
+/// most, centered, with `ArticleLayout.margin` around it.
+@MainActor struct ArticleText {
+    /// The Article; the text is set when this changes.
+    let id: String
     let markdown: String
     let layout: ArticleLayout
     let images: ImageSource
@@ -420,6 +492,8 @@ final class ArticleLayout {
         let display = MarkerDisplay()
         let attachments: ImageAttachments
         var actions: MarkupActions
+        /// The Article that is set as the text.
+        var shown: String?
         /// The Markup that is drawn.
         var painted: ArticleMarkup?
         /// The Article Search matches that are marked.
@@ -432,9 +506,15 @@ final class ArticleLayout {
 
     func makeCoordinator() -> Coordinator { Coordinator(images, actions) }
 
-    /// Styles the text, then draws the Markup over it, unless both are as they were.
-    func update(_ storage: NSTextStorage, textChanged: Bool, _ coordinator: Coordinator) {
+    /// Sets the text if the Article is another one, styles it and draws the Markup over it unless
+    /// both are as they were. Returns whether the text was set.
+    func update(_ storage: NSTextStorage, setText: (String) -> Void, _ coordinator: Coordinator) -> Bool {
         coordinator.actions = actions
+        let textChanged = coordinator.shown != id
+        if textChanged {
+            setText(markdown)
+            coordinator.shown = id
+        }
         if textChanged || coordinator.painted != markup {
             MarkdownStyler.style(storage, caret: nil, images: coordinator.attachments)
             paint(storage)
@@ -445,6 +525,7 @@ final class ArticleLayout {
             layout.mark(found.ranges, current: found.current)
             coordinator.marked = found
         }
+        return textChanged
     }
 
     private func paint(_ storage: NSTextStorage) {
@@ -476,36 +557,65 @@ extension PlatformColor {
 }
 
 #if canImport(UIKit)
+    /// A text view that keeps the text in the reading width and restores Reading Progress once it has a size.
+    private final class ArticleTextView: UITextView {
+        weak var articleLayout: ArticleLayout?
+
+        /// Until it is scrolled, the Article stays at its top, below the bars, as they come and go
+        /// and as the text is set.
+        private var hasScrolled = false
+
+        /// Scrolls so that the content's `y` is at the top of what is visible, below the bars.
+        func scroll(toVisibleTop y: CGFloat) {
+            hasScrolled = true
+            setContentOffset(CGPoint(x: contentOffset.x, y: y - contentInset.top), animated: false)
+        }
+
+        override func layoutSubviews() {
+            let safe = safeAreaInsets
+            let side = ArticleLayout.sideInset(forWidth: bounds.width - safe.left - safe.right)
+            let insets = UIEdgeInsets(
+                top: ArticleLayout.margin, left: safe.left + side, bottom: ArticleLayout.margin,
+                right: safe.right + side)
+            if textContainerInset != insets { textContainerInset = insets }
+            let bars = UIEdgeInsets(top: safe.top, left: 0, bottom: safe.bottom, right: 0)
+            if contentInset != bars { contentInset = bars }
+            if isDragging || isDecelerating { hasScrolled = true }
+            super.layoutSubviews()
+            if !hasScrolled && contentOffset.y != -bars.top { contentOffset.y = -bars.top }
+            articleLayout?.restoreIfReady()
+        }
+    }
+
     extension ArticleText: UIViewRepresentable {
         func makeUIView(context: Context) -> UITextView {
-            let view = UITextView(usingTextLayoutManager: true)
+            let view = ArticleTextView(usingTextLayoutManager: true)
             (view.textLayoutManager?.textContentManager as? NSTextContentStorage)?.delegate =
                 context.coordinator.display
             view.delegate = context.coordinator
             view.isEditable = false
-            view.isScrollEnabled = false
             view.backgroundColor = .clear
-            view.textContainerInset = .zero
+            view.contentInsetAdjustmentBehavior = .never
             view.textContainer.lineFragmentPadding = 0
             let tap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.tapped))
             tap.cancelsTouchesInView = false
             tap.delegate = context.coordinator
             view.addGestureRecognizer(tap)
+            view.articleLayout = layout
             layout.manager = view.textLayoutManager
+            layout.textView = view
             return view
         }
 
-        func updateUIView(_ view: UITextView, context: Context) {
-            let changed = view.text != markdown
-            if changed { view.text = markdown }
-            update(view.textStorage, textChanged: changed, context.coordinator)
+        /// All the room there is: a scrolling text view has no size of its own.
+        func sizeThatFits(_ proposal: ProposedViewSize, uiView: UITextView, context: Context) -> CGSize? {
+            proposal.replacingUnspecifiedDimensions()
         }
 
-        func sizeThatFits(_ proposal: ProposedViewSize, uiView: UITextView, context: Context) -> CGSize? {
-            let width = proposal.width ?? 320
-            return CGSize(
-                width: width, height: uiView.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height
-            )
+        func updateUIView(_ view: UITextView, context: Context) {
+            if update(view.textStorage, setText: { view.text = $0 }, context.coordinator) {
+                view.setNeedsLayout()  // Reading Progress is restored once laid out
+            }
         }
     }
 
@@ -528,6 +638,12 @@ extension PlatformColor {
             return UIMenu(children: [highlight, comment] + suggestedActions)
         }
 
+        func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) { actions.rest() }
+
+        func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) {
+            if !decelerate { actions.rest() }
+        }
+
         @objc func tapped(_ tap: UITapGestureRecognizer) {
             actions.tap(tap.location(in: tap.view))
         }
@@ -537,37 +653,58 @@ extension PlatformColor {
         { true }
     }
 #else
+    /// A scroll view that keeps the text in the reading width and restores Reading Progress once it has a size.
+    private final class ArticleScrollView: NSScrollView {
+        weak var articleLayout: ArticleLayout?
+
+        override func layout() {
+            let side = ArticleLayout.sideInset(forWidth: bounds.width)
+            let inset = NSSize(width: side, height: ArticleLayout.margin)
+            if let text = documentView as? NSTextView, text.textContainerInset != inset {
+                text.textContainerInset = inset
+            }
+            super.layout()
+            articleLayout?.restoreIfReady()
+        }
+    }
+
     extension ArticleText: NSViewRepresentable {
-        func makeNSView(context: Context) -> NSTextView {
+        func makeNSView(context: Context) -> NSScrollView {
             let view = NSTextView(usingTextLayoutManager: true)
             (view.textLayoutManager?.textContentManager as? NSTextContentStorage)?.delegate =
                 context.coordinator.display
             view.delegate = context.coordinator
             view.isEditable = false
             view.drawsBackground = false
-            view.isVerticallyResizable = false
-            view.isHorizontallyResizable = false
-            view.textContainerInset = .zero
+            view.isVerticallyResizable = true
+            view.autoresizingMask = .width
+            view.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
             view.textContainer?.lineFragmentPadding = 0
             view.textContainer?.widthTracksTextView = true
             view.addGestureRecognizer(
                 NSClickGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.clicked)))
+            let scroll = ArticleScrollView()
+            scroll.documentView = view
+            scroll.hasVerticalScroller = true
+            scroll.drawsBackground = false
+            scroll.articleLayout = layout
+            NotificationCenter.default.addObserver(
+                context.coordinator, selector: #selector(Coordinator.scrollEnded),
+                name: NSScrollView.didEndLiveScrollNotification, object: scroll)
             layout.manager = view.textLayoutManager
-            return view
+            layout.scrollView = scroll
+            return scroll
         }
 
-        func updateNSView(_ view: NSTextView, context: Context) {
-            let changed = view.string != markdown
-            if changed { view.string = markdown }
-            if let storage = view.textStorage { update(storage, textChanged: changed, context.coordinator) }
+        func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSScrollView, context: Context) -> CGSize? {
+            proposal.replacingUnspecifiedDimensions()
         }
 
-        func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSTextView, context: Context) -> CGSize? {
-            let width = proposal.width ?? 320
-            nsView.textContainer?.size = CGSize(width: width, height: .greatestFiniteMagnitude)
-            guard let layout = nsView.textLayoutManager else { return nil }
-            layout.ensureLayout(for: layout.documentRange)
-            return CGSize(width: width, height: layout.usageBoundsForTextContainer.height)
+        func updateNSView(_ scroll: NSScrollView, context: Context) {
+            guard let view = scroll.documentView as? NSTextView, let storage = view.textStorage else { return }
+            if update(storage, setText: { view.string = $0 }, context.coordinator) {
+                scroll.needsLayout = true  // Reading Progress is restored once laid out
+            }
         }
     }
 
@@ -602,6 +739,8 @@ extension PlatformColor {
             view.setSelectedRange(NSRange(location: range.location, length: 0))
             actions.comment(range.location)
         }
+
+        @objc func scrollEnded(_ note: Notification) { actions.rest() }
 
         @objc func clicked(_ click: NSClickGestureRecognizer) {
             actions.tap(click.location(in: click.view))
