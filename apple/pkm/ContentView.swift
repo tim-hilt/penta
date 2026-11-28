@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// The single window: the five Contexts as tabs (a tab bar on an iPhone, which
-/// an iPad and a Mac can turn into a sidebar), each with its own stack of
+/// The single window: the five Contexts as tabs (a tab bar on an iPhone, a sidebar on an iPad
+/// and a Mac, whose Tasks section lists the Filters), each with its own stack of
 /// pushed screens; or, while a Drawing or a Book is open, that alone. On
 /// iPhone and iPad Settings is a sheet over the tabs.
 struct ContentView: View {
@@ -86,21 +86,69 @@ extension View {
 
 extension ContentView {
     private var tabs: some View {
-        @Bindable var navigation = navigation
-        return TabView(selection: $navigation.selected) {
-            ForEach(AppContext.allCases) { context in
-                Tab(value: context) {
+        let isStacked = sizeClass == .compact
+        let selection = Binding(
+            get: { TabDestination(selected: navigation.selected, list: tasks.list, isStacked: isStacked) },
+            set: { $0.select(in: navigation, tasks: tasks) })
+        return TabView(selection: selection) {
+            // Tasks: one tab in the tab bar, a section of the Filters list and its Filters in the sidebar.
+            #if os(iOS)
+                Tab(value: TabDestination.context(.tasks)) {
+                    tasksStack
+                } label: {
+                    AppContext.tasks.label
+                }
+                .defaultVisibility(.hidden, for: .sidebar)
+            #endif
+            // Not in a stack: the tab bar of a phone would show them (`defaultVisibility` doesn't hide them there).
+            if !isStacked {
+                TabSection {
+                    Tab("Filters", systemImage: "line.3.horizontal.decrease", value: TabDestination.filters) {
+                        if selection.wrappedValue == .filters { tasksStack }
+                    }
+                    #if os(iOS)
+                        .defaultVisibility(.hidden, for: .tabBar)
+                    #endif
+                    ForEach(tasks.filters) { filter in
+                        Tab(
+                            filter.title, systemImage: "line.3.horizontal.decrease",
+                            value: TabDestination.filter(filter.id)
+                        ) {
+                            if selection.wrappedValue == .filter(filter.id) {
+                                NavigationStack { FilterTasksView(id: filter.id) }
+                            }
+                        }
+                        // Nothing at 0.
+                        .badge(Int(filter.matches))
+                        #if os(iOS)
+                            .defaultVisibility(.hidden, for: .tabBar)
+                        #endif
+                    }
+                } header: {
+                    AppContext.tasks.label
+                }
+            }
+            ForEach(AppContext.allCases.filter { $0 != .tasks }) { context in
+                Tab(value: TabDestination.context(context)) {
                     NavigationStack(path: path(of: context)) { root(of: context) }
                 } label: {
                     context.label
                 }
             }
         }
+        #if os(iOS)
+            .defaultAdaptableTabBarPlacement(.sidebar)
+        #endif
         .tabViewStyle(.sidebarAdaptable)
         #if os(iOS)
             .tabBarMinimizeBehavior(.onScrollDown)
             .addButtonAccessory()
         #endif
+    }
+
+    /// Tasks' first screen, the Filters list, with the Filter shown pushed on it.
+    private var tasksStack: some View {
+        NavigationStack(path: path(of: .tasks)) { root(of: .tasks) }
     }
 
     /// What is pushed over the Context's first screen: Tasks and, where the editor doesn't fit

@@ -24,21 +24,47 @@ struct TasksView: View {
                 .toolbar { SettingsToolbarItem() }
             #endif
             .navigationDestination(for: String.self) { id in
-                TaskListView(emptyText: "No Open Tasks match.")
-                    .addButton("New Task", identifier: "add-task", isCovered: isTaskSheetShown) { isAdding = true }
-                    .navigationTitle(model.title(of: .filter(id)))
-                    .toolbar {
-                        ToolbarItem { SortMenu() }
-                        #if os(iOS)
-                            SettingsToolbarItem()
-                        #endif
-                    }
-                    #if os(iOS)
-                        .navigationBarTitleDisplayMode(.inline)
-                    #endif
+                FilterScreen(id: id, isAdding: $isAdding, isCovered: isTaskSheetShown)
             }
             .taskSheets(isAdding: $isAdding, isInFront: true)
             .sheet(isPresented: $isAddingFilter) { FilterSheet() }
+    }
+}
+
+/// A Filter's Tasks with the "+", its Title and the Sort menu, over the Filters list or, in the
+/// sidebar, alone (`FilterTasksView`).
+private struct FilterScreen: View {
+    @Environment(TasksModel.self) private var model
+    let id: String
+    @Binding var isAdding: Bool
+    let isCovered: Bool
+
+    var body: some View {
+        TaskListView(emptyText: "No Open Tasks match.")
+            .addButton("New Task", identifier: "add-task", isCovered: isCovered) { isAdding = true }
+            .navigationTitle(model.title(of: .filter(id)))
+            .toolbar {
+                ToolbarItem { SortMenu() }
+                #if os(iOS)
+                    SettingsToolbarItem()
+                #endif
+            }
+            #if os(iOS)
+                .navigationBarTitleDisplayMode(.inline)
+            #endif
+    }
+}
+
+/// The Filter selected in the sidebar: its Tasks, with their own sheets; there is no Filters list
+/// under it to go back to.
+struct FilterTasksView: View {
+    @Environment(TasksModel.self) private var model
+    let id: String
+    @State private var isAdding = false
+
+    var body: some View {
+        FilterScreen(id: id, isAdding: $isAdding, isCovered: isAdding || !model.editing.isEmpty)
+            .taskSheets(isAdding: $isAdding, isInFront: true)
     }
 }
 

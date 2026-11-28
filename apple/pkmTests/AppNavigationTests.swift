@@ -222,4 +222,28 @@ extension AppNavigationTests {
         #expect(links.navigation.selected == .bookmarks)
         #expect(bookmarks.detailsID == nil && bookmarks.openID == nil)
     }
+
+    @Test func theSidebarSelectsTheShownListOfTasksButAStackOnlyTheContext() {
+        #expect(TabDestination(selected: .tasks, list: .filters, isStacked: false) == .filters)
+        #expect(TabDestination(selected: .tasks, list: .filter("a"), isStacked: false) == .filter("a"))
+        #expect(TabDestination(selected: .tasks, list: .filter("a"), isStacked: true) == .context(.tasks))
+        #expect(TabDestination(selected: .notes, list: .filter("a"), isStacked: false) == .context(.notes))
+    }
+
+    @Test func pickingARowShowsItsListInTasksAndAContextLeavesTheListAlone() throws {
+        let navigation = AppNavigation(remembering: nil)
+        let tasks = TasksModel(
+            store: try TaskStore.withFilters(
+                root: FileManager.default.temporaryDirectory
+                    .appending(path: "tab-\(UUID().uuidString)").path))
+        let filter = tasks.filters[1].id
+        navigation.selected = .notes
+        TabDestination.filter(filter).select(in: navigation, tasks: tasks)
+        #expect(navigation.selected == .tasks && tasks.list == .filter(filter))
+        TabDestination.filters.select(in: navigation, tasks: tasks)
+        #expect(tasks.list == .filters)
+        TabDestination.filter(filter).select(in: navigation, tasks: tasks)
+        TabDestination.context(.books).select(in: navigation, tasks: tasks)
+        #expect(navigation.selected == .books && tasks.list == .filter(filter))
+    }
 }

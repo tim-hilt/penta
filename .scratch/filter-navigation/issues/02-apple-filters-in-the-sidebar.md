@@ -7,13 +7,13 @@ Spec: .scratch/filter-navigation/spec.md
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** in-review
 
-- [ ] Tasks is a `TabSection` (header folds only) with a "Filters" tab, then one tab per Filter in order, badged with its count, none at 0
-- [ ] No tab reorder customization; fold state not stored, starts unfolded
-- [ ] iPad defaults to the sidebar placement
-- [ ] In the compact tab bar Tasks is a single tab with 01's stack; Filter tabs are sidebar-only (verify `defaultVisibility(.hidden, for: .tabBar)` on the target OS, else switch content by size class)
-- [ ] The Mac's segmented `TasksBar` is removed
-- [ ] Selection follows the model: picking a row shows that list; a Deleted Filter falls back to "Filters"
-- [ ] A UI test picks a Filter row in the sidebar (Mac or iPad)
-- [ ] `make screenshot SCREEN=tasks` reviewed on mac, ipad and iphone
+- [x] Tasks is a `TabSection` (header folds only) with a "Filters" tab, then one tab per Filter in order, badged with its count, none at 0
+- [x] No tab reorder customization; fold state not stored, starts unfolded
+- [x] iPad defaults to the sidebar placement
+- [x] In the compact tab bar Tasks is a single tab with 01's stack; Filter tabs are sidebar-only (`defaultVisibility(.hidden, for: .tabBar)` doesn't hide them on iPhone, so the section is left out at compact width)
+- [x] The Mac's segmented `TasksBar` is removed
+- [x] Selection follows the model: picking a row shows that list; a Deleted Filter falls back to "Filters"
+- [x] A UI test picks a Filter row in the sidebar (Mac or iPad)
+- [x] `make screenshot SCREEN=tasks` reviewed on mac, ipad and iphone

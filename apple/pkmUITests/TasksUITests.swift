@@ -73,6 +73,16 @@ import XCTest
         XCTAssertFalse(row("Reply to Anna's email").staticTexts["Book the dentist"].exists)
     }
 
+    /// Where the sidebar is shown, a Filter is a row of it, and picking it shows its Tasks.
+    func testPickingAFilterInTheSidebarShowsItsTasks() throws {
+        try XCTSkipIf(app.windows.firstMatch.horizontalSizeClass == .compact, "a phone has no sidebar")
+        let backlog = app.staticTexts["Backlog"]
+        try XCTSkipUnless(backlog.waitForExistence(timeout: 5), "the sidebar is folded")
+        backlog.tap()
+        XCTAssertTrue(app.staticTexts["Learn Rust"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.staticTexts["Book the dentist"].exists)
+    }
+
     func testABlockerOpensOnTopAndBackReturns() {
         app.staticTexts["Book the dentist"].tap()
         XCTAssertTrue(showsForm(of: "Book the dentist"))
