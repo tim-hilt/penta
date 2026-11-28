@@ -32,6 +32,12 @@ export const settingsPages = ["main", "tags", "cloud-backing"] as const;
 export type SettingsPage = (typeof settingsPages)[number];
 
 const lastContextKey = "lastContext";
+const lastListKey = "lastTasksList";
+
+/** The list as `remembered` keeps it: `filters` or `filter:<id>`. */
+function storedList(list: ListAddress): string {
+  return list.kind === "filters" ? "filters" : `filter:${list.id}`;
+}
 
 /** Where a path points: a Settings page, or a Context and, in Tasks, Drawings and Bookmarks, the Item ID after it. */
 type Place = { settings: SettingsPage } | { context: Context; item?: string; list?: ListAddress };
@@ -109,9 +115,10 @@ export class Navigation {
   /** Shows `context`, as a new History entry; with an Item open, its Context shows its list again. */
   select(context: Context): void {
     if (context === this.selected && this.item === undefined && this.settings === undefined) return;
-    this.history.push(`/${context}`);
+    const place = this.withLastList({ context });
+    this.history.push(pathOf(place));
     this.forgetPushed();
-    this.show({ context });
+    this.show(place);
     this.onChange();
   }
 
@@ -131,6 +138,7 @@ export class Navigation {
     this.history.push(pathOf({ context: "tasks", list }));
     this.forgetPushed();
     this.list = list;
+    this.remembered.setItem(lastListKey, storedList(list));
   }
 
   /** Gives the current entry the address of the Tasks list `list`, without a new entry. */
@@ -138,6 +146,7 @@ export class Navigation {
     if (this.selected !== "tasks" || this.settings || this.item !== undefined) return;
     this.history.replace(pathOf({ context: "tasks", list }));
     this.list = list;
+    this.remembered.setItem(lastListKey, storedList(list));
   }
 
   /** Opens the Item `item` of the selected Context, as a new History entry, on top of the one open. */
@@ -173,9 +182,22 @@ export class Navigation {
 
   /** Takes the place of the current entry, which is rewritten to a path that is one if it is not. */
   private follow(): void {
-    const place = placeAt(this.history.path) ?? { context: this.lastContext() };
+    const place = this.withLastList(placeAt(this.history.path) ?? { context: this.lastContext() });
     if (this.history.path !== pathOf(place)) this.history.replace(pathOf(place));
     this.show(place);
+  }
+
+  /** `/tasks` names no list: it is the one this browser showed last, else the Filters list. */
+  private withLastList(place: Place): Place {
+    if ("settings" in place || place.context !== "tasks" || place.item || place.list) return place;
+    return { ...place, list: this.lastList() };
+  }
+
+  private lastList(): ListAddress {
+    const stored = this.remembered.getItem(lastListKey);
+    return stored?.startsWith("filter:")
+      ? { kind: "filter", id: stored.slice("filter:".length) }
+      : { kind: "filters" };
   }
 
   private forgetPushed(): void {
@@ -196,6 +218,7 @@ export class Navigation {
     this.item = place.item;
     this.list = place.list;
     this.remembered.setItem(lastContextKey, place.context);
+    if (place.list) this.remembered.setItem(lastListKey, storedList(place.list));
   }
 
   private lastContext(): Context {

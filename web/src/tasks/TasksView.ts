@@ -27,19 +27,13 @@ const plusGlyph = `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" s
  * shows how many of its Subtasks are Open, a Subtask its Parent's Title,
  * before the Tags; rows are dragged to reorder, or onto another to become its
  * Subtask. A row opens the edit view; its
- * menu (right click, long press) Rejects. The Filters entry of
- * the bar lists the Favorites, each a Filter, and the Filters, with how many Tasks each matches; opening one shows
- * its Tasks as rows, under its Title, with a Sort menu in the toolbar above them. A port of the Swift
+ * menu (right click, long press) Rejects. The Filters list is the Context's
+ * home, with how many Tasks each Filter matches; opening one shows its Tasks as
+ * rows, under a "‹ Filters" link and its Title, with a Sort menu in the toolbar above them. A port of the Swift
  * `TasksView`, in native elements.
  */
 export class TasksView {
   readonly element = make("main", "tasks");
-  private readonly switch = make("div", "tasks-switch");
-  /** The bar as last built, to build it again only when its entries changed. */
-  private barKey = "";
-  /** The bar's entry last checked. */
-  private checkedKey = "";
-  private switchButtons: { list: TasksList; choose: HTMLButtonElement }[] = [];
   private readonly filterHeader = make("div", "tasks-filter-header");
   private readonly sort = button("tasks-sort", "", () => this.showSortMenu());
   private readonly toolbar = make("div", "tasks-toolbar", [this.sort]);
@@ -60,8 +54,6 @@ export class TasksView {
     private readonly model: TasksModel,
     private readonly places: TaskPlaces,
   ) {
-    this.switch.setAttribute("role", "radiogroup");
-    this.switch.setAttribute("aria-label", "List");
     onNewKey(this.element, () => this.createNew());
     this.create.innerHTML = plusGlyph;
     this.sort.innerHTML = sortGlyph;
@@ -82,14 +74,7 @@ export class TasksView {
     ]);
     this.scroll = scroll;
     this.filterDrag.attachEnd(scroll);
-    this.element.append(
-      make("header", "tasks-header", [this.switch]),
-      scroll,
-      this.failure,
-      this.toast,
-      this.create,
-      this.menu.element,
-    );
+    this.element.append(scroll, this.failure, this.toast, this.create, this.menu.element);
     model.onChange = () => this.update();
     this.update();
   }
@@ -98,7 +83,6 @@ export class TasksView {
   update(): void {
     const { model } = this;
     const { list } = model;
-    this.showBar();
     this.menu.hide();
     this.showList(list);
     this.showToast();
@@ -107,32 +91,6 @@ export class TasksView {
     this.showEditor();
     this.placeToast();
     this.editor?.refresh();
-  }
-
-  /** The bar's entries, the one that shows the list checked and scrolled into view. */
-  private showBar(): void {
-    const { model } = this;
-    const entries = model.bar;
-    const key = JSON.stringify(entries);
-    const current = JSON.stringify(model.barEntry);
-    // Scrolled only when it changed, not on every update.
-    const scroll = key !== this.barKey || current !== this.checkedKey;
-    this.checkedKey = current;
-    if (key !== this.barKey) {
-      this.barKey = key;
-      this.switchButtons = entries.map(({ title, list }) => {
-        const choose = button("tasks-switch-button", title, () => (model.list = list));
-        choose.setAttribute("role", "radio");
-        return { list, choose };
-      });
-      this.switch.replaceChildren(...this.switchButtons.map(({ choose }) => choose));
-    }
-    for (const { list, choose } of this.switchButtons) {
-      const checked = JSON.stringify(list) === current;
-      choose.setAttribute("aria-checked", String(checked));
-      // The bar scrolls sideways when the entries don't fit.
-      if (checked && scroll) choose.scrollIntoView({ inline: "center", block: "nearest" });
-    }
   }
 
   /** "+" and the "n" key: a new Filter in the Filters list, a new Task elsewhere. */
@@ -149,11 +107,16 @@ export class TasksView {
     this.create.setAttribute("aria-label", label);
     this.create.title = label;
     this.list.setAttribute("aria-label", filters ? "Filters" : "Tasks");
-    // A Favorite is reached from the bar, any other Filter from the Filters list (the bar's Filters entry leads back).
-    const opened = model.barEntry.kind === "filters" ? model.filter : undefined;
+    // A Filter is reached from the Filters list, which its "‹ Filters" link leads back to.
+    const opened = model.filter;
     this.filterHeader.hidden = opened === undefined;
     this.filterHeader.replaceChildren(
-      ...(opened ? [make("h2", "tasks-filter-title", [opened.title])] : []),
+      ...(opened
+        ? [
+            button("tasks-back", "‹ Filters", () => (model.list = { kind: "filters" })),
+            make("h2", "tasks-filter-title", [opened.title]),
+          ]
+        : []),
     );
     this.toolbar.hidden = filters;
     const rows = filters ? this.filterList() : this.taskList();

@@ -7,11 +7,11 @@ Spec: .scratch/filter-navigation/spec.md
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** in-review
 
-- [ ] The web Tasks model has no bar and no "first Favorite" fallback; launch, Deleted fallback and link home match 01
-- [ ] `/tasks` resolves to the last list, else `/tasks/filters`; `Navigation.test.ts` covers it
-- [ ] A Filter shows a "‹ Filters" link; opening a Filter pushes a history entry so the browser's back returns
-- [ ] The top Filter bar is removed
-- [ ] `TasksModel.test.ts` cases for the bar and Favorites start are replaced
-- [ ] A browser test: Filters list → Filter → back link returns
+- [x] The web Tasks model has no bar and no "first Favorite" fallback; launch, Deleted fallback and link home match 01
+- [x] `/tasks` resolves to the last list, else `/tasks/filters`; `Navigation.test.ts` covers it
+- [x] A Filter shows a "‹ Filters" link; opening a Filter pushes a history entry so the browser's back returns
+- [x] The top Filter bar is removed
+- [x] `TasksModel.test.ts` cases for the bar and Favorites start are replaced
+- [x] A browser test: Filters list → Filter → back link returns

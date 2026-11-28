@@ -1,5 +1,5 @@
-// Usage: [SCREEN=filters|filter|favorites|notes|bookmarks|article] [SCHEME=dark] node scripts/screenshot.mjs [out.png] [url-path]
-// SCREEN=filters shows the Filters list, SCREEN=filter one Filter's Tasks, SCREEN=favorites the Filters list with many Favorites, over
+// Usage: [SCREEN=filters|filter|notes|bookmarks|article] [SCHEME=dark] node scripts/screenshot.mjs [out.png] [url-path]
+// SCREEN=filters shows the Filters list, SCREEN=filter one Filter's Tasks, over
 // Tasks and Filters it first makes through the UI. SCREEN=notes shows Notes it makes so, the last one open.
 // SCREEN=bookmarks shows Bookmarks it Saves through the UI from pages it serves in place of the server's fetch script, SCREEN=article the Reader over the first. SCHEME=dark emulates Dark mode.
 // Serves nothing itself: expects the dev server on $PORT (default 3000).
@@ -47,10 +47,9 @@ try {
   page.on("pageerror", (error) => console.error(`[page error] ${error.message}`));
   await page.goto(`http://localhost:${port}${path}`);
   await page.waitForSelector(".shell, .unsupported");
-  if (screen === "filters" || screen === "filter" || screen === "favorites") {
+  if (screen === "filters" || screen === "filter") {
     await seedFilters(page, screen === "filter");
   }
-  if (screen === "favorites") await seedFavorites(page);
   if (screen === "notes") await seedNotes(page);
   if (bookmarks) await seedBookmarks(page, screen === "article");
   await page.waitForTimeout(1500);
@@ -68,7 +67,6 @@ async function seedFilters(page, opensFilter) {
     await page.click(".tasks-confirm");
     await page.keyboard.press("Escape");
   }
-  await page.click(".tasks-switch-button:has-text('Filters')");
   for (const [title, query] of [
     ["Work", "@work"],
     ["Home or Garden", "@Home | @garden"],
@@ -85,20 +83,6 @@ async function seedFilters(page, opensFilter) {
     }
   }
   if (opensFilter) await page.click(".task-open:has-text('Work')");
-}
-
-/** Adds Filters and marks them all as Favorites through the rows' menu, so that the bar overflows. */
-async function seedFavorites(page) {
-  for (const title of ["Reading list", "Errands", "Side project"]) {
-    await page.click(".tasks-new");
-    await page.fill("input[aria-label=Title]", title);
-    await page.type("input[aria-label=Query]", "@home");
-    await page.click(".tasks-confirm");
-  }
-  for (const title of ["Work", "Home or Garden", "Reading list", "Errands", "Side project"]) {
-    await page.click(`.task-open:has-text('${title}')`, { button: "right" });
-    await page.click("[role=menuitem]:has-text('Favorite')");
-  }
 }
 
 /** Writes Notes through the UI; the last stays open. */

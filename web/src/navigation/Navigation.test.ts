@@ -60,7 +60,7 @@ describe("Navigation", () => {
   it("redirects / to Tasks on the first visit, without a History entry", () => {
     const { navigation, history } = open("/");
     expect(navigation.selected).toBe("tasks");
-    expect(history.entries).toEqual(["/tasks"]);
+    expect(history.entries).toEqual(["/tasks/filters"]);
   });
 
   it("redirects / to the last Context", () => {
@@ -74,7 +74,7 @@ describe("Navigation", () => {
   it("replaces an unknown path with the last Context", () => {
     const { navigation, history } = open("/nowhere/at/all");
     expect(navigation.selected).toBe("tasks");
-    expect(history.entries).toEqual(["/tasks"]);
+    expect(history.entries).toEqual(["/tasks/filters"]);
   });
 
   it("opens the Item of a path, keeping the path", () => {
@@ -100,7 +100,7 @@ describe("Navigation", () => {
 
   it("replaces a path below a Context without an Item list, or with a deeper path, by the Context's own", () => {
     expect(open("/books/abc").history.path).toBe("/books");
-    expect(open("/tasks/abc/def").history.path).toBe("/tasks");
+    expect(open("/tasks/abc/def").history.path).toBe("/tasks/filters");
     expect(open("/drawings/abc/def").history.path).toBe("/drawings");
     expect(open("/drawings/").history.path).toBe("/drawings");
   });
@@ -150,9 +150,13 @@ describe("Navigation", () => {
     const { navigation, history } = open("/tasks");
     navigation.openItem("aaaaaaaaaaaa");
     navigation.openItem("bbbbbbbbbbbb");
-    expect(history.entries).toEqual(["/tasks", "/tasks/aaaaaaaaaaaa", "/tasks/bbbbbbbbbbbb"]);
+    expect(history.entries).toEqual([
+      "/tasks/filters",
+      "/tasks/aaaaaaaaaaaa",
+      "/tasks/bbbbbbbbbbbb",
+    ]);
     navigation.closeItem();
-    expect(history.path).toBe("/tasks");
+    expect(history.path).toBe("/tasks/filters");
     expect(navigation.item).toBeUndefined();
   });
 
@@ -163,7 +167,7 @@ describe("Navigation", () => {
     navigation.back();
     expect(navigation.item).toBe("aaaaaaaaaaaa");
     navigation.closeItem();
-    expect(history.path).toBe("/tasks");
+    expect(history.path).toBe("/tasks/filters");
   });
 
   it("closes Items on top of one opened by a link by replacing the current entry", () => {
@@ -224,7 +228,7 @@ describe("Navigation", () => {
     navigation.onChange = () => changes++;
     navigation.select("books");
     navigation.select("drawings");
-    expect(history.entries).toEqual(["/tasks", "/books", "/drawings"]);
+    expect(history.entries).toEqual(["/tasks/filters", "/books", "/drawings"]);
     expect(navigation.selected).toBe("drawings");
     expect(changes).toBe(2);
   });
@@ -234,7 +238,7 @@ describe("Navigation", () => {
     let changes = 0;
     navigation.onChange = () => changes++;
     navigation.select("tasks");
-    expect(history.entries).toEqual(["/tasks"]);
+    expect(history.entries).toEqual(["/tasks/filters"]);
     expect(changes).toBe(0);
   });
 
@@ -357,5 +361,31 @@ describe("Navigation", () => {
     const { navigation, history } = open("/tasks");
     navigation.settleList({ kind: "filter", id: "abc" });
     expect(history.entries).toEqual(["/tasks/filter/abc"]);
+  });
+
+  describe("/tasks", () => {
+    it("opens the Filters list on a browser with no last list", () => {
+      const { navigation, history } = open("/tasks");
+      expect(navigation.list).toEqual({ kind: "filters" });
+      expect(history.entries).toEqual(["/tasks/filters"]);
+    });
+
+    it("opens the list this browser showed last", () => {
+      const storage = new FakeStorage();
+      open("/tasks/filter/abc", storage);
+      const again = open("/tasks", storage);
+      expect(again.navigation.list).toEqual({ kind: "filter", id: "abc" });
+      expect(again.history.entries).toEqual(["/tasks/filter/abc"]);
+      open("/tasks/filters", storage);
+      expect(open("/tasks", storage).navigation.list).toEqual({ kind: "filters" });
+    });
+
+    it("is what selecting Tasks shows, the last list", () => {
+      const { navigation, history } = open("/tasks/filter/abc");
+      navigation.select("notes");
+      navigation.select("tasks");
+      expect(navigation.list).toEqual({ kind: "filter", id: "abc" });
+      expect(history.path).toBe("/tasks/filter/abc");
+    });
   });
 });

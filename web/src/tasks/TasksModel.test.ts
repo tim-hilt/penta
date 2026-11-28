@@ -33,6 +33,7 @@ beforeEach(async () => {
   }
   await files.save();
   model = new TasksModel(files);
+  model.list = { kind: "filter", id: model.filters[0].id };
 });
 
 /** Starts a Filters test from none: the others start with the Favorites All Tasks, Active and Backlog. */
@@ -42,9 +43,10 @@ const titles = () => model.tasks.map((task) => task.title);
 const first = () => model.tasks[0];
 
 describe("the Tasks list", () => {
-  it("starts on the first Favorite, empty", () => {
-    expect(model.list).toEqual({ kind: "filter", id: model.filters[0].id });
-    expect(model.tasks).toEqual([]);
+  it("starts on the Filters list, with no Tasks", async () => {
+    const fresh = new TasksModel(await TaskFiles.open(storage));
+    expect(fresh.list).toEqual({ kind: "filters" });
+    expect(fresh.tasks).toEqual([]);
   });
 
   it("adds a Task with Priority 4 and no Tags", () => {
@@ -337,6 +339,7 @@ describe("the Tasks list", () => {
     });
     await model.saved();
     const reopened = new TasksModel(await TaskFiles.open(storage));
+    reopened.list = { kind: "filter", id: reopened.filters[0].id };
     expect(reopened.tasks[0]).toMatchObject({
       title: "Buy milk",
       priority: 2,
@@ -356,7 +359,11 @@ describe("Done, Reject and Revert", () => {
   beforeEach(() => vi.useFakeTimers());
   afterEach(() => vi.useRealTimers());
 
-  const reopened = async () => new TasksModel(await TaskFiles.open(storage));
+  const reopened = async () => {
+    const again = new TasksModel(await TaskFiles.open(storage));
+    again.list = { kind: "filter", id: again.filters[0].id };
+    return again;
+  };
 
   it("keeps a Done Task in place, marked, with a toast", () => {
     model.add("a");
@@ -589,20 +596,23 @@ describe("opening a Task by its id", () => {
     expect(model.editing).toBeUndefined();
   });
 
-  it("shows the first Favorite over a Filter that doesn't hold the Task", () => {
-    model.add("Later");
+  it("shows the first Filter in order that holds the Task, over one that doesn't", () => {
+    model.add("Later", { tags: ["backlog"] });
     const { id } = first();
     model.list = { kind: "filters" };
+    model.openLinked(id);
+    expect(model.list).toEqual({ kind: "filter", id: model.filters[0].id });
+    model.list = { kind: "filter", id: model.filters[1].id }; // !@backlog
+    model.openLinked(undefined);
     model.openLinked(id);
     expect(model.list).toEqual({ kind: "filter", id: model.filters[0].id });
     expect(model.editing?.id).toBe(id);
   });
 
-  it("shows the first Favorite for an unknown id", () => {
+  it("shows the Filters list for an unknown id", () => {
     model.add("Later");
-    model.list = { kind: "filters" };
     model.openLinked("unknown");
-    expect(model.list).toEqual({ kind: "filter", id: model.filters[0].id });
+    expect(model.list).toEqual({ kind: "filters" });
     expect(model.editing).toBeUndefined();
   });
 
@@ -1177,65 +1187,12 @@ describe("Filters", () => {
     expect(titles()).toEqual([]);
   });
 
-  it("offers the Favorites in the Filters' order, then Filters", () => {
-    expect(model.bar.map((e) => e.title)).toEqual(["Filters"]);
-    for (const title of ["A", "B", "C"]) model.addFilter(title, "@a");
-    model.setFavorite(filter("C"), true);
-    model.setFavorite(filter("A"), true);
-    expect(model.filter).toBeUndefined();
-    expect(filter("A").favorite).toBe(true);
-    expect(model.bar.map((e) => e.title)).toEqual(["A", "C", "Filters"]);
-    model.moveFilter(filter("C"), filter("A"));
-    expect(model.bar.map((e) => e.title)).toEqual(["C", "A", "Filters"]);
-    model.setFavorite(filter("C"), false);
-    expect(model.bar.map((e) => e.title)).toEqual(["A", "Filters"]);
-  });
-
-  it("puts a Filter that is no Favorite under Filters", () => {
-    model.addFilter("A", "@a");
-    model.list = { kind: "filter", id: filter("A").id };
-    expect(model.barEntry).toEqual({ kind: "filters" });
-    model.setFavorite(filter("A"), true);
-    expect(model.barEntry).toEqual({ kind: "filter", id: filter("A").id });
-    model.list = { kind: "filters" };
-    expect(model.barEntry).toEqual({ kind: "filters" });
-  });
-
   it("saves a Favorite and reads it again", async () => {
     model.addFilter("A", "@a");
     model.setFavorite(filter("A"), true);
     await model.saved();
     const reopened = new TasksModel(await TaskFiles.open(storage));
     expect(reopened.filters[0].favorite).toBe(true);
-  });
-
-  it("opens the Device's last list, and the first Favorite if its Filter is gone", async () => {
-    const values = new Map<string, string>();
-    const device = {
-      getItem: (key: string) => values.get(key) ?? null,
-      setItem: (key: string, value: string) => void values.set(key, value),
-    };
-    const open = async () => new TasksModel(await TaskFiles.open(storage), 5000, device);
-    const first = await open();
-    expect(first.list).toEqual({ kind: "filters" }); // no Favorite
-    first.addFilter("Fav", "*");
-    first.setFavorite(first.filters[0], true);
-    first.addFilter("A", "@a");
-    await first.saved();
-    const id = first.filters.find((f) => f.title === "A")!.id;
-    for (const list of [{ kind: "filters" as const }, { kind: "filter" as const, id }]) {
-      first.list = list;
-      expect((await open()).list).toEqual(list);
-    }
-    first.deleteFilter(first.filters.find((f) => f.title === "A")!);
-    first.list = { kind: "filter", id };
-    expect((await open()).list).toEqual({
-      kind: "filter",
-      id: first.filters[0].id,
-    });
-    // The Filters list when there is no Favorite.
-    first.deleteFilter(first.filters[0]);
-    expect((await open()).list).toEqual({ kind: "filters" });
   });
 
   it("Deletes a Filter after which every Task is as it was", () => {

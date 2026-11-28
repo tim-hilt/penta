@@ -79,30 +79,6 @@ export interface PendingClose {
 /** What the Tasks Context shows: the Filters list, or the Open Tasks a Filter matches. */
 export type TasksList = { kind: "filters" } | { kind: "filter"; id: string };
 
-/** Whether `a` and `b` show the same list. */
-function sameList(a: TasksList, b: TasksList): boolean {
-  return storedList(a) === storedList(b);
-}
-
-/** The list as a Device stores it: `filters` or `filter:<id>` (as on Apple). */
-function storedList(list: TasksList): string {
-  return list.kind === "filters" ? "filters" : `filter:${list.id}`;
-}
-
-function parseList(stored: string | null): TasksList | undefined {
-  if (stored === "filters") return { kind: "filters" };
-  if (stored?.startsWith("filter:")) return { kind: "filter", id: stored.slice("filter:".length) };
-  return undefined;
-}
-
-/** What a Device keeps: the part of `localStorage` the last list uses. */
-export interface DeviceStorage {
-  getItem(key: string): string | null;
-  setItem(key: string, value: string): void;
-}
-
-const lastListKey = "lastTasksList";
-
 /** How a Filter orders its Tasks: by a key, which has a Direction unless it is Manual. */
 export interface Sort {
   key: FilterSortKey;
@@ -175,39 +151,8 @@ export class TasksModel {
   constructor(
     private readonly files: TaskFiles,
     private readonly revertWindow = 5000,
-    private readonly device?: DeviceStorage,
   ) {
     this.reload();
-    // The last list opens again, unless it is a Filter that is gone: then the start list.
-    const last = parseList(device?.getItem(lastListKey) ?? null);
-    const usable = last && (last.kind !== "filter" || this.all.some((f) => f.id === last.id));
-    this.shownList = usable ? last : this.startList;
-    this.reload();
-  }
-
-  /** The Tasks bar's entries: the Favorites in the Filters list's order, Filters. */
-  get bar(): { title: string; list: TasksList }[] {
-    return [
-      ...this.all
-        .filter((f) => f.favorite)
-        .map((f) => ({
-          title: f.title,
-          list: { kind: "filter" as const, id: f.id },
-        })),
-      { title: "Filters", list: { kind: "filters" as const } },
-    ];
-  }
-
-  /** Where a Device with no usable last list starts: the first Favorite, or the Filters list. */
-  private get startList(): TasksList {
-    const favorite = this.all.find((f) => f.favorite);
-    return favorite ? { kind: "filter", id: favorite.id } : { kind: "filters" };
-  }
-
-  /** The bar's entry that shows the list shown: a Filter that isn't a Favorite is under Filters. */
-  get barEntry(): TasksList {
-    const entry = this.bar.find(({ list }) => sameList(list, this.shownList));
-    return entry?.list ?? { kind: "filters" };
   }
 
   /** The list shown. */
@@ -216,15 +161,9 @@ export class TasksModel {
   }
 
   set list(list: TasksList) {
-    this.show(list);
+    this.shownList = list;
     this.reload();
     this.onChange();
-  }
-
-  /** Makes `list` the one shown, which this Device opens on again; read it with `reload`. */
-  private show(list: TasksList): void {
-    this.shownList = list;
-    this.device?.setItem(lastListKey, storedList(list));
   }
 
   /** Every Filter, in the Filters list's order. */
@@ -270,8 +209,8 @@ export class TasksModel {
 
   /**
    * Shows the edit view of the Open Task `id`, over the list shown if it holds
-   * the Task, else over the first Favorite that does; `undefined` shows none.
-   * An unknown or Closed `id` shows the list a Device opens on without a last one.
+   * the Task, else over the first Filter in order that does; `undefined` shows none.
+   * An unknown or Closed `id` shows the Filters list.
    * The `id` on top of the stack stays as it is, and the one below it is popped
    * to; any other starts a stack of its own.
    */
@@ -282,15 +221,13 @@ export class TasksModel {
     if (id !== undefined) {
       const isTask = (task: ListedTask) => task.id === id;
       if (!this.find(id)) {
-        this.show(this.startList);
+        this.shownList = { kind: "filters" };
       } else {
-        const favorites = this.all
-          .filter((f) => f.favorite)
-          .map((f): TasksList => ({ kind: "filter", id: f.id }));
-        const home = [this.shownList, ...favorites].find((list) =>
+        const filters = this.all.map((f): TasksList => ({ kind: "filter", id: f.id }));
+        const home = [this.shownList, ...filters].find((list) =>
           this.read(list).some((group) => group.tasks.some(isTask)),
         );
-        if (home) this.show(home);
+        if (home) this.shownList = home;
         this.stack = [id];
       }
     }
