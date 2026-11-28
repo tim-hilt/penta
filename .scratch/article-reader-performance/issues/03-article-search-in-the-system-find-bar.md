@@ -15,9 +15,9 @@ Removed with it: the hand-made find bar, the Reader's match state and marking, a
 
 **Blocked by:** 02 (The Reader scrolls its text view itself)
 
-**Status:** ready-for-agent
+**Status:** in-review
 
-- [ ] New Bookmarks UI test: `-UITestingFindInArticle` shows the system find bar with a match count, and Next moves the count
-- [ ] Same UI test file: the magnifier opens the find bar
-- [ ] Checked by eye on mac, ipad and iphone
-- [ ] `make check` passes
+- [x] New Bookmarks UI test: `-UITestingFindInArticle` shows the system find bar with a match count, and Next moves the count
+- [x] Same UI test file: the magnifier opens the find bar
+- [ ] Checked by eye on mac, ipad and iphone (ipad and iphone done; mac screenshot fails here: "could not create image from window")
+- [x] `make check` passes

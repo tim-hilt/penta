@@ -251,13 +251,6 @@ final class BookmarksModel {
         reload()
     }
 
-    /// Where `query` is in the Bookmark's Article (Article Search), as UTF-16 ranges of the Markdown
-    /// that `article(of:)` gives, in order; none for a blank query or a Bookmark without an Article.
-    func searchArticle(_ query: String, in id: String) -> [NSRange] {
-        let found = (try? store.searchArticle(id: id, query: query)) ?? []
-        return found.map { NSRange(location: Int($0.start), length: Int($0.end - $0.start)) }
-    }
-
     /// The Markdown of the Bookmark's Article; nil if it has none.
     func article(of bookmark: Bookmark) -> String? {
         bookmark.hasArticle ? try? store.readArticle(id: bookmark.id) : nil

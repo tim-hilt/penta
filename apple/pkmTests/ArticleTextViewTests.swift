@@ -88,7 +88,7 @@ import Testing
         let text = ArticleText(
             id: "article", markdown: Self.article, layout: layout,
             images: ImageSource(add: { _ in nil }, read: { _ in nil }),
-            markup: markup ?? ArticleMarkup(highlights: [], pageComments: []), found: FoundText(),
+            markup: markup ?? ArticleMarkup(highlights: [], pageComments: []),
             actions: MarkupActions(highlight: { _ in }, comment: { _ in }, tap: { _ in }, rest: {}))
         let frame = CGRect(x: 0, y: 0, width: 400, height: 800)
         #if canImport(UIKit)
