@@ -9,6 +9,7 @@ import {
   toolItems,
   toolLockLabel,
 } from "./ToolbarModel";
+import { type PenMode, PenModeButton } from "./PenModeButton";
 
 const svg = (glyph: Glyph) => glyphSvg(glyph, 20);
 const item = (tool: Tool) => toolItems.find((i) => i.tool === tool)!;
@@ -17,12 +18,14 @@ const item = (tool: Tool) => toolItems.find((i) => i.tool === tool)!;
  * The phone toolbar island (Excalidraw's bottom bar): one slot per Tool
  * family, spread over the bar's width; tapping a family's armed Tool again
  * asks to open the family's picker. Tool lock, which has no slot on
- * excalidraw.com's phone bar, is an icon button at the end. A port of the
+ * excalidraw.com's phone bar, is an icon button at the end, after Pen-only
+ * drawing once a pen was used. A port of the
  * Swift `MobileToolBar`.
  */
 export class MobileToolbar {
   readonly element = document.createElement("div");
   private readonly slots: HTMLButtonElement[];
+  private readonly pen: PenModeButton;
   private readonly lock: HTMLButtonElement;
   /** Per slot, the Tool of its family last chosen, so the slot keeps showing it. */
   private readonly lastChosen = new Map<number, Tool>();
@@ -38,6 +41,7 @@ export class MobileToolbar {
       /** The Insert image button was tapped. */
       insertImages(): void;
     },
+    penMode: PenMode,
   ) {
     this.element.className = "mobile-toolbar";
     this.element.setAttribute("role", "toolbar");
@@ -52,6 +56,7 @@ export class MobileToolbar {
         }
       }),
     );
+    this.pen = new PenModeButton(penMode, 20, () => this.handlers.changed());
     this.lock = this.button(toolLockLabel, () => {
       editor.setToolLock(!editor.toolLock());
       this.handlers.changed();
@@ -61,7 +66,7 @@ export class MobileToolbar {
       this.handlers.changed();
     });
     insertImages.innerHTML = svg(insertImageItem.glyph);
-    this.element.replaceChildren(...this.slots, this.lock, insertImages);
+    this.element.replaceChildren(...this.slots, this.pen.element, this.lock, insertImages);
     this.update();
   }
 
@@ -93,6 +98,7 @@ export class MobileToolbar {
       button.setAttribute("aria-pressed", String(armed));
       button.classList.toggle("checked", armed);
     });
+    this.pen.update();
     const locked = this.editor.toolLock();
     this.lock.innerHTML = svg(lockGlyph(locked));
     this.lock.setAttribute("aria-pressed", String(locked));

@@ -8,17 +8,19 @@ import {
   toolItems,
   toolLockLabel,
 } from "./ToolbarModel";
+import { type PenMode, PenModeButton } from "./PenModeButton";
 
 const svg = (glyph: Glyph) => glyphSvg(glyph, 16);
 
 /**
- * The desktop toolbar island, top centre: the Tool lock, then the Tools, as in
- * the native app's `ToolBar`. The core is the source of truth: `update`
+ * The desktop toolbar island, top centre: Pen-only drawing (once a pen was
+ * used), the Tool lock, then the Tools, as in the native app's `ToolBar`. The core is the source of truth: `update`
  * re-reads the Tool and the lock after every event. Buttons are native, so
  * they are labelled and reachable by keyboard; arrow keys move between them.
  */
 export class Toolbar {
   readonly element = document.createElement("div");
+  private readonly pen: PenModeButton;
   private readonly lock: HTMLButtonElement;
   private readonly tools: HTMLButtonElement[];
   private readonly insertImage: HTMLButtonElement;
@@ -29,12 +31,14 @@ export class Toolbar {
     private readonly editor: Editor,
     private readonly onChange: () => void,
     /** Asks the user for images to insert. */
-    insertImages: () => void = () => {},
+    insertImages: () => void,
+    penMode: PenMode,
   ) {
     this.element.className = "toolbar";
     this.element.setAttribute("role", "toolbar");
     this.element.setAttribute("aria-label", "Tools");
 
+    this.pen = new PenModeButton(penMode, 16, onChange);
     this.lock = this.button(toolLockLabel, () => editor.setToolLock(!editor.toolLock()));
     this.tools = toolItems.map(({ tool, name, glyph }) => {
       const button = this.button(name, () => editor.setTool(tool));
@@ -46,13 +50,20 @@ export class Toolbar {
     divider.setAttribute("role", "separator");
     this.insertImage = this.button(insertImageItem.name, insertImages);
     this.insertImage.innerHTML = svg(insertImageItem.glyph);
-    this.element.replaceChildren(this.lock, divider, ...this.tools, this.insertImage);
+    this.element.replaceChildren(
+      this.pen.element,
+      this.lock,
+      divider,
+      ...this.tools,
+      this.insertImage,
+    );
     this.element.addEventListener("keydown", (event) => this.moveFocus(event));
     this.update();
   }
 
-  /** Shows the editor's Tool and Tool lock. */
+  /** Shows Pen-only drawing, the editor's Tool and Tool lock. */
   update(): void {
+    this.pen.update();
     const locked = this.editor.toolLock();
     if (locked !== this.shownLock) {
       this.shownLock = locked;
@@ -72,7 +83,8 @@ export class Toolbar {
   }
 
   private moveFocus(event: KeyboardEvent): void {
-    const buttons = [this.lock, ...this.tools, this.insertImage];
+    const pen = this.pen.element.hidden ? [] : [this.pen.element];
+    const buttons = [...pen, this.lock, ...this.tools, this.insertImage];
     const current = buttons.indexOf(document.activeElement as HTMLButtonElement);
     const target = current < 0 ? undefined : focusTarget(event.key, current, buttons.length);
     if (target === undefined) return;

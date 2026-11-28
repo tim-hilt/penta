@@ -70,6 +70,38 @@ describe("the settings of the main menu", () => {
     next.free();
   });
 
+  it("offers Pen-only drawing in the toolbar once a pen was used, and keeps offering it", () => {
+    const storage = memory();
+    const editor = core.makeEditor();
+    const settings = new DrawingSettings(storage);
+    drag(
+      editor,
+      [
+        [1, 1],
+        [5, 5],
+      ],
+      PointerKind.Finger,
+    );
+    settings.pencilOnlyDrawing(editor);
+    expect(settings.pencilDetected()).toBe(false);
+
+    drag(
+      editor,
+      [
+        [1, 1],
+        [5, 5],
+      ],
+      PointerKind.Pencil,
+    );
+    settings.pencilOnlyDrawing(editor);
+    expect(settings.pencilDetected()).toBe(true);
+
+    settings.setPencilOnlyDrawing(editor, false);
+    expect(settings.pencilDetected()).toBe(true);
+    expect(new DrawingSettings(storage).pencilDetected()).toBe(true);
+    editor.free();
+  });
+
   it("has Show dimensions off until chosen, then keeps it per Device", () => {
     const storage = memory();
     const first = core.makeEditor();

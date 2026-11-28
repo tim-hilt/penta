@@ -3,6 +3,7 @@ import { ActionRow } from "./ActionRow";
 import { type ActionRowItem, ActionRowModel } from "./ActionRowModel";
 import { bottomBarWidth } from "./DrawingLayout";
 import { MobileToolbar } from "./MobileToolbar";
+import type { PenMode } from "./PenModeButton";
 import { PhonePopover } from "./PhonePopover";
 import { PropertyControls } from "./PropertyControls";
 
@@ -33,7 +34,8 @@ export class PhoneChrome {
     private readonly onChange: () => void,
     isDark: () => boolean = () => false,
     /** Asks the user for images to insert. */
-    insertImages: () => void = () => {},
+    insertImages: () => void,
+    penMode: PenMode,
   ) {
     this.element.className = "phone-chrome";
     this.bar.className = "bottom-bar";
@@ -50,18 +52,22 @@ export class PhoneChrome {
       },
       isDark,
     );
-    this.toolbar = new MobileToolbar(editor, {
-      openFamily: (slot) => {
-        this.model.close();
-        this.openFamily = this.openFamily === slot ? undefined : slot;
-        this.onChange();
+    this.toolbar = new MobileToolbar(
+      editor,
+      {
+        openFamily: (slot) => {
+          this.model.close();
+          this.openFamily = this.openFamily === slot ? undefined : slot;
+          this.onChange();
+        },
+        changed: () => {
+          this.close();
+          this.onChange();
+        },
+        insertImages,
       },
-      changed: () => {
-        this.close();
-        this.onChange();
-      },
-      insertImages,
-    });
+      penMode,
+    );
     this.popover = new PhonePopover(this.element, () => {
       this.close();
       this.onChange();

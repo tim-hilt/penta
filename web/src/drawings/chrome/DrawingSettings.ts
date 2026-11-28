@@ -32,6 +32,11 @@ export class DrawingSettings {
     return on;
   }
 
+  /** Whether a pen was used (or the user chose): the toolbar then offers Pencil-only drawing, as excalidraw.com its pen mode, so that fingers never stop drawing without a visible reason. Current after `pencilOnlyDrawing`. */
+  pencilDetected(): boolean {
+    return this.storage.getItem(pencilOnlyKey) !== null;
+  }
+
   /** The user's choice; stored even when off, so that a pen no longer turns it on by itself. */
   setPencilOnlyDrawing(editor: Editor, on: boolean): void {
     this.storage.setItem(pencilOnlyKey, String(on));

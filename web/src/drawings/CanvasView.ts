@@ -109,9 +109,14 @@ export function showCanvas(
     changed: () => didReachEditor(),
   });
   const insertFromPicker = () => void pickImages(images);
-  const toolbar = new Toolbar(editor, () => didReachEditor(), insertFromPicker);
+  const penMode = {
+    detected: () => handlers.settings.pencilDetected(),
+    on: () => handlers.settings.pencilOnlyDrawing(editor),
+    set: (on: boolean) => handlers.settings.setPencilOnlyDrawing(editor, on),
+  };
+  const toolbar = new Toolbar(editor, () => didReachEditor(), insertFromPicker, penMode);
   const properties = new PropertiesPanel(editor, () => didReachEditor(), isDark);
-  const phone = new PhoneChrome(editor, () => didReachEditor(), isDark, insertFromPicker);
+  const phone = new PhoneChrome(editor, () => didReachEditor(), isDark, insertFromPicker, penMode);
   // The properties' chrome leaves the focus in the Text view, as the native
   // app's does: a property picked while typing styles the text being edited,
   // which stays open (the core's rule), where the Text view's blur would
