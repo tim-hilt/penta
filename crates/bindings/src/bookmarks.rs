@@ -62,6 +62,71 @@ pub struct Article {
     pub images: Vec<String>,
 }
 
+/// A link of the Article Text: UTF-16 offsets `start` up to `end` of its text, and where it leads.
+#[derive(uniffi::Record)]
+pub struct ArticleLink {
+    pub start: u64,
+    pub end: u64,
+    pub address: String,
+}
+
+/// An Article as the Reader shows it, see `pkm_bookmarks::ArticleText`. Offsets are UTF-16.
+#[derive(uniffi::Object)]
+pub struct ArticleText(pkm_bookmarks::ArticleText);
+
+#[uniffi::export]
+impl ArticleText {
+    /// The Article Text of the Article `article`, the Markdown of `BookmarkStore.read_article`.
+    #[uniffi::constructor]
+    pub fn new(article: String) -> Self {
+        Self(pkm_bookmarks::ArticleText::new(&article))
+    }
+
+    /// The Article with each link reduced to its text.
+    pub fn text(&self) -> String {
+        self.0.text().to_owned()
+    }
+
+    /// The links, as ranges of the Article Text, in order.
+    pub fn links(&self) -> Vec<ArticleLink> {
+        (self.0.links().iter())
+            .map(|l| ArticleLink {
+                start: l.start,
+                end: l.end,
+                address: l.address.clone(),
+            })
+            .collect()
+    }
+
+    /// The Article Text offset of an Article offset; where a removed link marker was, for one inside.
+    pub fn text_offset(&self, article_offset: u64) -> u64 {
+        self.0.text_offset(article_offset)
+    }
+
+    /// The Article offset of an Article Text offset, for a spot or the start of a range.
+    pub fn article_offset(&self, text_offset: u64) -> u64 {
+        self.0.article_offset(text_offset)
+    }
+
+    /// The Article offsets `(start, end)` of an Article Text range, with no link marker at either end.
+    pub fn article_range(&self, start: u64, end: u64) -> ArticleRange {
+        let (start, end) = self.0.article_range(start, end);
+        ArticleRange { start, end }
+    }
+
+    /// The Article's own text over the Article Text range, which is what a Highlight quotes.
+    pub fn quote(&self, start: u64, end: u64) -> String {
+        self.0.quote(start, end)
+    }
+}
+
+/// A range of the Article, in UTF-16 offsets.
+#[derive(uniffi::Record)]
+pub struct ArticleRange {
+    pub start: u64,
+    pub end: u64,
+}
+
 /// What a page says about itself, see `pkm_bookmarks::Details`.
 #[uniffi::remote(Record)]
 pub struct Details {

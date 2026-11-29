@@ -1921,6 +1921,25 @@ mod tests {
     }
 
     #[test]
+    fn a_highlight_made_in_article_text_offsets_comes_back_as_the_same_article_text_range() {
+        let scratch = Scratch::new();
+        let store = scratch.store();
+        let b = saved_with_images(&store, "😀 see [the docs](https://x.test/d) now", &[]);
+        let text = crate::ArticleText::new(&store.read_article(&b.id).unwrap());
+        assert_eq!(text.text(), "😀 see the docs now\n");
+        // "the docs" through "now": Article Text 7..19.
+        let (start, end) = text.article_range(7, 19);
+        let quoted = text.quote(7, 19);
+        assert_eq!(quoted, "the docs](https://x.test/d) now");
+        highlight_at(&store, &b.id, start, end, &quoted);
+        let anchor = scratch.store().markup(&b.id).unwrap().highlights[0].anchor;
+        assert_eq!(
+            (text.text_offset(anchor.start), text.text_offset(anchor.end)),
+            (7, 19)
+        );
+    }
+
+    #[test]
     fn markup_must_lie_inside_the_article_of_a_bookmark_that_has_one() {
         let scratch = Scratch::new();
         let store = scratch.store();

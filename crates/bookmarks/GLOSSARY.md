@@ -72,6 +72,10 @@ _Avoid_: Info, properties, sheet, inspector
 The view in which an Article is read and marked up, in the app's own text styling.
 _Avoid_: Reading mode, viewer, web view
 
+**Article Text**:
+The Article as the Reader shows it: each link reduced to its text, everything else still Markdown. Markup and Reading Progress are kept as offsets of the Article, and the Reader converts them to and from those of the Article Text.
+_Avoid_: Plain text, rendered text
+
 **Last Read**:
 When the Reader last showed an Article.
 _Avoid_: Last opened
@@ -87,5 +91,5 @@ Finding Bookmarks by words in their Title, Site, Address or Article, ignoring ca
 _Avoid_: Filter, find, Article Search
 
 **Article Search**:
-Finding text inside the one Article open in the Reader.
+Finding text inside the one Article open in the Reader, in its Article Text: link addresses are not found.
 _Avoid_: Search (unqualified), find

@@ -7,6 +7,7 @@
 
 mod address;
 mod article;
+mod article_text;
 mod extract;
 mod html;
 mod images;
@@ -16,6 +17,7 @@ pub mod sync;
 
 pub use address::{is_document, normalise};
 pub use article::{Article, read_article};
+pub use article_text::{ArticleText, TextLink};
 pub use extract::{Details, extract};
 pub use pkm_base::files::{DiskFiles, Files, MemoryFiles};
 pub use pkm_search::Snippet;

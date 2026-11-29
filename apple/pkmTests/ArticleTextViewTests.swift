@@ -16,8 +16,12 @@ import Testing
         "Paragraph \($0) has [a link](https://example.com/\($0)) and enough further words to wrap over a few lines.\n\n"
     }.joined()
 
+    private static let text = ArticleText(article: article)
+    private static let shown = text.text() as NSString
+
+    /// Where the paragraph is in the Article Text, which the Reader shows.
     private static func offset(ofParagraph index: Int) -> Int {
-        (article as NSString).range(of: "Paragraph \(index) ").location
+        shown.range(of: "Paragraph \(index) ").location
     }
 
     @Test func openingLaysOutOnlyPartOfTheText() async throws {
@@ -38,7 +42,7 @@ import Testing
         var shown: (ArticleLayout, AnyObject)?
         let took = try await clock.measure { shown = try await open(at: target) }
 
-        print("opening an Article of \(Self.article.utf16.count) UTF-16 units near its end: \(took)")
+        print("opening an Article of \(Self.shown.length) UTF-16 units near its end: \(took)")
         #expect(took < .seconds(10))
         let top = try #require(shown?.0.topOffset())
         #expect(abs(top - target) < 500, "at \(top), wanted \(target)")
@@ -85,8 +89,8 @@ import Testing
     private func open(at offset: Int? = nil, markup: ArticleMarkup? = nil) async throws -> (ArticleLayout, AnyObject) {
         let layout = ArticleLayout()
         layout.open(at: offset)
-        let text = ArticleText(
-            id: "article", markdown: Self.article, layout: layout,
+        let text = ArticleBody(
+            id: "article", text: Self.text, layout: layout,
             images: ImageSource(add: { _ in nil }, read: { _ in nil }),
             markup: markup ?? ArticleMarkup(highlights: [], pageComments: []),
             actions: MarkupActions(highlight: { _ in }, comment: { _ in }, tap: { _ in }, rest: {}))

@@ -127,11 +127,66 @@ import Testing
             address: "https://example.com/other", details: draft.details, title: "Other", tags: [],
             article: nil, images: [:])
 
-        model.saveProgress(id: saved.id, offset: 5)
+        let text = try #require(model.articleText(of: saved))
+        let markdown = try #require(model.article(of: saved)) as NSString
+        // The second sentence is after a link, so its offset differs in the Article and its text.
+        let shown = text.text() as NSString
+        let later = NSRange(location: 1, length: shown.length - 1)
+        let textOffset = shown.range(of: "Plenty", range: later).location
+        let articleOffset = markdown.range(of: "Plenty", range: NSRange(location: 1, length: markdown.length - 1))
+            .location
+        #expect(textOffset != articleOffset)
+
+        model.saveProgress(id: saved.id, offset: textOffset, of: text)
 
         #expect(model.bookmarks.map(\.id) == [saved.id])
-        #expect(model.shown.first?.progress?.offset == 5)
-        #expect(model.bookmarks.first?.progress?.offset == 5)
+        #expect(model.shown.first?.progress?.offset == UInt64(articleOffset))
+        #expect(model.bookmarks.first?.progress?.offset == UInt64(articleOffset))
+    }
+
+    @Test func markupOverALinkIsStoredInArticleOffsetsAndQuotesTheArticle() async throws {
+        let model = try model(serving(["https://example.com/long": Self.longPage]))
+        guard case .draft(let draft) = await model.prepare("https://example.com/long") else {
+            Issue.record("expected a draft")
+            return
+        }
+        let saved = try #require(model.save(draft, title: "", keepsArticle: true))
+        let id = saved.id
+        let text = try #require(model.articleText(of: saved))
+        let markdown = try #require(model.article(of: saved)) as NSString
+        let shown = text.text() as NSString
+        let range = shown.range(of: "link. Plenty")
+        let yellow = Rgb(r: 255, g: 235, b: 60)
+
+        let highlight = try #require(model.highlight(range, of: text, in: id, color: yellow))
+        let start = markdown.range(of: "link](").location
+        #expect(
+            highlight.quotedText
+                == markdown.substring(with: NSRange(location: start, length: highlight.quotedText.utf16.count)))
+        #expect(highlight.quotedText == "link](https://example.com/x). Plenty")
+        #expect((highlight.start, highlight.end) == (UInt64(start), UInt64(start + highlight.quotedText.utf16.count)))
+
+        let spot = shown.range(
+            of: "Plenty", range: NSRange(location: range.upperBound, length: shown.length - range.upperBound))
+        let comment = try #require(model.commentSpot(at: spot.location, of: text, in: id))
+        let after = Int(highlight.end)
+        let second = markdown.range(of: "Plenty", range: NSRange(location: after, length: markdown.length - after))
+            .location
+        #expect(comment.offset == UInt64(second))
+        model.setText("hm", ofComment: comment.id, in: id)
+
+        let markup = model.markup(of: id, in: text)
+        #expect(markup.highlights.map { NSRange(location: Int($0.start), length: Int($0.end - $0.start)) } == [range])
+        #expect(markup.pageComments.map { Int($0.offset) } == [spot.location])
+
+        // A Highlight made before, which ends inside a link's address, ends at the link's text.
+        let raw = try BookmarkStore.open(root: root.appending(path: "Bookmarks").path)
+        let inAddress = markdown.range(of: "example.com/x").location + 3
+        _ = try raw.addHighlight(
+            id: id, start: 0, end: UInt64(inAddress), quotedText: markdown.substring(to: inAddress), color: yellow,
+            created: 1)
+        let old = try #require(model.markup(of: id, in: text).highlights.first { $0.created == 1 })
+        #expect(Int(old.end) == shown.range(of: "link").upperBound && old.start == 0)
     }
 
     @Test func theUsersToggleOverridesTheDecision() async throws {
@@ -275,28 +330,29 @@ import Testing
         let model = try await saved(["https://example.com/long"], pages: ["https://example.com/long": Self.shortPage])
         let id = model.bookmarks[0].id
         _ = await model.addArticle(to: model.bookmarks[0])
-        let markdown = try #require(model.article(of: model.bookmarks[0]))
-        let word = (markdown as NSString).range(of: "Welcome")
+        let article = try #require(model.articleText(of: model.bookmarks[0]))
+        let word = (article.text() as NSString).range(of: "Welcome")
         let yellow = Rgb(r: 255, g: 235, b: 60)
         let green = Rgb(r: 126, g: 217, b: 87)
 
-        let highlight = try #require(model.highlight(word, of: markdown, in: id, color: yellow))
+        let highlight = try #require(model.highlight(word, of: article, in: id, color: yellow))
         model.setColor(green, ofHighlight: highlight.id, in: id)
         model.setComment("why", ofHighlight: highlight.id, in: id)
-        let spot = try #require(model.commentSpot(at: word.upperBound, in: id))
+        let spot = try #require(model.commentSpot(at: word.upperBound, of: article, in: id))
         model.setText("hm", ofComment: spot.id, in: id)
 
-        let markup = model.markup(of: id)
+        let markup = model.markup(of: id, in: article)
         #expect(markup.highlights.map(\.quotedText) == ["Welcome"] && markup.highlights[0].color == green)
         #expect(markup.highlights[0].comment == "why" && markup.pageComments.map(\.text) == ["hm"])
-        #expect(markup.target(at: word.location, length: markdown.utf16.count) == .highlight(highlight.id))
-        #expect(markup.target(at: word.upperBound, length: markdown.utf16.count) == .comment(spot.id))
-        #expect(markup.target(at: word.upperBound + 1, length: markdown.utf16.count) == nil)
+        #expect(markup.target(at: word.location, length: article.text().utf16.count) == .highlight(highlight.id))
+        #expect(markup.target(at: word.upperBound, length: article.text().utf16.count) == .comment(spot.id))
+        #expect(markup.target(at: word.upperBound + 1, length: article.text().utf16.count) == nil)
 
         model.removeHighlight(highlight.id, in: id)
         model.removeComment(spot.id, in: id)
-        #expect(model.markup(of: id).highlights.isEmpty && model.markup(of: id).pageComments.isEmpty)
-        #expect(model.highlight(NSRange(location: 2, length: 0), of: markdown, in: id, color: yellow) == nil)
+        let removed = model.markup(of: id, in: article)
+        #expect(removed.highlights.isEmpty && removed.pageComments.isEmpty)
+        #expect(model.highlight(NSRange(location: 2, length: 0), of: article, in: id, color: yellow) == nil)
     }
 
     @Test func searchListsMatchesWithASnippet() async throws {

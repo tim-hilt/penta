@@ -256,16 +256,22 @@ final class BookmarksModel {
         bookmark.hasArticle ? try? store.readArticle(id: bookmark.id) : nil
     }
 
+    /// The Article Text of the Bookmark's Article, which the Reader shows; nil if it has none.
+    func articleText(of bookmark: Bookmark) -> ArticleText? {
+        article(of: bookmark).map { ArticleText(article: $0) }
+    }
+
     /// The image `name` of the Bookmark's Article, nil if it can't be read.
     func image(_ name: String, of id: String) -> Data? {
         try? store.readImage(id: id, name: name)
     }
 
-    /// Keeps `offset` (UTF-16, into the Article's Markdown) as where the Bookmark was left. Only
-    /// that Bookmark is updated in place: Reading Progress changes no Tag, order or match, so
-    /// nothing is reloaded.
-    func saveProgress(id: String, offset: Int) {
-        guard let saved = try? store.saveProgress(id: id, offset: UInt64(max(0, offset))) else { return }
+    /// Keeps `offset` (UTF-16, into the Article Text `text`) as where the Bookmark was left; it is
+    /// stored as an Article offset. Only that Bookmark is updated in place: Reading Progress changes
+    /// no Tag, order or match, so nothing is reloaded.
+    func saveProgress(id: String, offset: Int, of text: ArticleText) {
+        let offset = text.articleOffset(textOffset: UInt64(max(0, offset)))
+        guard let saved = try? store.saveProgress(id: id, offset: offset) else { return }
         func updated(_ bookmark: Bookmark) -> Bookmark { bookmark.id == id ? saved : bookmark }
         bookmarks = bookmarks.map(updated)
         shown = shown.map(updated)
@@ -276,17 +282,28 @@ final class BookmarksModel {
         }
     }
 
-    /// The Markup of the Bookmark's Article; empty if it has none.
-    func markup(of id: String) -> ArticleMarkup {
-        (try? store.markup(id: id)) ?? ArticleMarkup(highlights: [], pageComments: [])
+    /// The Markup of the Bookmark's Article, in offsets of the Article Text `text`; empty if it has none.
+    /// A Highlight that ends inside a link's address ends at the link's text.
+    func markup(of id: String, in text: ArticleText) -> ArticleMarkup {
+        guard var markup = try? store.markup(id: id) else { return ArticleMarkup(highlights: [], pageComments: []) }
+        for i in markup.highlights.indices {
+            markup.highlights[i].start = text.textOffset(articleOffset: markup.highlights[i].start)
+            markup.highlights[i].end = text.textOffset(articleOffset: markup.highlights[i].end)
+        }
+        for i in markup.pageComments.indices {
+            markup.pageComments[i].offset = text.textOffset(articleOffset: markup.pageComments[i].offset)
+        }
+        return markup
     }
 
-    /// Highlights the UTF-16 `range` of the Article's Markdown, which is `markdown`, in `color`;
-    /// nil if the core refuses it, as for an empty range.
-    func highlight(_ range: NSRange, of markdown: String, in id: String, color: Rgb) -> ArticleHighlight? {
-        try? store.addHighlight(
-            id: id, start: UInt64(range.location), end: UInt64(range.upperBound),
-            quotedText: (markdown as NSString).substring(with: range), color: color, created: Self.now)
+    /// Highlights the UTF-16 `range` of the Article Text `text` in `color`, quoting the Article's own
+    /// text; nil if the core refuses it, as for an empty range.
+    func highlight(_ range: NSRange, of text: ArticleText, in id: String, color: Rgb) -> ArticleHighlight? {
+        let (start, end) = (UInt64(range.location), UInt64(range.upperBound))
+        let article = text.articleRange(start: start, end: end)
+        return try? store.addHighlight(
+            id: id, start: article.start, end: article.end, quotedText: text.quote(start: start, end: end),
+            color: color, created: Self.now)
     }
 
     func setColor(_ color: Rgb, ofHighlight highlight: String, in id: String) {
@@ -302,9 +319,11 @@ final class BookmarksModel {
         try? store.removeHighlight(id: id, highlight: highlight)
     }
 
-    /// A Comment on the spot at UTF-16 `offset`, without text until `setText` gives it some.
-    func commentSpot(at offset: Int, in id: String) -> ArticleComment? {
-        try? store.addPageComment(id: id, offset: UInt64(max(0, offset)), created: Self.now)
+    /// A Comment on the spot at UTF-16 `offset` of the Article Text `text`, without text until
+    /// `setText` gives it some.
+    func commentSpot(at offset: Int, of text: ArticleText, in id: String) -> ArticleComment? {
+        try? store.addPageComment(
+            id: id, offset: text.articleOffset(textOffset: UInt64(max(0, offset))), created: Self.now)
     }
 
     /// Empty `text` deletes the Comment.

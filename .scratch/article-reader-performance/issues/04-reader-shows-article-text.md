@@ -11,16 +11,16 @@ The store, Markup, Reading Progress and Sync stay in Article offsets. The Reader
 
 **Blocked by:** 02 (The Reader scrolls its text view itself), since both rework the Reader's text view
 
-**Status:** ready-for-agent
+**Status:** in-review
 
-- [ ] Core tests for Article Text:
+- [x] Core tests for Article Text:
   - links, with nested inline formatting in link text
   - images left alone; text without links unchanged
   - conversion both ways with emoji; offsets inside a removed address
-- [ ] Core test: a Highlight made in Article Text offsets round-trips through the store to the same Article Text range
-- [ ] `BookmarksModelTests`: Highlights, Comments and Reading Progress set from the Reader land at the right Article offsets, and a Highlight's quoted text is the Article's
-- [ ] Existing Markup, including a Highlight that ends inside a link's address, shows at the right text
-- [ ] Article Search no longer finds text in link addresses (with 03: the system find bar's count)
-- [ ] Bookmarks glossary has **Article Text**
-- [ ] The Zephyr 4.5.0 release notes Saved on an iPhone scroll and search smoothly; checked by eye on mac, ipad and iphone
-- [ ] `make check` passes
+- [x] Core test: a Highlight made in Article Text offsets round-trips through the store to the same Article Text range
+- [x] `BookmarksModelTests`: Highlights, Comments and Reading Progress set from the Reader land at the right Article offsets, and a Highlight's quoted text is the Article's
+- [x] Existing Markup, including a Highlight that ends inside a link's address, shows at the right text
+- [x] Article Search no longer finds text in link addresses (with 03: the system find bar's count)
+- [x] Bookmarks glossary has **Article Text**
+- [ ] The Zephyr 4.5.0 release notes Saved on an iPhone scroll and search smoothly; checked by eye on mac, ipad and iphone (not done: no Bookmarks screen in `make screenshot`, no Zephyr page here)
+- [x] `make check` passes

@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// The Reader: a Bookmark's Article, read-only, in the Markdown styling of ADR-0028 with every
-/// marker hidden, in the app's Appearance. Links open in the browser, and so does Open Page. It
+/// The Reader: a Bookmark's Article Text (each link reduced to its text), read-only, in the Markdown
+/// styling of ADR-0028 with every marker hidden, in the app's Appearance. Links open in the browser, and so does Open Page. It
 /// reopens where the user left off (Reading Progress, saved whenever the Reader rests) and has
 /// Immersive Mode: a tap hides everything but the Article, on macOS full screen does. Selecting text
 /// offers Highlight, in the Default Highlight Color, and Comment, on the spot; a tap on either opens
@@ -17,7 +17,7 @@ struct ArticleReader: View {
 
     @State private var layout = ArticleLayout()
     @State private var isImmersive = false
-    @State private var markdown: String?
+    @State private var text: ArticleText?
     @State private var markup = ArticleMarkup(highlights: [], pageComments: [])
     @State private var editing: MarkupEdit?
 
@@ -25,10 +25,10 @@ struct ArticleReader: View {
 
     var body: some View {
         Group {
-            if let markdown {
+            if let text {
                 // The text scrolls under the bars, so the view fills the screen.
-                ArticleText(
-                    id: id, markdown: markdown, layout: layout,
+                ArticleBody(
+                    id: id, text: text, layout: layout,
                     images: ImageSource(add: { _ in nil }, read: { model.image($0, of: id) }),
                     markup: markup,
                     actions: MarkupActions(highlight: highlight, comment: comment, tap: tapped, rest: saveProgress)
@@ -40,9 +40,11 @@ struct ArticleReader: View {
             }
         }
         .onAppear {
-            markdown = bookmark.flatMap(model.article(of:))
-            markup = model.markup(of: id)
-            layout.open(at: bookmark?.progress.map { Int($0.offset) })
+            text = bookmark.flatMap(model.articleText(of:))
+            reloadMarkup()
+            // Reading Progress is stored as an Article offset.
+            layout.open(
+                at: bookmark?.progress.flatMap { p in text.map { Int($0.textOffset(articleOffset: p.offset)) } })
             if let launched = model.launchFind {
                 model.launchFind = nil
                 layout.presentFind(prefilling: launched)
@@ -83,29 +85,34 @@ struct ArticleReader: View {
     }
 
     private func saveProgress() {
-        guard let offset = layout.offsetToSave() else { return }
-        model.saveProgress(id: id, offset: offset)
+        guard let text, let offset = layout.offsetToSave() else { return }
+        model.saveProgress(id: id, offset: offset, of: text)
+    }
+
+    /// Reads the Markup again, in offsets of the text the Reader shows.
+    private func reloadMarkup() {
+        if let text { markup = model.markup(of: id, in: text) }
     }
 
     private func highlight(_ range: NSRange) {
-        guard let markdown,
-            model.highlight(range, of: markdown, in: id, color: library.defaultHighlightColor.rgb) != nil
+        guard let text,
+            model.highlight(range, of: text, in: id, color: library.defaultHighlightColor.rgb) != nil
         else { return }
-        markup = model.markup(of: id)
+        reloadMarkup()
     }
 
     /// Puts a Comment on the spot, and opens it for typing.
     private func comment(at offset: Int) {
-        guard let markdown, let added = model.commentSpot(at: offset, in: id) else { return }
-        markup = model.markup(of: id)
-        let length = markdown.utf16.count
+        guard let text, let added = model.commentSpot(at: offset, of: text, in: id) else { return }
+        reloadMarkup()
+        let length = layout.length
         let character = NSRange(location: max(0, min(offset, length - 1)), length: 1)
         open(.comment(added.id), over: character, startsEditing: true)
     }
 
     /// A tap at `point` in the text: on Markup it opens it, elsewhere it is Immersive Mode's.
     private func tapped(at point: CGPoint) {
-        let length = markdown?.utf16.count ?? 0
+        let length = layout.length
         let offset = layout.offset(at: point)
         if let offset, let target = markup.target(at: offset, length: length),
             let range = markup.range(of: target, length: length)
@@ -133,16 +140,16 @@ struct ArticleReader: View {
                     colors: library.highlightColors, color: RGB(found.color), comment: found.comment,
                     onColor: { color in
                         model.setColor(Rgb(color), ofHighlight: highlight, in: id)
-                        markup = model.markup(of: id)
+                        reloadMarkup()
                     },
                     onComment: { text in
                         model.setComment(text, ofHighlight: highlight, in: id)
-                        markup = model.markup(of: id)
+                        reloadMarkup()
                     },
                     onRemove: {
                         editing = nil
                         model.removeHighlight(highlight, in: id)
-                        markup = model.markup(of: id)
+                        reloadMarkup()
                     })
             }
         case .comment(let comment):
@@ -150,12 +157,12 @@ struct ArticleReader: View {
                 text: markup.pageComments.first { $0.id == comment }?.text ?? "", startsEditing: edit.startsEditing,
                 onText: { text in
                     model.setText(text, ofComment: comment, in: id)
-                    markup = model.markup(of: id)
+                    reloadMarkup()
                 },
                 onRemove: {
                     editing = nil
                     model.removeComment(comment, in: id)
-                    markup = model.markup(of: id)
+                    reloadMarkup()
                 })
         }
     }
@@ -343,9 +350,12 @@ final class ArticleLayout {
         manager.ensureLayout(for: upTo)
     }
 
-    private var hasText: Bool {
-        ((manager?.textContentManager as? NSTextContentStorage)?.textStorage?.length ?? 0) > 0
+    /// The length of the text, in UTF-16 units.
+    var length: Int {
+        (manager?.textContentManager as? NSTextContentStorage)?.textStorage?.length ?? 0
     }
+
+    private var hasText: Bool { length > 0 }
 
     /// Lays out the text from the UTF-16 `offset` on until a line ends at `y` in the text container, or the text does.
     private func layOut(downTo y: CGFloat, from offset: Int) {
@@ -417,15 +427,16 @@ final class ArticleLayout {
     #endif
 }
 
-/// Markdown drawn as the Reader shows it: a TextKit 2 text view that scrolls itself, so only the
+/// The Article Text drawn as the Reader shows it: a TextKit 2 text view that scrolls itself, so only the
 /// text near the screen is laid out, and can be selected from but not edited. Images are drawn from
 /// the kept files, so offline too. Highlights are background colors over the styled text, a
 /// Comment's spot is dotted underneath. The text is laid out `ArticleLayout.readingWidth` wide at
-/// most, centered, with `ArticleLayout.margin` around it.
-@MainActor struct ArticleText {
+/// most, centered, with `ArticleLayout.margin` around it. Links get their link attribute from the
+/// Article Text's ranges, as the text holds no link syntax.
+@MainActor struct ArticleBody {
     /// The Article; the text is set when this changes.
     let id: String
-    let markdown: String
+    let text: ArticleText
     let layout: ArticleLayout
     let images: ImageSource
     let markup: ArticleMarkup
@@ -454,15 +465,24 @@ final class ArticleLayout {
         coordinator.actions = actions
         let textChanged = coordinator.shown != id
         if textChanged {
-            setText(markdown)
+            setText(text.text())
             coordinator.shown = id
         }
         if textChanged || coordinator.painted != markup {
             MarkdownStyler.style(storage, caret: nil, images: coordinator.attachments)
+            link(storage)
             paint(storage)
             coordinator.painted = markup
         }
         return textChanged
+    }
+
+    private func link(_ storage: NSTextStorage) {
+        for link in text.links() {
+            guard let url = URL(string: link.address) else { continue }
+            storage.addAttribute(
+                .link, value: url, range: NSRange(location: Int(link.start), length: Int(link.end - link.start)))
+        }
     }
 
     private func paint(_ storage: NSTextStorage) {
@@ -524,7 +544,7 @@ extension PlatformColor {
         }
     }
 
-    extension ArticleText: UIViewRepresentable {
+    extension ArticleBody: UIViewRepresentable {
         func makeUIView(context: Context) -> UITextView {
             let view = ArticleTextView(usingTextLayoutManager: true)
             (view.textLayoutManager?.textContentManager as? NSTextContentStorage)?.delegate =
@@ -557,7 +577,7 @@ extension PlatformColor {
         }
     }
 
-    extension ArticleText.Coordinator: UITextViewDelegate, UIGestureRecognizerDelegate {
+    extension ArticleBody.Coordinator: UITextViewDelegate, UIGestureRecognizerDelegate {
         /// A selection offers Highlight and Comment before the system's own actions.
         func textView(
             _ textView: UITextView, editMenuForTextIn range: NSRange, suggestedActions: [UIMenuElement]
@@ -606,7 +626,7 @@ extension PlatformColor {
         }
     }
 
-    extension ArticleText: NSViewRepresentable {
+    extension ArticleBody: NSViewRepresentable {
         func makeNSView(context: Context) -> NSScrollView {
             let view = NSTextView(usingTextLayoutManager: true)
             (view.textLayoutManager?.textContentManager as? NSTextContentStorage)?.delegate =
@@ -648,7 +668,7 @@ extension PlatformColor {
         }
     }
 
-    extension ArticleText.Coordinator: NSTextViewDelegate {
+    extension ArticleBody.Coordinator: NSTextViewDelegate {
         /// A selection offers Highlight and Comment in the context menu.
         func textView(_ view: NSTextView, menu: NSMenu, for event: NSEvent, at charIndex: Int) -> NSMenu? {
             guard view.selectedRange().length > 0 else { return menu }
