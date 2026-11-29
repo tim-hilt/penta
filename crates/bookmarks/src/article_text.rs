@@ -47,12 +47,10 @@ impl ArticleText {
         let (mut links, mut cuts) = (Vec::new(), Vec::new());
         let mut taken = 0;
         let mut removed = 0;
+        // Links come in order, apart, each with some text.
         for link in parse_description(article).links {
             let (start, text_start) = (link.start as usize, link.text_start as usize);
             let (text_end, end) = (link.text_end as usize, link.end as usize);
-            if start < taken {
-                continue;
-            }
             text.extend_from_slice(&units[taken..start]);
             for (article, len) in [(start, text_start - start), (text_end, end - text_end)] {
                 cuts.push(Cut {
@@ -64,13 +62,11 @@ impl ArticleText {
             }
             let first = text.len() as u64;
             text.extend_from_slice(&units[text_start..text_end]);
-            if text_start < text_end {
-                links.push(TextLink {
-                    start: first,
-                    end: text.len() as u64,
-                    address: link.target,
-                });
-            }
+            links.push(TextLink {
+                start: first,
+                end: text.len() as u64,
+                address: link.target,
+            });
             taken = end;
         }
         text.extend_from_slice(&units[taken..]);

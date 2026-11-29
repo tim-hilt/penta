@@ -15,9 +15,13 @@ Removed with it: the hand-made find bar, the Reader's match state and marking, a
 
 **Blocked by:** 02 (The Reader scrolls its text view itself)
 
-**Status:** in-review
+**Status:** ready-for-human
 
 - [x] New Bookmarks UI test: `-UITestingFindInArticle` shows the system find bar with a match count, and Next moves the count
 - [x] Same UI test file: the magnifier opens the find bar
 - [ ] Checked by eye on mac, ipad and iphone (ipad and iphone done; mac screenshot fails here: "could not create image from window")
 - [x] `make check` passes
+
+## Comments
+
+Review: the Mac had no ⌘G/⇧⌘G; Edit > Find now acts on the Article Reader too (`ReaderCommands`). A hosted-view test covers the find bar scrolling to a match far down (on iOS it was snapped back to the top until the reader had scrolled; fixed) and ⌘G/⇧⌘G going around on the Mac. Left for a human: the Mac by eye (`make screenshot DEVICE=mac` needs Screen Recording permission).

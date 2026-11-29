@@ -14,7 +14,7 @@ The 680 pt reading width and the margin stay. Offset↔point lookups lay out onl
 
 **Blocked by:** None (can start immediately)
 
-**Status:** in-review
+**Status:** done
 
 - [x] Hosted view test, on a generated long Article (thousands of linked paragraphs), following `ReaderEPUBViewTests`: opening lays out only part of the text
 - [x] Same test, with a generous time budget as in `CanvasRendererTests`: opening and restoring Reading Progress near the end stay within it

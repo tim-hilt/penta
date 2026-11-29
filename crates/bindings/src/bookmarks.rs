@@ -229,13 +229,6 @@ impl From<Found> for BookmarkFound {
     }
 }
 
-/// A match of Article Search: UTF-16 offsets `start` up to `end` into the Article's Markdown.
-#[derive(uniffi::Record)]
-pub struct ArticleMatch {
-    pub start: u64,
-    pub end: u64,
-}
-
 /// The Details of the page at `address` whose HTML is `html`; pass an empty
 /// `html` where the download failed, for the Details of the Address alone.
 #[uniffi::export]
@@ -317,23 +310,6 @@ impl BookmarkStore {
     /// each newest Saved first.
     pub fn search(&self, query: String) -> Result<Vec<BookmarkFound>, BookmarksError> {
         Ok(self.0.search(&query)?.into_iter().map(Into::into).collect())
-    }
-
-    /// Where `query` is in the Bookmark's Article, in order; fails for a Bookmark without one.
-    pub fn search_article(
-        &self,
-        id: String,
-        query: String,
-    ) -> Result<Vec<ArticleMatch>, BookmarksError> {
-        Ok(self
-            .0
-            .search_article(&id, &query)?
-            .into_iter()
-            .map(|r| ArticleMatch {
-                start: r.start as u64,
-                end: r.end as u64,
-            })
-            .collect())
     }
 
     pub fn read(&self, id: String) -> Result<Bookmark, BookmarksError> {

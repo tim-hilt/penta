@@ -65,15 +65,42 @@ import Testing
         let highlight = ArticleHighlight(
             id: "h", start: UInt64(range.location), end: UInt64(NSMaxRange(range)), quotedText: "",
             color: Rgb(r: 255, g: 255, b: 0), created: 0, comment: nil)
-        let (layout, view) = try await open(markup: ArticleMarkup(highlights: [highlight], pageComments: []))
+        let (layout, _) = try await open(markup: ArticleMarkup(highlights: [highlight], pageComments: []))
         layout.scroll(toOffset: range.location)
 
         let rect = try #require(layout.rect(of: range))
         let tapped = layout.offset(at: CGPoint(x: rect.midX, y: rect.midY))
 
         let shown = layout.visible(rect)
-        #expect(bounds(of: view).contains(shown), "\(shown) in \(bounds(of: view))")
+        #expect(Self.frame.contains(shown), "\(shown) in \(Self.frame)")
         #expect(tapped.map(range.contains) == true, "\(String(describing: tapped)) in \(range)")
+    }
+
+    /// The system find bar: it scrolls to a match without selecting it (on macOS, searching
+    /// incrementally, until it closes); ⌘G and ⇧⌘G of the macOS Find menu step through the matches.
+    @Test func theFindBarScrollsToMatchesFarDownGoingAround() async throws {
+        let (layout, _) = try await open()
+        // Paragraphs 399 and 3990 to 3999.
+        func shows(paragraph: Int) async throws -> Bool {
+            let match = NSRange(location: Self.offset(ofParagraph: paragraph), length: 13)
+            // The search runs on a background queue.
+            for _ in 0..<40 {
+                if let rect = layout.rect(of: match), Self.frame.contains(layout.visible(rect)) { return true }
+                try await Task.sleep(for: .milliseconds(50))
+            }
+            return false
+        }
+
+        layout.presentFind(prefilling: "Paragraph 399")
+        #expect(try await shows(paragraph: 399))
+        #if os(macOS)
+            layout.findPrevious()
+            #expect(try await shows(paragraph: 3999))
+            layout.findNext()
+            #expect(try await shows(paragraph: 399))
+            layout.findNext()
+            #expect(try await shows(paragraph: 3990))
+        #endif
     }
 
     // MARK: Hosting
@@ -83,7 +110,8 @@ import Testing
         private static var windows: [UIWindow] = []
     #endif
 
-    private func bounds(of window: AnyObject) -> CGRect { CGRect(x: 0, y: 0, width: 400, height: 800) }
+    /// The window the text view fills.
+    private static let frame = CGRect(x: 0, y: 0, width: 400, height: 800)
 
     /// An Article text view in a window, laid out, reopened at `offset` if there is one.
     private func open(at offset: Int? = nil, markup: ArticleMarkup? = nil) async throws -> (ArticleLayout, AnyObject) {
@@ -94,16 +122,15 @@ import Testing
             images: ImageSource(add: { _ in nil }, read: { _ in nil }),
             markup: markup ?? ArticleMarkup(highlights: [], pageComments: []),
             actions: MarkupActions(highlight: { _ in }, comment: { _ in }, tap: { _ in }, rest: {}))
-        let frame = CGRect(x: 0, y: 0, width: 400, height: 800)
         #if canImport(UIKit)
             let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
             let window = UIWindow(windowScene: scene)
-            window.frame = frame
+            window.frame = Self.frame
             window.rootViewController = UIHostingController(rootView: text.ignoresSafeArea())
             window.makeKeyAndVisible()
             Self.windows.append(window)
         #else
-            let window = NSWindow(contentRect: frame, styleMask: [.borderless], backing: .buffered, defer: false)
+            let window = NSWindow(contentRect: Self.frame, styleMask: [.borderless], backing: .buffered, defer: false)
             window.contentView = NSHostingView(rootView: text)
             window.orderFrontRegardless()
         #endif

@@ -11,11 +11,15 @@
         /// The color scheme the focused Reader shows in, which ⇧⌘D switches its pages
         /// against; nil when no Reader is showing.
         @Entry var readerColorScheme: ColorScheme?
+        /// The Article Reader of the focused window, if one is showing: Find acts on it.
+        @Entry var articleLayout: ArticleLayout?
     }
 
-    /// View menu zoom and Page Style commands, and Edit > Highlight and Find, acting on the focused window's Reader.
+    /// View menu zoom and Page Style commands, and Edit > Highlight and Find, acting on the focused window's Reader;
+    /// Edit > Find also on its Article Reader.
     struct ReaderCommands: Commands {
         @FocusedValue(\.reader) private var reader
+        @FocusedValue(\.articleLayout) private var article
         @FocusedValue(\.readerColorScheme) private var readerColorScheme
         let settings: ReaderSettings
 
@@ -47,15 +51,26 @@
                 if reader != nil {
                     Button("Highlight") { reader?.view?.highlightSelection() }
                         .keyboardShortcut("h", modifiers: [.control, .command])
-                    Menu("Find") {
-                        Button("Find…") { reader?.view?.presentFind() }
-                            .keyboardShortcut("f", modifiers: .command)
-                        Button("Find Next") { reader?.view?.findNext() }
-                            .keyboardShortcut("g", modifiers: .command)
-                        Button("Find Previous") { reader?.view?.findPrevious() }
-                            .keyboardShortcut("g", modifiers: [.shift, .command])
-                    }
+                    findMenu(
+                        present: { reader?.view?.presentFind() }, next: { reader?.view?.findNext() },
+                        previous: { reader?.view?.findPrevious() })
+                } else if let article {
+                    findMenu(
+                        present: { article.presentFind() }, next: article.findNext, previous: article.findPrevious)
                 }
+            }
+        }
+
+        private func findMenu(
+            present: @escaping () -> Void, next: @escaping () -> Void, previous: @escaping () -> Void
+        ) -> some View {
+            Menu("Find") {
+                Button("Find…", action: present)
+                    .keyboardShortcut("f", modifiers: .command)
+                Button("Find Next", action: next)
+                    .keyboardShortcut("g", modifiers: .command)
+                Button("Find Previous", action: previous)
+                    .keyboardShortcut("g", modifiers: [.shift, .command])
             }
         }
     }

@@ -11,7 +11,7 @@ The store, Markup, Reading Progress and Sync stay in Article offsets. The Reader
 
 **Blocked by:** 02 (The Reader scrolls its text view itself), since both rework the Reader's text view
 
-**Status:** in-review
+**Status:** ready-for-human
 
 - [x] Core tests for Article Text:
   - links, with nested inline formatting in link text
@@ -24,3 +24,7 @@ The store, Markup, Reading Progress and Sync stay in Article offsets. The Reader
 - [x] Bookmarks glossary has **Article Text**
 - [ ] The Zephyr 4.5.0 release notes Saved on an iPhone scroll and search smoothly; checked by eye on mac, ipad and iphone (not done: no Bookmarks screen in `make screenshot`, no Zephyr page here)
 - [x] `make check` passes
+
+## Comments
+
+Review: code complete. Left for a human: the Zephyr 4.5.0 release notes Saved on an iPhone, and by eye on mac, ipad and iphone.

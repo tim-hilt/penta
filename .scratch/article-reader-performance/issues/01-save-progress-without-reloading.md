@@ -7,7 +7,7 @@ Spec: .scratch/article-reader-performance/spec.md
 
 **Blocked by:** None (can start immediately)
 
-**Status:** in-review
+**Status:** done
 
 - [x] Core test: saving Reading Progress still clamps to the Article's length and gives back the updated Bookmark
 - [x] `BookmarksModelTests`: after saving Reading Progress, the Bookmark in the list has the new progress, and the list, Tags in use and Search results aren't read again

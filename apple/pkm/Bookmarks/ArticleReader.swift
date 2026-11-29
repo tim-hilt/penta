@@ -5,7 +5,7 @@ import SwiftUI
 /// reopens where the user left off (Reading Progress, saved whenever the Reader rests) and has
 /// Immersive Mode: a tap hides everything but the Article, on macOS full screen does. Selecting text
 /// offers Highlight, in the Default Highlight Color, and Comment, on the spot; a tap on either opens
-/// the Books' popover to recolor, comment on or remove it. Find (the magnifier, ⌘F) is
+/// the Books' popover to recolor, comment on or remove it. Find (the magnifier, ⌘F, ⌘G) is
 /// Article Search: the text view's own find bar, which finds, counts, marks and scrolls to matches.
 /// The text view scrolls itself, so only the text on screen and near it is laid out and drawn.
 struct ArticleReader: View {
@@ -58,7 +58,9 @@ struct ArticleReader: View {
                 Button("Open Page", systemImage: "safari") { openURL(url) }
             }
             Button("Find in Article", systemImage: "magnifyingglass") { layout.presentFind() }
-                .keyboardShortcut("f")
+                #if os(iOS)
+                    .keyboardShortcut("f")
+                #endif
                 .accessibilityIdentifier("article-find")
             Button("Details", systemImage: "info.circle") { model.detailsID = id }
                 .accessibilityIdentifier("bookmark-details")
@@ -79,6 +81,7 @@ struct ArticleReader: View {
                 isImmersive = false
             }
             .windowToolbarFullScreenVisibility(.onHover)
+            .focusedSceneValue(\.articleLayout, layout)
         #endif
         .bookmarkDetailsSheet(isInFront: true)
         .accessibilityIdentifier("article-reader")
@@ -190,8 +193,8 @@ struct MarkupActions {
     let rest: () -> Void
 }
 
-/// Where the Reader is in its Article: between the text view's points and the Article's UTF-16
-/// offsets (Bookmarks ADR-0002), and what of the Article it still has to scroll to. Looking an offset
+/// Where the Reader is in its Article: between the text view's points and the UTF-16 offsets of
+/// the Article Text it shows, and what of it the Reader still has to scroll to. Looking an offset
 /// up lays out the text only up to it, never the whole Article. Not observed: scrolling must not
 /// redraw the Reader.
 @MainActor
@@ -225,9 +228,10 @@ final class ArticleLayout {
         saved = offset
     }
 
-    /// Scrolls to the pending Reading Progress if the view is ready for it. The text keeps being laid
-    /// out around it, which moves lines; the next few calls put it back.
-    func restoreIfReady() {
+    /// Called after each layout of the view: shows a pending find bar and scrolls to the pending
+    /// Reading Progress once the view is ready for them. The text keeps being laid out around the
+    /// Reading Progress, which moves lines; the next few calls put it back.
+    func didLayOut() {
         showPendingFind()
         if let offset = pending, hasText, hasSize {
             pending = nil
@@ -242,16 +246,16 @@ final class ArticleLayout {
     /// Shows the system find bar over the text, with `query` filled in if given. Waits until the text
     /// is in a window if it isn't yet.
     func presentFind(prefilling query: String? = nil) {
-        find = FindRequest(query: query)
+        pendingFind = FindRequest(query: query)
         showPendingFind()
     }
 
     private struct FindRequest { let query: String? }
-    private var find: FindRequest?
+    private var pendingFind: FindRequest?
 
     private func showPendingFind() {
-        guard let request = find, hasText, hasSize, hasWindow else { return }
-        find = nil
+        guard let request = pendingFind, hasText, hasSize, hasWindow else { return }
+        pendingFind = nil
         // Not while the view is laying out.
         Task { @MainActor in self.showFindBar(prefilling: request.query) }
     }
@@ -396,18 +400,20 @@ final class ArticleLayout {
         private var hasSize: Bool { (scrollView?.contentView.bounds.width ?? 0) > 0 }
         private var hasWindow: Bool { textView?.window != nil }
         private func showFindBar(prefilling query: String?) {
-            guard let textView else { return }
             if let query {
                 NSPasteboard(name: .find).clearContents()
                 NSPasteboard(name: .find).setString(query, forType: .string)
             }
-            textView.performFindPanelAction(Self.findItem(.showFindInterface))
-            if query != nil { textView.performFindPanelAction(Self.findItem(.nextMatch)) }
+            find(.showFindInterface)
+            if query != nil { findNext() }
         }
-        private static func findItem(_ action: NSTextFinder.Action) -> NSMenuItem {
+        /// Edit > Find > Find Next (⌘G) and Find Previous (⇧⌘G), going around at either end.
+        func findNext() { find(.nextMatch) }
+        func findPrevious() { find(.previousMatch) }
+        private func find(_ action: NSTextFinder.Action) {
             let item = NSMenuItem()
             item.tag = action.rawValue
-            return item
+            textView?.performFindPanelAction(item)
         }
         private var origin: CGPoint { textView?.textContainerOrigin ?? .zero }
         private var scrolled: CGPoint { scrollView?.contentView.bounds.origin ?? .zero }
@@ -519,7 +525,7 @@ extension PlatformColor {
         weak var articleLayout: ArticleLayout?
 
         /// Until it is scrolled, the Article stays at its top, below the bars, as they come and go
-        /// and as the text is set.
+        /// and as the text is set. The find bar scrolls it too, to its matches.
         private var hasScrolled = false
 
         /// Scrolls so that the content's `y` is at the top of what is visible, below the bars.
@@ -537,10 +543,10 @@ extension PlatformColor {
             if textContainerInset != insets { textContainerInset = insets }
             let bars = UIEdgeInsets(top: safe.top, left: 0, bottom: safe.bottom, right: 0)
             if contentInset != bars { contentInset = bars }
-            if isDragging || isDecelerating { hasScrolled = true }
+            if isDragging || isDecelerating || findInteraction?.isFindNavigatorVisible == true { hasScrolled = true }
             super.layoutSubviews()
             if !hasScrolled && contentOffset.y != -bars.top { contentOffset.y = -bars.top }
-            articleLayout?.restoreIfReady()
+            articleLayout?.didLayOut()
         }
     }
 
@@ -622,7 +628,7 @@ extension PlatformColor {
                 text.textContainerInset = inset
             }
             super.layout()
-            articleLayout?.restoreIfReady()
+            articleLayout?.didLayOut()
         }
     }
 
