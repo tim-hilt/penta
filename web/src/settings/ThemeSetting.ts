@@ -1,31 +1,50 @@
 import type { SettingsStorage } from "../drawings/chrome/DrawingSettings";
-import { type Theme, themeNamed } from "./Theme";
+import { excalidraw, type Theme } from "./Theme";
+import { ThemeStore } from "./ThemeStore";
 
 /** Where the chosen Theme's id is kept in the settings. */
 const key = "theme";
 
 /**
  * The chosen Theme, kept per Device in the browser's local storage like the
- * Appearance. Excalidraw until one is chosen, or when the stored id is unknown.
+ * Appearance. Excalidraw until one is chosen, or when the stored id is unknown
+ * or its Custom Theme was deleted. A Theme can be previewed over the choice
+ * (live editing) without keeping it.
  */
 export class ThemeSetting {
   private readonly listeners = new Set<() => void>();
+  private previewed: Theme | null = null;
 
-  constructor(private readonly storage: SettingsStorage) {}
+  constructor(
+    private readonly storage: SettingsStorage,
+    readonly store: ThemeStore = new ThemeStore(storage),
+  ) {
+    store.subscribe(() => this.notify());
+  }
 
   get theme(): Theme {
-    return themeNamed(this.storage.getItem(key));
+    return this.previewed ?? this.store.find(this.storage.getItem(key)) ?? excalidraw;
   }
 
   set theme(theme: Theme) {
     this.storage.setItem(key, theme.id);
-    // A copy: a listener may subscribe another while being told.
-    for (const listener of Array.from(this.listeners)) listener();
+    this.notify();
   }
 
-  /** Calls `listener` whenever a Theme is chosen; returns what stops that. */
+  /** Shows `theme` instead of the choice until called with `null`. */
+  preview(theme: Theme | null): void {
+    this.previewed = theme;
+    this.notify();
+  }
+
+  /** Calls `listener` whenever the shown Theme may have changed; returns what stops that. */
   subscribe(listener: () => void): () => void {
     this.listeners.add(listener);
     return () => void this.listeners.delete(listener);
+  }
+
+  private notify(): void {
+    // A copy: a listener may subscribe another while being told.
+    for (const listener of Array.from(this.listeners)) listener();
   }
 }

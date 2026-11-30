@@ -38,3 +38,39 @@ describe("the Theme setting", () => {
     expect(changed).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("the Theme setting with Custom Themes", () => {
+  const custom = () => {
+    const storage = memory();
+    const setting = new ThemeSetting(storage);
+    const theme = setting.store.save(setting.store.draft(excalidraw));
+    return { storage, setting, theme };
+  };
+
+  it("keeps a chosen Custom Theme across a reload", () => {
+    const { storage, setting, theme } = custom();
+    setting.theme = theme;
+    expect(new ThemeSetting(storage).theme).toEqual(theme);
+  });
+
+  it("falls back to Excalidraw, telling subscribers, when the chosen Theme is deleted", () => {
+    const { setting, theme } = custom();
+    setting.theme = theme;
+    const changed = vi.fn();
+    setting.subscribe(changed);
+    setting.store.remove(theme.id);
+    expect(setting.theme).toBe(excalidraw);
+    expect(changed).toHaveBeenCalled();
+  });
+
+  it("shows a previewed Theme until the preview ends", () => {
+    const { setting, theme } = custom();
+    const changed = vi.fn();
+    setting.subscribe(changed);
+    setting.preview(theme);
+    expect(setting.theme).toBe(theme);
+    setting.preview(null);
+    expect(setting.theme).toBe(excalidraw);
+    expect(changed).toHaveBeenCalledTimes(2);
+  });
+});

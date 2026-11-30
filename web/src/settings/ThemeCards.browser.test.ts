@@ -13,7 +13,11 @@ const memory = (): SettingsStorage => {
   };
 };
 
-const system = { matches: false, addEventListener() {}, removeEventListener() {} };
+const system = {
+  matches: false,
+  addEventListener() {},
+  removeEventListener() {},
+};
 
 const setup = () => {
   const appearance = new Appearance(memory(), system);
@@ -56,4 +60,92 @@ it("flips the cards to the variant in effect when Appearance changes", () => {
   appearance.choice = "dark";
   expect(label().style.background).toContain(rgb(providedThemes[mint]!.dark.background));
   expect(label().style.color).toBe(rgb(providedThemes[mint]!.dark.text));
+});
+
+const click = (name: string, scope: ParentNode = document) =>
+  Array.from(scope.querySelectorAll("button"))
+    .find((b) => b.textContent === name || b.getAttribute("aria-label") === name)!
+    .click();
+
+const type = (input: HTMLInputElement, value: string) => {
+  input.value = value;
+  input.dispatchEvent(new Event("input", { bubbles: true }));
+};
+
+const names = (cards: ThemeCards) =>
+  Array.from(cards.element.querySelectorAll(".theme-card"), (l) => l.textContent);
+
+const create = (cards: ThemeCards, name: string, color?: string) => {
+  click("New Theme");
+  type(cards.element.querySelector<HTMLInputElement>(".theme-name")!, name);
+  if (color) type(cards.element.querySelector<HTMLInputElement>("input[type=color]")!, color);
+};
+
+it("creates a Custom Theme as a copy of the selected one and applies it on Done", () => {
+  const { cards, themeSetting } = setup();
+  radios(cards)[3]!.click();
+  click("New Theme");
+  const field = cards.element.querySelector<HTMLInputElement>(".theme-name")!;
+  expect(field.value).toBe("Mint copy");
+  expect(cards.element.querySelectorAll(".theme-preview")).toHaveLength(2);
+  expect(cards.element.querySelectorAll("input[type=color]")).toHaveLength(4);
+  type(field, "  Mine ");
+  click("Done", cards.element);
+  expect(themeSetting.theme.name).toBe("Mine");
+  expect(names(cards).at(-2)).toBe("Mine");
+  expect(radios(cards).at(-1)!.checked).toBe(true);
+});
+
+it("applies edits live and Cancel reverts them", () => {
+  const { cards, themeSetting } = setup();
+  create(cards, "Temp", "#123456");
+  expect(themeSetting.theme.light.background).toBe("#123456");
+  click("Cancel", cards.element);
+  expect(themeSetting.theme.name).toBe("Excalidraw");
+  expect(names(cards)).toEqual([...providedThemes.map((t) => t.name), "+"]);
+});
+
+it("edits a Custom Theme, duplicates and deletes it; deleting the applied one falls back", () => {
+  const { cards, themeSetting } = setup();
+  create(cards, "Mine");
+  click("Done", cards.element);
+  const item = () => cards.element.querySelectorAll(".theme-item")[providedThemes.length]!;
+  click("Edit", item());
+  type(cards.element.querySelector<HTMLInputElement>(".theme-name")!, "Mine 2");
+  click("Done", cards.element);
+  expect(item().textContent).toContain("Mine 2");
+  click("Duplicate", item());
+  click("Done", cards.element);
+  expect(names(cards).slice(-3)).toEqual(["Mine 2", "Mine 2 copy", "+"]);
+  click("Delete", item());
+  expect(themeSetting.theme.name).toBe("Mine 2 copy");
+  click("Delete", item());
+  expect(themeSetting.theme.name).toBe("Excalidraw");
+  expect(radios(cards)[0]!.checked).toBe(true);
+});
+
+it("offers Duplicate but not Edit or Delete on provided Themes", () => {
+  const { cards } = setup();
+  const first = cards.element.querySelector(".theme-item")!;
+  expect(Array.from(first.querySelectorAll("button"), (b) => b.textContent)).toEqual(["Duplicate"]);
+});
+
+it("suffixes a name taken by a provided Theme", () => {
+  const { cards, themeSetting } = setup();
+  create(cards, "Mint");
+  click("Done", cards.element);
+  expect(themeSetting.theme.name).toBe("Mint 2");
+});
+
+it("shows no contrast ratio in the editor", () => {
+  const { cards } = setup();
+  click("New Theme");
+  expect(cards.element.textContent).not.toMatch(/\d:1|contrast/i);
+});
+
+it("keeps the name the editor opened with when it is cleared", () => {
+  const { cards, themeSetting } = setup();
+  create(cards, "  ");
+  click("Done", cards.element);
+  expect(themeSetting.theme.name).toBe("Excalidraw copy");
 });
