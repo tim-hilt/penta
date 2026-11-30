@@ -122,6 +122,18 @@ struct Inputs {
     appearance: Appearance,
     context: Context,
     clipboard: String,
+    recent: Vec<(Context, String)>,
+}
+
+/// The Context named so (`tasks`, `notes`, `drawings` or `bookmarks`).
+fn context_named(name: &str) -> Option<Context> {
+    Some(match name {
+        "tasks" => Context::Tasks,
+        "notes" => Context::Notes,
+        "drawings" => Context::Drawings,
+        "bookmarks" => Context::Bookmarks,
+        _ => return None,
+    })
 }
 
 #[wasm_bindgen]
@@ -135,6 +147,8 @@ impl CommandInputs {
     /// or empty). `clipboard` is the text on the clipboard, empty if none.
     /// `themes` holds each Theme as two entries (its id and its name), `theme`
     /// the id of the current one and `appearance` is `system`, `light` or `dark`.
+    /// `recent` holds the Items opened last, newest first, as two entries each
+    /// (their Context and ID).
     #[wasm_bindgen(constructor)]
     pub fn new(
         context: &str,
@@ -143,13 +157,12 @@ impl CommandInputs {
         themes: Vec<String>,
         theme: String,
         appearance: &str,
+        recent: Vec<String>,
     ) -> CommandInputs {
-        let context = match context {
-            "notes" => Context::Notes,
-            "drawings" => Context::Drawings,
-            "bookmarks" => Context::Bookmarks,
-            _ => Context::Tasks,
-        };
+        let context = context_named(context).unwrap_or(Context::Tasks);
+        let recent = (recent.as_chunks::<2>().0.iter())
+            .filter_map(|r| Some((context_named(&r[0])?, r[1].clone())))
+            .collect();
         let drawings = (drawings.as_chunks::<3>().0.iter())
             .map(|d| Drawing {
                 id: d[0].clone(),
@@ -175,6 +188,7 @@ impl CommandInputs {
             appearance,
             context,
             clipboard,
+            recent,
         })
     }
 }
@@ -196,6 +210,7 @@ fn menu<'a>(
             theme: &inputs.theme,
             appearance: inputs.appearance,
         },
+        recent: &inputs.recent,
     }
 }
 

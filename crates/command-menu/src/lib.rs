@@ -81,6 +81,9 @@ pub struct CommandMenu<'a> {
     /// What the clipboard holds as text; empty if nothing.
     pub clipboard: &'a str,
     pub look: Look<'a>,
+    /// The Items opened last, newest first, as `(Context, Item ID)`: what an
+    /// empty field shows. One that is gone is left out.
+    pub recent: &'a [(Context, String)],
 }
 
 /// What the client does when a Command row is run. The text a Command acts on
@@ -144,8 +147,9 @@ struct Hit {
 pub struct Search {
     query: String,
     context: Context,
-    /// The Commands that match, in order.
-    commands: Vec<Entry>,
+    /// The rows before the hits, in order: the Commands that match and, for an
+    /// empty field, the recently opened Items.
+    leading: Vec<Entry>,
     hits: Vec<Hit>,
     /// The Notes and Bookmarks whose text is still to scan.
     notes: Vec<String>,
@@ -253,25 +257,106 @@ impl CommandMenu<'_> {
             .collect())
     }
 
+    /// The `recent` Items that still exist, as rows, in order.
+    fn recent_items(&self) -> io::Result<Vec<Entry>> {
+        let has = |context| self.recent.iter().any(|(c, _)| *c == context);
+        let tasks = if has(Context::Tasks) {
+            self.tasks.rows()?
+        } else {
+            Vec::new()
+        };
+        let notes = if has(Context::Notes) {
+            self.notes.list()?
+        } else {
+            Vec::new()
+        };
+        let bookmarks = if has(Context::Bookmarks) {
+            self.bookmarks.list()?
+        } else {
+            Vec::new()
+        };
+        let item = |context, id: &str, title: String, preview: &str, priority, tags| {
+            Entry::Item(Row {
+                context,
+                id: id.to_owned(),
+                title,
+                snippet: start_of(preview),
+                priority,
+                tags,
+            })
+        };
+        Ok(self
+            .recent
+            .iter()
+            .filter_map(|(context, id)| match context {
+                Context::Tasks => tasks.iter().find(|r| r.task.id == *id).map(|r| {
+                    let t = &r.task;
+                    item(
+                        *context,
+                        id,
+                        t.title.clone(),
+                        &t.description,
+                        Some(t.priority),
+                        t.tags.clone(),
+                    )
+                }),
+                Context::Notes => notes.iter().find(|n| n.id == *id).map(|n| {
+                    item(
+                        *context,
+                        id,
+                        n.title.clone(),
+                        &n.preview,
+                        None,
+                        n.tags.clone(),
+                    )
+                }),
+                Context::Bookmarks => bookmarks.iter().find(|b| b.id == *id).map(|b| {
+                    item(
+                        *context,
+                        id,
+                        b.title.clone(),
+                        &b.excerpt,
+                        None,
+                        b.tags.clone(),
+                    )
+                }),
+                Context::Drawings => self
+                    .drawings
+                    .iter()
+                    .find(|d| d.id == *id)
+                    .map(|d| item(*context, id, d.name.clone(), "", None, Vec::new())),
+            })
+            .collect())
+    }
+
     /// Starts a search for what is typed in `field`, with the Commands and the
-    /// name matches found. The Shortcuts in it are not searched for. A blank
-    /// Title finds no Items.
+    /// name matches found. Its Tag Shortcuts narrow the Items to those
+    /// carrying all of them; other Shortcuts are not searched for. With no
+    /// Title and no Tags, no Items are found, but the recently opened ones
+    /// are listed.
     pub fn search(&self, field: &QuickAdd) -> io::Result<Search> {
         let title = field.title();
         let query = title.as_str();
         let mut search = Search {
             query: query.to_owned(),
             context: self.context,
-            commands: self.commands(query)?,
+            leading: self.commands(query)?,
             hits: Vec::new(),
             notes: Vec::new(),
             bookmarks: Vec::new(),
         };
-        let Some(needle) = Needle::new(query) else {
+        let tags = field.tags();
+        let needle = Needle::new(query);
+        if needle.is_none() && tags.is_empty() {
+            search.leading.extend(self.recent_items()?);
             return Ok(search);
-        };
-        for drawing in self.drawings {
-            if needle.find(&drawing.name).is_some() {
+        }
+        // Without words, every Item carrying the Tags is a name match.
+        let named = |name: &str| needle.as_ref().is_none_or(|n| n.find(name).is_some());
+        let tagged = |item: &[String]| tags.iter().all(|t| item.contains(t));
+        // Drawings carry no Tags.
+        for drawing in self.drawings.iter().filter(|_| tags.is_empty()) {
+            if named(&drawing.name) {
                 search.hits.push(Hit {
                     row: Row {
                         context: Context::Drawings,
@@ -286,10 +371,14 @@ impl CommandMenu<'_> {
                 });
             }
         }
-        for found in self.tasks.search(query)? {
+        let tasks = match &needle {
+            Some(_) => self.tasks.search(query)?,
+            None => self.tasks.tagged(&tags)?,
+        };
+        for found in tasks.into_iter().filter(|f| tagged(&f.task.tags)) {
             search.hits.push(Hit {
                 changed: found.updated,
-                name_matched: found.title_matched,
+                name_matched: found.title_matched || needle.is_none(),
                 row: Row {
                     context: Context::Tasks,
                     id: found.task.id,
@@ -300,8 +389,8 @@ impl CommandMenu<'_> {
                 },
             });
         }
-        for note in self.notes.list()? {
-            if needle.find(&note.title).is_none() {
+        for note in (self.notes.list()?.into_iter()).filter(|n| tagged(&n.tags)) {
+            if !named(&note.title) {
                 search.notes.push(note.id);
                 continue;
             }
@@ -318,8 +407,8 @@ impl CommandMenu<'_> {
                 },
             });
         }
-        for bookmark in self.bookmarks.list()? {
-            if needle.find(&bookmark.title).is_none() {
+        for bookmark in (self.bookmarks.list()?.into_iter()).filter(|b| tagged(&b.tags)) {
+            if !named(&bookmark.title) {
                 search.bookmarks.push(bookmark.id);
                 continue;
             }
@@ -356,7 +445,7 @@ impl Search {
                 &hit.row.id,
             )
         });
-        let mut rows = self.commands.clone();
+        let mut rows = self.leading.clone();
         rows.extend((order.into_iter().take(MAX_ROWS)).map(|hit| Entry::Item(hit.row.clone())));
         if rows.is_empty() && self.is_done() && !self.query.is_empty() {
             rows.push(Entry::Command {
@@ -432,6 +521,7 @@ mod tests {
         clipboard: &'static str,
         themes: Vec<Theme>,
         appearance: Appearance,
+        recent: Vec<(Context, String)>,
     }
 
     /// What is typed in the field.
@@ -459,6 +549,7 @@ mod tests {
                     })
                     .into(),
                 appearance: Appearance::System,
+                recent: Vec::new(),
             }
         }
 
@@ -508,6 +599,7 @@ mod tests {
                     theme: "excalidraw",
                     appearance: self.appearance,
                 },
+                recent: &self.recent,
             }
         }
 
@@ -766,10 +858,10 @@ mod tests {
     }
 
     #[test]
-    fn shortcuts_are_not_searched_for() {
+    fn priority_shortcuts_are_not_searched_for() {
         let f = Fixture::new();
         f.task("aaaaaaaaaaaa", "Buy milk", "", "");
-        assert_eq!(f.find("milk p1 @home"), [at(T, "aaaaaaaaaaaa")]);
+        assert_eq!(f.find("milk p1 @work"), [at(T, "aaaaaaaaaaaa")]);
     }
 
     #[test]
@@ -923,5 +1015,102 @@ mod tests {
             commands_of(&f, "appearance: li")[0].0,
             Command::Appearance(Appearance::Light)
         );
+    }
+
+    /// A Note, a Task and a Bookmark carrying `tags`, all about tea.
+    fn tagged_fixture() -> Fixture {
+        let f = Fixture::new();
+        // Tasks carry `work`.
+        f.task("aaaaaaaaaaaa", "Tea task", "", "2024-01-01T00:00:00Z");
+        for (id, title, tags) in [
+            ("bbbbbbbbbbbb", "Tea note", "work\n  - home"),
+            ("cccccccccccc", "Tea other", "home"),
+        ] {
+            let text = format!(
+                "---\nid: {id}\ntitle: {title}\ntags:\n  - {tags}\nupdated: 2023-01-01T00:00:00Z\n---\n"
+            );
+            f.notes.0.load(Path::new(&format!("Notes/{id}.md")), text);
+        }
+        let text = "---\nid: dddddddddddd\naddress: https://x.test/\ntitle: Tea page\nsite: S\nsaved: 2022-01-01T00:00:00Z\ntags:\n  - work\n---\n";
+        f.bookmarks
+            .0
+            .load(Path::new("Bookmarks/dddddddddddd.md"), text.into());
+        f
+    }
+
+    #[test]
+    fn tags_narrow_the_results_to_items_carrying_all_of_them() {
+        let f = tagged_fixture();
+        assert_eq!(
+            f.find("tea @work"),
+            [
+                at(T, "aaaaaaaaaaaa"),
+                at(N, "bbbbbbbbbbbb"),
+                at(B, "dddddddddddd")
+            ]
+        );
+        assert_eq!(f.find("tea @work @home"), [at(N, "bbbbbbbbbbbb")]);
+        assert!(f.find("tea @nope").is_empty());
+    }
+
+    #[test]
+    fn tags_narrow_text_matches_too() {
+        let f = tagged_fixture();
+        f.note("eeeeeeeeeeee", "Other", "tea in the body", "");
+        assert_eq!(f.find("body @work"), []);
+        assert_eq!(f.find("body"), [at(N, "eeeeeeeeeeee")]);
+    }
+
+    #[test]
+    fn only_tags_list_every_item_carrying_them() {
+        let mut f = tagged_fixture();
+        f.drawing("ffffffffffff", "Drawing", "2025-01-01T00:00:00Z");
+        assert_eq!(
+            f.find("@work"),
+            [
+                at(T, "aaaaaaaaaaaa"),
+                at(N, "bbbbbbbbbbbb"),
+                at(B, "dddddddddddd")
+            ]
+        );
+        assert_eq!(
+            f.find("@home"),
+            [at(N, "bbbbbbbbbbbb"), at(N, "cccccccccccc")]
+        );
+    }
+
+    #[test]
+    fn an_invalid_tag_word_stays_in_the_text() {
+        let f = tagged_fixture();
+        f.note("eeeeeeeeeeee", "mail me@work", "", "");
+        assert_eq!(f.find("me@work"), [at(N, "eeeeeeeeeeee")]);
+    }
+
+    #[test]
+    fn an_empty_field_lists_the_recently_opened_items_after_the_creation_command() {
+        let mut f = tagged_fixture();
+        f.drawing("ffffffffffff", "Sketch", "");
+        f.recent = vec![
+            at(B, "dddddddddddd"),
+            at(N, "gone00000000"),
+            at(T, "aaaaaaaaaaaa"),
+            at(D, "ffffffffffff"),
+            at(N, "cccccccccccc"),
+        ];
+        let rows = f.complete("").rows();
+        assert_eq!(labels(&rows), ["New Task"]);
+        assert_eq!(
+            rows_of(&rows),
+            [
+                at(B, "dddddddddddd"),
+                at(T, "aaaaaaaaaaaa"),
+                at(D, "ffffffffffff"),
+                at(N, "cccccccccccc")
+            ]
+        );
+        assert_eq!(item(&rows[2]).title, "Tea task");
+        assert_eq!(item(&rows[2]).priority, Some(2));
+        // Typing replaces them.
+        assert!(rows_of(&f.complete("sketch").rows()) == [at(D, "ffffffffffff")]);
     }
 }

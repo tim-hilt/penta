@@ -6,6 +6,7 @@ import { NoteFiles } from "../notes/NoteFiles";
 import { MemoryStorage } from "../storage/MemoryStorage";
 import { TaskFiles } from "../tasks/TaskFiles";
 import { CommandMenuModel, type Host, type Row } from "./CommandMenuModel";
+import { RecentItems } from "./RecentItems";
 
 const generated = new URL("../../generated/", import.meta.url);
 beforeAll(async () => {
@@ -21,6 +22,7 @@ let done: unknown[][];
 let canAdd: boolean;
 let clipboard: string;
 let menu: CommandMenuModel;
+let recent: RecentItems;
 /** Resolves the pause between two slices of the scan, one at a time. */
 let pauses: (() => void)[];
 
@@ -33,6 +35,11 @@ beforeEach(async () => {
   canAdd = true;
   clipboard = "";
   pauses = [];
+  const settings = new Map<string, string>();
+  recent = new RecentItems({
+    getItem: (key) => settings.get(key) ?? null,
+    setItem: (key, value) => void settings.set(key, value),
+  });
   menu = new CommandMenuModel(
     {
       stores: () => ({ tasks: tasks.store, notes: notes.store, bookmarks: bookmarks.store }),
@@ -68,6 +75,7 @@ beforeEach(async () => {
       keepLook: (look) => done.push(["keepLook", look]),
       confirm: (message) => done.push(["confirm", message]),
     } satisfies Host,
+    recent,
     () => new Promise((resolve) => pauses.push(resolve)),
   );
 });
@@ -89,8 +97,8 @@ async function slice(): Promise<void> {
   await Promise.resolve();
 }
 
-function addNote(title: string, body: string): string {
-  const note = notes.store.create([]);
+function addNote(title: string, body: string, tags: string[] = []): string {
+  const note = notes.store.create(tags);
   const id = note.id;
   note.free();
   notes.store.edit(id, title, body).free();
@@ -141,6 +149,32 @@ describe("the Command Menu", () => {
     menu.run();
     expect(done).toEqual([["openItem", "notes", first]]);
     expect(menu.isOpen).toBe(false);
+  });
+
+  it("narrows the results by the Tags typed, and lists a Tag alone", () => {
+    const work = addNote("Tea work", "", ["work"]);
+    addNote("Tea home", "", ["home"]);
+    menu.open();
+    type("tea @work");
+    expect(shown().filter((r) => r === work)).toEqual([work]);
+    expect(menu.rows.filter((r) => r.kind === "item")).toHaveLength(1);
+    type("@work");
+    expect(menu.rows.filter((r) => r.kind === "item").map((r) => r.id)).toEqual([work]);
+  });
+
+  it("lists the recently opened Items for an empty field, and records the one opened", () => {
+    const first = addNote("First", "");
+    const second = addNote("Second", "");
+    menu.open();
+    type("second");
+    menu.run(menu.rows.findIndex((r) => r.kind === "item"));
+    menu.open();
+    expect(shown()).toEqual(["New Note", second]);
+    type("first");
+    menu.run(menu.rows.findIndex((r) => r.kind === "item"));
+    menu.open();
+    expect(shown()).toEqual(["New Note", first, second]);
+    expect(recent.items().map((i) => i.id)).toEqual([first, second]);
   });
 
   describe("Commands", () => {
@@ -234,8 +268,8 @@ describe("the Command Menu", () => {
       expect(done.at(-1)).toEqual(["openNewTaskSheet"]);
     });
 
-    it("do not search for Shortcuts", async () => {
-      const id = addNote("Buy milk", "");
+    it("do not search for Priority Shortcuts", async () => {
+      const id = addNote("Buy milk", "", ["home"]);
       menu.open();
       type("milk p1 @home");
       expect(shown()).toEqual([id]);

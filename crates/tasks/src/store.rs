@@ -682,6 +682,22 @@ impl Tasks {
         Ok(hits)
     }
 
+    /// The Open Tasks carrying every one of `tags` (exactly, not `tag/sub`),
+    /// newest `updated` first, as `search` gives them, with no match marked.
+    pub fn tagged(&self, tags: &[String]) -> io::Result<Vec<Found>> {
+        let mut hits: Vec<_> = (self.shown()?.into_values())
+            .filter(|node| tags.iter().all(|t| node.task.tags.contains(t)))
+            .map(|node| Found {
+                updated: node.updated,
+                snippet: start_of(&node.task.description),
+                task: node.task,
+                title_matched: false,
+            })
+            .collect();
+        hits.sort_by(|a, b| (b.updated.cmp(&a.updated)).then_with(|| a.task.id.cmp(&b.task.id)));
+        Ok(hits)
+    }
+
     /// The direct Subtasks of the Open Task `parent`, as
     /// `rows` shows them, in their
     /// Subtask order. Empty for a Task that has none or isn't there.
@@ -1221,6 +1237,23 @@ mod tests {
         assert_eq!(found[1].snippet.text, "the tea is cold");
         assert_eq!(found[1].snippet.matched, 4..7);
         assert!(found[0].snippet.matched.is_empty());
+    }
+
+    #[test]
+    fn tagged_lists_open_tasks_carrying_every_tag() {
+        let dir = Scratch::new();
+        let tasks = dir.store();
+        let both = tasks
+            .create("Both", 4, &tag_names(&["work", "home"]))
+            .unwrap();
+        tasks.create("One", 4, &tag_names(&["work"])).unwrap();
+        let closed = tasks
+            .create("Closed", 4, &tag_names(&["work", "home"]))
+            .unwrap();
+        tasks.close(&closed.id).unwrap();
+        let found = tasks.tagged(&tag_names(&["home", "work"])).unwrap();
+        let ids: Vec<_> = found.iter().map(|f| f.task.id.clone()).collect();
+        assert_eq!(ids, [both.id]);
     }
 
     #[test]

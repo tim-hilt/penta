@@ -31,6 +31,7 @@ import { NotesView } from "./notes/NotesView";
 import { readClipboardIfAllowed } from "./commandmenu/Clipboard";
 import { CommandMenuModel } from "./commandmenu/CommandMenuModel";
 import { CommandMenuView } from "./commandmenu/CommandMenuView";
+import { RecentItems } from "./commandmenu/RecentItems";
 import { Confirmation } from "./commandmenu/Confirmation";
 import { Shell } from "./shell/Shell";
 import { TaskFiles } from "./tasks/TaskFiles";
@@ -206,6 +207,7 @@ export async function startApp(
       },
       confirm: (message) => confirmation.show(message),
     },
+    new RecentItems(localStorage),
   );
   new CommandMenuView(commandMenu, tasks);
 

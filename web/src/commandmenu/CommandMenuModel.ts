@@ -1,6 +1,7 @@
 import type { BookmarkStore, NoteStore, TaskStore } from "../core/Core";
 import { CommandInputs, CommandSearch, TaskQuickAdd } from "../core/Core";
 import type { AppearanceChoice } from "../settings/Appearance";
+import type { RecentItems } from "./RecentItems";
 
 /** The Contexts whose Items the Command Menu finds. */
 export type ItemContext = "tasks" | "notes" | "drawings" | "bookmarks";
@@ -122,6 +123,7 @@ const sameRow = (a: Row, b: Row): boolean =>
  * it, through the `Host`. The name matches show at once and the
  * text matches are added slice by slice, so typing never waits on the scan. A
  * newer query ends the scan of the older one, whose rows are never shown.
+ * An empty field lists the recently opened Items; opening one records it.
  * A Theme or Appearance row previews while it is selected; only running it keeps it, and
  * moving away or closing brings the kept ones back.
  */
@@ -144,6 +146,7 @@ export class CommandMenuModel {
   constructor(
     private readonly sources: Sources,
     private readonly host: Host,
+    private readonly recent: RecentItems,
     private readonly yielding: () => Promise<void> = yieldToInput,
   ) {}
 
@@ -198,6 +201,7 @@ export class CommandMenuModel {
         look.themes.flatMap((theme) => [theme.id, theme.name]),
         look.theme,
         look.appearance,
+        this.recent.items().flatMap((item) => [item.context, item.id]),
       );
       try {
         this.search = new CommandSearch(tasks, notes, bookmarks, inputs, this.quickAdd);
@@ -236,6 +240,7 @@ export class CommandMenuModel {
     const row = this.rows[index];
     if (!row) return;
     if (row.kind === "item") {
+      this.recent.record({ context: row.context, id: row.id });
       this.close();
       this.host.openItem(row.context, row.id);
       return;
