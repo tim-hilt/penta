@@ -33,6 +33,20 @@ const colors: readonly ChromeColor[] = [
   // Text field fill and border: `--input-bg-color`, `--input-border-color`.
   { property: "--input-fill", light: "#ffffff", dark: "#121212" },
   { property: "--input-border", light: "#ebebeb", dark: "#2e2e2e" },
+  // Secondary text, markers and quotes.
+  {
+    property: "--secondary-ink",
+    light: "color-mix(in srgb, #1b1b1f 65%, transparent)",
+    dark: "color-mix(in srgb, #e3e3e8 65%, transparent)",
+  },
+  // Quiet fills: code fences, covers, pills and grey buttons.
+  {
+    property: "--subtle-fill",
+    light: "color-mix(in srgb, #1b1b1f 10%, transparent)",
+    dark: "color-mix(in srgb, #e3e3e8 10%, transparent)",
+  },
+  // Hovered menu rows.
+  { property: "--hover-fill", light: "rgb(128 128 128 / 0.2)", dark: "rgb(128 128 128 / 0.2)" },
   // The page and its text: the browser's own, as before Themes.
   { property: "--page-fill", light: "canvas", dark: "canvas" },
   { property: "--page-ink", light: "canvastext", dark: "canvastext" },
@@ -59,6 +73,9 @@ export function chromeColors(dark: boolean, theme: Theme = excalidraw): Record<s
     "--picker-panel": steps.control,
     "--input-fill": steps.page,
     "--input-border": steps.divider,
+    "--secondary-ink": steps.secondary,
+    "--subtle-fill": steps.control,
+    "--hover-fill": steps.checked,
     "--page-fill": steps.page,
     "--page-ink": variant.text,
   };

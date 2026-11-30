@@ -80,6 +80,25 @@ describe("the Themes", () => {
     expect(chromeColors(true, theme)["--island-fill"]).toBe("#0f0f0f");
   });
 
+  it("derive secondary text and the neutral fills from the Theme", () => {
+    const theme: Theme = {
+      id: "t",
+      name: "T",
+      light: { background: "#ffffff", text: "#000000" },
+      dark: { background: "#000000", text: "#ffffff" },
+    };
+    const light = chromeColors(false, theme);
+    expect(light["--secondary-ink"]).toBe("#666666");
+    expect(light["--subtle-fill"]).toBe("#e6e6e6");
+    expect(light["--hover-fill"]).toBe("#cccccc");
+  });
+
+  it("keep Excalidraw's translucent neutrals", () => {
+    const light = chromeColors(false, excalidraw);
+    expect(light["--secondary-ink"]).toBe("color-mix(in srgb, #1b1b1f 65%, transparent)");
+    expect(light["--hover-fill"]).toBe("rgb(128 128 128 / 0.2)");
+  });
+
   it("set the same properties whichever Theme and mode", () => {
     const keys = Object.keys(chromeColors(false, excalidraw));
     for (const theme of providedThemes)

@@ -553,7 +553,7 @@
         padding: 0;
         border: 0;
         border-radius: 8px;
-        background: rgb(128 128 128 / 0.1);
+        background: var(--subtle-fill);
         color: inherit;
         font: inherit;
         font-size: 13px;
@@ -738,7 +738,7 @@
       }
       .menu-item:hover:not(:disabled),
       .menu-item:focus-visible {
-        background: rgb(128 128 128 / 0.2);
+        background: var(--hover-fill);
       }
       .menu-item:disabled {
         opacity: 0.4;
@@ -877,7 +877,7 @@
       }
       .context-menu-item:hover:not(:disabled),
       .context-menu-item:focus-visible {
-        background: rgb(128 128 128 / 0.2);
+        background: var(--hover-fill);
       }
       .context-menu-item:disabled {
         opacity: 0.4;
@@ -1306,7 +1306,7 @@
         font-size: 0.9em;
       }
       .md-marker {
-        opacity: 0.5;
+        color: var(--secondary-ink);
       }
       .task-title .md-marker,
       .task-parent-title .md-marker,
@@ -1336,7 +1336,7 @@
         min-width: 0;
         font-size: 0.875rem;
         white-space: nowrap;
-        color: color-mix(in srgb, var(--control-ink) 65%, transparent);
+        color: var(--secondary-ink);
       }
       .task-mark {
         display: inline-flex;
@@ -1363,7 +1363,7 @@
       .task-blocked {
         flex: none;
         margin-top: 12px;
-        color: color-mix(in srgb, var(--control-ink) 65%, transparent);
+        color: var(--secondary-ink);
       }
       .tasks-toast {
         position: fixed;
@@ -1407,10 +1407,10 @@
         font-size: 0.875rem;
       }
       .task-description {
-        color: color-mix(in srgb, var(--control-ink) 65%, transparent);
+        color: var(--secondary-ink);
       }
       .task-tags {
-        color: color-mix(in srgb, var(--control-ink) 65%, transparent);
+        color: var(--secondary-ink);
       }
       .tasks-empty {
         display: flex;
@@ -1714,7 +1714,7 @@
         height: 56px;
         overflow: hidden;
         border-radius: 8px;
-        background: color-mix(in srgb, currentColor 10%, transparent);
+        background: var(--subtle-fill);
       }
       .bookmark-cover img {
         display: block;
@@ -1733,7 +1733,7 @@
         align-items: center;
         gap: 4px;
         font-size: 0.875rem;
-        color: color-mix(in srgb, var(--control-ink) 65%, transparent);
+        color: var(--secondary-ink);
       }
       .bookmark-site {
         overflow: hidden;
@@ -2082,7 +2082,7 @@
         display: none;
       }
       .tasks-description .md-marker.md-shown {
-        opacity: 0.5;
+        color: var(--secondary-ink);
       }
       /* A rendered list marker shows a bullet or its number in its place. */
       .tasks-description .md-marker.md-bullet,
@@ -2112,13 +2112,13 @@
       }
       .tasks-description .md-quote {
         padding-left: 12px;
-        border-left: 3px solid color-mix(in srgb, currentColor 30%, transparent);
-        opacity: 0.7;
+        border-left: 3px solid var(--secondary-ink);
+        color: var(--secondary-ink);
       }
       .tasks-description .md-fence,
       .tasks-description .md-code {
         font-family: ui-monospace, monospace;
-        background: color-mix(in srgb, currentColor 10%, transparent);
+        background: var(--subtle-fill);
       }
       .tasks-description .md-link[data-href] {
         color: var(--accent);
@@ -2319,8 +2319,8 @@
       .tasks-pill {
         padding: 2px 8px;
         border-radius: 999px;
-        color: color-mix(in srgb, var(--control-ink) 65%, transparent);
-        background: color-mix(in srgb, currentColor 18%, transparent);
+        color: var(--secondary-ink);
+        background: var(--subtle-fill);
       }
       .tasks-picker[open] {
         display: flex;
