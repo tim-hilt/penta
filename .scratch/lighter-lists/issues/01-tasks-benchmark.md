@@ -7,7 +7,7 @@ Spec: .scratch/lighter-lists/spec.md
 
 **Blocked by:** None (can start immediately)
 
-**Status:** in-review
+**Status:** done
 
 - [x] The benchmark generates its Tasks itself; no fixture files are committed
 - [x] It runs from a documented command (a `make bench` target or the performance benchmarks page) and prints the time

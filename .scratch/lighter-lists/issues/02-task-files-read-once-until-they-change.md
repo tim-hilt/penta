@@ -7,7 +7,7 @@ Spec: .scratch/lighter-lists/spec.md
 
 **Blocked by:** 01 (Tasks benchmark)
 
-**Status:** in-review
+**Status:** done
 
 - [x] Test double in the store's tests: a `Files` over `MemoryFiles` that counts reads per path
 - [x] Listing twice reads each Task file once
@@ -22,3 +22,5 @@ Spec: .scratch/lighter-lists/spec.md
 ## Comments
 
 Tasks screen after one edit, 1,000 Tasks on disk, `make bench` (best of 5, MacBook Air M1): **1.74 s before, 193 ms after**. `Tasks::load` keeps each file's parsed Task by file name and stamp.
+
+Review: a file that can't be read (I/O error) isn't remembered, so the next load reads it again instead of hiding the Task until it changes. The cache keeps only the `Node`; its Tags are `node.task.tags`.

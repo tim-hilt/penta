@@ -133,10 +133,10 @@ import Testing
             #endif
         }
 
-        /// Updates the view with `markup`; how long it took.
-        @discardableResult func show(_ markup: ArticleMarkup) -> Duration {
+        /// Updates the view with `markup`, on the Article `id` if given; how long it took.
+        @discardableResult func show(_ markup: ArticleMarkup, on id: String? = nil) -> Duration {
             let next = ArticleBody(
-                id: body.id, text: body.text, layout: body.layout, images: body.images, markup: markup,
+                id: id ?? body.id, text: body.text, layout: body.layout, images: body.images, markup: markup,
                 actions: body.actions)
             return ContinuousClock().measure {
                 #if canImport(UIKit)
@@ -195,6 +195,18 @@ import Testing
         #expect(shown.appearance(at: range.location)[underline] != nil)
         shown.show(ArticleMarkup(highlights: [], pageComments: []))
         #expect(shown.appearance(at: range.location)[underline] == nil)
+    }
+
+    @Test func anotherArticleShowsNoneOfTheFormerOnesMarkup() {
+        let shown = Shown(Self.codeArticle)
+        let text = Self.codeArticle.text() as NSString
+        let code = text.range(of: "let x")
+        let before = shown.appearance(at: code.location)
+        shown.show(ArticleMarkup(highlights: [Self.highlight(code)], pageComments: []))
+
+        shown.show(ArticleMarkup(highlights: [], pageComments: []), on: "another")
+
+        #expect(shown.appearance(at: code.location) == before)
     }
 
     @Test func aMarkupChangeOnALongArticleIsMuchQuickerThanRestylingIt() {

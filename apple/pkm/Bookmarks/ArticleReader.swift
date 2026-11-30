@@ -436,9 +436,9 @@ final class ArticleLayout {
 /// The Article Text drawn as the Reader shows it: a TextKit 2 text view that scrolls itself, so only the
 /// text near the screen is laid out, and can be selected from but not edited. Images are drawn from
 /// the kept files, so offline too. Highlights are background colors over the styled text, a
-/// Comment's spot is dotted underneath, both drawn as rendering attributes. The text is laid out `ArticleLayout.readingWidth` wide at
-/// most, centered, with `ArticleLayout.margin` around it. Links get their link attribute from the
-/// Article Text's ranges, as the text holds no link syntax.
+/// Comment's spot is dotted underneath, both drawn as rendering attributes. The text is laid out
+/// `ArticleLayout.readingWidth` wide at most, centered, with `ArticleLayout.margin` around it. Links
+/// get their link attribute from the Article Text's ranges, as the text holds no link syntax.
 @MainActor struct ArticleBody {
     /// The Article; the text is set when this changes.
     let id: String
@@ -483,8 +483,7 @@ final class ArticleLayout {
             coordinator.painted = nil  // the new text has no Markup drawn
         }
         if coordinator.painted != markup, let manager {
-            if let old = coordinator.painted { paint(old, in: manager, length: storage.length, clearing: true) }
-            paint(markup, in: manager, length: storage.length, clearing: false)
+            paint(in: manager, length: storage.length)
             coordinator.painted = markup
         }
         return textChanged
@@ -498,21 +497,21 @@ final class ArticleLayout {
         }
     }
 
-    /// Draws `markup` as rendering attributes, or takes them off again.
-    private func paint(_ markup: ArticleMarkup, in manager: NSTextLayoutManager, length: Int, clearing: Bool) {
+    /// The rendering attributes Markup is drawn with.
+    private static let markupKeys: [NSAttributedString.Key] = [.backgroundColor, .underlineStyle, .underlineColor]
+
+    /// Draws `markup` as rendering attributes of `manager` over a text `length` UTF-16 units long, in
+    /// place of the Markup drawn before.
+    private func paint(in manager: NSTextLayoutManager, length: Int) {
+        let whole = manager.documentRange
+        for key in Self.markupKeys { manager.removeRenderingAttribute(key, for: whole) }
         func apply(_ attributes: [NSAttributedString.Key: Any], to range: NSRange) {
             guard NSMaxRange(range) <= length, range.length > 0,
-                let start = manager.location(manager.documentRange.location, offsetBy: range.location),
+                let start = manager.location(whole.location, offsetBy: range.location),
                 let end = manager.location(start, offsetBy: range.length),
                 let span = NSTextRange(location: start, end: end)
             else { return }
-            for (key, value) in attributes {
-                if clearing {
-                    manager.removeRenderingAttribute(key, for: span)
-                } else {
-                    manager.addRenderingAttribute(key, value: value, for: span)
-                }
-            }
+            for (key, value) in attributes { manager.addRenderingAttribute(key, value: value, for: span) }
         }
         for highlight in markup.highlights {
             apply(

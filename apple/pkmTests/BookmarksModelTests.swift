@@ -57,6 +57,20 @@ import Testing
         #expect(await model.cover(of: saved) == nil)
     }
 
+    @Test func aCoverWhoseBytesCantBeReadIsNone() async throws {
+        let model = try model(
+            serving(["https://example.com/a": Self.page, "https://example.com/c.png": Self.png]))
+        guard case .draft(let draft) = await model.prepare("https://example.com/a") else {
+            Issue.record("expected a draft")
+            return
+        }
+        let saved = try #require(model.save(draft, title: "", keepsArticle: false))
+        let cover = try #require(saved.cover)
+        try Data("no image".utf8).write(to: root.appending(path: "Bookmarks").appending(path: cover))
+
+        #expect(await model.cover(of: saved) == nil)
+    }
+
     @Test func aPDFIsNotDownloaded() async throws {
         let model = try model { _ in throw URLError(.badURL) }
         guard case .draft(let draft) = await model.prepare("https://example.com/paper.pdf") else {

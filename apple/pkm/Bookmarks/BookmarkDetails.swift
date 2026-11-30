@@ -77,9 +77,7 @@ struct BookmarkDetails: View {
     private func header(_ bookmark: Bookmark) -> some View {
         Section {
             if bookmark.cover != nil {
-                BookmarkCover(bookmark: bookmark) { Color.clear }
-                    .frame(maxWidth: .infinity).frame(height: 160).clipShape(RoundedRectangle(cornerRadius: 8))
-                    .listRowInsets(EdgeInsets())
+                BookmarkCover(bookmark: bookmark).frame(height: 160).listRowInsets(EdgeInsets())
             }
             TextField("Title", text: $title, axis: .vertical)
                 .onSubmit { model.rename(id: id, to: title) }

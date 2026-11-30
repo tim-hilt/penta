@@ -120,12 +120,7 @@ private struct BookmarkRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            BookmarkCover(bookmark: bookmark) {
-                Image(systemName: "bookmark").foregroundStyle(.secondary)
-            }
-            .frame(width: 56, height: 56)
-            .background(.quaternary)
-            .clipShape(RoundedRectangle(cornerRadius: 8))
+            BookmarkCover(bookmark: bookmark).frame(width: 56, height: 56)
             VStack(alignment: .leading, spacing: 2) {
                 Text(bookmark.title).lineLimit(2)
                 HStack(spacing: 4) {
@@ -182,12 +177,12 @@ private struct AppTagsField: View {
     }
 }
 
-/// A Bookmark's Cover, filled to the frame: `placeholder` shows at once, and the Cover fades in once
-/// it's decoded in the background. Loads again when the Bookmark changes, as Sync may have changed its Cover.
-struct BookmarkCover<Placeholder: View>: View {
+/// A Bookmark's Cover, filled to the frame with rounded corners: a placeholder shows at once, and
+/// the Cover fades in once it's decoded in the background; one that can't be read leaves the
+/// placeholder. Loads again when the Bookmark changes, as Sync may have changed its Cover.
+struct BookmarkCover: View {
     @Environment(BookmarksModel.self) private var model
     let bookmark: Bookmark
-    @ViewBuilder let placeholder: () -> Placeholder
     @State private var cover: CGImage?
 
     var body: some View {
@@ -195,9 +190,12 @@ struct BookmarkCover<Placeholder: View>: View {
             if let cover {
                 Image(decorative: cover, scale: 1).resizable().scaledToFill().transition(.opacity)
             } else {
-                placeholder().transition(.opacity)
+                Image(systemName: "bookmark").foregroundStyle(.secondary).transition(.opacity)
             }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(.quaternary)
+        .clipShape(RoundedRectangle(cornerRadius: 8))
         .animation(.default, value: cover == nil)
         .task(id: bookmark) { cover = await model.cover(of: bookmark) }
     }

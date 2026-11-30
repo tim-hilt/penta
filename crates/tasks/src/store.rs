@@ -416,8 +416,12 @@ impl Tasks {
             return Ok(());
         }
         let images: Vec<String> = (ids.iter())
-            .filter_map(|id| read_node(self.files.as_ref(), &self.path(id)))
-            .flat_map(|(node, _)| image_targets(&node.task.description))
+            .filter_map(|id| {
+                read_node(self.files.as_ref(), &self.path(id))
+                    .ok()
+                    .flatten()
+            })
+            .flat_map(|node| image_targets(&node.task.description))
             .collect();
         for id in ids {
             match self.files.remove(&self.path(&id)) {
@@ -656,7 +660,8 @@ impl Tasks {
     /// Every Task in the folder, repaired. Only `<id>.md` is the Task `id`: a
     /// copy under another name (`<id> 1.md`) would shadow it. A file is read
     /// only when it is new or its stamp changed, whoever changed it; malformed
-    /// and misnamed ones are remembered as such.
+    /// and misnamed ones are remembered as such. One that can't be read is
+    /// left out this time and read again the next.
     fn load(&self) -> io::Result<Nodes> {
         let listed = self.files.list(&self.root)?;
         let mut read = self.read.lock().unwrap_or_else(PoisonError::into_inner);
@@ -664,9 +669,12 @@ impl Tasks {
         for file in listed.into_iter().filter(|f| f.name.ends_with(".md")) {
             let kept = match read.remove(&file.name) {
                 Some(kept) if kept.stamp == file.stamp => kept,
-                _ => Read {
-                    stamp: file.stamp,
-                    task: read_node(self.files.as_ref(), &self.root.join(&file.name)),
+                _ => match read_node(self.files.as_ref(), &self.root.join(&file.name)) {
+                    Ok(node) => Read {
+                        stamp: file.stamp,
+                        node,
+                    },
+                    Err(_) => continue,
                 },
             };
             current.insert(file.name, kept);
@@ -676,8 +684,8 @@ impl Tasks {
 
         let mut read_tags = BTreeSet::new();
         let mut nodes = Nodes::new();
-        for (node, tags) in read.values().filter_map(|r| r.task.as_ref()) {
-            read_tags.extend(tags.iter().cloned());
+        for node in read.values().filter_map(|r| r.node.as_ref()) {
+            read_tags.extend(node.task.tags.iter().cloned());
             nodes.insert(node.task.id.clone(), node.clone());
         }
         drop(read);
@@ -727,17 +735,15 @@ type Nodes = HashMap<String, Node>;
 #[derive(Debug)]
 struct Read {
     stamp: Stamp,
-    /// The Task and the Tags the file carries; `None` if it is no Task.
-    task: Option<(Node, Vec<String>)>,
+    /// `None` if the file is no Task.
+    node: Option<Node>,
 }
 
-/// The Task in the file at `path`, if it is one and is named by its id, and
-/// the valid Tags the file carries.
-fn read_node(files: &dyn Files, path: &Path) -> Option<(Node, Vec<String>)> {
-    let text = files.read(path).ok()?;
-    let file = Document::parse(&text)?;
-    let node = node_of(&file)?;
-    (path.file_stem()? == node.task.id.as_str()).then(|| (node, tags_of(&file)))
+/// The Task in the file at `path`, if it is one and is named by its id.
+fn read_node(files: &dyn Files, path: &Path) -> io::Result<Option<Node>> {
+    let text = files.read(path)?;
+    let node = Document::parse(&text).as_ref().and_then(node_of);
+    Ok(node.filter(|n| path.file_stem() == Some(n.task.id.as_ref())))
 }
 
 /// The Task a file describes; `None` for a malformed one.
@@ -2426,11 +2432,12 @@ mod tests {
         assert!(changed.contains(&PathBuf::from(format!("Tasks/{}.md", task.id))));
     }
 
-    /// `MemoryFiles` that counts the reads of each path.
+    /// `MemoryFiles` that counts the reads of each path, and can fail the next read of one.
     #[derive(Debug, Default)]
     struct CountingFiles {
         inner: pkm_base::files::MemoryFiles,
         reads: Mutex<HashMap<PathBuf, usize>>,
+        failing: Mutex<Option<PathBuf>>,
     }
 
     impl CountingFiles {
@@ -2443,6 +2450,11 @@ mod tests {
     impl Files for CountingFiles {
         fn read_bytes(&self, path: &Path) -> io::Result<Vec<u8>> {
             *self.reads.lock().unwrap().entry(path.into()).or_default() += 1;
+            let mut failing = self.failing.lock().unwrap();
+            if failing.as_deref() == Some(path) {
+                *failing = None;
+                return Err(io::ErrorKind::PermissionDenied.into());
+            }
             self.inner.read_bytes(path)
         }
         fn write_bytes(&self, path: &Path, bytes: &[u8]) -> io::Result<()> {
@@ -2552,6 +2564,15 @@ mod tests {
         files.take_reads();
         assert_eq!(titles(&tasks), ["a"]);
         assert!(files.take_reads().is_empty());
+    }
+
+    #[test]
+    fn a_file_that_failed_to_read_is_read_again() {
+        let (files, tasks) = counted();
+        let a = tasks.create("a", 4, &[]).unwrap();
+        *files.failing.lock().unwrap() = Some(task_path(&a));
+        assert!(titles(&tasks).is_empty());
+        assert_eq!(titles(&tasks), ["a"]);
     }
 
     #[test]
