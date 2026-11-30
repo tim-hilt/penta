@@ -58,6 +58,16 @@ _Avoid_: Remove (that is one Item), clear
 A reference from one item to another, possibly in another Context.
 _Avoid_: Bookmark, relation
 
+### Command Menu
+
+**Command Menu**:
+The one field, reachable from anywhere, that finds Items by their names and text and runs Commands as the user types, ignoring case and accents.
+_Avoid_: Command palette, CMD-K menu, Spotlight, Quick Open, search bar, Search, Library Search
+
+**Command**:
+An action the Command Menu offers by name, like New Task, Save Bookmark or a Theme.
+_Avoid_: Action, shortcut (that is Quick Add's)
+
 ### Reading
 
 **Reading Progress**:

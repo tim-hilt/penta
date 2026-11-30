@@ -84,12 +84,8 @@ _Avoid_: Last opened
 A state of the Reader in which everything except the Article is hidden.
 _Avoid_: Reading mode, focus mode, full screen
 
-### Search
-
-**Search**:
-Finding Bookmarks by words in their Title, Site, Address or Article, ignoring case and accents; Title matches first.
-_Avoid_: Filter, find, Article Search
+### Finding
 
 **Article Search**:
 Finding text inside the one Article open in the Reader, in its Article Text: link addresses are not found.
-_Avoid_: Search (unqualified), find
+_Avoid_: Search, find, Command Menu (that finds across Items)

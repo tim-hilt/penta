@@ -44,13 +44,9 @@ _Avoid_: File gallery, home
 The image shown for a Book in the Gallery: a PDF's first page, or an EPUB's cover image.
 _Avoid_: Thumbnail, preview, first page
 
-**Library Search**:
-Finding Books in the Gallery by Title, file name or Author.
-_Avoid_: Search (unqualified), filter
-
 **Book Search**:
 Finding text inside a single Book.
-_Avoid_: Search (unqualified), find
+_Avoid_: Search, find, Library Search, Command Menu (that finds across Items)
 
 **Book Text**:
 A Book's text as the Book Search searches it: its chunks of text — a PDF's pages, an EPUB's spine items — end to end.

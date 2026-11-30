@@ -20,8 +20,3 @@ _Avoid_: Description (that is a Task's), content, text
 A picture pasted into a Body, kept beside its Note and Deleted with it, or once no Body shows it any more.
 _Avoid_: Attachment, picture, file
 
-### Search
-
-**Search**:
-Finding Notes by words in their Title or Body, ignoring case and accents; Title matches first.
-_Avoid_: Filter (that is Tasks'), find, lookup, Library Search (that is Books')

@@ -4,7 +4,7 @@
 
 - [App](./GLOSSARY.md): the Contexts, their items, Links between them, Settings and Cloud Backing
 - [Tasks](./crates/tasks/GLOSSARY.md): Tasks with Priorities and Tags, seen through Filters, with Subtasks, possibly Blocked by others
-- [Notes](./crates/notes/GLOSSARY.md): Notes with a Title, a Body and Tags, found by Search
+- [Notes](./crates/notes/GLOSSARY.md): Notes with a Title, a Body and Tags
 - [Drawings](./crates/drawing/GLOSSARY.md): Excalidraw-compatible Drawings, edited on the Canvas
 - [Bookmarks](./crates/bookmarks/GLOSSARY.md): saved web pages, some with an Article to read and mark up
 - [Books](./crates/books/GLOSSARY.md): PDFs and EPUBs to read and mark up, with Highlights and Comments
