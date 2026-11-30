@@ -217,38 +217,6 @@ describe("Images", () => {
   });
 });
 
-describe("Search", () => {
-  it("finds Notes, Title matches first, with a snippet", () => {
-    model.add();
-    const inBody = model.openId!;
-    model.save(inBody, "Plan", "see the Café menu 😀 today");
-    model.add();
-    const inTitle = model.openId!;
-    model.save(inTitle, "CAFE", "");
-    model.search("cafe");
-    expect(model.results.map((hit) => [hit.id, hit.titleMatched])).toEqual([
-      [inTitle, true],
-      [inBody, false],
-    ]);
-    const { snippet, matchStart, matchEnd } = model.results[1]!;
-    expect(snippet.slice(matchStart, matchEnd)).toBe("Café");
-  });
-
-  it("finds nothing for a blank query, and follows changes while searching", () => {
-    model.add();
-    const id = model.openId!;
-    model.save(id, "Alpha", "");
-    model.search("  ");
-    expect(model.results).toEqual([]);
-    model.search("beta");
-    expect(model.results).toEqual([]);
-    model.save(id, "Beta", "");
-    expect(model.results.map((hit) => hit.id)).toEqual([id]);
-    model.search("");
-    expect(model.results).toEqual([]);
-  });
-});
-
 describe("Narrowing to a Tag", () => {
   async function note(title: string, tags: string[]): Promise<string> {
     model.add();
@@ -275,13 +243,5 @@ describe("Narrowing to a Tag", () => {
     model.tagFilter = "work";
     model.add();
     expect(model.note(model.openId!)?.tags).toEqual(["work"]);
-  });
-
-  it("is ignored by Search, which covers all Notes", async () => {
-    await note("Alpha", ["work"]);
-    await note("Alphabet", ["home"]);
-    model.tagFilter = "work";
-    model.search("alpha");
-    expect(model.results).toHaveLength(2);
   });
 });

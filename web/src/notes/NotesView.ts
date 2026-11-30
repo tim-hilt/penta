@@ -6,7 +6,7 @@ import { confirmButton, modal } from "../tasks/TaskDialogs";
 import { tagLabel } from "../tasks/TagLabel";
 import { tagsRow } from "../tasks/TagsRow";
 import { titleNodes } from "../tasks/TitleText";
-import { type ListedNote, type NotesModel, type SearchHit } from "./NotesModel";
+import { type ListedNote, type NotesModel } from "./NotesModel";
 import { TitleField } from "./TitleField";
 
 const plusGlyph = `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>`;
@@ -16,7 +16,8 @@ const plusGlyph = `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" s
  * open Note's editor, side by side; where the window is narrow the editor
  * covers the list (the CSS decides, from `has-open`). A Note is Deleted from
  * its row's menu (right click, long press), with ⌫ on a row or from the
- * editor, asking first when its Body has text. A port of the Swift
+ * editor, asking first when its Body has text. A Note the Command Menu found by its Body opens
+ * scrolled to the match, selected. A port of the Swift
  * `NotesView`.
  */
 export class NotesView {
@@ -26,8 +27,6 @@ export class NotesView {
     make("strong", "", ["No Notes"]),
     make("span", "", ["Tap + to write one."]),
   ]);
-  private readonly noResults = make("div", "tasks-empty");
-  private readonly search = make("input", "notes-search");
   private readonly tags = make("select", "notes-tags-menu");
   private readonly detail = make("div", "notes-detail");
   private readonly failure = make("p", "tasks-failure");
@@ -45,18 +44,14 @@ export class NotesView {
     this.failure.setAttribute("role", "alert");
     this.list.setAttribute("aria-label", "Notes");
     this.menu = new RowMenu(this.element);
-    this.search.type = "search";
-    this.search.placeholder = "Search";
-    this.search.ariaLabel = "Search Notes";
-    this.search.addEventListener("input", () => model.search(this.search.value));
     this.tags.ariaLabel = "Tag";
     this.tags.addEventListener("change", () => (model.tagFilter = this.tags.value || undefined));
     const create = button("tasks-new", "", () => model.add());
     create.innerHTML = plusGlyph;
     create.title = create.ariaLabel = "New Note";
-    const scroll = make("div", "tasks-scroll", [this.list, this.empty, this.noResults]);
+    const scroll = make("div", "tasks-scroll", [this.list, this.empty]);
     const side = make("div", "notes-side", [
-      make("div", "notes-bar", [this.search, this.tags]),
+      make("div", "notes-bar", [this.tags]),
       scroll,
       this.failure,
     ]);
@@ -71,22 +66,17 @@ export class NotesView {
     const { model } = this;
     this.menu.hide();
     this.element.classList.toggle("has-open", model.openId !== undefined);
-    const searching = model.searchText.trim() !== "";
     const colors = new Map(model.knownTags().map((tag) => [tag.name, tag.color]));
-    this.list.replaceChildren(
-      ...(searching
-        ? model.results.map((hit) => this.result(hit))
-        : model.notes.map((row) => this.row(row, colors))),
-    );
-    this.empty.hidden = searching || model.notes.length > 0;
-    this.noResults.hidden = !searching || model.results.length > 0;
-    this.noResults.replaceChildren(
-      make("strong", "", [`No Results for “${model.searchText.trim()}”`]),
-    );
+    this.list.replaceChildren(...model.notes.map((row) => this.row(row, colors)));
+    this.empty.hidden = model.notes.length > 0;
     this.showTags();
     this.failure.hidden = model.failure === undefined;
     this.failure.textContent = model.failure ?? "";
     this.showEditor();
+    if (model.revealing !== undefined) {
+      this.fields?.body.reveal(model.revealing);
+      model.revealing = undefined;
+    }
   }
 
   /** The Tag menu: "All Notes" and the Tags in use; hidden while there are none. */
@@ -123,23 +113,6 @@ export class NotesView {
       if (event.key === "Backspace" || event.key === "Delete") this.ask(row.id);
     });
     return item;
-  }
-
-  /** A Search result: the Title, and the snippet with the match in bold. */
-  private result(hit: SearchHit): HTMLElement {
-    const open = button("task-open note-open", "", () => this.model.open(hit.id));
-    const { snippet, matchStart, matchEnd } = hit;
-    const text = make("span", hit.title === "" ? "task-title" : "task-description", [
-      snippet.slice(0, matchStart),
-      make("b", "", [snippet.slice(matchStart, matchEnd)]),
-      snippet.slice(matchEnd),
-    ]);
-    open.append(
-      ...(hit.title === "" ? [] : [make("span", "task-title", titleNodes(hit.title))]),
-      text,
-    );
-    if (hit.id === this.model.openId) open.setAttribute("aria-current", "true");
-    return make("li", "task-row note-row", [open]);
   }
 
   /** The Tags row of the editor: the Note's Tags and the button that picks them. */

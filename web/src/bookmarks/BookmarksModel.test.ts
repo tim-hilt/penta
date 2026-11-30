@@ -184,15 +184,6 @@ describe("the list", () => {
     expect(model.shown.map((b) => b.address)).toEqual(["https://a.example/"]);
   });
 
-  it("finds a Bookmark by its words, with a snippet of the match", async () => {
-    const saved = await save("https://a.example/");
-    await save("https://b.example/");
-    model.search("A.EXAMPLE");
-    expect(model.results.map((hit) => hit.bookmark.id)).toEqual([saved.id]);
-    const [hit] = model.results;
-    expect(hit!.snippet.slice(hit!.matchStart, hit!.matchEnd).toLowerCase()).toBe("a.example");
-  });
-
   it("renames, re-Tags, and Deletes with its files", async () => {
     const { id } = await save("https://a.example/", ["x"]);
     model.rename(id, "Mine");

@@ -1,10 +1,23 @@
-import { insertImage, rawRange, returnAt, shiftItems, toggleInline } from "../core/Core";
+import {
+  firstMatch,
+  insertImage,
+  rawRange,
+  returnAt,
+  shiftItems,
+  toggleInline,
+} from "../core/Core";
 import { make } from "../Dom";
 import type { DescriptionImages } from "./DescriptionImages";
 import { RowMenu, type RowMenuItem } from "./RowMenu";
 import { type Raw, descriptionNodes } from "./DescriptionText";
 import { formatKey } from "./TitleText";
-import { caretOffset, placeCaret, selectRange, selectionOffsets } from "./TextCaret";
+import {
+  caretOffset,
+  centreSelection,
+  placeCaret,
+  selectRange,
+  selectionOffsets,
+} from "./TextCaret";
 
 /**
  * The Description of a Task, edited in Live Preview: its model is the Markdown
@@ -90,6 +103,15 @@ export class DescriptionField {
   /** Takes the keyboard focus. */
   focus(): void {
     this.element.focus();
+  }
+
+  /** Scrolls to the first match of `query` in the text (ignoring case and accents) and selects it, with the focus; does nothing if there is none. */
+  reveal(query: string): void {
+    const found = firstMatch(this.value, query);
+    if (!found) return;
+    this.element.focus({ preventScroll: true });
+    selectRange(this.element, found.start, found.end);
+    centreSelection();
   }
 
   /** Adds the pictures `data` carries, at `at` (the selection, if none), instead of the browser's own paste or drop; text and anything else is left to it. */

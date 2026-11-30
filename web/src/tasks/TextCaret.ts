@@ -79,3 +79,26 @@ export function selectRange(root: HTMLElement, start: number, end: number): void
   getSelection()?.removeAllRanges();
   getSelection()?.addRange(range);
 }
+
+/** Scrolls the nearest scrolling ancestor of the selection to put it in the middle of its view. */
+export function centreSelection(): void {
+  const range = getSelection()?.getRangeAt(0);
+  if (!range) return;
+  let scroller: Element | null = range.startContainer.parentElement;
+  while (
+    scroller &&
+    !(
+      scroller.scrollHeight > scroller.clientHeight &&
+      /auto|scroll/.test(getComputedStyle(scroller).overflowY)
+    )
+  )
+    scroller = scroller.parentElement;
+  scroller ??= document.scrollingElement;
+  if (!scroller) return;
+  const match = range.getBoundingClientRect();
+  const view =
+    scroller === document.scrollingElement
+      ? new DOMRect(0, 0, innerWidth, innerHeight)
+      : scroller.getBoundingClientRect();
+  scroller.scrollTop += match.top - view.top - (view.height - match.height) / 2;
+}

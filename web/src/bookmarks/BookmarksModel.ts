@@ -66,15 +66,6 @@ export interface HighlightColors {
   defaultId: string;
 }
 
-/** A Bookmark that Search found, with where in its snippet. */
-export interface BookmarkHit {
-  bookmark: BookmarkRow;
-  snippet: string;
-  /** The match in `snippet`: `matchStart` up to `matchEnd`. */
-  matchStart: number;
-  matchEnd: number;
-}
-
 /** A page ready to Save: what the core made of the download, for the Save dialog to show. */
 export interface Draft {
   /** Normalised. */
@@ -114,10 +105,6 @@ export class BookmarksModel {
   all: BookmarkRow[] = [];
   /** The Bookmarks the list shows: those carrying `tagFilter`, or all. */
   shown: BookmarkRow[] = [];
-  /** What Search looks for; empty when not searching. */
-  searchText = "";
-  /** The Bookmarks that match `searchText`, Title matches first; empty when not searching. */
-  results: BookmarkHit[] = [];
   /** The Bookmark whose Article the Reader shows. */
   openId: string | undefined;
   /** The Bookmark whose Details are shown. */
@@ -168,12 +155,6 @@ export class BookmarksModel {
   /** The Bookmark `id`, if there is one. */
   bookmark(id: string | undefined): BookmarkRow | undefined {
     return this.all.find((bookmark) => bookmark.id === id);
-  }
-
-  /** Searches for `text`; results follow it and later changes. */
-  search(text: string): void {
-    this.searchText = text;
-    this.changed();
   }
 
   /** The address names a Bookmark: its Details show; one that is gone, or none, leaves them closed. */
@@ -514,19 +495,6 @@ export class BookmarksModel {
     this.all = store.bookmarks().map(plain);
     this.tagsInUse = store.tagsInUse();
     this.shown = this.tag === undefined ? this.all : store.bookmarksTagged(this.tag).map(plain);
-    this.results =
-      this.searchText.trim() === ""
-        ? []
-        : store.search(this.searchText).map((found) => {
-            const hit = {
-              bookmark: plain(found.bookmark),
-              snippet: found.snippet,
-              matchStart: found.matchedStart,
-              matchEnd: found.matchedEnd,
-            };
-            found.free();
-            return hit;
-          });
   }
 }
 

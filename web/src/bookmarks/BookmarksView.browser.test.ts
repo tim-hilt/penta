@@ -181,6 +181,11 @@ describe("the Reader", () => {
     expect(CSS.highlights.get("reader-found")).toBeUndefined();
   });
 
+  it("has no search field in the list", async () => {
+    const { view } = await open(() => Promise.reject(new Error("offline")));
+    expect(view.element.querySelector('input[type="search"]')).toBeNull();
+  });
+
   it("keeps Reading Progress, and reopens where it was left", async () => {
     const { model, bookmark, query } = await reading();
     const scroll = query<HTMLElement>(".bookmarks-reader .tasks-scroll");

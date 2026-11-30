@@ -99,13 +99,16 @@ async function seedMenu(page) {
     await page.click(".tasks-confirm");
     await page.keyboard.press("Escape");
   }
+  if (width < 600) await page.click(".shell-menu");
   await page.click(".shell-link[href='/notes']");
   await page.click(".notes .tasks-new");
   await page.keyboard.type("Reading list");
   await page.click(".notes-editor .tasks-description");
   await page.keyboard.type("Review the plan every week");
   await page.keyboard.press("Escape");
-  await page.keyboard.press("ControlOrMeta+k");
+  // Phone widths have the top bar's button, wider windows the shortcut.
+  if (width < 600) await page.click(".shell-search");
+  else await page.keyboard.press("ControlOrMeta+k");
   await page.keyboard.type(process.env.MENU_TEXT ?? "re");
   await page.waitForTimeout(500);
 }

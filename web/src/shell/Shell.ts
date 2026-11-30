@@ -1,4 +1,5 @@
 import { type Context, contexts, type Navigation } from "../navigation/Navigation";
+import { shortcutLabel } from "../commandmenu/Shortcut";
 import type { SettingsView } from "../settings/SettingsView";
 
 const icon = (paths: string) =>
@@ -38,13 +39,15 @@ export const contextIcon = (context: Context): string => presentation[context].i
 export const contextTitle = (context: Context): string => presentation[context].title;
 
 const sidebarIcon = icon('<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M9 5v14"/>');
+const searchIcon = icon('<circle cx="11" cy="11" r="6.5"/><path d="M16 16l5 5"/>');
 const gearIcon = icon(
   '<path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/>',
 );
 
 /**
  * The web app's frame: the five Contexts as a sidebar (a Context may add a section under its link) with Settings pinned to
- * its bottom. At phone widths (a CSS media query, see index.html) the sidebar
+ * its bottom, under a "Search or run…" field that opens the Command Menu (`openCommandMenu`,
+ * set by the app); at phone widths a search button in the top bar does. At phone widths (a CSS media query, see index.html) the sidebar
  * is hidden until the button at the top left of the Contexts opens it full
  * screen; picking a Context or Settings closes it. Settings is a page that
  * takes the place of the Contexts' panes. Each Context has a pane to
@@ -61,6 +64,8 @@ export class Shell {
   private readonly panes = new Map<Context, HTMLElement>();
   private readonly entries = new Map<Context, HTMLElement>();
   private readonly sections = new Map<Context, HTMLElement>();
+  /** Opens the Command Menu; the sidebar's field and the top bar's button call it. */
+  openCommandMenu: () => void = () => {};
 
   constructor(
     private readonly navigation: Navigation,
@@ -79,11 +84,23 @@ export class Shell {
     menu.setAttribute("aria-expanded", "false");
     menu.innerHTML = sidebarIcon;
     menu.addEventListener("click", () => setOpen(true));
+    const find = document.createElement("button");
+    find.type = "button";
+    find.className = "shell-search";
+    find.ariaLabel = "Search";
+    find.innerHTML = searchIcon;
+    find.addEventListener("click", () => this.openCommandMenu());
+    const field = document.createElement("button");
+    field.type = "button";
+    field.className = "shell-find";
+    field.innerHTML = `${searchIcon}<span>Search or run…</span><kbd>${shortcutLabel}</kbd>`;
+    field.addEventListener("click", () => this.openCommandMenu());
     const bar = document.createElement("nav");
     bar.className = "shell-bar";
     bar.setAttribute("aria-label", "Contexts");
     const content = document.createElement("div");
     content.className = "shell-content";
+    bar.append(field);
 
     for (const context of contexts) {
       const { title, icon, placeholder } = presentation[context];
@@ -127,7 +144,7 @@ export class Shell {
     });
     this.gear = gear;
     bar.append(gear);
-    content.append(settings.element, menu);
+    content.append(settings.element, menu, find);
 
     this.element.append(bar, content);
     this.update();

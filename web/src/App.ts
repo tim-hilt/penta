@@ -159,9 +159,9 @@ export async function startApp(
       clipboard: readClipboardIfAllowed,
     },
     {
-      openItem: (context, id) => {
+      openItem: (context, id, match) => {
         navigation.select(context);
-        if (context === "notes") notes.open(id);
+        if (context === "notes") notes.open(id, match);
         else navigation.openItem(id);
       },
       addTask: ({ title, priority, tags }) => tasks.add(title, { priority, tags }),
@@ -210,6 +210,7 @@ export async function startApp(
     new RecentItems(localStorage),
   );
   new CommandMenuView(commandMenu, tasks);
+  shell.openCommandMenu = () => commandMenu.open();
 
   let canvas: { drawing: OpenDrawing; stop: () => void } | undefined;
   let galleryView: GalleryView | undefined;

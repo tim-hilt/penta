@@ -40,6 +40,31 @@ describe("NotesView", () => {
     expect(model.note(id)?.body).toContain("theirs");
   });
 
+  it("opens a Note scrolled to the match it was found by, selected", async () => {
+    const model = new NotesModel(await NoteFiles.open(new MemoryStorage()));
+    const view = new NotesView(model);
+    document.body.append(view.element);
+    views.push(view);
+    model.add();
+    const id = model.openId!;
+    model.save(id, "Plan", "see the Café menu");
+    model.open(undefined);
+    model.open(id, "Café");
+    expect(getSelection()?.toString()).toBe("Café");
+    expect(model.revealing).toBeUndefined();
+    // Opened again, while open, it is revealed again.
+    getSelection()?.removeAllRanges();
+    model.open(id, "menu");
+    expect(getSelection()?.toString()).toBe("menu");
+  });
+
+  it("has no search field in the list", async () => {
+    const view = new NotesView(new NotesModel(await NoteFiles.open(new MemoryStorage())));
+    document.body.append(view.element);
+    views.push(view);
+    expect(view.element.querySelector('input[type="search"]')).toBeNull();
+  });
+
   it("narrows the list with the Tag menu, which is hidden while no Note has a Tag", async () => {
     const model = new NotesModel(await NoteFiles.open(new MemoryStorage()));
     const view = new NotesView(model);

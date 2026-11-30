@@ -4,7 +4,7 @@ import { confirmButton, modal } from "../tasks/TaskDialogs";
 import { tagLabel } from "../tasks/TagLabel";
 import { ArticleReader } from "./ArticleReader";
 import { BookmarkDetails } from "./BookmarkDetails";
-import type { BookmarkHit, BookmarkRow, BookmarksModel } from "./BookmarksModel";
+import type { BookmarkRow, BookmarksModel } from "./BookmarksModel";
 import type { HandedPage } from "./Bookmarklet";
 import { saveDialog } from "./SaveDialog";
 
@@ -23,7 +23,7 @@ export interface BookmarkPlaces {
 
 /**
  * The Bookmarks Context: its Bookmarks, newest Saved first, each with Cover, Title, Site, Tags and
- * a mark if it has an Article, narrowed to one Tag, searched by words. Clicking one opens its
+ * a mark if it has an Article, narrowed to one Tag. Clicking one opens its
  * Article in the Reader, or else its page in a new tab; its menu (right click, long press)
  * Edits it (its Details) or Deletes it, after asking. "+" opens the Save dialog. A port of the
  * Swift `BookmarksView`.
@@ -37,8 +37,6 @@ export class BookmarksView {
       "Tap + and enter the address of a page to Save it, or copy the bookmarklet offered there.",
     ]),
   ]);
-  private readonly noResults = make("div", "tasks-empty");
-  private readonly search = make("input", "tasks-input notes-search");
   private readonly tags = make("select", "bookmarks-tags");
   private readonly failure = make("p", "tasks-failure");
   private readonly bar: HTMLElement;
@@ -55,17 +53,13 @@ export class BookmarksView {
     this.failure.setAttribute("role", "alert");
     this.list.setAttribute("aria-label", "Bookmarks");
     this.menu = new RowMenu(this.element);
-    this.search.type = "search";
-    this.search.placeholder = "Search";
-    this.search.ariaLabel = "Search Bookmarks";
-    this.search.addEventListener("input", () => model.search(this.search.value));
     this.tags.ariaLabel = "Tag";
     this.tags.addEventListener("change", () => (model.tagFilter = this.tags.value || undefined));
     const create = button("tasks-new", "", () => this.save());
     create.innerHTML = plusGlyph;
     create.title = create.ariaLabel = "Add Bookmark";
-    this.bar = make("div", "bookmarks-bar", [this.search, this.tags]);
-    this.scroll = make("div", "tasks-scroll", [this.list, this.empty, this.noResults]);
+    this.bar = make("div", "bookmarks-bar", [this.tags]);
+    this.scroll = make("div", "tasks-scroll", [this.list, this.empty]);
     this.element.append(this.bar, this.scroll, this.failure, create, this.menu.element);
     onNewKey(this.element, () => this.save());
     model.onChange = () => this.update();
@@ -76,17 +70,8 @@ export class BookmarksView {
   update(): void {
     const { model } = this;
     this.menu.hide();
-    const searching = model.searchText.trim() !== "";
-    this.list.replaceChildren(
-      ...(searching
-        ? model.results.map((hit) => this.row(hit.bookmark, hit))
-        : model.shown.map((bookmark) => this.row(bookmark))),
-    );
-    this.empty.hidden = searching || model.all.length > 0;
-    this.noResults.hidden = !searching || model.results.length > 0;
-    this.noResults.replaceChildren(
-      make("strong", "", [`No Results for “${model.searchText.trim()}”`]),
-    );
+    this.list.replaceChildren(...model.shown.map((bookmark) => this.row(bookmark)));
+    this.empty.hidden = model.all.length > 0;
     this.showTags();
     this.failure.hidden = model.failure === undefined;
     this.failure.textContent = model.failure ?? "";
@@ -115,7 +100,7 @@ export class BookmarksView {
     );
   }
 
-  private row(bookmark: BookmarkRow, found?: BookmarkHit): HTMLElement {
+  private row(bookmark: BookmarkRow): HTMLElement {
     const { model } = this;
     const cover = make("span", "bookmark-cover");
     if (bookmark.cover) {
@@ -134,15 +119,6 @@ export class BookmarksView {
     const text = make("span", "task-text", [
       make("span", "task-title bookmark-title", [bookmark.title]),
       meta,
-      ...(found && found.snippet !== ""
-        ? [
-            make("span", "task-description bookmark-snippet", [
-              found.snippet.slice(0, found.matchStart),
-              make("b", "", [found.snippet.slice(found.matchStart, found.matchEnd)]),
-              found.snippet.slice(found.matchEnd),
-            ]),
-          ]
-        : []),
       ...(bookmark.tags.length > 0
         ? [
             make(

@@ -11,18 +11,6 @@ export interface ListedNote {
   tags: string[];
 }
 
-/** A Note that Search found; a plain copy of the core's result. */
-export interface SearchHit {
-  id: string;
-  title: string;
-  /** Around the match in the Body, as typed. */
-  snippet: string;
-  /** The match in `snippet`: `matchStart` up to `matchEnd`. */
-  matchStart: number;
-  matchEnd: number;
-  titleMatched: boolean;
-}
-
 /** A Note's Title and Body as typed, with its Tags in the order they were added. */
 export interface NoteText {
   title: string;
@@ -40,12 +28,10 @@ export class NotesModel {
   notes: ListedNote[] = [];
   /** The Tags some Note carries, by Relevance: what the list can be narrowed to. */
   tagsInUse: string[] = [];
-  /** What Search looks for; empty when not searching. */
-  searchText = "";
-  /** The Notes that match `searchText`, Title matches first; empty when not searching. */
-  results: SearchHit[] = [];
   /** The open Note's ID. */
   openId: string | undefined;
+  /** Text of the open Note's Body that the editor scrolls to and highlights once; it clears it. */
+  revealing: string | undefined;
   /** The Note just added and not yet left: its editor takes the focus on the Title. */
   newId: string | undefined;
   /** Why the last save failed; none after one that worked. */
@@ -99,21 +85,18 @@ export class NotesModel {
     this.open(id);
   }
 
-  /** Opens the Note `id`, or none; leaving a Note discards it if it is empty. */
-  open(id: string | undefined): void {
-    if (id === this.openId) return;
+  /** Opens the Note `id`, or none; leaving a Note discards it if it is empty. `match` is text of its Body to reveal (see `revealing`). */
+  open(id: string | undefined, match?: string): void {
+    this.revealing = match;
+    if (id === this.openId) {
+      if (match !== undefined) this.onChange();
+      return;
+    }
     this.leave();
     this.openId = id;
     this.releasable = id === undefined ? [] : imageTargets(this.note(id)?.body ?? "");
     if (id !== this.newId) this.newId = undefined;
     this.changed();
-  }
-
-  /** Searches for `text`; results follow it and later changes. */
-  search(text: string): void {
-    this.searchText = text;
-    this.reload();
-    this.onChange();
   }
 
   /** Leaving the open Note: releases its Images that no Note shows any more, then discards it if it is empty. */
@@ -253,20 +236,5 @@ export class NotesModel {
       note.free();
       return row;
     });
-    this.results =
-      this.searchText.trim() === ""
-        ? []
-        : store.search(this.searchText).map((hit) => {
-            const result = {
-              id: hit.id,
-              title: hit.title,
-              snippet: hit.snippet,
-              matchStart: hit.matchedStart,
-              matchEnd: hit.matchedEnd,
-              titleMatched: hit.titleMatched,
-            };
-            hit.free();
-            return result;
-          });
   }
 }

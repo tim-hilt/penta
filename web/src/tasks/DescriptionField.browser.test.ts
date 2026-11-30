@@ -33,6 +33,24 @@ const markerShown = (field: DescriptionField) =>
   field.element.querySelector(".md-marker")!.classList.contains("md-shown");
 
 describe("DescriptionField", () => {
+  it("reveals the first match, ignoring case and accents: selected, scrolled into view", () => {
+    const field = open(`${"filler\n".repeat(200)}see the Café\nand CAFE`);
+    field.element.style.cssText = "height: 80px; overflow: auto";
+    field.reveal("cafe");
+    expect(getSelection()?.toString()).toBe("Café");
+    const { top, bottom } = getSelection()!.getRangeAt(0).getBoundingClientRect();
+    const box = field.element.getBoundingClientRect();
+    expect(top).toBeGreaterThanOrEqual(box.top);
+    expect(bottom).toBeLessThanOrEqual(box.bottom);
+  });
+
+  it("reveals nothing for text that is not there", () => {
+    const field = open("tea");
+    placeCaret(field.element, 1);
+    field.reveal("coffee");
+    expect(caretOffset(field.element)).toBe(1);
+  });
+
   it("keeps the caret and the text while typing, across lines", async () => {
     const field = open("");
     await userEvent.keyboard("# Hi{Enter}some **bold** text");

@@ -55,8 +55,8 @@ export type Row = ItemRow | CommandRow;
 
 /** What the Commands do, which the app knows how to. */
 export interface Host {
-  /** Opens the Item `id` of `context`. */
-  openItem(context: ItemContext, id: string): void;
+  /** Opens the Item `id` of `context`; `match` is the text its Body matched, to scroll to and highlight, as written there. */
+  openItem(context: ItemContext, id: string, match?: string): void;
   /** Adds a Task where the user is, without switching Context; false if it could not be added. */
   addTask(task: { title: string; priority: number | undefined; tags: string[] }): boolean;
   /** Opens the New Task sheet in Tasks. */
@@ -242,7 +242,12 @@ export class CommandMenuModel {
     if (row.kind === "item") {
       this.recent.record({ context: row.context, id: row.id });
       this.close();
-      this.host.openItem(row.context, row.id);
+      const matched = row.snippet.slice(row.matchStart, row.matchEnd);
+      this.host.openItem(
+        row.context,
+        row.id,
+        row.context === "notes" && matched !== "" ? matched : undefined,
+      );
       return;
     }
     const { host } = this;

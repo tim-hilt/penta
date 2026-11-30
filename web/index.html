@@ -830,6 +830,34 @@
       .confirmation[hidden] {
         display: none;
       }
+      /* At phone widths it is a full-screen layer sliding down, the results above the keyboard. */
+      @media (max-width: 599px), (max-height: 499px) and (max-width: 999px) {
+        .command-menu {
+          box-sizing: border-box;
+          width: 100%;
+          max-width: none;
+          height: 100dvh;
+          max-height: none;
+          margin: 0;
+          border-radius: 0;
+          box-shadow: none;
+          padding-top: env(safe-area-inset-top);
+        }
+        .command-menu[open] {
+          display: flex;
+          flex-direction: column;
+          animation: command-menu-slide 0.2s ease-out;
+        }
+        .command-menu .command-menu-list {
+          flex: 1;
+          max-height: none;
+        }
+      }
+      @keyframes command-menu-slide {
+        from {
+          transform: translateY(-100%);
+        }
+      }
       .command-menu-list {
         list-style: none;
         margin: 0;
@@ -1818,10 +1846,6 @@
         width: 100%;
         text-align: left;
       }
-      .notes-search {
-        flex: 1;
-        min-width: 0;
-      }
       .note-none {
         opacity: 0.5;
       }
@@ -1835,8 +1859,9 @@
           display: none;
         }
         .notes-bar {
-          /* Right of the shell's sidebar button. */
+          /* Right of the shell's sidebar button, left of its search button. */
           padding-left: calc(max(4px, env(safe-area-inset-left)) + 52px);
+          padding-right: calc(max(4px, env(safe-area-inset-right)) + 52px);
         }
         .notes-detail .notes-bar > .tasks-back:first-child {
           visibility: visible;
@@ -2107,8 +2132,9 @@
       }
       @media (max-width: 599px), (max-height: 499px) and (max-width: 999px) {
         .bookmarks-bar {
-          /* Right of the shell's sidebar button. */
+          /* Right of the shell's sidebar button, left of its search button. */
           padding-left: calc(max(4px, env(safe-area-inset-left)) + 52px);
+          padding-right: calc(max(4px, env(safe-area-inset-right)) + 52px);
         }
         .bookmarks .tasks-new {
           bottom: max(20px, env(safe-area-inset-bottom));
@@ -2690,8 +2716,40 @@
         font-variant-numeric: tabular-nums;
         opacity: 0.65;
       }
-      .shell-menu {
+      .shell-menu,
+      .shell-search {
         display: none;
+      }
+      /* The field at the top of the sidebar that opens the Command Menu. */
+      .shell-find {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        min-height: 36px;
+        margin-bottom: 8px;
+        padding: 0 10px;
+        border: 1px solid var(--input-border);
+        border-radius: 8px;
+        background: var(--island-fill);
+        color: inherit;
+        font: inherit;
+        opacity: 0.8;
+        cursor: text;
+      }
+      .shell-find svg {
+        width: 18px;
+        height: 18px;
+        flex: none;
+      }
+      .shell-find span {
+        flex: 1;
+        text-align: left;
+        white-space: nowrap;
+      }
+      .shell-find kbd {
+        font: inherit;
+        font-size: 0.8rem;
+        opacity: 0.7;
       }
       /* Containing the fixed buttons of a Context (the Gallery's +) to its pane. */
       .shell-content {
@@ -2705,7 +2763,8 @@
         inset: 0;
       }
       .shell.focused .shell-bar,
-      .shell.focused .shell-menu {
+      .shell.focused .shell-menu,
+      .shell.focused .shell-search {
         display: none;
       }
       .shell-placeholder {
@@ -2744,7 +2803,11 @@
         .shell.sidebar-open:not(.focused) .shell-bar {
           display: flex;
         }
-        .shell-menu {
+        .shell-find {
+          display: none;
+        }
+        .shell-menu,
+        .shell-search {
           position: absolute;
           z-index: 1;
           top: max(4px, env(safe-area-inset-top));
@@ -2762,6 +2825,10 @@
           cursor: pointer;
           touch-action: manipulation;
           -webkit-tap-highlight-color: transparent;
+        }
+        .shell-search {
+          left: auto;
+          right: max(4px, env(safe-area-inset-right));
         }
       }
       .unsupported {

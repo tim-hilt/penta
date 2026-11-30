@@ -3,6 +3,7 @@ import { contextIcon } from "../shell/Shell";
 import { QuickAddField } from "../tasks/QuickAddField";
 import { tagLabel } from "../tasks/TagLabel";
 import type { TasksModel } from "../tasks/TasksModel";
+import { isMac } from "./Shortcut";
 import type { CommandMenuModel, ItemContext, ItemRow, Row } from "./CommandMenuModel";
 
 /** What a row is called to a screen reader. */
@@ -49,7 +50,7 @@ export class CommandMenuView {
     private readonly model: CommandMenuModel,
     /** Suggests Tags, and colours them. */
     tasks: TasksModel,
-    isMac = /Mac|iPhone|iPad/.test(navigator.platform),
+    mac = isMac,
   ) {
     this.tagColors = () => new Map(tasks.allTags.map((t) => [t.name, t.color]));
     const field = new QuickAddField(tasks, model.quickAdd, {
@@ -108,7 +109,7 @@ export class CommandMenuView {
       else model.run(index);
     });
     document.addEventListener("keydown", (event) => {
-      const modifier = isMac ? event.metaKey : event.ctrlKey;
+      const modifier = mac ? event.metaKey : event.ctrlKey;
       if (event.key.toLowerCase() !== "k" || !modifier || event.altKey || event.shiftKey) return;
       event.preventDefault();
       model.toggle();

@@ -56,7 +56,10 @@ beforeEach(async () => {
       clipboard: () => Promise.resolve(clipboard),
     },
     {
-      openItem: (context, id) => done.push(["openItem", context, id]),
+      openItem: (context, id, match) =>
+        done.push(
+          match === undefined ? ["openItem", context, id] : ["openItem", context, id, match],
+        ),
       addTask: (task) => {
         done.push(["addTask", task]);
         return canAdd;
@@ -149,6 +152,23 @@ describe("the Command Menu", () => {
     menu.run();
     expect(done).toEqual([["openItem", "notes", first]]);
     expect(menu.isOpen).toBe(false);
+  });
+
+  it("opens a Note found by its Body at the match as it is written there", async () => {
+    const id = addNote("Other", "a cup of TEA");
+    menu.open();
+    type("tea");
+    await slice();
+    menu.run(menu.rows.findIndex((row) => row.kind === "item" && row.id === id));
+    expect(done).toEqual([["openItem", "notes", id, "TEA"]]);
+  });
+
+  it("opens a Note found by its Title without a match", () => {
+    const id = addNote("Tea", "");
+    menu.open();
+    type("tea");
+    menu.run(menu.rows.findIndex((row) => row.kind === "item" && row.id === id));
+    expect(done).toEqual([["openItem", "notes", id]]);
   });
 
   it("narrows the results by the Tags typed, and lists a Tag alone", () => {
