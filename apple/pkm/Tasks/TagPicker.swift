@@ -77,6 +77,7 @@ struct TagPicker: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityAddTraits(selected.contains(tag) ? .isSelected : [])
+                    .themedRows()
                 }
             }
             .navigationTitle("Tags")
@@ -115,6 +116,7 @@ struct TagPicker: View {
                 }
             }
         }
+        .themed()
         #if os(macOS)
             // A Mac sheet sizes to its content, and a List has no height of its own.
             .frame(minWidth: 320, idealWidth: 360, minHeight: 400, idealHeight: 520)

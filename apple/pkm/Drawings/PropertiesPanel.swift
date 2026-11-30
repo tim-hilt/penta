@@ -9,6 +9,7 @@ import SwiftUI
 /// (`PanelIcon`; VoiceOver reads their names). With a Selection the panel also
 /// has its layer (z-order), align and action (duplicate, delete) buttons.
 struct PropertiesPanel: View {
+    @Environment(\.palette) private var palette
     let controller: CanvasController
     /// The tallest the panel may be; beyond it, it scrolls.
     var maxHeight: CGFloat = .infinity
@@ -43,7 +44,7 @@ struct PropertiesPanel: View {
             }
             .scrollBounceBehavior(.basedOnSize)
             .frame(width: width, height: min(contentHeight, maxHeight))
-            .background(Chrome.island, in: RoundedRectangle(cornerRadius: 8))
+            .background(palette.island, in: RoundedRectangle(cornerRadius: 8))
             .shadow(color: .black.opacity(0.17), radius: 0.5)
             .shadow(color: .black.opacity(0.05), radius: 7, y: 7)
         }
@@ -52,6 +53,7 @@ struct PropertiesPanel: View {
 
 /// One 32 pt icon button of the panel (hit area grown to Apple's 44 pt).
 struct IconButton: View {
+    @Environment(\.palette) private var palette
     let icon: PanelIcon
     let name: LocalizedStringResource
     let isSelected: Bool
@@ -62,7 +64,7 @@ struct IconButton: View {
             icon.view
                 .frame(width: 32, height: 32)
                 .background(
-                    isSelected ? Chrome.optionSelected : Color.primary.opacity(0.05),
+                    isSelected ? palette.optionSelected : Color.primary.opacity(0.05),
                     in: RoundedRectangle(cornerRadius: 8)
                 )
                 .contentShape(Rectangle().inset(by: -6))

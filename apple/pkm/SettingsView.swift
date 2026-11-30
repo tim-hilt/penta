@@ -28,8 +28,9 @@ struct SettingsView: View {
     private var form: some View {
         Form {
             Section("Appearance") {
-                AppearancePicker().pickerStyle(.segmented).labelsHidden()
+                AppearancePicker().pickerStyle(.segmented).labelsHidden().themedRows()
             }
+            Section("Theme") { ThemeCards().themedRows() }
             Section {
                 NavigationLink("Tags") { ManageTagsView() }
                     .accessibilityIdentifier("manage-tags")
@@ -40,12 +41,14 @@ struct SettingsView: View {
                 }
                 .accessibilityIdentifier("cloud-backing")
             }
+            .themedRows()
             Section("Contexts") {
                 NavigationLink("Books") {
                     Form { BooksSettingsSection() }.formStyle(.grouped).navigationTitle("Books")
                 }
                 .accessibilityIdentifier("books-settings")
             }
+            .themedRows()
         }
         .formStyle(.grouped)
     }

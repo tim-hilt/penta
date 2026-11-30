@@ -5,6 +5,7 @@ import SwiftUI
 /// (`FullColorPicker`) below the row. Everything is a tap target of the row's
 /// width, so the full palette is reachable with a finger.
 struct ColorPickerView: View {
+    @Environment(\.palette) private var palette
     let kind: ColorPalette.Kind
     let topPicks: [String]
     /// The colour of the Selection; `nil` if its Elements do not share one.
@@ -43,7 +44,7 @@ struct ColorPickerView: View {
                     withAnimation(.snappy(duration: 0.2)) { isOpen = false }
                 }
                 .padding(10)
-                .background(Chrome.pickerPanel, in: RoundedRectangle(cornerRadius: 8))
+                .background(palette.pickerPanel, in: RoundedRectangle(cornerRadius: 8))
             }
         }
     }
@@ -53,6 +54,7 @@ struct ColorPickerView: View {
 /// grid, the shades of the current colour and a hex code field. It has no
 /// background or padding of its own; its container provides them.
 struct FullColorPicker: View {
+    @Environment(\.palette) private var palette
     let kind: ColorPalette.Kind
     /// The colour of the Selection; `nil` if its Elements do not share one.
     let selected: String?
@@ -116,8 +118,8 @@ struct FullColorPicker: View {
             }
             .padding(.horizontal, 8)
             .frame(minHeight: 36)
-            .background(Chrome.inputFill, in: RoundedRectangle(cornerRadius: 8))
-            .overlay(RoundedRectangle(cornerRadius: 8).stroke(Chrome.inputBorder, lineWidth: 1))
+            .background(palette.inputFill, in: RoundedRectangle(cornerRadius: 8))
+            .overlay(RoundedRectangle(cornerRadius: 8).stroke(palette.inputBorder, lineWidth: 1))
             if hexIsInvalid {
                 Text("Not a valid color").font(.caption).foregroundStyle(.red)
             }
@@ -201,10 +203,11 @@ private struct Selection: View {
 }
 
 private struct Checkerboard: View {
+    @Environment(\.palette) private var palette
     var body: some View {
         Canvas { context, size in
             let cell = size.width / 3
-            context.fill(Path(CGRect(origin: .zero, size: size)), with: .color(Chrome.checkerboard))
+            context.fill(Path(CGRect(origin: .zero, size: size)), with: .color(palette.checkerboard))
             for row in 0..<3 {
                 for column in 0..<3 where (row + column) % 2 == 0 {
                     context.fill(

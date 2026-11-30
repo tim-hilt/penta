@@ -47,6 +47,7 @@ struct MobileActionRow: View {
 /// A 32 pt icon trigger, radius 8, its hit area grown to 44 pt; the checked
 /// fill while its popover is open.
 private struct IconTrigger: View {
+    @Environment(\.palette) private var palette
     let name: LocalizedStringResource
     let symbol: String
     let isOpen: Bool
@@ -56,9 +57,9 @@ private struct IconTrigger: View {
         Button(action: action) {
             Image(systemName: symbol)
                 .font(.system(size: 15))
-                .foregroundStyle(isOpen ? Chrome.checkedGlyph : .primary)
+                .foregroundStyle(isOpen ? palette.checkedGlyph : .primary)
                 .frame(width: 32, height: 32)
-                .background(isOpen ? Chrome.checkedFill : Chrome.island, in: RoundedRectangle(cornerRadius: 8))
+                .background(isOpen ? palette.checkedFill : palette.island, in: RoundedRectangle(cornerRadius: 8))
                 .contentShape(Rectangle().inset(by: -6))
         }
         .buttonStyle(.plain)
@@ -72,6 +73,7 @@ private struct IconTrigger: View {
 /// the current colour (a checkerboard when transparent; the stroke one carries
 /// Excalidraw's hatch glyph). VoiceOver reads the colour's name.
 private struct SwatchTrigger: View {
+    @Environment(\.palette) private var palette
     let name: LocalizedStringResource
     /// `nil` when the Selection's Elements do not share a colour.
     let color: String?
@@ -85,7 +87,7 @@ private struct SwatchTrigger: View {
         let shape = RoundedRectangle(cornerRadius: 5)
         Button(action: action) {
             ZStack {
-                if isOpen { shape.fill(Chrome.checkedFill) }
+                if isOpen { shape.fill(palette.checkedFill) }
                 ColorSwatch(color: shown, size: 26)
                     .overlay {
                         if hatched {
@@ -95,7 +97,7 @@ private struct SwatchTrigger: View {
                     }
             }
             .frame(width: 32, height: 32)
-            .overlay(shape.strokeBorder(Chrome.divider, lineWidth: 1))
+            .overlay(shape.strokeBorder(palette.divider, lineWidth: 1))
             .contentShape(Rectangle().inset(by: -6))
         }
         .buttonStyle(.plain)

@@ -46,6 +46,7 @@ struct FilterView: View {
                 .navigationBarTitleDisplayMode(.inline)
             #endif
             .taskSheets(isAdding: $isAdding, isInFront: true)
+            .themed()
     }
 }
 
@@ -65,12 +66,12 @@ private struct TaskSheets: ViewModifier {
     func body(content: Content) -> some View {
         content
             .sheet(isPresented: Binding(get: { isInFront && isAdding }, set: { isAdding = $0 })) {
-                NewTaskSheet(model: model)
+                NewTaskSheet(model: model).themed()
             }
             .sheet(
                 isPresented: Binding(
                     get: { isInFront && !model.editing.isEmpty }, set: { if !$0 { model.closeEditing() } })
-            ) { EditTaskSheet() }
+            ) { EditTaskSheet().themed() }
     }
 }
 

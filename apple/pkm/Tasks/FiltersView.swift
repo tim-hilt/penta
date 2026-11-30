@@ -19,6 +19,7 @@ struct FiltersList: View {
             List {
                 ForEach(model.filters) { filter in
                     NavigationLink(value: filter.id) { FilterRow(filter: filter) }
+                        .themedRows()
                         .swipeActions(edge: .trailing) {
                             Button("Delete", systemImage: "trash", role: .destructive) { model.confirmDeleting(filter) }
                             Button("Edit", systemImage: "pencil") { model.edit(filter) }.tint(.accentColor)
@@ -71,7 +72,10 @@ private struct FilterRequests: ViewModifier {
     func body(content: Content) -> some View {
         content
             .sheet(item: sheet) { request in
-                if case .edit(let filter) = request { FilterSheet(editing: filter) } else { FilterSheet() }
+                Group {
+                    if case .edit(let filter) = request { FilterSheet(editing: filter) } else { FilterSheet() }
+                }
+                .themed()
             }
             .confirmationDialog(
                 "Delete “\(deleting?.title ?? "")”?",

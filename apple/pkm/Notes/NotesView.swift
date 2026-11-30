@@ -12,7 +12,7 @@ struct NotesView: View {
         if NotesLayout.pushes(sizeClass) {
             NotesBrowser(pushes: true)
                 .addNoteButton()
-                .navigationDestination(for: String.self) { NoteEditor(id: $0).id($0) }
+                .navigationDestination(for: String.self) { NoteEditor(id: $0).id($0).themed() }
         } else {
             HStack(spacing: 0) {
                 NotesBrowser(pushes: false).frame(width: 300)
@@ -61,11 +61,12 @@ private struct NotesBrowser: View {
         List(selection: pushes ? nil : Bindable(model).openID) {
             if isSearching {
                 ForEach(model.results, id: \.id) { result in
-                    row(id: result.id) { ResultRow(result: result) }
+                    row(id: result.id) { ResultRow(result: result) }.themedRows()
                 }
             } else {
                 ForEach(model.notes, id: \.id) { note in
                     row(id: note.id) { NoteRow(row: note) }
+                        .themedRows()
                         .swipeActions { Button("Delete", role: .destructive) { delete(note.id) } }
                         .contextMenu {
                             Button("Copy Note", systemImage: "doc.on.doc") { model.copy(id: note.id) }

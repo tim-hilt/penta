@@ -9,6 +9,7 @@ import SwiftUI
 /// anchor and bar frames are measured in. Fading in and out is up to whoever
 /// inserts and removes it (`.transition(.opacity)` is built in).
 struct PhonePopover<Content: View>: View {
+    @Environment(\.palette) private var palette
     let anchor: CGRect
     let container: CGSize
     let barTop: CGFloat
@@ -34,13 +35,13 @@ struct PhonePopover<Content: View>: View {
         }
         .scrollBounceBehavior(.basedOnSize)
         .frame(width: frame.width, height: frame.height)
-        .background(Chrome.island, in: RoundedRectangle(cornerRadius: 8))
+        .background(palette.island, in: RoundedRectangle(cornerRadius: 8))
         .shadow(color: .black.opacity(0.17), radius: 0.5)
         .shadow(color: .black.opacity(0.08), radius: 1.5)
         .shadow(color: .black.opacity(0.05), radius: 7, y: 7)
         .overlay(alignment: .bottomLeading) {
             PointerTip()
-                .fill(Chrome.island)
+                .fill(palette.island)
                 .frame(width: Self.tip.width, height: Self.tip.height)
                 .offset(x: placement.pointerX - frame.minX - Self.tip.width / 2, y: Self.tip.height)
                 .accessibilityHidden(true)

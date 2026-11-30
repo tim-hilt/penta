@@ -242,9 +242,10 @@ struct DrawingView: View {
 
 /// Excalidraw's island: white, radius 8, its soft shadow.
 private struct Island: ViewModifier {
+    @Environment(\.palette) private var palette
     func body(content: Content) -> some View {
         content
-            .background(Chrome.island, in: RoundedRectangle(cornerRadius: 8))
+            .background(palette.island, in: RoundedRectangle(cornerRadius: 8))
             .shadow(color: .black.opacity(0.17), radius: 0.5)
             .shadow(color: .black.opacity(0.08), radius: 1.5)
             .shadow(color: .black.opacity(0.05), radius: 7, y: 7)
@@ -332,6 +333,7 @@ extension View {
 /// Excalidraw's toolbar island, in its order: Pencil-only drawing (once a
 /// Pencil was used, as excalidraw.com's pen mode), Tool lock, then the Tools.
 struct ToolBar: View {
+    @Environment(\.palette) private var palette
     let controller: CanvasController
 
     static func name(_ tool: Tool) -> LocalizedStringResource { tools.first { $0.0 == tool }!.1 }
@@ -373,7 +375,7 @@ struct ToolBar: View {
     }
 
     private var divider: some View {
-        Rectangle().fill(Chrome.divider)
+        Rectangle().fill(palette.divider)
             .frame(width: 1, height: 24).padding(.horizontal, 4)
     }
 
@@ -383,9 +385,9 @@ struct ToolBar: View {
         Button(action: action) {
             Image(systemName: symbol)
                 .font(.subheadline)
-                .foregroundStyle(checked ? Chrome.checkedGlyph : .primary)
+                .foregroundStyle(checked ? palette.checkedGlyph : .primary)
                 .controlButton()
-                .background(checked ? Chrome.checkedFill : .clear, in: RoundedRectangle(cornerRadius: 8))
+                .background(checked ? palette.checkedFill : .clear, in: RoundedRectangle(cornerRadius: 8))
         }
         .buttonStyle(.plain)
         .buttonPointer()
@@ -401,6 +403,7 @@ struct ToolBar: View {
 /// drawing once a Pencil was used (iPad only; also in the main menu, see
 /// `offersPencilOnlyDrawing`).
 private struct MobileToolBar: View {
+    @Environment(\.palette) private var palette
     let controller: CanvasController
     @Binding var family: FamilyPopoverState
     /// Called when a family picker opens, so that no other popover stays open.
@@ -450,9 +453,9 @@ private struct MobileToolBar: View {
         } label: {
             Image(systemName: symbol)
                 .font(.subheadline)
-                .foregroundStyle(on ? Chrome.checkedGlyph : .primary)
+                .foregroundStyle(on ? palette.checkedGlyph : .primary)
                 .controlButton()
-                .background(on ? Chrome.checkedFill : .clear, in: RoundedRectangle(cornerRadius: 4))
+                .background(on ? palette.checkedFill : .clear, in: RoundedRectangle(cornerRadius: 4))
         }
         .buttonStyle(.plain)
         .buttonPointer()
@@ -493,6 +496,7 @@ private struct FamilyPicker: View {
 
 /// A Tool's 36 pt button in the phone toolbar, radius-4 highlight when armed.
 private struct MobileToolButton: View {
+    @Environment(\.palette) private var palette
     let tool: Tool
     let checked: Bool
     let action: () -> Void
@@ -501,9 +505,9 @@ private struct MobileToolButton: View {
         Button(action: action) {
             Image(systemName: ToolBar.symbol(tool))
                 .font(.subheadline)
-                .foregroundStyle(checked ? Chrome.checkedGlyph : .primary)
+                .foregroundStyle(checked ? palette.checkedGlyph : .primary)
                 .controlButton()
-                .background(checked ? Chrome.checkedFill : .clear, in: RoundedRectangle(cornerRadius: 4))
+                .background(checked ? palette.checkedFill : .clear, in: RoundedRectangle(cornerRadius: 4))
         }
         .buttonStyle(.plain)
         .buttonPointer()
@@ -544,10 +548,16 @@ private struct ZoomControls: View {
 
 extension View {
     /// Excalidraw's grey bottom-left button groups.
-    fileprivate func controlGroup() -> some View {
-        labelStyle(.iconOnly)
+    fileprivate func controlGroup() -> some View { modifier(ControlGroup()) }
+}
+
+private struct ControlGroup: ViewModifier {
+    @Environment(\.palette) private var palette
+
+    func body(content: Content) -> some View {
+        content.labelStyle(.iconOnly)
             .buttonStyle(.borderless)
             .tint(.primary)
-            .background(Chrome.controlFill, in: RoundedRectangle(cornerRadius: 8))
+            .background(palette.controlFill, in: RoundedRectangle(cornerRadius: 8))
     }
 }

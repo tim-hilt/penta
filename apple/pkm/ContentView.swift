@@ -39,7 +39,7 @@ struct ContentView: View {
             }
         }
         #if os(iOS)
-            .sheet(isPresented: Bindable(navigation).isShowingSettings) { SettingsView() }
+            .sheet(isPresented: Bindable(navigation).isShowingSettings) { SettingsView().themed() }
         #endif
         .onOpenURL {
             AppLinks(navigation: navigation, gallery: gallery, library: library, tasks: tasks, bookmarks: bookmarks)
@@ -204,6 +204,10 @@ extension ContentView {
     }
 
     @ViewBuilder private func root(of context: AppContext) -> some View {
+        rootView(of: context).themed()
+    }
+
+    @ViewBuilder private func rootView(of context: AppContext) -> some View {
         switch context {
         case .drawings: GalleryView(gallery: gallery).largeTitle(context)
         case .tasks: TasksView()
