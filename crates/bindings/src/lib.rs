@@ -17,7 +17,8 @@ use pkm_base::random::Entropy;
 use pkm_cloud::{
     BookStates, BookmarkStates, Bookmarks, Books, ColorsFile, ConnectError, DirStorage, Drawings,
     Filters, GoogleDriveStorage, Notes as NoteFiles, Observer, OneDriveStorage, Progress, Status,
-    Storage, SyncFolder, SyncLoop, SyncState, TagsFile, Tasks as TaskFiles, Timing, WebDavStorage,
+    Storage, SyncFolder, SyncLoop, SyncState, TagsFile, Tasks as TaskFiles, Themes, Timing,
+    WebDavStorage,
 };
 use pkm_drawing::scene::{FillPattern, LineStyle};
 use pkm_drawing::{
@@ -47,7 +48,7 @@ pub enum ConnectError {
 
 /// Connects to the WebDAV server at `url` as `username` with `password`, which
 /// checks the server and creates the `pkm` folder under `url`, and the
-/// folders of Drawings, Books, Bookmarks, Tasks, Notes, Tags, Colors and Filters in it, if they are missing. Blocks while it talks to the
+/// folders of Drawings, Books, Bookmarks, Tasks, Notes, Tags, Colors, Filters and Themes in it, if they are missing. Blocks while it talks to the
 /// server, so call it off the main thread. Keeps nothing: the client keeps the credentials.
 #[uniffi::export]
 pub fn connect_webdav(url: String, username: String, password: String) -> Result<(), ConnectError> {
@@ -58,7 +59,8 @@ pub fn connect_webdav(url: String, username: String, password: String) -> Result
     WebDavStorage::connect(&url, &username, &password, NoteFiles::FOLDER)?;
     WebDavStorage::connect(&url, &username, &password, TagsFile::FOLDER)?;
     WebDavStorage::connect(&url, &username, &password, ColorsFile::FOLDER)?;
-    WebDavStorage::connect(&url, &username, &password, Filters::FOLDER).map(drop)
+    WebDavStorage::connect(&url, &username, &password, Filters::FOLDER)?;
+    WebDavStorage::connect(&url, &username, &password, Themes::FOLDER).map(drop)
 }
 
 /// Connects to iCloud Drive through `granted_directory`, the folder the user
@@ -552,6 +554,7 @@ struct ContextStorages {
     tags: Arc<dyn Storage>,
     colors: Arc<dyn Storage>,
     filters: Arc<dyn Storage>,
+    themes: Arc<dyn Storage>,
 }
 
 impl ContextStorages {
@@ -566,12 +569,13 @@ impl ContextStorages {
             tags: open(TagsFile::FOLDER)?,
             colors: open(ColorsFile::FOLDER)?,
             filters: open(Filters::FOLDER)?,
+            themes: open(Themes::FOLDER)?,
         })
     }
 
     /// The cloud folder of each Sync folder, in `start_contexts`' order: the
     /// one list both starting and Reconnecting take them from.
-    fn per_folder(self) -> [Arc<dyn Storage>; 10] {
+    fn per_folder(self) -> [Arc<dyn Storage>; 11] {
         let Self {
             drawings,
             books,
@@ -581,6 +585,7 @@ impl ContextStorages {
             tags,
             colors,
             filters,
+            themes,
         } = self;
         [
             drawings,
@@ -593,6 +598,7 @@ impl ContextStorages {
             tags,
             colors,
             filters,
+            themes,
         ]
     }
 }
@@ -600,7 +606,7 @@ impl ContextStorages {
 impl CloudSync {
     /// Syncs the Context folders: Drawings, both halves of Books and of
     /// Bookmarks (the Files and their hidden state), the Task files, the Note files, the Tags file in `Tags/`, the
-    /// Highlight Colors file in `Colors/` and the Filters in `Filters/` beside the Tasks folder, each
+    /// Highlight Colors file in `Colors/`, the Custom Themes in `Themes/` and the Filters in `Filters/` beside the Tasks folder, each
     /// with its state in a folder of its own in `state_directory` and its
     /// cloud folder.
     fn start_contexts(
@@ -629,14 +635,17 @@ impl CloudSync {
             .map_err(|_| SyncStartError::StateUnavailable)?;
         let filters_state = SyncState::open(state_root.join(Filters::FOLDER))
             .map_err(|_| SyncStartError::StateUnavailable)?;
+        let themes_state = SyncState::open(state_root.join(Themes::FOLDER))
+            .map_err(|_| SyncStartError::StateUnavailable)?;
         let books = Path::new(&directories.books);
         let bookmarks = Path::new(&directories.bookmarks);
         let tasks = Path::new(&directories.tasks);
         let beside = tasks.parent().unwrap_or(tasks);
-        let (tags, colors, filters) = (
+        let (tags, colors, filters, themes) = (
             beside.join(TagsFile::FOLDER),
             beside.join(ColorsFile::FOLDER),
             beside.join(Filters::FOLDER),
+            beside.join(Themes::FOLDER),
         );
         let hidden = [
             books.join(".state"),
@@ -644,6 +653,7 @@ impl CloudSync {
             tags.clone(),
             colors.clone(),
             filters.clone(),
+            themes.clone(),
         ];
         let [
             drawings_storage,
@@ -656,6 +666,7 @@ impl CloudSync {
             tags_storage,
             colors_storage,
             filters_storage,
+            themes_storage,
         ] = storages.per_folder();
         for hidden in hidden {
             std::fs::create_dir_all(hidden).map_err(|_| SyncStartError::StateUnavailable)?;
@@ -731,6 +742,13 @@ impl CloudSync {
                 state: filters_state,
                 storage: filters_storage,
                 merge: Arc::new(Filters),
+            },
+            SyncFolder {
+                name: Themes::FOLDER.into(),
+                dir: themes,
+                state: themes_state,
+                storage: themes_storage,
+                merge: Arc::new(Themes),
             },
         ];
         let sync_loop = SyncLoop::start(

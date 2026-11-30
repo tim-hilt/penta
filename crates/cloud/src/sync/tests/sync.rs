@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex};
 use crate::{
     Blob, BookStates, BookmarkStates, Bookmarks, Books as BookFiles, ColorsFile, ContextFolder,
     DirStorage, Drawings, Filters, Merge, Notes as NoteFiles, Progress, Storage, SyncState,
-    TagsFile, Tasks, sync_context_folders, sync_step,
+    TagsFile, Tasks, Themes, sync_context_folders, sync_step,
 };
 use pkm_base::highlight_colors::Preferences;
 use pkm_base::json;
@@ -148,6 +148,29 @@ fn sync_colors(root: &Scratch, cloud: &Cloud) {
     for outcome in sync_context_folders(&folders, &AtomicBool::new(false), &|_| {}) {
         assert!(outcome.error.is_none(), "{:?}", outcome.error);
     }
+}
+
+/// One Sync step of the Custom Themes of the Device `root`.
+fn sync_themes(root: &Scratch, cloud: &Cloud) {
+    let dir = root.0.join(Themes::FOLDER);
+    fs::create_dir_all(&dir).unwrap();
+    let state = SyncState::open(root.0.join("state").join("Themes")).unwrap();
+    let folders = [ContextFolder {
+        dir: &dir,
+        state: &state,
+        storage: &cloud.storage,
+        merge: Arc::new(Themes),
+    }];
+    for outcome in sync_context_folders(&folders, &AtomicBool::new(false), &|_| {}) {
+        assert!(outcome.error.is_none(), "{:?}", outcome.error);
+    }
+}
+
+/// A Custom Theme file as a Device writes it.
+fn theme_file(name: &str, updated: u64) -> String {
+    format!(
+        r##"{{"id":"custom-1","name":"{name}","updated":{updated},"light":{{"background":"#ffffff","text":"#000000"}},"dark":{{"background":"#000000","text":"#ffffff"}}}}"##
+    )
 }
 
 /// A Device: its Drawings folder and its Sync state folder.
@@ -2092,6 +2115,54 @@ fn a_custom_color_added_on_one_device_reaches_the_other_through_the_colors_file(
         library(&tablet).highlight_colors().colors.last(),
         Some(&color)
     );
+}
+
+#[test]
+fn a_custom_theme_made_on_one_device_appears_on_another() {
+    let cloud = Cloud::new();
+    let (phone, tablet) = (Scratch::new("phone"), Scratch::new("tablet"));
+    let file = Path::new(Themes::FOLDER).join("custom-1.json");
+    fs::create_dir_all(phone.0.join(Themes::FOLDER)).unwrap();
+    fs::write(phone.0.join(&file), theme_file("Mine", 1)).unwrap();
+
+    sync_themes(&phone, &cloud);
+    sync_themes(&tablet, &cloud);
+
+    assert_eq!(
+        fs::read_to_string(tablet.0.join(file)).unwrap(),
+        theme_file("Mine", 1)
+    );
+}
+
+#[test]
+fn concurrent_edits_of_a_custom_theme_resolve_to_the_latest_and_a_deletion_stays() {
+    let cloud = Cloud::new();
+    let (phone, tablet) = (Scratch::new("phone"), Scratch::new("tablet"));
+    let file = Path::new(Themes::FOLDER).join("custom-1.json");
+    fs::create_dir_all(phone.0.join(Themes::FOLDER)).unwrap();
+    fs::write(phone.0.join(&file), theme_file("Mine", 1)).unwrap();
+    sync_themes(&phone, &cloud);
+    sync_themes(&tablet, &cloud);
+
+    fs::write(phone.0.join(&file), theme_file("Phone", 3)).unwrap();
+    fs::write(tablet.0.join(&file), theme_file("Tablet", 2)).unwrap();
+    sync_themes(&phone, &cloud);
+    sync_themes(&tablet, &cloud);
+    sync_themes(&phone, &cloud);
+    for device in [&phone, &tablet] {
+        assert_eq!(
+            fs::read_to_string(device.0.join(&file)).unwrap(),
+            theme_file("Phone", 3)
+        );
+    }
+
+    fs::remove_file(tablet.0.join(&file)).unwrap();
+    sync_themes(&tablet, &cloud);
+    sync_themes(&phone, &cloud);
+    sync_themes(&tablet, &cloud);
+    assert!(!phone.0.join(&file).exists());
+    assert!(!tablet.0.join(&file).exists());
+    assert!(cloud.files().is_empty());
 }
 
 #[test]

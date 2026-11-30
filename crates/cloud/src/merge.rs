@@ -4,6 +4,7 @@
 
 use pkm_base::highlight_colors::Preferences;
 use pkm_base::tags::Tags;
+use pkm_base::themes;
 use pkm_bookmarks::sync as bookmarks;
 use pkm_books::sync as books;
 use pkm_drawing::{are_same_drawing, is_drawing, merge_drawings};
@@ -422,6 +423,38 @@ impl Merge for Filters {
 
     fn same_item(&self, a: &[u8], b: &[u8]) -> Option<bool> {
         filters::same_item(a, b)
+    }
+
+    fn transfers_unparseable(&self) -> bool {
+        false
+    }
+}
+
+/// Custom Themes: `Themes/<id>.json` beside the Context folders, one file per
+/// Theme, the latest whole Theme winning (ADR-0038). A deletion is Sync's own
+/// and does not come back; a file that isn't a Theme is left where it is.
+pub struct Themes;
+
+impl Themes {
+    /// The folder on the Device and in the cloud (`pkm/Themes`).
+    pub const FOLDER: &str = "Themes";
+}
+
+impl Merge for Themes {
+    fn extension(&self) -> &str {
+        ".json"
+    }
+
+    fn merge(&self, base: Option<&[u8]>, local: &[u8], remote: &[u8]) -> Option<Vec<u8>> {
+        themes::merge(base, local, remote)
+    }
+
+    fn is_item(&self, bytes: &[u8]) -> bool {
+        themes::is_item(bytes)
+    }
+
+    fn same_item(&self, a: &[u8], b: &[u8]) -> Option<bool> {
+        themes::same_item(a, b)
     }
 
     fn transfers_unparseable(&self) -> bool {

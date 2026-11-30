@@ -18,3 +18,4 @@ pub mod sha256;
 pub mod tag;
 pub mod tag_store;
 pub mod tags;
+pub mod themes;
