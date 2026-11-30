@@ -1,5 +1,7 @@
 //! The Tasks store: a folder of `<id>.md` files.
 
+#[cfg(test)]
+mod benchmarks;
 mod filters;
 mod images;
 

@@ -7,9 +7,13 @@ Spec: .scratch/lighter-lists/spec.md
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** in-review
 
-- [ ] The benchmark generates its Tasks itself; no fixture files are committed
-- [ ] It runs from a documented command (a `make bench` target or the performance benchmarks page) and prints the time
-- [ ] Baseline numbers are recorded under `## Comments` here and on the performance benchmarks page
-- [ ] `make check` passes and doesn't run the benchmark
+- [x] The benchmark generates its Tasks itself; no fixture files are committed
+- [x] It runs from a documented command (a `make bench` target or the performance benchmarks page) and prints the time
+- [x] Baseline numbers are recorded under `## Comments` here and on the performance benchmarks page
+- [x] `make check` passes and doesn't run the benchmark
+
+## Comments
+
+Baseline, 2026-11 on a MacBook Air M1, `make bench` (release, 1,000 Tasks on disk, 100 with three Subtasks): a Tasks screen after one edit takes **1.74 s** (best of 5): 102 loads of the folder (Filters, Groups, 100 `subtasks` calls). Ticket 02's before figure.

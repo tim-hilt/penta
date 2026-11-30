@@ -178,10 +178,12 @@ visual-parity-app: apple-project
 		-only-testing:pkmTests/VisualParityTests
 
 # Measures the core's open time for the 1,000-Element Benchmark Scene and its
-# share of one input event in the 5,000-Element one.
+# share of one input event in the 5,000-Element one, and the core's time for
+# a Tasks screen over 1,000 Tasks.
 # See docs/performance-benchmarks.md for the full procedure.
 bench:
 	cargo test --release --locked -q -p pkm-drawing --lib -- --ignored --nocapture --test-threads=1 benchmarks::
+	cargo test --release --locked -q -p pkm-tasks --lib -- --ignored --nocapture --test-threads=1 benchmarks::
 
 clean:
 	rm -rf apple/pkm.xcodeproj apple/build apple/Generated target web/generated web/dist
