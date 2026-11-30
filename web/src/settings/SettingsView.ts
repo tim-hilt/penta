@@ -6,7 +6,7 @@ import type { TasksModel } from "../tasks/TasksModel";
 import { type Appearance, appearanceChoices, appearanceTitle } from "./Appearance";
 import { CloudBackingSection } from "./CloudBackingSection";
 import { ManageTagsPage } from "./ManageTagsPage";
-import { providedThemes } from "./Theme";
+import { ThemeCards } from "./ThemeCards";
 import type { ThemeSetting } from "./ThemeSetting";
 
 /**
@@ -23,7 +23,7 @@ export class SettingsView {
   constructor(
     private readonly navigation: Navigation,
     private readonly appearance: Appearance,
-    private readonly themeSetting: ThemeSetting,
+    themeSetting: ThemeSetting,
     cloud: CloudBacking,
     tasks: TasksModel,
   ) {
@@ -44,7 +44,7 @@ export class SettingsView {
     const main = make("div", "settings-main", [
       make("h2", "", ["Settings"]),
       this.appearanceChoices(),
-      this.themeChoices(),
+      new ThemeCards(appearance, themeSetting).element,
       make("div", "settings-links", [
         this.link("tags", "Tags"),
         this.link("cloud-backing", "Cloud Backing", cloudStatus),
@@ -69,9 +69,8 @@ export class SettingsView {
   }
 
   private showChoices(): void {
-    const chosen = { appearance: this.appearance.choice, theme: this.themeSetting.theme.id };
-    for (const input of this.element.querySelectorAll<HTMLInputElement>("input[type=radio]"))
-      input.checked = input.value === chosen[input.name as keyof typeof chosen];
+    for (const input of this.element.querySelectorAll<HTMLInputElement>("input[name=appearance]"))
+      input.checked = input.value === this.appearance.choice;
   }
 
   private back(): HTMLElement {
@@ -89,19 +88,6 @@ export class SettingsView {
       choices.append(make("label", "", [input, appearanceTitle[choice]]));
     }
     return make("fieldset", "settings-group", [make("legend", "", ["Appearance"]), choices]);
-  }
-
-  private themeChoices(): HTMLElement {
-    const choices = make("div", "appearance-choices theme-choices");
-    for (const theme of providedThemes) {
-      const input = make("input", "");
-      input.type = "radio";
-      input.name = "theme";
-      input.value = theme.id;
-      input.addEventListener("change", () => (this.themeSetting.theme = theme));
-      choices.append(make("label", "", [input, theme.name]));
-    }
-    return make("fieldset", "settings-group", [make("legend", "", ["Theme"]), choices]);
   }
 
   /** A row that opens `page`; a real link, so that a modified click opens it in a new tab. */

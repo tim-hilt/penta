@@ -1148,8 +1148,34 @@
         border-radius: 8px;
         background: var(--control-fill);
       }
-      .theme-choices {
-        flex-wrap: wrap;
+      /* Preview cards: colours are set per card from the Theme in effect. */
+      .theme-cards {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+        gap: 8px;
+      }
+      .theme-card {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 64px;
+        padding: 0 8px;
+        border: 2px solid var(--divider);
+        border-radius: 8px;
+        cursor: pointer;
+      }
+      .theme-card:has(input:checked) {
+        border-color: var(--accent);
+        font-weight: 600;
+      }
+      .theme-card:has(input:focus-visible) {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+      }
+      .theme-card input {
+        position: absolute;
+        opacity: 0;
+        pointer-events: none;
       }
       .appearance-choices label {
         flex: 1;
