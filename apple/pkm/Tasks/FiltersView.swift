@@ -149,6 +149,7 @@ struct FilterSheet: View {
             Form {
                 TextField("Title", text: $title)
                     .accessibilityIdentifier("filter-title")
+                    .themedRows()
                 Section {
                     TextField("Query", text: $query, prompt: Text(verbatim: "@work & !@in-review"))
                         .autocorrectionDisabled()
@@ -172,22 +173,26 @@ struct FilterSheet: View {
                 } footer: {
                     queryNotes
                 }
+                .themedRows()
                 Section {
-                    TextField("Group by", text: $groupBy, prompt: Text(verbatim: "@work @private"))
-                        .autocorrectionDisabled()
-                        #if os(iOS)
-                            .textInputAutocapitalization(.never)
-                        #endif
-                        .onSubmit(save)
-                        .accessibilityIdentifier("filter-group-by")
-                    ForEach(model.suggestGroupByTags(groupBy), id: \.self) { tag in
-                        Button {
-                            groupBy = TasksModel.completingQuery(groupBy, with: tag)
-                        } label: {
-                            Label(tag, systemImage: "tag")
-                                .foregroundStyle(model.tagEntry(tag).style(default: .primary))
+                    Group {
+                        TextField("Group by", text: $groupBy, prompt: Text(verbatim: "@work @private"))
+                            .autocorrectionDisabled()
+                            #if os(iOS)
+                                .textInputAutocapitalization(.never)
+                            #endif
+                            .onSubmit(save)
+                            .accessibilityIdentifier("filter-group-by")
+                        ForEach(model.suggestGroupByTags(groupBy), id: \.self) { tag in
+                            Button {
+                                groupBy = TasksModel.completingQuery(groupBy, with: tag)
+                            } label: {
+                                Label(tag, systemImage: "tag")
+                                    .foregroundStyle(model.tagEntry(tag).style(default: .primary))
+                            }
                         }
                     }
+                    .themedRows()
                 } footer: {
                     if let problem = groupByProblem {
                         Text(problem)

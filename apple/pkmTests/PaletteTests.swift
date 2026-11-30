@@ -52,6 +52,21 @@ import Testing
         #expect(rgb(butter.checkedGlyph, dark: true) == [0xF5, 0xEC, 0xC0])
     }
 
+    @Test func aThemesTextSurfacesTakeItsTextSecondaryAndControlFill() {
+        let colors = Palette(.named("butter")).textColors
+        #expect(rgb(colors.text, dark: false) == [0x3B, 0x32, 0x00])
+        #expect(rgb(colors.secondary, dark: false) == [0x89, 0x81, 0x56])
+        #expect(rgb(colors.fence, dark: true) == rgb(Palette(.named("butter")).controlFill, dark: true))
+    }
+
+    @Test func excalidrawsTextSurfacesStayWithTheSystem() {
+        #expect(Palette(.excalidraw).textColors == .system)
+        #expect(Palette(.named("butter")).textColors != .system)
+        #expect(Palette(.named("butter")).textColors == Palette(.named("butter")).textColors)
+    }
+
+    private func rgb(_ color: PlatformColor, dark: Bool) -> [Int] { rgb(Color(color), dark: dark) }
+
     /// `color` as the given appearance resolves it, as RGB bytes.
     private func rgb(_ color: Color, dark: Bool) -> [Int] {
         #if canImport(UIKit)

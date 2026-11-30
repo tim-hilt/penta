@@ -314,6 +314,7 @@ private let copyImageTitle = String(localized: "Copy Image to Clipboard")
         func makeUIView(context: Context) -> UITextView {
             let view = MarkdownTextView(usingTextLayoutManager: true)
             let coordinator = context.coordinator
+            coordinator.colors = context.environment.palette.textColors
             view.delegate = coordinator
             view.images = images
             if images != nil {
@@ -327,7 +328,7 @@ private let copyImageTitle = String(localized: "Copy Image to Clipboard")
             view.textContainer.lineFragmentPadding = 0
             view.smartDashesType = .no
             view.smartQuotesType = .no
-            view.typingAttributes = MarkdownStyler.baseAttributes
+            view.typingAttributes = MarkdownStyler.baseAttributes(coordinator.colors)
             let tap = UITapGestureRecognizer(target: coordinator, action: #selector(Coordinator.tapped))
             tap.delegate = coordinator
             tap.cancelsTouchesInView = false
@@ -337,6 +338,11 @@ private let copyImageTitle = String(localized: "Copy Image to Clipboard")
 
         func updateUIView(_ view: UITextView, context: Context) {
             context.coordinator.parent = self
+            let colors = context.environment.palette.textColors
+            if colors != context.coordinator.colors {
+                context.coordinator.colors = colors
+                context.coordinator.restyle(view)
+            }
             guard view.text != text else { return }
             context.coordinator.isUpdating = true
             view.text = text
@@ -359,6 +365,8 @@ private let copyImageTitle = String(localized: "Copy Image to Clipboard")
             var isUpdating = false
             private var isStyling = false
             private var preview = LivePreview()
+            /// What the text is styled with; the Theme's, set by the view's updates.
+            var colors = TextColors.system
             /// The link under the touch that is going on, as it was drawn when the touch began.
             private var touched: URL?
             /// Where the Image is whose menu is open, to lift it alone.
@@ -426,8 +434,8 @@ private let copyImageTitle = String(localized: "Copy Image to Clipboard")
                 isStyling = true
                 preview.style(
                     view.textStorage, caret: view.isFirstResponder ? view.selectedRange.location : nil,
-                    images: attachments)
-                view.typingAttributes = MarkdownStyler.baseAttributes
+                    images: attachments, colors: colors)
+                view.typingAttributes = MarkdownStyler.baseAttributes(colors)
                 isStyling = false
             }
 
@@ -587,6 +595,7 @@ private let copyImageTitle = String(localized: "Copy Image to Clipboard")
         func makeNSView(context: Context) -> NSTextView {
             let view = MarkdownTextView(usingTextLayoutManager: true)
             let coordinator = context.coordinator
+            coordinator.colors = context.environment.palette.textColors
             view.delegate = coordinator
             view.images = images
             view.attachments = coordinator.attachments
@@ -606,12 +615,17 @@ private let copyImageTitle = String(localized: "Copy Image to Clipboard")
             view.isAutomaticDashSubstitutionEnabled = false
             view.isAutomaticTextReplacementEnabled = false
             view.importsGraphics = false
-            view.typingAttributes = MarkdownStyler.baseAttributes
+            view.typingAttributes = MarkdownStyler.baseAttributes(coordinator.colors)
             return view
         }
 
         func updateNSView(_ view: NSTextView, context: Context) {
             context.coordinator.parent = self
+            let colors = context.environment.palette.textColors
+            if colors != context.coordinator.colors {
+                context.coordinator.colors = colors
+                context.coordinator.restyle(view)
+            }
             guard view.string != text else { return }
             context.coordinator.isUpdating = true
             view.string = text
@@ -636,6 +650,8 @@ private let copyImageTitle = String(localized: "Copy Image to Clipboard")
             var isUpdating = false
             private var isStyling = false
             private var preview = LivePreview()
+            /// What the text is styled with; the Theme's, set by the view's updates.
+            var colors = TextColors.system
             private var isEditing = false
 
             init(_ parent: MarkdownTextRepresentable) {
@@ -646,8 +662,10 @@ private let copyImageTitle = String(localized: "Copy Image to Clipboard")
             func restyle(_ view: NSTextView) {
                 guard !isStyling, !isUpdating, !view.hasMarkedText(), let storage = view.textStorage else { return }
                 isStyling = true
-                preview.style(storage, caret: isEditing ? view.selectedRange().location : nil, images: attachments)
-                view.typingAttributes = MarkdownStyler.baseAttributes
+                preview.style(
+                    storage, caret: isEditing ? view.selectedRange().location : nil, images: attachments,
+                    colors: colors)
+                view.typingAttributes = MarkdownStyler.baseAttributes(colors)
                 isStyling = false
             }
 

@@ -84,6 +84,7 @@ struct BookmarkDetails: View {
                 .accessibilityIdentifier("bookmark-details-title")
             TagsRow(tags: bookmark.tags) { isPickingTags = true }
         }
+        .themedRows()
     }
 
     /// What was found on the page and when it was Saved; an empty one is left out.
@@ -97,6 +98,7 @@ struct BookmarkDetails: View {
             if let progress = bookmark.progress { row("Reading Progress", "\(Int(progress.percent)) %") }
             row("Excerpt", bookmark.excerpt)
         }
+        .themedRows()
     }
 
     @ViewBuilder
@@ -113,39 +115,43 @@ struct BookmarkDetails: View {
 
     private func actions(_ bookmark: Bookmark) -> some View {
         Section {
-            if bookmark.hasArticle {
-                Button("Read", systemImage: "book") {
-                    dismiss()
-                    model.openID = id
+            Group {
+                if bookmark.hasArticle {
+                    Button("Read", systemImage: "book") {
+                        dismiss()
+                        model.openID = id
+                    }
                 }
-            }
-            if let url = URL(string: bookmark.address) {
-                Button("Open Page", systemImage: "safari") { openURL(url) }
-            }
-            if bookmark.hasArticle {
-                Button("Drop Article", systemImage: "minus.circle") { isConfirmingDrop = true }
+                if let url = URL(string: bookmark.address) {
+                    Button("Open Page", systemImage: "safari") { openURL(url) }
+                }
+                if bookmark.hasArticle {
+                    Button("Drop Article", systemImage: "minus.circle") { isConfirmingDrop = true }
+                        .confirmationDialog(
+                            "Drop the Article? Its Markup and Reading Progress go with it.",
+                            isPresented: $isConfirmingDrop,
+                            titleVisibility: .visible
+                        ) {
+                            Button("Drop Article", role: .destructive) { model.dropArticle(id: id) }
+                        }
+                } else {
+                    Button("Add Article", systemImage: "plus.circle") {
+                        Task {
+                            isAddingArticle = true
+                            addingFailed = !(await model.addArticle(to: bookmark))
+                            isAddingArticle = false
+                        }
+                    }
+                    .disabled(isAddingArticle)
+                }
+                Button("Delete", systemImage: "trash", role: .destructive) { isConfirmingDelete = true }
                     .confirmationDialog(
-                        "Drop the Article? Its Markup and Reading Progress go with it.", isPresented: $isConfirmingDrop,
-                        titleVisibility: .visible
+                        "Delete “\(bookmark.title)”?", isPresented: $isConfirmingDelete, titleVisibility: .visible
                     ) {
-                        Button("Drop Article", role: .destructive) { model.dropArticle(id: id) }
+                        Button("Delete", role: .destructive) { model.delete(id: id) }
                     }
-            } else {
-                Button("Add Article", systemImage: "plus.circle") {
-                    Task {
-                        isAddingArticle = true
-                        addingFailed = !(await model.addArticle(to: bookmark))
-                        isAddingArticle = false
-                    }
-                }
-                .disabled(isAddingArticle)
             }
-            Button("Delete", systemImage: "trash", role: .destructive) { isConfirmingDelete = true }
-                .confirmationDialog(
-                    "Delete “\(bookmark.title)”?", isPresented: $isConfirmingDelete, titleVisibility: .visible
-                ) {
-                    Button("Delete", role: .destructive) { model.delete(id: id) }
-                }
+            .themedRows()
         } footer: {
             if addingFailed { Text("The page has no text to keep, or couldn't be downloaded.") }
         }

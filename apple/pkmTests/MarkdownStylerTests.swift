@@ -18,6 +18,20 @@ import Testing
         return paragraph
     }
 
+    @Test func textTakesTheColoursItIsStyledWith() {
+        let colors = TextColors(
+            text: .red, secondary: .green, fence: .blue, theme: .named("butter"))
+        let text = NSMutableAttributedString(string: "plain\n> quote\n- item")
+        MarkdownStyler.style(text, caret: nil, colors: colors)
+        func color(at offset: Int) -> PlatformColor? {
+            text.attribute(.foregroundColor, at: offset, effectiveRange: nil) as? PlatformColor
+        }
+        #expect(color(at: 0) == .red)
+        #expect(color(at: 8) == .green)  // quote
+        #expect(color(at: 14) == .green)  // bullet marker
+        #expect(MarkdownStyler.baseAttributes(colors)[.foregroundColor] as? PlatformColor == .red)
+    }
+
     @Test func ligaturesShowAsGlyphsOfTheSameLengthOnLinesWithoutTheCaret() {
         let shown = displayed("a -> b\nc ==> d", caret: 0)  // caret in line one
         #expect(shown.hasPrefix("a -> b\n"))

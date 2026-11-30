@@ -585,7 +585,9 @@ private struct NewTaskSheet: View {
                     onShortcutsChange: readShortcuts, onSubmit: add
                 )
                 .accessibilityIdentifier("task-title")
+                .themedRows()
                 MarkdownEditor(text: $description, placeholder: "Description", images: model.images)
+                    .themedRows()
                     .accessibilityIdentifier("task-description")
             }
             .formStyle(.grouped)
@@ -801,6 +803,7 @@ private struct EditTaskForm: View {
                         .disabled(!hasTitle)
                         .accessibilityIdentifier("task-parent")
                 }
+                .themedRows()
             }
             SubtasksSection(task: task, canOpen: hasTitle)
             BlockedBySection(task: task, blockedBy: $blockedBy, canOpen: hasTitle)
@@ -927,6 +930,7 @@ private struct BlockedBySection: View {
                 .accessibilityIdentifier("task-add-blocker")
             }
         }
+        .themedRows()
     }
 
     private func save() {

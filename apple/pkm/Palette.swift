@@ -2,10 +2,8 @@ import SwiftUI
 
 #if canImport(UIKit)
     import UIKit
-    private typealias NativeColor = UIColor
 #else
     import AppKit
-    private typealias NativeColor = NSColor
 #endif
 
 /// The chrome's colours under a Theme, each following Light and Dark mode on its own, so a change of
@@ -39,6 +37,8 @@ struct Palette {
     let optionSelected: Color
     /// Checkerboard behind transparent swatches.
     let checkerboard: Color
+    /// What the Live Preview editor and the Article reader draw their text with.
+    let textColors: TextColors
 
     init(_ theme: Theme) {
         isThemed = theme != .excalidraw
@@ -57,7 +57,26 @@ struct Palette {
         inputBorder = tokens.inputBorder.color
         optionSelected = tokens.optionSelected.color
         checkerboard = tokens.checkerboard.color
+        textColors =
+            isThemed
+            ? TextColors(
+                text: tokens.text.platform, secondary: tokens.secondary.platform, fence: tokens.controlFill.platform,
+                theme: theme) : .system
     }
+}
+
+/// The colours of text in the Live Preview editor and the Article reader: text, secondary (markers,
+/// quotes) and the fill behind code. Equal when they come from the same Theme, so that a view can
+/// tell whether a restyle is due.
+struct TextColors: Equatable {
+    let text, secondary, fence: PlatformColor
+    let theme: Theme
+
+    /// The system's, under Excalidraw.
+    static let system = TextColors(
+        text: .label, secondary: .secondaryLabel, fence: .fenceTint, theme: .excalidraw)
+
+    static func == (a: Self, b: Self) -> Bool { a.theme == b.theme }
 }
 
 extension EnvironmentValues {
@@ -122,14 +141,16 @@ private struct Swatch {
     /// The steps of both variants through `step`.
     init(of theme: Theme, _ step: (Variant) -> UInt32) { self.init(step(theme.light), step(theme.dark)) }
 
-    var color: Color {
+    var color: Color { Color(platform) }
+
+    /// The colour that follows Light and Dark mode, for text views.
+    var platform: PlatformColor {
         #if canImport(UIKit)
-            Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor(hex: dark) : UIColor(hex: light) })
+            UIColor { $0.userInterfaceStyle == .dark ? UIColor(hex: dark) : UIColor(hex: light) }
         #else
-            Color(
-                nsColor: NSColor(name: nil) {
-                    $0.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? NSColor(hex: dark) : NSColor(hex: light)
-                })
+            NSColor(name: nil) {
+                $0.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? NSColor(hex: dark) : NSColor(hex: light)
+            }
         #endif
     }
 }
@@ -186,7 +207,7 @@ private struct Tokens {
     }
 }
 
-extension NativeColor {
+extension PlatformColor {
     fileprivate convenience init(hex: UInt32) {
         self.init(
             red: CGFloat(hex >> 16 & 0xFF) / 255, green: CGFloat(hex >> 8 & 0xFF) / 255,
