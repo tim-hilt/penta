@@ -7,10 +7,16 @@ Spec: .scratch/lighter-lists/spec.md
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** in-review
 
-- [ ] `ArticleTextViewTests`: adding then removing a Highlight over a code block leaves the text looking as before, the tint included
-- [ ] `ArticleTextViewTests`: on the generated long Article, a Markup change completes within a budget that a full restyle exceeds (measure both first; record the numbers under `## Comments`)
-- [ ] Comments gain their dotted underline when added and lose it when removed
-- [ ] A tap on a Highlight far down still lands on it; the find bar test still passes
-- [ ] `make check` passes
+- [x] `ArticleTextViewTests`: adding then removing a Highlight over a code block leaves the text looking as before, the tint included
+- [x] `ArticleTextViewTests`: on the generated long Article, a Markup change completes within a budget that a full restyle exceeds (measure both first; record the numbers under `## Comments`)
+- [x] Comments gain their dotted underline when added and lose it when removed
+- [x] A tap on a Highlight far down still lands on it; the find bar test still passes
+- [x] `make check` passes
+
+## Comments
+
+Mechanism: TextKit 2 rendering attributes (`ArticleBody.update`); the text storage keeps only the Markdown styling and links, set when the Article changes. Taps use `ArticleLayout` offsets, so they are unaffected.
+
+Long Article (4000 paragraphs), a Markup change vs. a full restyle (`MarkdownStyler.style`, links not counted): macOS 0.03 ms vs 34 ms; iOS simulator 0.09 ms vs 75 ms. The test requires under a tenth of the restyle.

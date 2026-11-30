@@ -436,7 +436,7 @@ final class ArticleLayout {
 /// The Article Text drawn as the Reader shows it: a TextKit 2 text view that scrolls itself, so only the
 /// text near the screen is laid out, and can be selected from but not edited. Images are drawn from
 /// the kept files, so offline too. Highlights are background colors over the styled text, a
-/// Comment's spot is dotted underneath. The text is laid out `ArticleLayout.readingWidth` wide at
+/// Comment's spot is dotted underneath, both drawn as rendering attributes. The text is laid out `ArticleLayout.readingWidth` wide at
 /// most, centered, with `ArticleLayout.margin` around it. Links get their link attribute from the
 /// Article Text's ranges, as the text holds no link syntax.
 @MainActor struct ArticleBody {
@@ -465,19 +465,26 @@ final class ArticleLayout {
 
     func makeCoordinator() -> Coordinator { Coordinator(images, actions) }
 
-    /// Sets the text if the Article is another one, styles it and draws the Markup over it unless
-    /// both are as they were. Returns whether the text was set.
-    func update(_ storage: NSTextStorage, setText: (String) -> Void, _ coordinator: Coordinator) -> Bool {
+    /// Sets the text if the Article is another one and styles it; draws the Markup over it when it
+    /// changed. Markup is drawn as rendering attributes of `manager`, which sit over the text's own
+    /// attributes, so changing it never restyles the text and clearing it gives back what was under
+    /// it. Returns whether the text was set.
+    func update(
+        _ storage: NSTextStorage, _ manager: NSTextLayoutManager?, setText: (String) -> Void,
+        _ coordinator: Coordinator
+    ) -> Bool {
         coordinator.actions = actions
         let textChanged = coordinator.shown != id
         if textChanged {
             setText(text.text())
             coordinator.shown = id
-        }
-        if textChanged || coordinator.painted != markup {
             MarkdownStyler.style(storage, caret: nil, images: coordinator.attachments)
             link(storage)
-            paint(storage)
+            coordinator.painted = nil  // the new text has no Markup drawn
+        }
+        if coordinator.painted != markup, let manager {
+            if let old = coordinator.painted { paint(old, in: manager, length: storage.length, clearing: true) }
+            paint(markup, in: manager, length: storage.length, clearing: false)
             coordinator.painted = markup
         }
         return textChanged
@@ -491,23 +498,34 @@ final class ArticleLayout {
         }
     }
 
-    private func paint(_ storage: NSTextStorage) {
-        storage.beginEditing()
-        defer { storage.endEditing() }
+    /// Draws `markup` as rendering attributes, or takes them off again.
+    private func paint(_ markup: ArticleMarkup, in manager: NSTextLayoutManager, length: Int, clearing: Bool) {
+        func apply(_ attributes: [NSAttributedString.Key: Any], to range: NSRange) {
+            guard NSMaxRange(range) <= length, range.length > 0,
+                let start = manager.location(manager.documentRange.location, offsetBy: range.location),
+                let end = manager.location(start, offsetBy: range.length),
+                let span = NSTextRange(location: start, end: end)
+            else { return }
+            for (key, value) in attributes {
+                if clearing {
+                    manager.removeRenderingAttribute(key, for: span)
+                } else {
+                    manager.addRenderingAttribute(key, value: value, for: span)
+                }
+            }
+        }
         for highlight in markup.highlights {
-            let range = NSRange(location: Int(highlight.start), length: Int(highlight.end - highlight.start))
-            guard NSMaxRange(range) <= storage.length else { continue }
-            storage.addAttribute(
-                .backgroundColor, value: PlatformColor(highlight.color).withAlphaComponent(0.5), range: range)
+            apply(
+                [.backgroundColor: PlatformColor(highlight.color).withAlphaComponent(0.5)],
+                to: NSRange(location: Int(highlight.start), length: Int(highlight.end - highlight.start)))
         }
         for comment in markup.pageComments {
-            guard let range = markup.range(of: .comment(comment.id), length: storage.length) else { continue }
-            storage.addAttributes(
+            guard let range = markup.range(of: .comment(comment.id), length: length) else { continue }
+            apply(
                 [
                     .underlineStyle: NSUnderlineStyle.patternDot.union(.single).rawValue,
                     .underlineColor: PlatformColor.label,
-                ],
-                range: range)
+                ], to: range)
         }
     }
 }
@@ -577,7 +595,7 @@ extension PlatformColor {
         }
 
         func updateUIView(_ view: UITextView, context: Context) {
-            if update(view.textStorage, setText: { view.text = $0 }, context.coordinator) {
+            if update(view.textStorage, view.textLayoutManager, setText: { view.text = $0 }, context.coordinator) {
                 view.setNeedsLayout()  // Reading Progress is restored once laid out
             }
         }
@@ -668,7 +686,7 @@ extension PlatformColor {
 
         func updateNSView(_ scroll: NSScrollView, context: Context) {
             guard let view = scroll.documentView as? NSTextView, let storage = view.textStorage else { return }
-            if update(storage, setText: { view.string = $0 }, context.coordinator) {
+            if update(storage, view.textLayoutManager, setText: { view.string = $0 }, context.coordinator) {
                 scroll.needsLayout = true  // Reading Progress is restored once laid out
             }
         }

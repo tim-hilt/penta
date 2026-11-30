@@ -103,6 +103,113 @@ import Testing
         #endif
     }
 
+    // MARK: Markup changes
+
+    /// A text view with the Article set, no window: what `ArticleBody.update` does to it.
+    @MainActor private final class Shown {
+        let body: ArticleBody
+        let coordinator: ArticleBody.Coordinator
+        #if canImport(UIKit)
+            let view = UITextView(usingTextLayoutManager: true)
+        #else
+            let view = NSTextView(usingTextLayoutManager: true)
+        #endif
+
+        init(_ text: ArticleText) {
+            body = ArticleBody(
+                id: "article", text: text, layout: ArticleLayout(),
+                images: ImageSource(add: { _ in nil }, read: { _ in nil }),
+                markup: ArticleMarkup(highlights: [], pageComments: []),
+                actions: MarkupActions(highlight: { _ in }, comment: { _ in }, tap: { _ in }, rest: {}))
+            coordinator = body.makeCoordinator()
+            show(ArticleMarkup(highlights: [], pageComments: []))
+        }
+
+        var storage: NSTextStorage {
+            #if canImport(UIKit)
+                view.textStorage
+            #else
+                view.textStorage!
+            #endif
+        }
+
+        /// Updates the view with `markup`; how long it took.
+        @discardableResult func show(_ markup: ArticleMarkup) -> Duration {
+            let next = ArticleBody(
+                id: body.id, text: body.text, layout: body.layout, images: body.images, markup: markup,
+                actions: body.actions)
+            return ContinuousClock().measure {
+                #if canImport(UIKit)
+                    _ = next.update(storage, view.textLayoutManager, setText: { view.text = $0 }, coordinator)
+                #else
+                    _ = next.update(storage, view.textLayoutManager, setText: { view.string = $0 }, coordinator)
+                #endif
+            }
+        }
+
+        /// What is drawn at `offset`: the text's attributes with the rendering attributes over them.
+        func appearance(at offset: Int) -> NSDictionary {
+            var drawn = storage.attributes(at: offset, effectiveRange: nil)
+            let manager = view.textLayoutManager!
+            let location = manager.location(manager.documentRange.location, offsetBy: offset)!
+            manager.enumerateRenderingAttributes(from: location, reverse: false) { _, attributes, _ in
+                drawn.merge(attributes) { _, over in over }
+                return false
+            }
+            return drawn as NSDictionary
+        }
+    }
+
+    private static func highlight(_ range: NSRange) -> ArticleHighlight {
+        ArticleHighlight(
+            id: "h", start: UInt64(range.location), end: UInt64(NSMaxRange(range)), quotedText: "",
+            color: Rgb(r: 255, g: 255, b: 0), created: 0, comment: nil)
+    }
+
+    private static let codeArticle = ArticleText(article: "Before.\n\n```\nlet x = 1\nlet y = 2\n```\n\nAfter.\n")
+
+    @Test func addingThenRemovingAHighlightOverACodeBlockLeavesTheTextAsItWas() {
+        let shown = Shown(Self.codeArticle)
+        let text = Self.codeArticle.text() as NSString
+        let code = text.range(of: "let x")
+        let range = NSRange(location: code.location - 3, length: 12)
+        let before = (0..<text.length).map { shown.appearance(at: $0) }
+
+        shown.show(ArticleMarkup(highlights: [Self.highlight(range)], pageComments: []))
+        #expect(shown.appearance(at: code.location) != before[code.location])
+        shown.show(ArticleMarkup(highlights: [], pageComments: []))
+
+        #expect((0..<text.length).map { shown.appearance(at: $0) } == before)
+    }
+
+    @Test func aCommentGainsItsDottedUnderlineWhenAddedAndLosesItWhenRemoved() throws {
+        let shown = Shown(Self.codeArticle)
+        let text = Self.codeArticle.text() as NSString
+        let spot = text.range(of: "After").location + 2
+        let comment = ArticleMarkup(
+            highlights: [], pageComments: [ArticleComment(id: "c", offset: UInt64(spot), created: 0, text: "hm")])
+        let underline = NSAttributedString.Key.underlineStyle
+
+        shown.show(comment)
+        let range = try #require(comment.range(of: .comment("c"), length: text.length))
+        #expect(shown.appearance(at: range.location)[underline] != nil)
+        shown.show(ArticleMarkup(highlights: [], pageComments: []))
+        #expect(shown.appearance(at: range.location)[underline] == nil)
+    }
+
+    @Test func aMarkupChangeOnALongArticleIsMuchQuickerThanRestylingIt() {
+        let shown = Shown(Self.text)
+        let range = NSRange(location: Self.offset(ofParagraph: 3000) + 10, length: 20)
+        let restyle = ContinuousClock().measure {
+            MarkdownStyler.style(shown.storage, caret: nil, images: shown.coordinator.attachments)
+        }
+
+        let change = shown.show(ArticleMarkup(highlights: [Self.highlight(range)], pageComments: []))
+
+        print("markup change: \(change), full restyle: \(restyle)")
+        #expect(change < restyle / 10)
+    }
+
     // MARK: Hosting
 
     #if canImport(UIKit)
