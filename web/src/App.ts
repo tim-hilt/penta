@@ -1,6 +1,7 @@
 import { showCanvas } from "./drawings/CanvasView";
 import { CloudBacking } from "./cloud/CloudBacking";
 import { Appearance } from "./settings/Appearance";
+import { ThemeSetting } from "./settings/ThemeSetting";
 import { applyChromeColors } from "./drawings/chrome/ChromeColors";
 import { SettingsView } from "./settings/SettingsView";
 import { DrawingSettings } from "./drawings/chrome/DrawingSettings";
@@ -65,12 +66,18 @@ export async function startApp(
   addEventListener("offline", () => cloud.setOnline(false));
   const settings = new DrawingSettings(localStorage);
   const appearance = new Appearance(localStorage, matchMedia("(prefers-color-scheme: dark)"));
-  const showChromeColors = () => applyChromeColors(document.documentElement, appearance.isDark);
+  const themeSetting = new ThemeSetting(localStorage);
+  const showChromeColors = () =>
+    applyChromeColors(document.documentElement, appearance.isDark, themeSetting.theme);
+  themeSetting.subscribe(showChromeColors);
   showChromeColors();
 
   const navigation = new Navigation(browserHistory(window), localStorage);
   const tasks = new TasksModel(await TaskFiles.open(storage));
-  const shell = new Shell(navigation, new SettingsView(navigation, appearance, cloud, tasks));
+  const shell = new Shell(
+    navigation,
+    new SettingsView(navigation, appearance, themeSetting, cloud, tasks),
+  );
   root.replaceChildren(shell.element);
   tasks.onSaved = () => cloud.tasksSaved();
   cloud.onTasksChanged(() => void tasks.syncDidChange());

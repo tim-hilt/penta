@@ -1,3 +1,5 @@
+import { derive, excalidraw, type Theme } from "../../settings/Theme";
+
 /** One colour of the chrome: Excalidraw's light value and, from its dark theme (`theme.scss`), the one for Dark mode. */
 interface ChromeColor {
   /** The CSS custom property that holds it. */
@@ -31,19 +33,44 @@ const colors: readonly ChromeColor[] = [
   // Text field fill and border: `--input-bg-color`, `--input-border-color`.
   { property: "--input-fill", light: "#ffffff", dark: "#121212" },
   { property: "--input-border", light: "#ebebeb", dark: "#2e2e2e" },
+  // The page and its text: the browser's own, as before Themes.
+  { property: "--page-fill", light: "canvas", dark: "canvas" },
+  { property: "--page-ink", light: "canvastext", dark: "canvastext" },
 ];
 
-/** The chrome's colours as CSS custom properties, for Light or Dark mode. */
-export function chromeColors(dark: boolean): Record<string, string> {
-  return Object.fromEntries(colors.map((c) => [c.property, dark ? c.dark : c.light]));
+/**
+ * The chrome's colours as CSS custom properties, for Light or Dark mode: the
+ * hand-picked ones for Excalidraw, derived from the Theme's two colours otherwise.
+ */
+export function chromeColors(dark: boolean, theme: Theme = excalidraw): Record<string, string> {
+  if (theme === excalidraw)
+    return Object.fromEntries(colors.map((c) => [c.property, dark ? c.dark : c.light]));
+  const variant = dark ? theme.dark : theme.light;
+  const steps = derive(variant);
+  return {
+    "--control-ink": variant.text,
+    "--accent": variant.text,
+    "--accent-ink": variant.background,
+    "--island-fill": steps.island,
+    "--control-fill": steps.control,
+    "--checked-fill": steps.checked,
+    "--checked-ink": variant.text,
+    "--divider": steps.divider,
+    "--picker-panel": steps.control,
+    "--input-fill": steps.page,
+    "--input-border": steps.divider,
+    "--page-fill": steps.page,
+    "--page-ink": variant.text,
+  };
 }
 
-/** Shows `element` (the page's root) and everything in it in the chrome's colours of Light or Dark mode, form controls and scroll bars included. */
+/** Shows `element` (the page's root) and everything in it in the chrome's colours of `theme` in Light or Dark mode, form controls and scroll bars included. */
 export function applyChromeColors(
   element: { style: { setProperty(name: string, value: string): void } },
   dark: boolean,
+  theme: Theme = excalidraw,
 ): void {
-  for (const [property, value] of Object.entries(chromeColors(dark))) {
+  for (const [property, value] of Object.entries(chromeColors(dark, theme))) {
     element.style.setProperty(property, value);
   }
   element.style.setProperty("color-scheme", dark ? "dark" : "light");

@@ -6,10 +6,12 @@ import type { TasksModel } from "../tasks/TasksModel";
 import { type Appearance, appearanceChoices, appearanceTitle } from "./Appearance";
 import { CloudBackingSection } from "./CloudBackingSection";
 import { ManageTagsPage } from "./ManageTagsPage";
+import { providedThemes } from "./Theme";
+import type { ThemeSetting } from "./ThemeSetting";
 
 /**
  * Settings as pages in the content area, structured like the native root:
- * Appearance inline (System, Light, Dark), then the links to Tags and to Cloud
+ * Appearance inline (System, Light, Dark), the Theme to choose, then the links to Tags and to Cloud
  * Backing, which shows its status. Which page is shown is the `Navigation`'s:
  * call `update` after it changed. A port of the Swift `SettingsView`.
  */
@@ -21,6 +23,7 @@ export class SettingsView {
   constructor(
     private readonly navigation: Navigation,
     private readonly appearance: Appearance,
+    private readonly themeSetting: ThemeSetting,
     cloud: CloudBacking,
     tasks: TasksModel,
   ) {
@@ -41,6 +44,7 @@ export class SettingsView {
     const main = make("div", "settings-main", [
       make("h2", "", ["Settings"]),
       this.appearanceChoices(),
+      this.themeChoices(),
       make("div", "settings-links", [
         this.link("tags", "Tags"),
         this.link("cloud-backing", "Cloud Backing", cloudStatus),
@@ -60,13 +64,14 @@ export class SettingsView {
     const shown = this.navigation.settings;
     this.element.hidden = shown === undefined;
     for (const [page, element] of Object.entries(this.pages)) element.hidden = page !== shown;
-    if (shown === "main") this.showAppearance();
+    if (shown === "main") this.showChoices();
     if (shown === "tags") this.manageTags.show();
   }
 
-  private showAppearance(): void {
-    for (const input of this.element.querySelectorAll<HTMLInputElement>("input[name=appearance]"))
-      input.checked = input.value === this.appearance.choice;
+  private showChoices(): void {
+    const chosen = { appearance: this.appearance.choice, theme: this.themeSetting.theme.id };
+    for (const input of this.element.querySelectorAll<HTMLInputElement>("input[type=radio]"))
+      input.checked = input.value === chosen[input.name as keyof typeof chosen];
   }
 
   private back(): HTMLElement {
@@ -84,6 +89,19 @@ export class SettingsView {
       choices.append(make("label", "", [input, appearanceTitle[choice]]));
     }
     return make("fieldset", "settings-group", [make("legend", "", ["Appearance"]), choices]);
+  }
+
+  private themeChoices(): HTMLElement {
+    const choices = make("div", "appearance-choices theme-choices");
+    for (const theme of providedThemes) {
+      const input = make("input", "");
+      input.type = "radio";
+      input.name = "theme";
+      input.value = theme.id;
+      input.addEventListener("change", () => (this.themeSetting.theme = theme));
+      choices.append(make("label", "", [input, theme.name]));
+    }
+    return make("fieldset", "settings-group", [make("legend", "", ["Theme"]), choices]);
   }
 
   /** A row that opens `page`; a real link, so that a modified click opens it in a new tab. */
