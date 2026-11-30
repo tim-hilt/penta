@@ -39,18 +39,9 @@ import Testing
         #expect(Set(Theme.provided.map(\.id)).count == Theme.provided.count)
     }
 
-    @Test func anUnknownIdIsExcalidraw() {
-        #expect(Theme.named("mint").name == "Mint")
-        #expect(Theme.named("gone") == .excalidraw)
-        #expect(Theme.named(nil) == .excalidraw)
-    }
+}
 
-    @Test func theChosenThemeIsKeptPerDeviceAndDefaultsToExcalidraw() {
-        let settings = UserDefaults.isolated()
-        #expect(Theme.chosen(in: settings) == .excalidraw)
-        settings.set("sky", forKey: Theme.key)
-        #expect(Theme.chosen(in: settings).name == "Sky")
-        settings.set("deleted", forKey: Theme.key)
-        #expect(Theme.chosen(in: settings) == .excalidraw)
-    }
+extension Theme {
+    /// The provided Theme `id`.
+    static func named(_ id: String) -> Theme { provided.first { $0.id == id }! }
 }

@@ -101,7 +101,7 @@ extension View {
 }
 
 private struct AppliesTheme: ViewModifier {
-    @AppStorage(Theme.key) private var id = ""
+    @AppStorage(Theme.key, store: .look) private var id = ""
     @Environment(ThemeStore.self) private var themes
 
     func body(content: Content) -> some View {

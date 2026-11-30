@@ -52,9 +52,28 @@ enum Appearance: String, CaseIterable {
     #endif
 }
 
+extension UserDefaults {
+    /// Where this Device's look, its Appearance and its Theme, is kept: the standard defaults, or a
+    /// temporary suite for UI tests and screenshots (`-UITesting…`), so that they neither see nor
+    /// change the user's. There `-UITestingTheme=<id>` and `-UITestingAppearance=<light|dark>` (used
+    /// by `make screenshot`) preset them; not `-theme <id>`: on the Mac a value argument keeps the
+    /// window from appearing.
+    nonisolated(unsafe) static let look: UserDefaults = {
+        let arguments = ProcessInfo.processInfo.arguments
+        guard arguments.contains(where: { $0.hasPrefix("-UITesting") }) else { return .standard }
+        let look = UserDefaults(suiteName: UUID().uuidString)!
+        for (flag, key) in [("-UITestingTheme=", Theme.key), ("-UITestingAppearance=", Appearance.key)] {
+            if let argument = arguments.first(where: { $0.hasPrefix(flag) }) {
+                look.set(String(argument.dropFirst(flag.count)), forKey: key)
+            }
+        }
+        return look
+    }()
+}
+
 /// The Appearance picker, for Settings and the Mac's View menu.
 struct AppearancePicker: View {
-    @AppStorage(Appearance.key) private var appearance = Appearance.system
+    @AppStorage(Appearance.key, store: .look) private var appearance = Appearance.system
 
     var body: some View {
         Picker("Appearance", selection: $appearance) {
@@ -82,7 +101,7 @@ extension View {
 }
 
 private struct AppliesAppearance: ViewModifier {
-    @AppStorage(Appearance.key) private var appearance = Appearance.system
+    @AppStorage(Appearance.key, store: .look) private var appearance = Appearance.system
 
     func body(content: Content) -> some View {
         #if os(macOS)

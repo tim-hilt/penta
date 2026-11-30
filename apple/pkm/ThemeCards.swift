@@ -6,7 +6,7 @@ import SwiftUI
 /// the Theme at once; the chosen one is marked. A card's menu offers Duplicate, and for a Custom
 /// Theme Edit and Delete; "+" copies the chosen Theme. All open the editor.
 struct ThemeCards: View {
-    @AppStorage(Theme.key) private var chosen = ""
+    @AppStorage(Theme.key, store: .look) private var chosen = ""
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.palette) private var palette
     @Environment(ThemeStore.self) private var themes

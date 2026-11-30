@@ -40,6 +40,13 @@ import Testing
         #expect(store.save(Theme(id: "custom-a", name: "mint", light: .black, dark: .black)).name == "mint 2")
     }
 
+    @Test func noOrAnUnknownChoiceIsExcalidraw() {
+        let (store, _) = store()
+        #expect(store.applied(nil) == .excalidraw)
+        #expect(store.applied("gone") == .excalidraw)
+        #expect(store.applied("mint").name == "Mint")
+    }
+
     @Test func removingDeletesACustomThemeOnlyAndTheChosenOneFallsBackToExcalidraw() {
         let (store, folder) = store()
         let saved = store.save(store.draft(copying: Theme.named("sky")))
@@ -73,8 +80,12 @@ import Testing
         try json.write(to: folder.appending(path: "custom-1.json"), atomically: true, encoding: .utf8)
         try json.write(to: folder.appending(path: "other.json"), atomically: true, encoding: .utf8)
         try "nonsense".write(to: folder.appending(path: "custom-2.json"), atomically: true, encoding: .utf8)
+        try json.replacingOccurrences(of: "custom-1", with: "custom-3").replacingOccurrences(
+            of: "#ffeedd", with: "#+ffeed"
+        )
+        .write(to: folder.appending(path: "custom-3.json"), atomically: true, encoding: .utf8)
         store.reload()
-        #expect(store.custom.map(\.name) == ["Dusk"], "only the file named after its id")
+        #expect(store.custom.map(\.name) == ["Dusk"], "only a complete file named after its id")
         #expect(store.custom[0].light == Variant(background: 0xFFEEDD, text: 0x112233))
         #expect(store.custom[0].dark == Variant(background: 0x000000, text: 0xFFFFFF))
     }

@@ -54,7 +54,8 @@ struct Theme: Identifiable, Equatable {
     var light: Variant
     var dark: Variant
 
-    /// Where the chosen Theme's id is kept in the settings: per Device, like the Appearance.
+    /// Where the chosen Theme's id is kept in `UserDefaults.look`: per Device, like the Appearance;
+    /// `ThemeStore.applied` makes it a Theme.
     static let key = "theme"
 
     /// The default Theme. Its chrome keeps Excalidraw's hand-picked colours (see `Palette`); these
@@ -84,10 +85,4 @@ struct Theme: Identifiable, Equatable {
             id: name.lowercased(), name: name,
             light: Variant(background: light.0, text: light.1), dark: Variant(background: dark.0, text: dark.1))
     }
-
-    /// The Theme with this id; Excalidraw for none or an unknown one.
-    static func named(_ id: String?) -> Theme { provided.first { $0.id == id } ?? .excalidraw }
-
-    /// The chosen Theme; Excalidraw until one is chosen, or when the stored one is unknown.
-    static func chosen(in settings: UserDefaults = .standard) -> Theme { named(settings.string(forKey: key)) }
 }

@@ -124,7 +124,7 @@ import Observation
             private static func hex(_ rgb: UInt32) -> String { "#" + String(format: "%06x", rgb) }
 
             private static func rgb(_ hex: String) -> UInt32? {
-                guard hex.count == 7, hex.first == "#" else { return nil }
+                guard hex.count == 7, hex.first == "#", hex.dropFirst().allSatisfy(\.isHexDigit) else { return nil }
                 return UInt32(hex.dropFirst(), radix: 16)
             }
         }

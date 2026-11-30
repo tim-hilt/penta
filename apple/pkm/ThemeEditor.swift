@@ -64,10 +64,12 @@ struct ThemeEditor: View {
         .interactiveDismissDisabled()
         .onAppear { themes.preview = draft }
         .onChange(of: draft) { _, draft in themes.preview = draft }
+        // Also when it closes otherwise, as with the Mac's Settings window.
+        .onDisappear { themes.preview = nil }
     }
 
     private func preview(_ variant: Variant) -> some View {
-        Text(draft.name.trimmingCharacters(in: .whitespaces).isEmpty ? "Name" : draft.name)
+        Text(isBlank(draft.name) ? "Name" : draft.name)
             .foregroundStyle(Color(hex: variant.text))
             .frame(maxWidth: .infinity, minHeight: 64)
             .background(Color(hex: variant.background), in: .rect(cornerRadius: 10))
@@ -86,9 +88,11 @@ struct ThemeEditor: View {
     /// The result: a blank name becomes the one the editor opened with.
     private func done() -> Theme {
         var result = draft
-        if result.name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { result.name = initialName }
+        if isBlank(result.name) { result.name = initialName }
         return themes.save(result)
     }
+
+    private func isBlank(_ name: String) -> Bool { name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
     private func close(_ saved: Theme?) {
         themes.preview = nil
