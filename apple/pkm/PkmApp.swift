@@ -37,6 +37,7 @@ struct PkmApp: App {
     @State private var tasks = TasksModel.forLaunch()
     @State private var notes = NotesModel.forLaunch()
     @State private var bookmarks = BookmarksModel.forLaunch()
+    @State private var themes = ThemeStore.forLaunch()
 
     var body: some Scene {
         // One window (spec: Gallery → Canvas → back). A second window would
@@ -47,7 +48,7 @@ struct PkmApp: App {
             Window(Text(verbatim: "pkm"), id: "main") {
                 ContentView().firstLaunchWindowSize().environment(cloud).environment(navigation)
                     .environment(readerSettings).environment(library).environment(tasks).environment(notes)
-                    .environment(bookmarks).appliesAppearance().appliesTheme()
+                    .environment(bookmarks).appliesAppearance().appliesTheme().environment(themes)
             }
             .commands {
                 GoCommands(navigation: navigation)
@@ -61,13 +62,13 @@ struct PkmApp: App {
             // ⌘, opens it.
             Settings {
                 SettingsView().environment(cloud).environment(readerSettings).environment(library).environment(tasks)
-                    .environment(notes).environment(bookmarks).appliesTheme()
+                    .environment(notes).environment(bookmarks).appliesTheme().environment(themes)
             }
         #else
             WindowGroup {
                 ContentView().environment(cloud).environment(navigation).environment(readerSettings)
                     .environment(library).environment(tasks).environment(notes).environment(bookmarks)
-                    .appliesAppearance().appliesTheme()
+                    .appliesAppearance().appliesTheme().environment(themes)
             }
             .commands {
                 FilterCommands(navigation: navigation, tasks: tasks)

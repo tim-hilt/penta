@@ -102,9 +102,10 @@ extension View {
 
 private struct AppliesTheme: ViewModifier {
     @AppStorage(Theme.key) private var id = ""
+    @Environment(ThemeStore.self) private var themes
 
     func body(content: Content) -> some View {
-        content.themed().environment(\.palette, Palette(.named(id)))
+        content.themed().environment(\.palette, Palette(themes.applied(id)))
     }
 }
 

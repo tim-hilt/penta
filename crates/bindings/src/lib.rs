@@ -282,6 +282,11 @@ pub trait SyncObserver: Send + Sync {
     /// Notes lists should read again. Also on the Sync loop's thread.
     fn notes_changed(&self, names: Vec<String>);
 
+    /// Sync wrote or deleted these Custom Theme files (names without
+    /// `.json`). The Custom Themes should be read again. Also on the Sync
+    /// loop's thread.
+    fn themes_changed(&self, names: Vec<String>);
+
     /// Items are being transferred: `done` of `total`. `total` is 0 once
     /// the step is over. Also on the Sync loop's thread.
     fn progress(&self, done: u32, total: u32);
@@ -328,6 +333,8 @@ impl Observer for ForeignObserver {
             self.0.bookmarks_changed(names);
         } else if folder == NoteFiles::FOLDER {
             self.0.notes_changed(names);
+        } else if folder == Themes::FOLDER {
+            self.0.themes_changed(names);
         } else if [TaskFiles::FOLDER, TagsFile::FOLDER, Filters::FOLDER].contains(&folder) {
             // The Tags and Filters show in the Tasks.
             self.0.tasks_changed(names);

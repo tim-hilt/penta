@@ -11,6 +11,7 @@ struct ContentView: View {
     @Environment(CloudBackingModel.self) private var cloud
     @Environment(TasksModel.self) private var tasks
     @Environment(NotesModel.self) private var notes
+    @Environment(ThemeStore.self) private var themes
     @Environment(BookmarksModel.self) private var bookmarks
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.scenePhase) private var scenePhase
@@ -233,7 +234,8 @@ extension ContentView {
             onBooksChanged: { [library] _ in library.syncDidChange() },
             onBookmarksChanged: { [bookmarks] _ in bookmarks.syncDidChange() },
             onTasksChanged: { [tasks] _ in tasks.syncDidChange() },
-            onNotesChanged: { [notes] _ in notes.syncDidChange() })
+            onNotesChanged: { [notes] _ in notes.syncDidChange() },
+            onThemesChanged: { [themes] _ in themes.reload() })
     }
 }
 

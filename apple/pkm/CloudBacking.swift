@@ -106,6 +106,7 @@ private final class SyncEvents: SyncObserver, @unchecked Sendable {
     private let onBookmarksChanged: @MainActor @Sendable ([String]) -> Void
     private let onTasksChanged: @MainActor @Sendable ([String]) -> Void
     private let onNotesChanged: @MainActor @Sendable ([String]) -> Void
+    private let onThemesChanged: @MainActor @Sendable ([String]) -> Void
     private let onProgress: @MainActor @Sendable (SyncProgress?) -> Void
     private let onStatus: @MainActor @Sendable (SyncStatus) -> Void
 
@@ -115,12 +116,14 @@ private final class SyncEvents: SyncObserver, @unchecked Sendable {
         onBookmarksChanged: @escaping @MainActor @Sendable ([String]) -> Void,
         onTasksChanged: @escaping @MainActor @Sendable ([String]) -> Void,
         onNotesChanged: @escaping @MainActor @Sendable ([String]) -> Void,
+        onThemesChanged: @escaping @MainActor @Sendable ([String]) -> Void,
         onProgress: @escaping @MainActor @Sendable (SyncProgress?) -> Void,
         onStatus: @escaping @MainActor @Sendable (SyncStatus) -> Void
     ) {
         (self.onChanged, self.onBooksChanged, self.onBookmarksChanged) =
             (onChanged, onBooksChanged, onBookmarksChanged)
-        (self.onTasksChanged, self.onNotesChanged) = (onTasksChanged, onNotesChanged)
+        (self.onTasksChanged, self.onNotesChanged, self.onThemesChanged) =
+            (onTasksChanged, onNotesChanged, onThemesChanged)
         (self.onProgress, self.onStatus) = (onProgress, onStatus)
     }
 
@@ -142,6 +145,10 @@ private final class SyncEvents: SyncObserver, @unchecked Sendable {
 
     func notesChanged(names: [String]) {
         Task { @MainActor [onNotesChanged] in onNotesChanged(names) }
+    }
+
+    func themesChanged(names: [String]) {
+        Task { @MainActor [onThemesChanged] in onThemesChanged(names) }
     }
 
     func progress(done: UInt32, total: UInt32) {
@@ -230,6 +237,7 @@ final class CloudBackingModel {
         let onBookmarksChanged: @MainActor @Sendable ([String]) -> Void
         let onTasksChanged: @MainActor @Sendable ([String]) -> Void
         let onNotesChanged: @MainActor @Sendable ([String]) -> Void
+        let onThemesChanged: @MainActor @Sendable ([String]) -> Void
 
         var directories: SyncDirectories {
             SyncDirectories(
@@ -395,7 +403,7 @@ final class CloudBackingModel {
 
     /// Syncs the Drawings in `drawings`, the Books in `books`, the Bookmarks in `bookmarks`, the Tasks in
     /// `tasks` and the Notes in `notes` while Connected, calling `onChanged`, `onBooksChanged`,
-    /// `onBookmarksChanged`, `onTasksChanged` and `onNotesChanged` (on the main actor) with the names of what Sync wrote or deleted here. `stateDirectory`
+    /// `onBookmarksChanged`, `onTasksChanged`, `onNotesChanged` and `onThemesChanged` (on the main actor) with the names of what Sync wrote or deleted here. `stateDirectory`
     /// holds what Sync remembers: not in the Context folders.
     func startSyncing(
         drawings: URL, books: URL, bookmarks: URL, tasks: URL, notes: URL, stateDirectory: URL,
@@ -403,12 +411,14 @@ final class CloudBackingModel {
         onBooksChanged: @escaping @MainActor @Sendable ([String]) -> Void,
         onBookmarksChanged: @escaping @MainActor @Sendable ([String]) -> Void,
         onTasksChanged: @escaping @MainActor @Sendable ([String]) -> Void,
-        onNotesChanged: @escaping @MainActor @Sendable ([String]) -> Void
+        onNotesChanged: @escaping @MainActor @Sendable ([String]) -> Void,
+        onThemesChanged: @escaping @MainActor @Sendable ([String]) -> Void = { _ in }
     ) {
         target = SyncTarget(
             drawings: drawings, books: books, bookmarks: bookmarks, tasks: tasks, notes: notes,
             stateDirectory: stateDirectory, onChanged: onChanged, onBooksChanged: onBooksChanged,
-            onBookmarksChanged: onBookmarksChanged, onTasksChanged: onTasksChanged, onNotesChanged: onNotesChanged)
+            onBookmarksChanged: onBookmarksChanged, onTasksChanged: onTasksChanged, onNotesChanged: onNotesChanged,
+            onThemesChanged: onThemesChanged)
         network = NetworkMonitor { [weak self] online in self?.networkChanged(online: online) }
         restartSync()
     }
@@ -465,6 +475,7 @@ final class CloudBackingModel {
             onBookmarksChanged: target.onBookmarksChanged,
             onTasksChanged: target.onTasksChanged,
             onNotesChanged: target.onNotesChanged,
+            onThemesChanged: target.onThemesChanged,
             onProgress: { [weak self] in self?.progress = $0 },
             onStatus: { [weak self] in self?.apply(status: $0) })
     }
