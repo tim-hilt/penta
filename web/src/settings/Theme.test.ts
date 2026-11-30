@@ -7,7 +7,6 @@ import {
   excalidraw,
   mix,
   providedThemes,
-  themeNamed,
   type Theme,
 } from "./Theme";
 
@@ -49,12 +48,6 @@ describe("the Themes", () => {
 
   it("have unique ids", () => {
     expect(new Set(providedThemes.map((t) => t.id)).size).toBe(providedThemes.length);
-  });
-
-  it("fall back to Excalidraw for an unknown or missing id", () => {
-    expect(themeNamed("sepia")).toBe(excalidraw);
-    expect(themeNamed(null)).toBe(excalidraw);
-    expect(themeNamed("mint").name).toBe("Mint");
   });
 
   it("keep Excalidraw's hand-picked chrome colours", () => {

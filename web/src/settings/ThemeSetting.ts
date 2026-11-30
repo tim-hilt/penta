@@ -1,6 +1,6 @@
 import type { SettingsStorage } from "../drawings/chrome/DrawingSettings";
 import { excalidraw, type Theme } from "./Theme";
-import { ThemeStore } from "./ThemeStore";
+import type { ThemeStore } from "./ThemeStore";
 
 /** Where the chosen Theme's id is kept in the settings. */
 const key = "theme";
@@ -8,7 +8,7 @@ const key = "theme";
 /**
  * The chosen Theme, kept per Device in the browser's local storage like the
  * Appearance. Excalidraw until one is chosen, or when the stored id is unknown
- * or its Custom Theme was deleted. A Theme can be previewed over the choice
+ * or its Custom Theme was deleted, here or on another Device. A Theme can be previewed over the choice
  * (live editing) without keeping it.
  */
 export class ThemeSetting {
@@ -17,7 +17,7 @@ export class ThemeSetting {
 
   constructor(
     private readonly storage: SettingsStorage,
-    readonly store: ThemeStore = new ThemeStore(storage),
+    readonly store: ThemeStore,
   ) {
     store.subscribe(() => this.notify());
   }

@@ -326,6 +326,8 @@ export interface Core {
   webDavForColors(url: string, username: string, password: string): WebDavProtocol;
   /** The WebDAV protocol for the server's Filters folder; throws if the URL is not https. Free it when done. */
   webDavForFilters(url: string, username: string, password: string): WebDavProtocol;
+  /** The WebDAV protocol for the server's Themes folder; throws if the URL is not https. Free it when done. */
+  webDavForThemes(url: string, username: string, password: string): WebDavProtocol;
   /** A Sync step over the Drawings, starting at `nowMs` (milliseconds since the epoch). Free it when done. */
   syncRun(nowMs: number): SyncRun;
   /** A Sync step over the Book Files, which are transferred but never merged. Free it when done. */
@@ -346,6 +348,8 @@ export interface Core {
   syncRunForColors(nowMs: number): SyncRun;
   /** A Sync step over the Filter files, merged field by field and their order per Task. Free it when done. */
   syncRunForFilters(nowMs: number): SyncRun;
+  /** A Sync step over the Custom Theme files, the latest whole Theme winning. Free it when done. */
+  syncRunForThemes(nowMs: number): SyncRun;
   /** When Sync steps run, in front with a step due at `now` (milliseconds on any clock). Free it when done. */
   syncSchedule(now: number): SyncSchedule;
 }
@@ -386,6 +390,8 @@ export async function loadCore(
       WebDavProtocol.newForColors(url, username, password),
     webDavForFilters: (url, username, password) =>
       WebDavProtocol.newForFilters(url, username, password),
+    webDavForThemes: (url, username, password) =>
+      WebDavProtocol.newForThemes(url, username, password),
     syncRun: (nowMs) => new SyncRun(nowMs),
     syncRunForBooks: (nowMs) => SyncRun.newForBooks(nowMs),
     syncRunForBookStates: (nowMs) => SyncRun.newForBookStates(nowMs),
@@ -396,6 +402,7 @@ export async function loadCore(
     syncRunForTags: (nowMs) => SyncRun.newForTags(nowMs),
     syncRunForColors: (nowMs) => SyncRun.newForColors(nowMs),
     syncRunForFilters: (nowMs) => SyncRun.newForFilters(nowMs),
+    syncRunForThemes: (nowMs) => SyncRun.newForThemes(nowMs),
     syncSchedule: (now) => new SyncSchedule(now),
   };
 }

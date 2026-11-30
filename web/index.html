@@ -1163,6 +1163,13 @@
         border: 2px solid var(--divider);
         border-radius: 8px;
         cursor: pointer;
+        position: relative;
+      }
+      /* The radio is there for the keyboard and screen readers; the card shows its state. */
+      .theme-card input {
+        position: absolute;
+        opacity: 0;
+        pointer-events: none;
       }
       .theme-card:has(input:checked) {
         border-color: var(--accent);
@@ -1226,11 +1233,6 @@
         display: flex;
         justify-content: flex-end;
         gap: 8px;
-      }
-      .theme-card input {
-        position: absolute;
-        opacity: 0;
-        pointer-events: none;
       }
       .appearance-choices label {
         flex: 1;

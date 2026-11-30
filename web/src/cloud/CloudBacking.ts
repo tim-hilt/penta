@@ -99,6 +99,7 @@ export class CloudBacking {
     tasks: new Set(),
     notes: new Set(),
     bookmarks: new Set(),
+    themes: new Set(),
   };
   private readonly state: SyncState;
   private readonly books: FileFolder;
@@ -119,6 +120,8 @@ export class CloudBacking {
   private readonly colorsState: SyncState;
   private readonly filters: FileFolder;
   private readonly filtersState: SyncState;
+  private readonly themes: FileFolder;
+  private readonly themesState: SyncState;
   private report: SyncReport = {};
   private readonly reportListeners = new Set<(report: SyncReport) => void>();
   private visible = true;
@@ -136,6 +139,7 @@ export class CloudBacking {
   private readonly tagsIncoming = { known: false };
   private readonly colorsIncoming = { known: false };
   private readonly filtersIncoming = { known: false };
+  private readonly themesIncoming = { known: false };
 
   private constructor(
     private readonly core: Core,
@@ -163,6 +167,8 @@ export class CloudBacking {
     this.colorsState = new SyncState(storage, "Colors");
     this.filters = new FileFolder(storage, "Filters");
     this.filtersState = new SyncState(storage, "Filters");
+    this.themes = new FileFolder(storage, "Themes");
+    this.themesState = new SyncState(storage, "Themes");
     tabs.listen((message) => void this.heard(message));
   }
 
@@ -185,7 +191,7 @@ export class CloudBacking {
     return data && JSON.parse(new TextDecoder().decode(data));
   }
 
-  /** Throws `ConnectFailed` unless the server takes `credentials` and has (or now has) its `pkm/Drawings`, `pkm/Books`, `pkm/Bookmarks`, `pkm/Tasks`, `pkm/Notes`, `pkm/Tags`, `pkm/Colors` and `pkm/Filters` folders. */
+  /** Throws `ConnectFailed` unless the server takes `credentials` and has (or now has) its `pkm/Drawings`, `pkm/Books`, `pkm/Bookmarks`, `pkm/Tasks`, `pkm/Notes`, `pkm/Tags`, `pkm/Colors`, `pkm/Filters` and `pkm/Themes` folders. */
   private async check({ url, username, password }: Credentials): Promise<void> {
     let drawings;
     let books;
@@ -195,6 +201,7 @@ export class CloudBacking {
     let tags;
     let colors;
     let filters;
+    let themes;
     try {
       drawings = this.core.webDav(url, username, password);
       books = this.core.webDavForBooks(url, username, password);
@@ -204,11 +211,22 @@ export class CloudBacking {
       tags = this.core.webDavForTags(url, username, password);
       colors = this.core.webDavForColors(url, username, password);
       filters = this.core.webDavForFilters(url, username, password);
+      themes = this.core.webDavForThemes(url, username, password);
     } catch {
       throw new ConnectFailed("notHttps");
     }
     try {
-      for (const protocol of [drawings, books, bookmarks, tasks, notes, tags, colors, filters]) {
+      for (const protocol of [
+        drawings,
+        books,
+        bookmarks,
+        tasks,
+        notes,
+        tags,
+        colors,
+        filters,
+        themes,
+      ]) {
         const result = await runExchange(protocol.connect(), this.send);
         if (result.error) throw new ConnectFailed(result.error as ConnectReason);
       }
@@ -221,6 +239,7 @@ export class CloudBacking {
       tags.free();
       colors.free();
       filters.free();
+      themes.free();
     }
   }
 
@@ -297,11 +316,7 @@ export class CloudBacking {
     await this.stopLoop();
     // Under the lock: no step of another tab writes Sync state after it is gone.
     await this.tabs.exclusive(() => this.storage.remove("Cloud"));
-    this.incoming.known = false;
-    this.booksIncoming.known = false;
-    this.bookmarksIncoming.known = false;
-    this.tasksIncoming.known = false;
-    this.notesIncoming.known = false;
+    this.forgetIncoming();
     this.setReport({});
     this.changed();
     this.tabs.post({ kind: "disconnected" });
@@ -366,6 +381,16 @@ export class CloudBacking {
     this.filesSaved("bookmarks");
   }
 
+  /** Calls `listener` whenever a step or another tab changed Custom Theme files here. Returns a function that stops it. */
+  onThemesChanged(listener: () => void): () => void {
+    return this.listen("themes", listener);
+  }
+
+  /** This tab saved Custom Theme files: Sync follows, and the other tabs read them again. */
+  themesSaved(): void {
+    this.filesSaved("themes");
+  }
+
   private listen(context: StoredContext, listener: () => void): () => void {
     this.storedListeners[context].add(listener);
     return () => this.storedListeners[context].delete(listener);
@@ -385,14 +410,26 @@ export class CloudBacking {
     const saved = message.kind === "connected" ? await this.saved() : undefined;
     await this.stopLoop();
     this.current = saved;
-    this.incoming.known = false;
-    this.booksIncoming.known = false;
-    this.bookmarksIncoming.known = false;
-    this.tasksIncoming.known = false;
-    this.notesIncoming.known = false;
+    this.forgetIncoming();
     this.setReport({});
     if (saved) this.startLoop();
     this.changed();
+  }
+
+  /** What was known of the server's folders is of the old connection. */
+  private forgetIncoming(): void {
+    for (const incoming of [
+      this.incoming,
+      this.booksIncoming,
+      this.bookmarksIncoming,
+      this.tasksIncoming,
+      this.notesIncoming,
+      this.tagsIncoming,
+      this.colorsIncoming,
+      this.filtersIncoming,
+      this.themesIncoming,
+    ])
+      incoming.known = false;
   }
 
   private startLoop(): void {
@@ -476,10 +513,15 @@ export class CloudBacking {
       credentials.username,
       credentials.password,
     );
+    const themesProtocol = this.core.webDavForThemes(
+      credentials.url,
+      credentials.username,
+      credentials.password,
+    );
     const now = Date.now();
     // One step per folder, in order, all against the same server: Drawings,
     // the Book Files, then their state, which the core's Books merge merges,
-    // the Bookmark files and their state, the Task files, the Note files, the Tags file, the Highlight Colors file and the Filters.
+    // the Bookmark files and their state, the Task files, the Note files, the Tags file, the Highlight Colors file, the Filters and the Custom Themes.
     const plans = [
       {
         run: this.core.syncRun(now),
@@ -561,6 +603,14 @@ export class CloudBacking {
         incoming: this.filtersIncoming,
         reports: "tasks" as const,
       },
+      {
+        run: this.core.syncRunForThemes(now),
+        protocol: themesProtocol,
+        files: this.themes,
+        state: this.themesState,
+        incoming: this.themesIncoming,
+        reports: "themes" as const,
+      },
     ];
     const results: StepResult[] = [];
     const changed: string[] = [];
@@ -615,6 +665,7 @@ export class CloudBacking {
       tagsProtocol.free();
       colorsProtocol.free();
       filtersProtocol.free();
+      themesProtocol.free();
     }
     if (this.schedule !== schedule) return;
     const status: SyncStatus = results.some((r) => r.accessLost)

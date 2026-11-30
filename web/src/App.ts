@@ -2,6 +2,7 @@ import { showCanvas } from "./drawings/CanvasView";
 import { CloudBacking } from "./cloud/CloudBacking";
 import { Appearance } from "./settings/Appearance";
 import { ThemeSetting } from "./settings/ThemeSetting";
+import { ThemeStore } from "./settings/ThemeStore";
 import { applyChromeColors } from "./drawings/chrome/ChromeColors";
 import { SettingsView } from "./settings/SettingsView";
 import { DrawingSettings } from "./drawings/chrome/DrawingSettings";
@@ -66,7 +67,11 @@ export async function startApp(
   addEventListener("offline", () => cloud.setOnline(false));
   const settings = new DrawingSettings(localStorage);
   const appearance = new Appearance(localStorage, matchMedia("(prefers-color-scheme: dark)"));
-  const themeSetting = new ThemeSetting(localStorage);
+  // The Custom Themes Sync; which Theme is chosen stays on this Device.
+  const themes = await ThemeStore.open(storage);
+  themes.onSaved = () => cloud.themesSaved();
+  cloud.onThemesChanged(() => void themes.reload());
+  const themeSetting = new ThemeSetting(localStorage, themes);
   const showChromeColors = () =>
     applyChromeColors(document.documentElement, appearance.isDark, themeSetting.theme);
   themeSetting.subscribe(showChromeColors);

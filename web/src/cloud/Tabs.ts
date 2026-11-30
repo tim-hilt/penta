@@ -1,5 +1,5 @@
-/** The Contexts whose files live in stores that have to read them again after a change. */
-export type StoredContext = "tasks" | "notes" | "bookmarks";
+/** The Contexts (and the Custom Themes) whose files live in stores that have to read them again after a change. */
+export type StoredContext = "tasks" | "notes" | "bookmarks" | "themes";
 
 /** What a tab tells the others (ADR-0016). */
 export type TabMessage =

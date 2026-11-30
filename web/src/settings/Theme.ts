@@ -89,11 +89,6 @@ export const providedThemes: readonly Theme[] = [
   theme("Orchid", ["#f6dcef", "#4a1240"], ["#2a1226", "#f3cbe9"]),
 ];
 
-/** The Theme with `id`; Excalidraw when there is none (unknown, deleted or never chosen). */
-export function themeNamed(id: string | null): Theme {
-  return providedThemes.find((t) => t.id === id) ?? excalidraw;
-}
-
 /** The destructive red of the chrome in Light and Dark mode, which no Theme changes. */
 const destructive = { light: "#c92a2a", dark: "#e03131" };
 
