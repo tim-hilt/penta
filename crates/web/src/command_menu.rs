@@ -7,17 +7,19 @@
 use crate::bookmarks::BookmarkStore;
 use crate::notes::NoteStore;
 use crate::tasks::{TaskQuickAdd, TaskStore};
-use pkm_command_menu::{Command, CommandMenu, Context, Drawing, Entry, Search};
+use pkm_command_menu::{
+    Appearance, Command, CommandMenu, Context, Drawing, Entry, Look, Search, Theme,
+};
 use wasm_bindgen::prelude::*;
 
 /// A row of the list: an Item found or a Command to run, see `pkm_command_menu::Entry`.
 #[wasm_bindgen(getter_with_clone)]
 pub struct CommandRow {
-    /// `item`, or the Command: `new-task`, `new-note`, `new-drawing`, `save-bookmark`, `go-to` or `settings`.
+    /// `item`, or the Command: `new-task`, `new-note`, `new-drawing`, `save-bookmark`, `go-to`, `settings`, `filter`, `theme` or `appearance`.
     pub kind: String,
     /// An Item's Context, or the one `go-to` goes to: `tasks`, `notes`, `drawings` or `bookmarks`; empty for the other Commands.
     pub context: String,
-    /// An Item's ID; for `save-bookmark` the Address to Save; empty otherwise.
+    /// An Item's ID; for `save-bookmark` the Address to Save, for `filter` and `theme` the id, for `appearance` `system`, `light` or `dark`; empty otherwise.
     pub id: String,
     /// An Item's Title (blank for a Note without one), or a Command's name.
     pub title: String,
@@ -31,11 +33,13 @@ pub struct CommandRow {
     /// 1 to 4 for a Task; 0 for any other Item.
     pub priority: u8,
     pub tags: Vec<String>,
+    /// A Theme or Appearance in effect.
+    pub current: bool,
 }
 
 impl From<Entry> for CommandRow {
     fn from(entry: Entry) -> Self {
-        let command = |kind: &str, context: &str, id: String, label: String| Self {
+        let command = |kind: &str, context: &str, id: String, label: String, current: bool| Self {
             kind: kind.to_owned(),
             context: context.to_owned(),
             id,
@@ -45,6 +49,7 @@ impl From<Entry> for CommandRow {
             matched_end: 0,
             priority: 0,
             tags: Vec::new(),
+            current,
         };
         match entry {
             Entry::Item(row) => Self {
@@ -57,14 +62,28 @@ impl From<Entry> for CommandRow {
                 snippet: row.snippet.text,
                 priority: row.priority.unwrap_or(0),
                 tags: row.tags,
+                current: false,
             },
-            Entry::Command { command: c, label } => match c {
-                Command::NewTask => command("new-task", "", String::new(), label),
-                Command::NewNote(title) => command("new-note", "", title, label),
-                Command::NewDrawing(name) => command("new-drawing", "", name, label),
-                Command::SaveBookmark(address) => command("save-bookmark", "", address, label),
-                Command::GoTo(context) => command("go-to", name_of(context), String::new(), label),
-                Command::Settings => command("settings", "", String::new(), label),
+            Entry::Command {
+                command: c,
+                label,
+                current,
+            } => match c {
+                Command::NewTask => command("new-task", "", String::new(), label, current),
+                Command::NewNote(title) => command("new-note", "", title, label, current),
+                Command::NewDrawing(name) => command("new-drawing", "", name, label, current),
+                Command::SaveBookmark(a) => command("save-bookmark", "", a, label, current),
+                Command::GoTo(c) => command("go-to", name_of(c), String::new(), label, current),
+                Command::Settings => command("settings", "", String::new(), label, current),
+                Command::Filter(id) => command("filter", "", id, label, current),
+                Command::Theme(id) => command("theme", "", id, label, current),
+                Command::Appearance(a) => command(
+                    "appearance",
+                    "",
+                    appearance_name(a).to_owned(),
+                    label,
+                    current,
+                ),
             },
         }
     }
@@ -79,71 +98,124 @@ fn name_of(context: Context) -> &'static str {
     }
 }
 
+fn appearance_name(appearance: Appearance) -> &'static str {
+    match appearance {
+        Appearance::System => "system",
+        Appearance::Light => "light",
+        Appearance::Dark => "dark",
+    }
+}
+
 /// One query of the Command Menu, see `pkm_command_menu::Search`.
 #[wasm_bindgen]
 pub struct CommandSearch {
     search: Search,
+    inputs: Inputs,
+}
+
+/// What the menu is opened with, besides the stores.
+#[derive(Clone)]
+struct Inputs {
     drawings: Vec<Drawing>,
+    themes: Vec<Theme>,
+    theme: String,
+    appearance: Appearance,
     context: Context,
     clipboard: String,
 }
 
-/// The menu over the stores as they are now.
-fn menu<'a>(
-    (tasks, notes, bookmarks): (&'a TaskStore, &'a NoteStore, &'a BookmarkStore),
-    drawings: &'a [Drawing],
-    context: Context,
-    clipboard: &'a str,
-) -> CommandMenu<'a> {
-    CommandMenu {
-        tasks: &tasks.tasks,
-        notes: &notes.notes,
-        bookmarks: &bookmarks.bookmarks,
-        drawings,
-        context,
-        clipboard,
-    }
-}
+#[wasm_bindgen]
+pub struct CommandInputs(Inputs);
 
 #[wasm_bindgen]
-impl CommandSearch {
-    /// Searches for what is typed in `field` from `context` (`tasks`, `notes`,
-    /// `drawings` or `bookmarks`; any other counts as Tasks), with the Commands
-    /// and name matches found. `drawings` holds each Drawing as three entries:
-    /// its ID, its name and when it changed (UTC ISO 8601, or empty).
-    /// `clipboard` is the text on the clipboard, empty if none.
+impl CommandInputs {
+    /// Searches start from `context` (`tasks`, `notes`, `drawings` or
+    /// `bookmarks`; any other counts as Tasks). `drawings` holds each Drawing
+    /// as three entries: its ID, its name and when it changed (UTC ISO 8601,
+    /// or empty). `clipboard` is the text on the clipboard, empty if none.
+    /// `themes` holds each Theme as two entries (its id and its name), `theme`
+    /// the id of the current one and `appearance` is `system`, `light` or `dark`.
     #[wasm_bindgen(constructor)]
     pub fn new(
-        tasks: &TaskStore,
-        notes: &NoteStore,
-        bookmarks: &BookmarkStore,
-        drawings: Vec<String>,
         context: &str,
+        drawings: Vec<String>,
         clipboard: String,
-        field: &TaskQuickAdd,
-    ) -> Result<CommandSearch, JsError> {
+        themes: Vec<String>,
+        theme: String,
+        appearance: &str,
+    ) -> CommandInputs {
         let context = match context {
             "notes" => Context::Notes,
             "drawings" => Context::Drawings,
             "bookmarks" => Context::Bookmarks,
             _ => Context::Tasks,
         };
-        let drawings: Vec<Drawing> = (drawings.as_chunks::<3>().0.iter())
+        let drawings = (drawings.as_chunks::<3>().0.iter())
             .map(|d| Drawing {
                 id: d[0].clone(),
                 name: d[1].clone(),
                 changed: d[2].clone(),
             })
             .collect();
-        let search = menu((tasks, notes, bookmarks), &drawings, context, &clipboard)
-            .search(&field.0)
-            .map_err(|e| JsError::new(&e.to_string()))?;
-        Ok(Self {
-            search,
+        let themes = (themes.as_chunks::<2>().0.iter())
+            .map(|t| Theme {
+                id: t[0].clone(),
+                name: t[1].clone(),
+            })
+            .collect();
+        let appearance = match appearance {
+            "light" => Appearance::Light,
+            "dark" => Appearance::Dark,
+            _ => Appearance::System,
+        };
+        CommandInputs(Inputs {
             drawings,
+            themes,
+            theme,
+            appearance,
             context,
             clipboard,
         })
+    }
+}
+
+/// The menu over the stores as they are now.
+fn menu<'a>(
+    (tasks, notes, bookmarks): (&'a TaskStore, &'a NoteStore, &'a BookmarkStore),
+    inputs: &'a Inputs,
+) -> CommandMenu<'a> {
+    CommandMenu {
+        tasks: &tasks.tasks,
+        notes: &notes.notes,
+        bookmarks: &bookmarks.bookmarks,
+        drawings: &inputs.drawings,
+        context: inputs.context,
+        clipboard: &inputs.clipboard,
+        look: Look {
+            themes: &inputs.themes,
+            theme: &inputs.theme,
+            appearance: inputs.appearance,
+        },
+    }
+}
+
+#[wasm_bindgen]
+impl CommandSearch {
+    /// Searches for what is typed in `field` over `inputs`, with the Commands
+    /// and name matches found.
+    #[wasm_bindgen(constructor)]
+    pub fn new(
+        tasks: &TaskStore,
+        notes: &NoteStore,
+        bookmarks: &BookmarkStore,
+        inputs: &CommandInputs,
+        field: &TaskQuickAdd,
+    ) -> Result<CommandSearch, JsError> {
+        let inputs = inputs.0.clone();
+        let search = menu((tasks, notes, bookmarks), &inputs)
+            .search(&field.0)
+            .map_err(|e| JsError::new(&e.to_string()))?;
+        Ok(Self { search, inputs })
     }
 
     /// The rows found so far, best first.
@@ -166,15 +238,7 @@ impl CommandSearch {
         bookmarks: &BookmarkStore,
         items: u32,
     ) -> bool {
-        let Self {
-            search,
-            drawings,
-            context,
-            clipboard,
-        } = self;
-        search.step(
-            &menu((tasks, notes, bookmarks), drawings, *context, clipboard),
-            items as usize,
-        )
+        let Self { search, inputs } = self;
+        search.step(&menu((tasks, notes, bookmarks), inputs), items as usize)
     }
 }

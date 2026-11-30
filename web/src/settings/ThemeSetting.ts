@@ -23,7 +23,12 @@ export class ThemeSetting {
   }
 
   get theme(): Theme {
-    return this.previewed ?? this.store.find(this.storage.getItem(key)) ?? excalidraw;
+    return this.previewed ?? this.chosen;
+  }
+
+  /** The chosen Theme, whatever is previewed. */
+  get chosen(): Theme {
+    return this.store.find(this.storage.getItem(key)) ?? excalidraw;
   }
 
   set theme(theme: Theme) {

@@ -34,6 +34,42 @@ pub struct Drawing {
     pub changed: String,
 }
 
+/// The Appearance setting: follow the system, or always Light or Dark.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Appearance {
+    System,
+    Light,
+    Dark,
+}
+
+impl Appearance {
+    const ALL: [Appearance; 3] = [Appearance::System, Appearance::Light, Appearance::Dark];
+
+    fn name(self) -> &'static str {
+        match self {
+            Appearance::System => "System",
+            Appearance::Light => "Light",
+            Appearance::Dark => "Dark",
+        }
+    }
+}
+
+/// A Theme as the client knows it: provided and Custom ones are not read here, only named.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Theme {
+    pub id: String,
+    pub name: String,
+}
+
+/// The look in effect on this Device, and the Themes to choose from.
+#[derive(Debug, Clone, Copy)]
+pub struct Look<'a> {
+    pub themes: &'a [Theme],
+    /// The id of the current Theme.
+    pub theme: &'a str,
+    pub appearance: Appearance,
+}
+
 /// What the Command Menu searches, as the client opened it.
 pub struct CommandMenu<'a> {
     pub tasks: &'a Tasks,
@@ -44,6 +80,7 @@ pub struct CommandMenu<'a> {
     pub context: Context,
     /// What the clipboard holds as text; empty if nothing.
     pub clipboard: &'a str,
+    pub look: Look<'a>,
 }
 
 /// What the client does when a Command row is run. The text a Command acts on
@@ -60,12 +97,23 @@ pub enum Command {
     SaveBookmark(String),
     GoTo(Context),
     Settings,
+    /// Switches to Tasks and shows the Filter with this id.
+    Filter(String),
+    /// Keeps the Theme with this id. Moving onto the row previews it, until the client reverts.
+    Theme(String),
+    /// Keeps the Appearance. Previewed like a Theme.
+    Appearance(Appearance),
 }
 
 /// One row of the list: a Command to run or an Item to open.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Entry {
-    Command { command: Command, label: String },
+    /// `current`: a Theme or Appearance that is in effect.
+    Command {
+        command: Command,
+        label: String,
+        current: bool,
+    },
     Item(Row),
 }
 
@@ -127,25 +175,35 @@ impl CommandMenu<'_> {
     /// blank one, the creation Command of the current Context; else an
     /// Address typed Saves first, then those whose name matches (Save with
     /// the clipboard's Address among them), three in all.
-    fn commands(&self, title: &str) -> Vec<Entry> {
+    fn commands(&self, title: &str) -> io::Result<Vec<Entry>> {
         let title = title.trim();
         let clipboard = address_of(self.clipboard).map(Command::SaveBookmark);
-        let named: Vec<(Command, &str)> = if title.is_empty() {
+        let named: Vec<(Command, String, bool)> = if title.is_empty() {
             match self.context {
-                Context::Tasks => vec![(Command::NewTask, "New Task")],
-                Context::Notes => vec![(Command::NewNote(String::new()), "New Note")],
-                Context::Drawings => vec![(Command::NewDrawing(String::new()), "New Drawing")],
+                Context::Tasks => vec![(Command::NewTask, "New Task".to_owned(), false)],
+                Context::Notes => {
+                    vec![(
+                        Command::NewNote(String::new()),
+                        "New Note".to_owned(),
+                        false,
+                    )]
+                }
+                Context::Drawings => vec![(
+                    Command::NewDrawing(String::new()),
+                    "New Drawing".to_owned(),
+                    false,
+                )],
                 Context::Bookmarks => (clipboard.into_iter())
-                    .map(|save| (save, "Save Bookmark"))
+                    .map(|save| (save, "Save Bookmark".to_owned(), false))
                     .collect(),
             }
         } else {
             let mut all = Vec::new();
             // Save is first, as it is when asked for with an Address on the clipboard.
             if let Some(save) = address_of(title).map(Command::SaveBookmark).or(clipboard) {
-                all.push((save, "Save Bookmark"));
+                all.push((save, "Save Bookmark".to_owned(), false));
             }
-            all.extend([
+            let fixed = [
                 (Command::NewTask, "New Task"),
                 (Command::NewNote(title.to_owned()), "New Note"),
                 (Command::NewDrawing(title.to_owned()), "New Drawing"),
@@ -154,24 +212,45 @@ impl CommandMenu<'_> {
                 (Command::GoTo(Context::Drawings), "Go to Drawings"),
                 (Command::GoTo(Context::Bookmarks), "Go to Bookmarks"),
                 (Command::Settings, "Settings"),
-            ]);
+            ];
+            all.extend(fixed.map(|(command, name)| (command, name.to_owned(), false)));
+            let look = self.look;
+            all.extend(
+                (self.tasks.filter_titles()?.into_iter())
+                    .map(|(id, title)| (Command::Filter(id), title, false)),
+            );
+            all.extend(look.themes.iter().map(|t| {
+                (
+                    Command::Theme(t.id.clone()),
+                    t.name.clone(),
+                    t.id == look.theme,
+                )
+            }));
+            all.extend(Appearance::ALL.map(|a| {
+                (
+                    Command::Appearance(a),
+                    format!("Appearance: {}", a.name()),
+                    a == look.appearance,
+                )
+            }));
             // A typed Address Saves whatever is typed; the others need their name to match.
             let needle = Needle::new(title);
             let typed = address_of(title).is_some();
             all.into_iter()
                 .enumerate()
-                .filter(|(i, (_, name))| {
+                .filter(|(i, (_, name, _))| {
                     (*i == 0 && typed) || needle.as_ref().is_some_and(|n| n.find(name).is_some())
                 })
                 .map(|(_, named)| named)
                 .collect()
         };
-        (named.into_iter().take(MAX_COMMANDS))
-            .map(|(command, name)| Entry::Command {
+        Ok((named.into_iter().take(MAX_COMMANDS))
+            .map(|(command, label, current)| Entry::Command {
                 command,
-                label: name.to_owned(),
+                label,
+                current,
             })
-            .collect()
+            .collect())
     }
 
     /// Starts a search for what is typed in `field`, with the Commands and the
@@ -183,7 +262,7 @@ impl CommandMenu<'_> {
         let mut search = Search {
             query: query.to_owned(),
             context: self.context,
-            commands: self.commands(query),
+            commands: self.commands(query)?,
             hits: Vec::new(),
             notes: Vec::new(),
             bookmarks: Vec::new(),
@@ -283,6 +362,7 @@ impl Search {
             rows.push(Entry::Command {
                 command: Command::NewTask,
                 label: format!("New Task '{}'", self.query),
+                current: false,
             });
         }
         rows
@@ -350,6 +430,8 @@ mod tests {
         drawings: Vec<Drawing>,
         context: Context,
         clipboard: &'static str,
+        themes: Vec<Theme>,
+        appearance: Appearance,
     }
 
     /// What is typed in the field.
@@ -370,6 +452,13 @@ mod tests {
                 drawings: Vec::new(),
                 context: Context::Tasks,
                 clipboard: "",
+                themes: ["excalidraw", "dark-sky", "mono"]
+                    .map(|id| Theme {
+                        id: id.into(),
+                        name: id.replace('-', " "),
+                    })
+                    .into(),
+                appearance: Appearance::System,
             }
         }
 
@@ -414,6 +503,11 @@ mod tests {
                 drawings: &self.drawings,
                 context: self.context,
                 clipboard: self.clipboard,
+                look: Look {
+                    themes: &self.themes,
+                    theme: "excalidraw",
+                    appearance: self.appearance,
+                },
             }
         }
 
@@ -627,7 +721,7 @@ mod tests {
     fn commands_of(f: &Fixture, query: &str) -> Vec<(Command, String)> {
         (f.complete(query).rows().iter())
             .filter_map(|row| match row {
-                Entry::Command { command, label } => Some((command.clone(), label.clone())),
+                Entry::Command { command, label, .. } => Some((command.clone(), label.clone())),
                 Entry::Item(_) => None,
             })
             .collect()
@@ -688,7 +782,8 @@ mod tests {
             rows[0],
             Entry::Command {
                 command: Command::NewTask,
-                label: "New Task 'Buy milk'".into()
+                label: "New Task 'Buy milk'".into(),
+                current: false
             }
         );
     }
@@ -775,5 +870,58 @@ mod tests {
         // An empty field offers no New Task '<text>' either.
         f.clipboard = "";
         assert!(f.complete("").rows().is_empty());
+    }
+
+    /// The Commands among `rows` as `(label, current)`.
+    fn marked(f: &Fixture, query: &str) -> Vec<(String, bool)> {
+        (f.complete(query).rows().iter())
+            .filter_map(|row| match row {
+                Entry::Command { label, current, .. } => Some((label.clone(), *current)),
+                Entry::Item(_) => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_filter_is_found_by_its_title() {
+        let f = Fixture::new();
+        let work = f
+            .tasks
+            .1
+            .create_filter("Weekly review", "@work", "")
+            .unwrap();
+        assert_eq!(
+            commands_of(&f, "REVIEW"),
+            [(Command::Filter(work.id), "Weekly review".to_owned())]
+        );
+    }
+
+    #[test]
+    fn a_theme_is_found_by_its_name_and_the_current_one_is_marked() {
+        let f = Fixture::new();
+        assert_eq!(
+            commands_of(&f, "dark sky"),
+            [(Command::Theme("dark-sky".into()), "dark sky".to_owned())]
+        );
+        assert_eq!(marked(&f, "dark sky"), [("dark sky".to_owned(), false)]);
+        assert_eq!(marked(&f, "excal"), [("excalidraw".to_owned(), true)]);
+    }
+
+    #[test]
+    fn appearances_are_found_and_the_current_one_is_marked() {
+        let mut f = Fixture::new();
+        f.appearance = Appearance::Dark;
+        assert_eq!(
+            marked(&f, "appearance"),
+            [
+                ("Appearance: System".to_owned(), false),
+                ("Appearance: Light".to_owned(), false),
+                ("Appearance: Dark".to_owned(), true),
+            ]
+        );
+        assert_eq!(
+            commands_of(&f, "appearance: li")[0].0,
+            Command::Appearance(Appearance::Light)
+        );
     }
 }

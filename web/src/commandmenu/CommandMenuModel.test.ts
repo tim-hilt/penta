@@ -38,6 +38,14 @@ beforeEach(async () => {
       stores: () => ({ tasks: tasks.store, notes: notes.store, bookmarks: bookmarks.store }),
       drawings: () => [{ id: "drawingidaaa", name: "Tea sketch", changed: "2024-01-01T00:00:00Z" }],
       context: () => "notes",
+      look: () => ({
+        themes: [
+          { id: "excalidraw", name: "Excalidraw" },
+          { id: "midnight", name: "Midnight" },
+        ],
+        theme: "excalidraw",
+        appearance: "system",
+      }),
       clipboard: () => Promise.resolve(clipboard),
     },
     {
@@ -55,6 +63,9 @@ beforeEach(async () => {
       },
       goTo: (context) => done.push(["goTo", context]),
       openSettings: () => done.push(["openSettings"]),
+      openFilter: (id) => done.push(["openFilter", id]),
+      previewLook: (look) => done.push(["previewLook", look]),
+      keepLook: (look) => done.push(["keepLook", look]),
       confirm: (message) => done.push(["confirm", message]),
     } satisfies Host,
     () => new Promise((resolve) => pauses.push(resolve)),
@@ -228,6 +239,102 @@ describe("the Command Menu", () => {
       menu.open();
       type("milk p1 @home");
       expect(shown()).toEqual([id]);
+    });
+  });
+
+  describe("Filters, Themes and Appearances", () => {
+    const midnight = { kind: "theme", id: "midnight" };
+
+    it("run a Filter Command by its Title", () => {
+      const filter = tasks.store.createFilter("Weekly review", "@work", "");
+      menu.open();
+      type("review");
+      expect(shown()).toEqual(["Weekly review"]);
+      menu.run();
+      expect(done).toEqual([["openFilter", filter.id]]);
+      expect(menu.isOpen).toBe(false);
+    });
+
+    it("mark the current Theme and Appearance", () => {
+      menu.open();
+      type("excal");
+      expect(menu.rows[0]).toMatchObject({ label: "Excalidraw", current: true });
+      type("midn");
+      expect(menu.rows[0]).toMatchObject({ label: "Midnight", current: false });
+      type("appearance");
+      expect(menu.rows.map((r) => r.kind === "command" && r.current)).toEqual([true, false, false]);
+    });
+
+    it("preview a Theme while its row is selected, and never keep it by that", () => {
+      menu.open();
+      type("midnight");
+      expect(done).toEqual([["previewLook", midnight]]);
+      expect(done.some(([name]) => name === "keepLook")).toBe(false);
+    });
+
+    it("preview an Appearance as it is selected, and revert moving away", () => {
+      menu.open();
+      type("appearance: d");
+      expect(done.at(-1)).toEqual(["previewLook", { kind: "appearance", choice: "dark" }]);
+      type("settings");
+      expect(done.at(-1)).toEqual(["previewLook", undefined]);
+    });
+
+    it("keep the previewed look when run, without a revert", () => {
+      menu.open();
+      type("midnight");
+      done.length = 0;
+      menu.run();
+      expect(done).toEqual([["keepLook", midnight]]);
+      expect(menu.isOpen).toBe(false);
+    });
+
+    it("revert the preview when closed", () => {
+      menu.open();
+      type("midnight");
+      menu.close();
+      expect(done.at(-1)).toEqual(["previewLook", undefined]);
+      expect(done.some(([name]) => name === "keepLook")).toBe(false);
+    });
+
+    it("revert the preview when the arrow keys move the selection off it", () => {
+      menu.open();
+      type("m");
+      const index = menu.rows.findIndex((r) => r.kind === "command" && r.label === "Midnight");
+      expect(index).toBe(1);
+      menu.move(1);
+      expect(done.at(-1)).toEqual(["previewLook", midnight]);
+      menu.move(-1);
+      expect(done.at(-1)).toEqual(["previewLook", undefined]);
+    });
+
+    it("on touch preview at the first tap and keep at the second on the same row", () => {
+      menu.open();
+      type("m");
+      const index = menu.rows.findIndex((r) => r.kind === "command" && r.label === "Midnight");
+      expect(index).toBe(1);
+      menu.tap(index);
+      expect(done.at(-1)).toEqual(["previewLook", midnight]);
+      expect(menu.isOpen).toBe(true);
+      menu.tap(index);
+      expect(done.at(-1)).toEqual(["keepLook", midnight]);
+      expect(menu.isOpen).toBe(false);
+    });
+
+    it("on touch revert when closed after the first tap only", () => {
+      menu.open();
+      type("m");
+      menu.tap(1);
+      expect(done.at(-1)).toEqual(["previewLook", midnight]);
+      menu.close();
+      expect(done.at(-1)).toEqual(["previewLook", undefined]);
+    });
+
+    it("on touch run other rows at the first tap", () => {
+      menu.open();
+      type("settings");
+      menu.tap(0);
+      expect(done.at(-1)).toEqual(["openSettings"]);
     });
   });
 });

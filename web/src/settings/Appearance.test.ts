@@ -90,3 +90,30 @@ describe("the Appearance setting", () => {
     expect(changed).not.toHaveBeenCalled();
   });
 });
+
+describe("previewing an Appearance", () => {
+  it("shows it without keeping it, and tells the listeners", () => {
+    const storage = memory();
+    const appearance = new Appearance(storage, new FakeSystem(false));
+    const heard = vi.fn();
+    appearance.subscribe(heard);
+    appearance.preview("dark");
+    expect(appearance.isDark).toBe(true);
+    expect(appearance.choice).toBe("system");
+    expect(storage.values.has("appearance")).toBe(false);
+    expect(heard).toHaveBeenCalledTimes(1);
+    appearance.preview(null);
+    expect(appearance.isDark).toBe(false);
+    expect(heard).toHaveBeenCalledTimes(2);
+  });
+
+  it("follows the system again once reverted", () => {
+    const system = new FakeSystem(false);
+    const appearance = new Appearance(memory(), system);
+    appearance.preview("light");
+    system.turn(true);
+    expect(appearance.isDark).toBe(false);
+    appearance.preview(null);
+    expect(appearance.isDark).toBe(true);
+  });
+});

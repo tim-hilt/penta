@@ -150,6 +150,11 @@ export async function startApp(
           changed: new Date(d.modified).toISOString(),
         })),
       context: () => (navigation.selected === "books" ? "tasks" : navigation.selected),
+      look: () => ({
+        themes: themes.all.map(({ id, name }) => ({ id, name })),
+        theme: themeSetting.chosen.id,
+        appearance: appearance.choice,
+      }),
       clipboard: readClipboardIfAllowed,
     },
     {
@@ -182,6 +187,23 @@ export async function startApp(
       },
       goTo: (context) => navigation.select(context),
       openSettings: () => navigation.openSettings(),
+      openFilter: (id) => {
+        navigation.select("tasks");
+        tasks.list = { kind: "filter", id };
+      },
+      previewLook: (look) => {
+        themeSetting.preview(look?.kind === "theme" ? (themes.find(look.id) ?? null) : null);
+        appearance.preview(look?.kind === "appearance" ? look.choice : null);
+      },
+      keepLook: (look) => {
+        themeSetting.preview(null);
+        appearance.preview(null);
+        if (look.kind === "appearance") appearance.choice = look.choice;
+        else {
+          const theme = themes.find(look.id);
+          if (theme) themeSetting.theme = theme;
+        }
+      },
       confirm: (message) => confirmation.show(message),
     },
   );

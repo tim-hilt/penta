@@ -97,9 +97,15 @@ export class CommandMenuView {
     });
     // Escape closes the dialog itself; the model follows.
     dialog.addEventListener("close", () => model.close());
+    // Touch previews a Theme or Appearance at the first tap and keeps it at the second.
+    let touched = false;
+    list.addEventListener("pointerdown", (event) => (touched = event.pointerType === "touch"));
     list.addEventListener("click", (event) => {
       const row = (event.target as Element).closest<HTMLElement>("[data-index]");
-      if (row) model.run(Number(row.dataset.index));
+      if (!row) return;
+      const index = Number(row.dataset.index);
+      if (touched) model.tap(index);
+      else model.run(index);
     });
     document.addEventListener("keydown", (event) => {
       const modifier = isMac ? event.metaKey : event.ctrlKey;
@@ -129,7 +135,9 @@ export class CommandMenuView {
           make("span", "command-menu-icon"),
           row.kind === "item"
             ? this.text(row, colors)
-            : make("span", "command-menu-text", [make("span", "command-menu-title", [row.label])]),
+            : make("span", "command-menu-text", [
+                make("span", "command-menu-title", [row.label, ...(row.current ? [" ✓"] : [])]),
+              ]),
         ]);
         item.firstElementChild!.innerHTML =
           row.kind === "item" ? contextIcon(row.context) : commandIcon;
@@ -154,7 +162,7 @@ export class CommandMenuView {
   private name(row: Row): string {
     return row.kind === "item"
       ? `${kinds[row.context]}, ${row.title || row.snippet}`
-      : `Command, ${row.label}`;
+      : `Command, ${row.label}${row.current ? ", current" : ""}`;
   }
 
   private text(row: ItemRow, colors: Map<string, string | undefined>): HTMLElement {

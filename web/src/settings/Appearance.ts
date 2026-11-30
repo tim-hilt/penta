@@ -30,6 +30,7 @@ export interface SystemAppearance {
 export class Appearance {
   private readonly listeners = new Set<() => void>();
   private shownDark: boolean;
+  private previewed: AppearanceChoice | null = null;
 
   constructor(
     private readonly storage: SettingsStorage,
@@ -50,10 +51,16 @@ export class Appearance {
     this.notifyIfChanged();
   }
 
-  /** Whether the app is dark now. */
+  /** Whether the app is dark now, as previewed if one is. */
   get isDark(): boolean {
-    const choice = this.choice;
+    const choice = this.previewed ?? this.choice;
     return choice === "system" ? this.system.matches : choice === "dark";
+  }
+
+  /** Shows `choice` instead of the stored one until called with `null`; keeps nothing. */
+  preview(choice: AppearanceChoice | null): void {
+    this.previewed = choice;
+    this.notifyIfChanged();
   }
 
   /** Calls `listener` whenever `isDark` changes; returns what stops that. */

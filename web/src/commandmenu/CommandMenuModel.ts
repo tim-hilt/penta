@@ -1,5 +1,6 @@
 import type { BookmarkStore, NoteStore, TaskStore } from "../core/Core";
-import { CommandSearch, TaskQuickAdd } from "../core/Core";
+import { CommandInputs, CommandSearch, TaskQuickAdd } from "../core/Core";
+import type { AppearanceChoice } from "../settings/Appearance";
 
 /** The Contexts whose Items the Command Menu finds. */
 export type ItemContext = "tasks" | "notes" | "drawings" | "bookmarks";
@@ -27,7 +28,13 @@ export type CommandKind =
   | "new-drawing"
   | "save-bookmark"
   | "go-to"
-  | "settings";
+  | "settings"
+  | "filter"
+  | "theme"
+  | "appearance";
+
+/** A Theme or Appearance, to preview or keep. */
+export type Look = { kind: "theme"; id: string } | { kind: "appearance"; choice: AppearanceChoice };
 
 /** A Command, as a plain copy of the core's row. */
 export interface CommandRow {
@@ -35,10 +42,12 @@ export interface CommandRow {
   command: CommandKind;
   /** Its name, e.g. "Go to Notes" or "New Task 'Buy milk'". */
   label: string;
-  /** A Title or name for a Note or Drawing, the Address for Save Bookmark; empty otherwise. */
+  /** A Title or name for a Note or Drawing, the Address for Save Bookmark, the id of a Filter or Theme, the choice of an Appearance; empty otherwise. */
   argument: string;
   /** The Context `go-to` goes to. */
   context: ItemContext | undefined;
+  /** A Theme or Appearance that is in effect. */
+  current: boolean;
 }
 
 export type Row = ItemRow | CommandRow;
@@ -59,6 +68,12 @@ export interface Host {
   saveBookmark(address: string): Promise<void>;
   goTo(context: ItemContext): void;
   openSettings(): void;
+  /** Switches to Tasks and shows the Filter. */
+  openFilter(id: string): void;
+  /** Shows the Theme or Appearance without keeping it; `undefined` brings the kept ones back. */
+  previewLook(look: Look | undefined): void;
+  /** Keeps the Theme or Appearance, as the setting Settings shows. */
+  keepLook(look: Look): void;
   /** Tells the user briefly that something was done. */
   confirm(message: string): void;
 }
@@ -71,6 +86,8 @@ export interface Sources {
   drawings(): { id: string; name: string; changed: string }[];
   /** Where the Command Menu is opened from. */
   context(): ItemContext;
+  /** The Themes (Custom ones too) and the kept Theme and Appearance; never a previewed one. */
+  look(): { themes: { id: string; name: string }[]; theme: string; appearance: AppearanceChoice };
   /** The text on the clipboard, empty if there is none or it may not be read. */
   clipboard(): Promise<string>;
 }
@@ -80,6 +97,18 @@ const SLICE = 40;
 
 /** Lets input be handled before the next slice. */
 const yieldToInput = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+
+/** The Theme or Appearance a Command row is, if it is one. */
+function lookOf(row: Row | undefined): Look | undefined {
+  if (row?.kind !== "command") return undefined;
+  if (row.command === "theme") return { kind: "theme", id: row.argument };
+  if (row.command === "appearance")
+    return { kind: "appearance", choice: row.argument as AppearanceChoice };
+  return undefined;
+}
+
+const sameLook = (a: Look | undefined, b: Look | undefined): boolean =>
+  JSON.stringify(a) === JSON.stringify(b);
 
 const sameRow = (a: Row, b: Row): boolean =>
   a.kind === "item"
@@ -93,6 +122,8 @@ const sameRow = (a: Row, b: Row): boolean =>
  * it, through the `Host`. The name matches show at once and the
  * text matches are added slice by slice, so typing never waits on the scan. A
  * newer query ends the scan of the older one, whose rows are never shown.
+ * A Theme or Appearance row previews while it is selected; only running it keeps it, and
+ * moving away or closing brings the kept ones back.
  */
 export class CommandMenuModel {
   isOpen = false;
@@ -107,6 +138,8 @@ export class CommandMenuModel {
   private generation = 0;
   private search: CommandSearch | undefined;
   private clipboard = "";
+  /** The Theme or Appearance shown without being kept. */
+  private previewed: Look | undefined;
 
   constructor(
     private readonly sources: Sources,
@@ -139,6 +172,7 @@ export class CommandMenuModel {
     this.generation++;
     this.drop();
     this.rows = [];
+    this.syncPreview();
     this.onChange();
   }
 
@@ -153,18 +187,23 @@ export class CommandMenuModel {
     this.drop();
     try {
       const { tasks, notes, bookmarks } = this.sources.stores();
+      const look = this.sources.look();
       const drawings = this.sources
         .drawings()
         .flatMap((drawing) => [drawing.id, drawing.name, drawing.changed]);
-      this.search = new CommandSearch(
-        tasks,
-        notes,
-        bookmarks,
-        drawings,
+      const inputs = new CommandInputs(
         this.sources.context(),
+        drawings,
         this.clipboard,
-        this.quickAdd,
+        look.themes.flatMap((theme) => [theme.id, theme.name]),
+        look.theme,
+        look.appearance,
       );
+      try {
+        this.search = new CommandSearch(tasks, notes, bookmarks, inputs, this.quickAdd);
+      } finally {
+        inputs.free();
+      }
     } catch {
       this.search = undefined;
     }
@@ -176,7 +215,20 @@ export class CommandMenuModel {
   move(delta: number): void {
     if (this.rows.length === 0) return;
     this.selected = Math.min(this.rows.length - 1, Math.max(0, this.selected + delta));
+    this.syncPreview();
     this.onChange();
+  }
+
+  /**
+   * A tap on the row `index`: on touch, the first tap on a Theme or Appearance only previews it
+   * and a second one on the same row keeps it; any other row runs at once.
+   */
+  tap(index: number): void {
+    if (lookOf(this.rows[index]) && index !== this.selected) {
+      this.selected = index;
+      this.syncPreview();
+      this.onChange();
+    } else this.run(index);
   }
 
   /** Runs the row `index` (the selected one if not given): opens the Item, or does what the Command is. */
@@ -190,6 +242,16 @@ export class CommandMenuModel {
     }
     const { host } = this;
     switch (row.command) {
+      case "filter":
+        this.close();
+        return host.openFilter(row.argument);
+      case "theme":
+      case "appearance": {
+        const look = lookOf(row)!;
+        this.previewed = undefined;
+        this.close();
+        return host.keepLook(look);
+      }
       case "new-task":
         return this.addTask();
       case "new-note":
@@ -263,13 +325,23 @@ export class CommandMenuModel {
               label: row.title,
               argument: row.id,
               context: row.context === "" ? undefined : (row.context as ItemContext),
+              current: row.current,
             };
       row.free();
       return copy;
     });
     const at = kept ? this.rows.findIndex((row) => sameRow(row, kept)) : -1;
     this.selected = Math.max(at, 0);
+    this.syncPreview();
     this.onChange();
+  }
+
+  /** Shows what the selected row previews, or the kept look if it previews none. */
+  private syncPreview(): void {
+    const look = this.isOpen ? lookOf(this.rows[this.selected]) : undefined;
+    if (sameLook(look, this.previewed)) return;
+    this.previewed = look;
+    this.host.previewLook(look);
   }
 
   private drop(): void {

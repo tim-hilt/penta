@@ -229,6 +229,14 @@ impl Tasks {
             .collect())
     }
 
+    /// The id and Title of every Filter in the Filters list's order, without
+    /// counting the Tasks they match: cheap enough to ask on every keystroke.
+    pub fn filter_titles(&self) -> io::Result<Vec<(String, String)>> {
+        Ok((self.stored_filters()?.into_iter())
+            .map(|s| (s.filter.id, s.filter.title))
+            .collect())
+    }
+
     fn filter(&self, id: &str) -> io::Result<Filter> {
         (self.filters()?.into_iter())
             .find(|f| f.id == id)
@@ -838,6 +846,17 @@ mod tests {
     fn add(tasks: &Tasks, title: &str, tags: &[&str]) -> String {
         let tags: Vec<String> = tags.iter().map(|t| (*t).to_owned()).collect();
         tasks.create(title, 4, &tags).unwrap().id
+    }
+
+    #[test]
+    fn filter_titles_come_in_list_order_without_counting() {
+        let (_, tasks) = open();
+        let work = tasks.create_filter("Work", "@work", "").unwrap();
+        let home = tasks.create_filter("Home", "@home", "").unwrap();
+        assert_eq!(
+            tasks.filter_titles().unwrap(),
+            [(work.id, "Work".to_owned()), (home.id, "Home".to_owned())]
+        );
     }
 
     fn titles(rows: Vec<Row>) -> Vec<String> {
