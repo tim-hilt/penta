@@ -76,9 +76,9 @@ struct BookmarkDetails: View {
 
     private func header(_ bookmark: Bookmark) -> some View {
         Section {
-            if let cover = model.cover(of: bookmark) {
-                Image(decorative: cover, scale: 1).resizable().scaledToFill()
-                    .frame(maxWidth: .infinity, maxHeight: 160).clipShape(RoundedRectangle(cornerRadius: 8))
+            if bookmark.cover != nil {
+                BookmarkCover(bookmark: bookmark) { Color.clear }
+                    .frame(maxWidth: .infinity).frame(height: 160).clipShape(RoundedRectangle(cornerRadius: 8))
                     .listRowInsets(EdgeInsets())
             }
             TextField("Title", text: $title, axis: .vertical)

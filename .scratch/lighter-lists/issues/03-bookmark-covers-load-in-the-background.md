@@ -7,10 +7,10 @@ Spec: .scratch/lighter-lists/spec.md
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** in-review
 
-- [ ] `BookmarksModelTests`: the async Cover lookup gives a Cover for a Bookmark with one, none without one or for unreadable bytes, and the cached image on a second call
-- [ ] No Cover is decoded on the main thread; the synchronous lookup is gone
-- [ ] Rows and Bookmark Details reload their Cover when their Bookmark changes
-- [ ] Existing Bookmarks UI tests pass
-- [ ] `make check` passes
+- [x] `BookmarksModelTests`: the async Cover lookup gives a Cover for a Bookmark with one, none without one or for unreadable bytes, and the cached image on a second call
+- [x] No Cover is decoded on the main thread; the synchronous lookup is gone
+- [x] Rows and Bookmark Details reload their Cover when their Bookmark changes
+- [x] Existing Bookmarks UI tests pass
+- [x] `make check` passes

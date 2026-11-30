@@ -359,20 +359,29 @@ final class BookmarksModel {
         reload()
     }
 
-    /// The Cover of the Bookmark, at most 240 px wide so that a list of them stays light.
-    func cover(of bookmark: Bookmark) -> CGImage? {
+    /// The Cover of the Bookmark, at most 240 px wide so that a list of them stays light; nil if it
+    /// has none or its bytes can't be read. Read and decoded off the main thread, unless seen lately.
+    func cover(of bookmark: Bookmark) async -> CGImage? {
         guard bookmark.cover != nil else { return nil }
-        if let known = covers.object(forKey: bookmark.id as NSString) { return known }
-        guard let data = try? store.readCover(id: bookmark.id),
+        let key = bookmark.id as NSString
+        if let known = covers.object(forKey: key) { return known }
+        let store = store
+        let id = bookmark.id
+        guard let image = await Task.detached(operation: { Self.decodeCover(store: store, id: id) }).value
+        else { return nil }
+        covers.setObject(image, forKey: key, cost: image.bytesPerRow * image.height)
+        return image
+    }
+
+    private nonisolated static func decodeCover(store: BookmarkStore, id: String) -> CGImage? {
+        guard let data = try? store.readCover(id: id),
             let source = CGImageSourceCreateWithData(data as CFData, nil)
         else { return nil }
         let options: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
             kCGImageSourceThumbnailMaxPixelSize: 240,
         ]
-        guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
-        covers.setObject(image, forKey: bookmark.id as NSString, cost: image.bytesPerRow * image.height)
-        return image
+        return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
     }
 
     private func reload() {

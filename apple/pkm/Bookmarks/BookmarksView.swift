@@ -120,12 +120,8 @@ private struct BookmarkRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Group {
-                if let cover = model.cover(of: bookmark) {
-                    Image(decorative: cover, scale: 1).resizable().scaledToFill()
-                } else {
-                    Image(systemName: "bookmark").foregroundStyle(.secondary)
-                }
+            BookmarkCover(bookmark: bookmark) {
+                Image(systemName: "bookmark").foregroundStyle(.secondary)
             }
             .frame(width: 56, height: 56)
             .background(.quaternary)
@@ -183,5 +179,26 @@ private struct AppTagsField: View {
                     isPicking = false
                 }
             }
+    }
+}
+
+/// A Bookmark's Cover, filled to the frame: `placeholder` shows at once, and the Cover fades in once
+/// it's decoded in the background. Loads again when the Bookmark changes, as Sync may have changed its Cover.
+struct BookmarkCover<Placeholder: View>: View {
+    @Environment(BookmarksModel.self) private var model
+    let bookmark: Bookmark
+    @ViewBuilder let placeholder: () -> Placeholder
+    @State private var cover: CGImage?
+
+    var body: some View {
+        ZStack {
+            if let cover {
+                Image(decorative: cover, scale: 1).resizable().scaledToFill().transition(.opacity)
+            } else {
+                placeholder().transition(.opacity)
+            }
+        }
+        .animation(.default, value: cover == nil)
+        .task(id: bookmark) { cover = await model.cover(of: bookmark) }
     }
 }

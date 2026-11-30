@@ -40,7 +40,8 @@ import Testing
         let saved = try #require(model.save(draft, title: "Renamed", keepsArticle: false))
         #expect(model.bookmarks.map(\.id) == [saved.id])
         #expect(model.bookmarks.first?.title == "Renamed")
-        #expect(model.cover(of: saved) != nil)
+        let cover = try #require(await model.cover(of: saved))
+        #expect(await model.cover(of: saved) === cover)
     }
 
     @Test func aFailedDownloadStillSavesTheAddressAloneWithTheReason() async throws {
@@ -53,6 +54,7 @@ import Testing
         #expect(draft.details.title == "https://offline.test/x")
         let saved = try #require(model.save(draft, title: "", keepsArticle: false))
         #expect(saved.title == "https://offline.test/x" && saved.cover == nil)
+        #expect(await model.cover(of: saved) == nil)
     }
 
     @Test func aPDFIsNotDownloaded() async throws {
