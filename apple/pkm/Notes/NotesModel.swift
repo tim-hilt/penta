@@ -106,11 +106,22 @@ final class NotesModel {
     /// The Note `id` as last saved.
     func note(id: String) -> Note? { try? store.read(id: id) }
 
-    /// Saves the Title and Body as typed.
+    /// Saves the Title and Body as typed. The views of the list hear of it once typing pauses, so that
+    /// a keystroke doesn't read every Note again; `notes` and `results`, asked for, are as saved.
     func save(id: String, title: String, body: String) {
         guard (try? store.edit(id: id, title: title, body: body)) != nil else { return }
-        filesChanged()
+        // Its Tags are as they were.
+        listed = nil
+        if !searchText.isEmpty { reloadResults() }
+        listChange?.cancel()
+        listChange = Task { [weak self] in
+            guard (try? await Task.sleep(for: .milliseconds(500))) != nil else { return }
+            self?.changes += 1
+        }
     }
+
+    /// Tells the views of the list of the saves of a typing burst, once it pauses.
+    @ObservationIgnored private var listChange: Task<Void, Never>?
 
     /// Gives the Note exactly `tags`: those it lacks are added in order, the others removed. Tags
     /// the app didn't know become known to the core's Tags file.

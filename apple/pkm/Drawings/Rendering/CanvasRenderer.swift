@@ -261,7 +261,9 @@ final class CanvasRenderer: NSObject, MTKViewDelegate {
         }
     }
 
-    init?(device: any MTLDevice) {
+    /// `maxImagePixelSize` bounds the longest side of the images' textures: what is drawn
+    /// no larger needs no more pixels.
+    init?(device: any MTLDevice, maxImagePixelSize: Int = ImageDecoder.maxPixelSize) {
         guard
             let queue = device.makeCommandQueue(),
             let library = try? device.makeDefaultLibrary(bundle: Bundle(for: CanvasRenderer.self)),
@@ -348,7 +350,7 @@ final class CanvasRenderer: NSObject, MTKViewDelegate {
         self.fillCoverPipeline = fillCoverPipeline
         self.imagePipeline = imagePipeline
         self.imageSampler = imageSampler
-        self.textures = ImageTextures(device: device, queue: queue)
+        self.textures = ImageTextures(device: device, queue: queue, maxPixelSize: maxImagePixelSize)
         self.plain = plain
         self.interior = interior
         self.fringe = fringe

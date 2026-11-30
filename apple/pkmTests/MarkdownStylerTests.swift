@@ -26,6 +26,18 @@ import Testing
         #expect(displayed("a -> b `c->d`", caret: nil).contains("→"))
         #expect(!displayed("`c->d`", caret: nil).contains("→"))
     }
+
+    @Test func livePreviewStylesAgainOnlyWhenTheTextOrTheCaretsRawRangeChanges() {
+        var preview = LivePreview()
+        let text = NSMutableAttributedString(string: "# One\ntwo")
+        var styled: [Bool] = []
+        for caret in [0, 3, 7, nil, nil] {  // a line, the same, another, focus left, again
+            styled.append(preview.style(text, caret: caret, images: nil))
+        }
+        text.append(NSAttributedString(string: "!"))
+        styled.append(preview.style(text, caret: nil, images: nil))
+        #expect(styled == [true, false, true, true, false, true])
+    }
 }
 
 extension MarkerDisplay {

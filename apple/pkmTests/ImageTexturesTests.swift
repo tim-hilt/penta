@@ -25,6 +25,16 @@ import Testing
         #expect(pixel == TestImages.green)
     }
 
+    @Test func aRendererForSmallPicturesKeepsImagesNoLargerThanThey() throws {
+        let device = try #require(MTLCreateSystemDefaultDevice())
+        let renderer = try #require(CanvasRenderer(device: device, maxImagePixelSize: 16))
+        let files = FakeFiles(["a": TestImages.quadrants(size: 40)])
+
+        let texture = try #require(renderer.textures.texture(forFile: "a", from: files))
+
+        #expect((texture.width, texture.height) == (16, 16))
+    }
+
     @Test func aFileIsReadAndDecodedOnceHoweverOftenItIsAskedFor() throws {
         let textures = try makeTextures()
         let files = FakeFiles(["a": TestImages.quadrants()])

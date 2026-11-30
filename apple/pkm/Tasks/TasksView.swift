@@ -743,12 +743,6 @@ private struct EditTaskForm: View {
         _blockedBy = State(initialValue: task.blockedBy)
     }
 
-    /// Open Tasks it could be Blocked by, not yet chosen here.
-    private var blockerCandidates: [ListedTask] {
-        let chosen = Set(blockedBy.map(\.id))
-        return model.blockerCandidates(for: task).filter { !chosen.contains($0.id) }
-    }
-
     private var hasTitle: Bool { !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
     /// What the typing pause waits on.
@@ -808,31 +802,7 @@ private struct EditTaskForm: View {
                 }
             }
             SubtasksSection(task: task, canOpen: hasTitle)
-            Section("Blocked by") {
-                ForEach(blockedBy, id: \.id) { blocker in
-                    NavigationLink(value: blocker.id) { Text(AttributedString(title: blocker.title)) }
-                        .disabled(!hasTitle)
-                        .swipeActions(edge: .trailing) {
-                            Button("Remove", role: .destructive) {
-                                blockedBy.removeAll { $0.id == blocker.id }
-                                saveBlockedBy()
-                            }
-                        }
-                }
-                if !blockerCandidates.isEmpty {
-                    Menu("Add Blocker") {
-                        ForEach(blockerCandidates) { candidate in
-                            Button {
-                                blockedBy.append(Blocker(id: candidate.id, title: candidate.title))
-                                saveBlockedBy()
-                            } label: {
-                                Text(AttributedString(title: candidate.title))
-                            }
-                        }
-                    }
-                    .accessibilityIdentifier("task-add-blocker")
-                }
-            }
+            BlockedBySection(task: task, blockedBy: $blockedBy, canOpen: hasTitle)
         }
         .formStyle(.grouped)
         #if os(iOS)
@@ -916,8 +886,49 @@ private struct EditTaskForm: View {
     private func save() {
         model.edit(task, title: title, description: description, priority: priority, tags: tags)
     }
+}
 
-    private func saveBlockedBy() {
+/// A Task's Blocked by in its edit form: the Open Blockers, each opening its own form on top unless
+/// `canOpen` is false, a swipe removing it, then the Tasks to add. Its own view, so that typing in
+/// the form above doesn't look the candidates up again.
+private struct BlockedBySection: View {
+    @Environment(TasksModel.self) private var model
+    let task: ListedTask
+    @Binding var blockedBy: [Blocker]
+    let canOpen: Bool
+
+    var body: some View {
+        // Open Tasks it could be Blocked by, not yet chosen here.
+        let chosen = Set(blockedBy.map(\.id))
+        let candidates = model.blockerCandidates(for: task).filter { !chosen.contains($0.id) }
+        Section("Blocked by") {
+            ForEach(blockedBy, id: \.id) { blocker in
+                NavigationLink(value: blocker.id) { Text(AttributedString(title: blocker.title)) }
+                    .disabled(!canOpen)
+                    .swipeActions(edge: .trailing) {
+                        Button("Remove", role: .destructive) {
+                            blockedBy.removeAll { $0.id == blocker.id }
+                            save()
+                        }
+                    }
+            }
+            if !candidates.isEmpty {
+                Menu("Add Blocker") {
+                    ForEach(candidates) { candidate in
+                        Button {
+                            blockedBy.append(Blocker(id: candidate.id, title: candidate.title))
+                            save()
+                        } label: {
+                            Text(AttributedString(title: candidate.title))
+                        }
+                    }
+                }
+                .accessibilityIdentifier("task-add-blocker")
+            }
+        }
+    }
+
+    private func save() {
         model.setBlockedBy(task, to: blockedBy.map(\.id))
     }
 }

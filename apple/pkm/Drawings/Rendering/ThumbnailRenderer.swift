@@ -56,7 +56,10 @@ final class ThumbnailRenderer {
 
     /// Nil if there is no GPU or the renderer cannot be made.
     init?() {
-        guard let device = MTLCreateSystemDefaultDevice(), let renderer = CanvasRenderer(device: device)
+        // No image is drawn larger than the thumbnail, so it needs no more pixels (only a
+        // cropped image's part shows coarser).
+        guard let device = MTLCreateSystemDefaultDevice(),
+            let renderer = CanvasRenderer(device: device, maxImagePixelSize: max(Self.width, Self.height))
         else { return nil }
         self.renderer = renderer
     }

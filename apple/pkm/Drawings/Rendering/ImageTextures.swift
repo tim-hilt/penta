@@ -29,15 +29,18 @@ final class ImageTextures {
 
     private let device: any MTLDevice
     private let queue: any MTLCommandQueue
+    /// Longest side of a texture in pixels; larger pictures are downscaled.
+    private let maxPixelSize: Int
     private var entries: [String: Entry] = [:]
 
     /// Files decoded so far, successfully or not; tests use it to see what is
     /// cached. Missing files are not counted.
     private(set) var decodeCount = 0
 
-    init(device: any MTLDevice, queue: any MTLCommandQueue) {
+    init(device: any MTLDevice, queue: any MTLCommandQueue, maxPixelSize: Int = ImageDecoder.maxPixelSize) {
         self.device = device
         self.queue = queue
+        self.maxPixelSize = maxPixelSize
     }
 
     /// Number of textures held.
@@ -58,7 +61,7 @@ final class ImageTextures {
             return nil
         }
         decodeCount += 1
-        guard let texture = ImageDecoder.decode(bytes).flatMap(makeTexture) else {
+        guard let texture = ImageDecoder.decode(bytes, maxPixelSize: maxPixelSize).flatMap(makeTexture) else {
             entries[id] = .undecodable
             return nil
         }

@@ -28,16 +28,22 @@ enum MarkdownStyler {
     /// one, as while the text isn't being edited, every line is rendered. An Image shows, once
     /// rendered, as what `images` draws for it.
     static func style(_ text: NSMutableAttributedString, caret: Int?, images: ImageAttachments? = nil) {
+        style(text, raw: raw(of: text.string, caret: caret), images: images)
+    }
+
+    /// The range of `text` that shows raw for a caret at `caret` (UTF-16); none without one.
+    static func raw(of text: String, caret: Int?) -> NSRange? {
+        caret.map { rawRange(text: text, caret: UInt32(clamping: $0)) }.map { NSRange($0.start, $0.end) }
+    }
+
+    /// Styles `text` with the range `raw` raw, see `style(_:caret:images:)`.
+    static func style(_ text: NSMutableAttributedString, raw: NSRange?, images: ImageAttachments?) {
         let source = text.string
         let all = NSRange(location: 0, length: text.length)
         text.beginEditing()
         defer { text.endEditing() }
         text.setAttributes(baseAttributes, range: all)
-        var caretLine = NSRange(location: NSNotFound, length: 0)
-        if let caret {
-            let raw = rawRange(text: source, caret: UInt32(clamping: caret))
-            caretLine = NSRange(raw.start, raw.end)
-        }
+        let caretLine = raw ?? NSRange(location: NSNotFound, length: 0)
         let description = parseDescription(text: source)
 
         func isRaw(_ range: NSRange) -> Bool {
@@ -153,6 +159,24 @@ enum MarkdownStyler {
         text.enumerateAttribute(.font, in: range) { value, run, _ in
             text.addAttribute(.font, value: change((value as? PlatformFont) ?? baseFont), range: run)
         }
+    }
+}
+
+/// Live Preview of a text being edited: styles it again only when the text or the raw range of its
+/// caret changed since it last did, so that a caret moving within its line, or an edit reported
+/// twice (as a change and as a selection), costs no styling of the whole text.
+struct LivePreview {
+    private var styled: (text: String, raw: NSRange?)?
+
+    /// Styles `text` as `MarkdownStyler.style` does, unless it is styled so already. Returns whether it styled.
+    @discardableResult
+    mutating func style(_ text: NSMutableAttributedString, caret: Int?, images: ImageAttachments?) -> Bool {
+        let source = text.string
+        let raw = MarkdownStyler.raw(of: source, caret: caret)
+        if let styled, styled.raw == raw, styled.text == source { return false }
+        MarkdownStyler.style(text, raw: raw, images: images)
+        styled = (source, raw)
+        return true
     }
 }
 

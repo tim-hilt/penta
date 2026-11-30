@@ -76,6 +76,24 @@ import Testing
         #expect(invalidated.isSet)
     }
 
+    @Test func typingTellsAViewOfTheListOnceItPauses() async throws {
+        let model = try openModel()
+        model.add()
+        let id = try #require(model.openID)
+        _ = model.notes
+        let invalidated = Flag()
+        withObservationTracking {
+            _ = model.notes
+        } onChange: {
+            invalidated.isSet = true
+        }
+        model.save(id: id, title: "T", body: "")
+        model.save(id: id, title: "Ti", body: "")
+        #expect(!invalidated.isSet)
+        #expect(model.notes.map(\.title) == ["Ti"])  // asked for, it is as saved
+        #expect(await eventually { invalidated.isSet })
+    }
+
     /// Set from the observation's change handler, which may run on any thread.
     private final class Flag: @unchecked Sendable {
         var isSet = false

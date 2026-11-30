@@ -95,7 +95,7 @@ final class CanvasMetalView: MTKView {
 
     init() {
         let device = MTLCreateSystemDefaultDevice()
-        renderer = device.flatMap(CanvasRenderer.init(device:))
+        renderer = device.flatMap { CanvasRenderer(device: $0) }
         super.init(frame: .zero, device: device)
 
         // The renderer brings its own multisampled colour and stencil, in

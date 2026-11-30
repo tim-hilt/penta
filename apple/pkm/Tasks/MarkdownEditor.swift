@@ -358,6 +358,7 @@ private let copyImageTitle = String(localized: "Copy Image to Clipboard")
             let attachments: ImageAttachments?
             var isUpdating = false
             private var isStyling = false
+            private var preview = LivePreview()
             /// The link under the touch that is going on, as it was drawn when the touch began.
             private var touched: URL?
             /// Where the Image is whose menu is open, to lift it alone.
@@ -423,7 +424,7 @@ private let copyImageTitle = String(localized: "Copy Image to Clipboard")
             func restyle(_ view: UITextView) {
                 guard !isStyling, !isUpdating, view.markedTextRange == nil else { return }
                 isStyling = true
-                MarkdownStyler.style(
+                preview.style(
                     view.textStorage, caret: view.isFirstResponder ? view.selectedRange.location : nil,
                     images: attachments)
                 view.typingAttributes = MarkdownStyler.baseAttributes
@@ -634,6 +635,7 @@ private let copyImageTitle = String(localized: "Copy Image to Clipboard")
             let attachments: ImageAttachments?
             var isUpdating = false
             private var isStyling = false
+            private var preview = LivePreview()
             private var isEditing = false
 
             init(_ parent: MarkdownTextRepresentable) {
@@ -644,8 +646,7 @@ private let copyImageTitle = String(localized: "Copy Image to Clipboard")
             func restyle(_ view: NSTextView) {
                 guard !isStyling, !isUpdating, !view.hasMarkedText(), let storage = view.textStorage else { return }
                 isStyling = true
-                MarkdownStyler.style(
-                    storage, caret: isEditing ? view.selectedRange().location : nil, images: attachments)
+                preview.style(storage, caret: isEditing ? view.selectedRange().location : nil, images: attachments)
                 view.typingAttributes = MarkdownStyler.baseAttributes
                 isStyling = false
             }

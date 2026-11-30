@@ -359,7 +359,8 @@ final class TasksModel {
 
     /// The Open Tasks of both lists `task` could be Blocked by (see the store).
     func blockerCandidates(for task: ListedTask) -> [ListedTask] {
-        (try? store.blockerCandidates(id: task.id)) ?? []
+        _ = tasks  // reloads change it: views asking for candidates update with the list
+        return (try? store.blockerCandidates(id: task.id)) ?? []
     }
 
     /// How the Filter shown is Sorted; `nil` on the Filters list.

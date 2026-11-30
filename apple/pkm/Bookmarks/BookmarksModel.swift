@@ -85,8 +85,12 @@ final class BookmarksModel {
         set { openID = newValue.last }
     }
 
-    /// The Covers shown, decoded once.
-    @ObservationIgnored private var covers: [String: CGImage] = [:]
+    /// Covers decoded lately, by Bookmark; the system evicts them as memory gets tight.
+    @ObservationIgnored private let covers = {
+        let cache = NSCache<NSString, CGImage>()
+        cache.totalCostLimit = 16 << 20
+        return cache
+    }()
 
     /// `parallelDownloads` bounds the images downloaded at once, and so the memory they take.
     init(store: BookmarkStore, download: @escaping PageDownloader = Download.live, parallelDownloads: Int = 6) {
@@ -340,7 +344,7 @@ final class BookmarksModel {
     /// Sync wrote or deleted Bookmarks here: lists them again, and closes what it Deleted or
     /// Dropped the Article of.
     func syncDidChange() {
-        covers = [:]
+        covers.removeAllObjects()
         reload()
         if let openID, !bookmarks.contains(where: { $0.id == openID && $0.hasArticle }) { self.openID = nil }
         if let detailsID, !bookmarks.contains(where: { $0.id == detailsID }) { self.detailsID = nil }
@@ -351,14 +355,14 @@ final class BookmarksModel {
         if openID == id { openID = nil }
         if detailsID == id { detailsID = nil }
         try? store.delete(id: id)
-        covers[id] = nil
+        covers.removeObject(forKey: id as NSString)
         reload()
     }
 
     /// The Cover of the Bookmark, at most 240 px wide so that a list of them stays light.
     func cover(of bookmark: Bookmark) -> CGImage? {
         guard bookmark.cover != nil else { return nil }
-        if let known = covers[bookmark.id] { return known }
+        if let known = covers.object(forKey: bookmark.id as NSString) { return known }
         guard let data = try? store.readCover(id: bookmark.id),
             let source = CGImageSourceCreateWithData(data as CFData, nil)
         else { return nil }
@@ -366,8 +370,8 @@ final class BookmarksModel {
             kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true,
             kCGImageSourceThumbnailMaxPixelSize: 240,
         ]
-        let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
-        covers[bookmark.id] = image
+        guard let image = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
+        covers.setObject(image, forKey: bookmark.id as NSString, cost: image.bytesPerRow * image.height)
         return image
     }
 
