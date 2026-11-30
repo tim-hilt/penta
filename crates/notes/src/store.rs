@@ -209,15 +209,12 @@ impl Notes {
     /// anything in a subdirectory are skipped.
     pub fn list(&self) -> io::Result<Vec<Row>> {
         let mut rows: Vec<_> = (self.notes()?.into_iter())
-            .map(|(id, file)| {
-                let note = note_of(&file, &id);
-                Row {
-                    preview: row_preview(&note.body),
-                    id: note.id,
-                    title: note.title,
-                    updated: file.scalar(UPDATED).unwrap_or_default().to_owned(),
-                    tags: note.tags,
-                }
+            .map(|(id, file)| Row {
+                preview: row_preview(&file.body),
+                id: id.as_str().to_owned(),
+                title: file.scalar(TITLE).unwrap_or_default().to_owned(),
+                updated: file.scalar(UPDATED).unwrap_or_default().to_owned(),
+                tags: tags_of(&file),
             })
             .collect();
         rows.sort_by(|a, b| b.updated.cmp(&a.updated).then_with(|| a.id.cmp(&b.id)));
@@ -233,8 +230,8 @@ impl Notes {
 
     /// The Tags some Note carries, by Relevance: what the list can be narrowed to.
     pub fn tags_in_use(&self) -> io::Result<Vec<String>> {
-        let tags: BTreeSet<_> = (self.list()?.into_iter())
-            .flat_map(|row| row.tags)
+        let tags: BTreeSet<_> = (self.notes()?.iter())
+            .flat_map(|(_, file)| tags_of(file))
             .collect();
         Ok(self.tags.read().ordered(tags))
     }
@@ -250,17 +247,17 @@ impl Notes {
         };
         let mut hits = Vec::new();
         for (id, file) in self.notes()? {
-            let note = note_of(&file, &id);
-            let title_matched = needle.find(&note.title).is_some();
-            let snippet = match needle.find(&note.body) {
+            let title = file.scalar(TITLE).unwrap_or_default();
+            let title_matched = needle.find(title).is_some();
+            let snippet = match needle.find(&file.body) {
                 Some(snippet) => snippet,
-                None if title_matched => start_of(&note.body),
+                None if title_matched => start_of(&file.body),
                 None => continue,
             };
             let updated = file.scalar(UPDATED).unwrap_or_default().to_owned();
             let found = Found {
-                id: note.id,
-                title: note.title,
+                id: id.as_str().to_owned(),
+                title: title.to_owned(),
                 snippet,
                 title_matched,
             };

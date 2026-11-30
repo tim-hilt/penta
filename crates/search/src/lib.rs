@@ -3,6 +3,7 @@
 //! (Markdown markers included). Positions are UTF-16 units, which is what
 //! Swift and JavaScript count in.
 
+use std::collections::VecDeque;
 use std::ops::Range;
 use unicode_normalization::UnicodeNormalization;
 use unicode_normalization::char::is_combining_mark;
@@ -32,9 +33,27 @@ impl Needle {
 
     /// The snippet around the first match in `text`, if there is one.
     pub fn find(&self, text: &str) -> Option<Snippet> {
-        let chars: Vec<char> = text.chars().collect();
-        let range = self.char_matches(&chars).next()?;
-        Some(snippet(&chars, range))
+        let range = self.first_match(text)?;
+        Some(snippet(&text.chars().collect::<Vec<_>>(), range))
+    }
+
+    /// The first match in `text` as a range of chars, found without keeping
+    /// the text: most texts searched have none.
+    fn first_match(&self, text: &str) -> Option<Range<usize>> {
+        let len = self.0.len();
+        let mut window = VecDeque::with_capacity(len); // the last folded chars, with their source char
+        for (i, c) in text.chars().enumerate() {
+            for f in fold_char(c) {
+                if window.len() == len {
+                    window.pop_front();
+                }
+                window.push_back((f, i));
+                if window.len() == len && window.iter().map(|w| w.0).eq(self.0.iter().copied()) {
+                    return Some(window[0].1..i + 1);
+                }
+            }
+        }
+        None
     }
 
     /// Every match in `text`, in order and apart, as ranges of UTF-16 units
