@@ -98,6 +98,14 @@ _Avoid_: Theme, dark theme, night mode
 The user's setting for Dark mode: System (follow the system's appearance, the default), Light or Dark. Picked in Settings and in the Mac's View menu; it applies to the whole app at once and is kept per Device.
 _Avoid_: Theme, colour scheme
 
+**Theme**:
+A named look of the app's chrome and of the text in Tasks, Notes and Articles: a background and a text colour for Light and for Dark mode, everything else derived from them. The default is Excalidraw; the provided Themes cannot be changed or removed, a **Custom Theme** is made, edited and removed by the user. The chosen Theme is kept per Device; Custom Themes are shared by Cloud Backing. Never changes a Drawing, an export or a Book's pages.
+_Avoid_: Skin, colour scheme, palette
+
+**Preview card**:
+The small card in Settings that shows a Theme (its background, its name in its text colour) in the variant now in effect; choosing it applies the Theme.
+_Avoid_: Swatch, thumbnail
+
 ### Cloud
 
 **Device**:
@@ -105,7 +113,7 @@ One installation of the app; for the web app, one browser profile on its site (c
 _Avoid_: Client, installation
 
 **Cloud Backing**:
-Keeping the items of every Context in the user's cloud storage as well, so that all their Devices share them.
+Keeping the items of every Context, and the Custom Themes, in the user's cloud storage as well, so that all their Devices share them.
 _Avoid_: Cloud sync, backup
 
 **Cloud Provider**:
