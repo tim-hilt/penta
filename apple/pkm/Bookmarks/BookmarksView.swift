@@ -12,6 +12,7 @@ struct BookmarksView: View {
     /// The Bookmark the Save sheet found Saved already, whose Details show once the sheet is gone.
     @State private var existing: String?
     @State private var deleting: Bookmark?
+    @State private var isSearchPresented = false
 
     var body: some View {
         @Bindable var model = model
@@ -36,10 +37,7 @@ struct BookmarksView: View {
             }
         }
         .listStyle(.plain)
-        .searchable(text: $model.searchText)
-        #if os(iOS)
-            .searchToolbarBehavior(.minimize)
-        #endif
+        .toolbarSearchable(text: $model.searchText, isPresented: $isSearchPresented)
         .overlay {
             if isSearching {
                 if model.results.isEmpty { ContentUnavailableView.search(text: model.searchText) }
@@ -63,7 +61,7 @@ struct BookmarksView: View {
             }
             #if os(iOS)
                 // At the top, so that the bottom stays free for the "+", as in Notes and Books; after the own controls.
-                DefaultToolbarItem(kind: .search, placement: .topBarTrailing)
+                SearchToolbarItem(isPresented: $isSearchPresented)
                 SettingsToolbarItem()
             #endif
         }

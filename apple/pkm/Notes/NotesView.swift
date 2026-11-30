@@ -42,6 +42,7 @@ private struct NotesBrowser: View {
     /// Whether a row pushes its editor, rather than selecting.
     let pushes: Bool
     @State private var deletingNote: String?
+    @State private var isSearchPresented = false
 
     private var isSearching: Bool { !model.searchText.isEmpty }
 
@@ -76,10 +77,7 @@ private struct NotesBrowser: View {
             }
         }
         .listStyle(.plain)
-        .searchable(text: Bindable(model).searchText)
-        #if os(iOS)
-            .searchToolbarBehavior(.minimize)
-        #endif
+        .toolbarSearchable(text: Bindable(model).searchText, isPresented: $isSearchPresented)
         .toolbar {
             if !model.tagsInUse.isEmpty {
                 ToolbarItem {
@@ -94,7 +92,7 @@ private struct NotesBrowser: View {
             }
             #if os(iOS)
                 // At the top, so that the bottom stays free for the "+", as in Books.
-                DefaultToolbarItem(kind: .search, placement: .topBarTrailing)
+                SearchToolbarItem(isPresented: $isSearchPresented)
                 SettingsToolbarItem()
             #endif
         }

@@ -23,6 +23,7 @@ struct BooksView: View {
     @State private var highlighted: String?
     @FocusState private var isGridFocused: Bool
     @FocusState private var isSearchFocused: Bool
+    @State private var isSearchPresented = false
     /// Library Search; empty when not searching.
     @State private var searchText = ""
 
@@ -62,16 +63,13 @@ struct BooksView: View {
         }
         .onScrollPhaseChange { _, phase in scroll.scrollingChanged(isScrolling: phase != .idle) }
         .environment(scroll)
-        .searchable(text: $searchText)
+        .toolbarSearchable(text: $searchText, isPresented: $isSearchPresented)
         .searchFocused($isSearchFocused)
-        #if os(iOS)
-            .searchToolbarBehavior(.minimize)
-        #endif
         .toolbar {
             ToolbarItem { SortMenu(sort: Bindable(library).sort) }
             #if os(iOS)
                 // At the top, so that the bottom stays free for the "+", where the other Galleries have it.
-                DefaultToolbarItem(kind: .search, placement: .topBarTrailing)
+                SearchToolbarItem(isPresented: $isSearchPresented)
                 SettingsToolbarItem()
             #endif
         }

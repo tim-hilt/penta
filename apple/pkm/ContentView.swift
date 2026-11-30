@@ -15,6 +15,8 @@ struct ContentView: View {
     @Environment(BookmarksModel.self) private var bookmarks
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.palette) private var palette
+    @Environment(\.colorScheme) private var colorScheme
     #if os(macOS)
         @Environment(\.openSettings) private var openSettings
     #endif
@@ -137,7 +139,7 @@ extension ContentView {
                 Tab(value: TabDestination.context(.tasks)) {
                     tasksStack
                 } label: {
-                    AppContext.tasks.label
+                    tabLabel(.tasks)
                 }
                 .defaultVisibility(.hidden, for: .sidebar)
                 // Not in a stack: the tab bar of a phone would show them (`defaultVisibility` doesn't hide them there).
@@ -177,7 +179,7 @@ extension ContentView {
                     Tab(value: TabDestination.context(context)) {
                         NavigationStack(path: path(of: context)) { root(of: context) }
                     } label: {
-                        context.label
+                        tabLabel(context)
                     }
                 }
             }
@@ -186,6 +188,14 @@ extension ContentView {
             .filterRequests()
             .tabBarMinimizeBehavior(.onScrollDown)
             .addButtonAccessory()
+        }
+
+        /// The Context's tab label; unselected under a Theme, its symbol in the Theme's text colour.
+        private func tabLabel(_ context: AppContext) -> some View {
+            let isSelected = navigation.selected == context
+            let style = UITraitCollection(userInterfaceStyle: colorScheme == .dark ? .dark : .light)
+            return context.label(
+                color: palette.isThemed && !isSelected ? palette.textColors.text.resolvedColor(with: style) : nil)
         }
     #endif
 

@@ -105,7 +105,13 @@ private struct AppliesTheme: ViewModifier {
     @Environment(ThemeStore.self) private var themes
 
     func body(content: Content) -> some View {
-        content.themed().environment(\.palette, Palette(themes.applied(id)))
+        let palette = Palette(themes.applied(id))
+        #if os(iOS)
+            // In the body, not `onChange`: the proxies reach only views created after them, and the
+            // tab bar is made with the first frame.
+            SystemChrome.apply(palette)
+        #endif
+        return content.themed().environment(\.palette, palette)
     }
 }
 
@@ -215,3 +221,26 @@ extension PlatformColor {
             blue: CGFloat(hex & 0xFF) / 255, alpha: 1)
     }
 }
+
+#if os(iOS)
+    /// What SwiftUI can't colour: large and inline titles and the segmented control's
+    /// labels. Set on UIKit's appearance proxies, which reach only views created afterwards.
+    @MainActor enum SystemChrome {
+        static func apply(_ palette: Palette) {
+            let text: UIColor? = palette.isThemed ? palette.textColors.text : nil
+            let titles: [NSAttributedString.Key: Any] = text.map { [.foregroundColor: $0] } ?? [:]
+
+            let bar = UINavigationBarAppearance()
+            bar.configureWithDefaultBackground()
+            bar.titleTextAttributes = titles
+            bar.largeTitleTextAttributes = titles
+            let proxy = UINavigationBar.appearance()
+            proxy.standardAppearance = bar
+            proxy.scrollEdgeAppearance = bar
+            proxy.compactAppearance = bar
+
+            UISegmentedControl.appearance().setTitleTextAttributes(titles, for: .normal)
+            UISegmentedControl.appearance().setTitleTextAttributes(titles, for: .selected)
+        }
+    }
+#endif

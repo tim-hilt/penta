@@ -70,6 +70,32 @@ struct SettingsView: View {
     }
 #endif
 
+#if os(iOS)
+    /// Search's button, before the Settings gear. The system's own (`DefaultToolbarItem(kind: .search)`)
+    /// ignores the Theme's tint, so this one opens the field of `toolbarSearchable` instead.
+    struct SearchToolbarItem: ToolbarContent {
+        @Binding var isPresented: Bool
+
+        var body: some ToolbarContent {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button("Search", systemImage: "magnifyingglass") { isPresented = true }
+            }
+        }
+    }
+#endif
+
+extension View {
+    /// Search, opened on iPhone and iPad by `SearchToolbarItem`; in the Mac's toolbar.
+    func toolbarSearchable(text: Binding<String>, isPresented: Binding<Bool>) -> some View {
+        #if os(iOS)
+            // In the drawer, so that the system adds no Search button of its own.
+            searchable(text: text, isPresented: isPresented, placement: .navigationBarDrawer)
+        #else
+            searchable(text: text, isPresented: isPresented)
+        #endif
+    }
+}
+
 /// Cloud Backing: pick a Cloud Provider, enter the WebDAV server's URL,
 /// username and password, or grant iCloud Drive, and Connect; once Connected,
 /// see where the Drawings go and Disconnect.
