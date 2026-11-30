@@ -28,6 +28,8 @@ import { PageDownloader } from "./bookmarks/PageDownloader";
 import { NoteFiles } from "./notes/NoteFiles";
 import { NotesModel } from "./notes/NotesModel";
 import { NotesView } from "./notes/NotesView";
+import { CommandMenuModel } from "./commandmenu/CommandMenuModel";
+import { CommandMenuView } from "./commandmenu/CommandMenuView";
 import { Shell } from "./shell/Shell";
 import { TaskFiles } from "./tasks/TaskFiles";
 import { TasksModel } from "./tasks/TasksModel";
@@ -78,7 +80,8 @@ export async function startApp(
   showChromeColors();
 
   const navigation = new Navigation(browserHistory(window), localStorage);
-  const tasks = new TasksModel(await TaskFiles.open(storage));
+  const taskFiles = await TaskFiles.open(storage);
+  const tasks = new TasksModel(taskFiles);
   const shell = new Shell(
     navigation,
     new SettingsView(navigation, appearance, themeSetting, cloud, tasks),
@@ -129,6 +132,30 @@ export async function startApp(
     bookmarksView.save(page);
   });
   const pane = shell.pane("drawings");
+
+  // ⌘K / Ctrl-K: find any Item; opening one goes the way a link to it does.
+  const commandMenu = new CommandMenuModel(
+    {
+      stores: () => ({
+        tasks: taskFiles.store,
+        notes: noteFiles.store,
+        bookmarks: bookmarkFiles.store,
+      }),
+      drawings: () =>
+        gallery.drawings.map((d) => ({
+          id: d.id,
+          name: d.name,
+          changed: new Date(d.modified).toISOString(),
+        })),
+      context: () => (navigation.selected === "books" ? "tasks" : navigation.selected),
+    },
+    (context, id) => {
+      navigation.select(context);
+      if (context === "notes") notes.open(id);
+      else navigation.openItem(id);
+    },
+  );
+  new CommandMenuView(commandMenu, () => new Map(tasks.allTags.map((t) => [t.name, t.color])));
 
   let canvas: { drawing: OpenDrawing; stop: () => void } | undefined;
   let galleryView: GalleryView | undefined;

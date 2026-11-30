@@ -1,4 +1,4 @@
-// Usage: [SCREEN=filters|filter|notes|bookmarks|article] [SCHEME=dark] node scripts/screenshot.mjs [out.png] [url-path]
+// Usage: [SCREEN=filters|filter|notes|bookmarks|article|menu] [SCHEME=dark] node scripts/screenshot.mjs [out.png] [url-path]
 // SCREEN=filters shows the Filters list, SCREEN=filter one Filter's Tasks, over
 // Tasks and Filters it first makes through the UI. SCREEN=notes shows Notes it makes so, the last one open.
 // SCREEN=bookmarks shows Bookmarks it Saves through the UI from pages it serves in place of the server's fetch script, SCREEN=article the Reader over the first. SCHEME=dark emulates Dark mode.
@@ -50,6 +50,7 @@ try {
   if (screen === "filters" || screen === "filter") {
     await seedFilters(page, screen === "filter");
   }
+  if (screen === "menu") await seedMenu(page);
   if (screen === "notes") await seedNotes(page);
   if (bookmarks) await seedBookmarks(page, screen === "article");
   await page.waitForTimeout(1500);
@@ -83,6 +84,29 @@ async function seedFilters(page, opensFilter) {
     }
   }
   if (opensFilter) await page.click(".task-open:has-text('Work')");
+}
+
+/** Makes Tasks through the UI and a Note, then opens the Command Menu on a query that finds them. */
+async function seedMenu(page) {
+  await page.click(".tasks-new");
+  await page.fill("input[aria-label=Title]", "All");
+  await page.type("input[aria-label=Query]", "*");
+  await page.click(".tasks-confirm");
+  for (const title of ["Review the draft @work ", "Book flights @home ", "Plan sprint @work "]) {
+    await page.click(".tasks-new");
+    await page.type(".tasks-quick-input", title);
+    await page.click(".tasks-confirm");
+    await page.keyboard.press("Escape");
+  }
+  await page.click(".shell-link[href='/notes']");
+  await page.click(".notes .tasks-new");
+  await page.keyboard.type("Reading list");
+  await page.click(".notes-editor .tasks-description");
+  await page.keyboard.type("Review the plan every week");
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("ControlOrMeta+k");
+  await page.keyboard.type("re");
+  await page.waitForTimeout(500);
 }
 
 /** Writes Notes through the UI; the last stays open. */

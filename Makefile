@@ -120,19 +120,21 @@ lint:
 	swift format lint --strict -r $(SWIFT_SRC)
 	cargo fmt --all --check
 	cargo clippy --workspace --all-targets --locked -q -- -D warnings
-	@# ADR-0009, ADR-0017: pkm-base has no dependencies, pkm-drawing and pkm-tasks only pkm-base, pkm-search only unicode-normalization (Search folds accents; Books has it already), pkm-notes and pkm-bookmarks only pkm-base and pkm-search.
+	@# ADR-0009, ADR-0017: pkm-base has no dependencies, pkm-drawing only pkm-base, pkm-tasks only pkm-base and pkm-search, pkm-command-menu only the Contexts' crates and pkm-search, pkm-search only unicode-normalization (Search folds accents; Books has it already), pkm-notes and pkm-bookmarks only pkm-base and pkm-search.
 	@test "$$(cargo tree -p pkm-base -e normal --depth 1 --prefix none --locked | wc -l)" -eq 1 \
 		|| { echo 'error: crates/base must not have dependencies (ADR-0009)'; exit 1; }
 	@test "$$(cargo tree -p pkm-drawing -e normal --depth 1 --prefix none --locked | cut -d' ' -f1 | sort | tr '\n' ' ')" = "pkm-base pkm-drawing " \
 		|| { echo 'error: crates/drawing may only depend on pkm-base (ADR-0009)'; exit 1; }
-	@test "$$(cargo tree -p pkm-tasks -e normal --depth 1 --prefix none --locked | cut -d' ' -f1 | sort | tr '\n' ' ')" = "pkm-base pkm-tasks " \
-		|| { echo 'error: crates/tasks may only depend on pkm-base (ADR-0017)'; exit 1; }
+	@test "$$(cargo tree -p pkm-tasks -e normal --depth 1 --prefix none --locked | cut -d' ' -f1 | sort | tr '\n' ' ')" = "pkm-base pkm-search pkm-tasks " \
+		|| { echo 'error: crates/tasks may only depend on pkm-base and pkm-search (ADR-0017)'; exit 1; }
 	@test "$$(cargo tree -p pkm-search -e normal --depth 1 --prefix none --locked | cut -d' ' -f1 | sort | tr '\n' ' ')" = "pkm-search unicode-normalization " \
 		|| { echo 'error: crates/search may only depend on unicode-normalization (ADR-0017)'; exit 1; }
 	@test "$$(cargo tree -p pkm-notes -e normal --depth 1 --prefix none --locked | cut -d' ' -f1 | sort | tr '\n' ' ')" = "pkm-base pkm-notes pkm-search " \
 		|| { echo 'error: crates/notes may only depend on pkm-base and pkm-search (ADR-0017)'; exit 1; }
 	@test "$$(cargo tree -p pkm-bookmarks -e normal --depth 1 --prefix none --locked | cut -d' ' -f1 | sort | tr '\n' ' ')" = "pkm-base pkm-bookmarks pkm-search " \
 		|| { echo 'error: crates/bookmarks may only depend on pkm-base and pkm-search (ADR-0017)'; exit 1; }
+	@test "$$(cargo tree -p pkm-command-menu -e normal --depth 1 --prefix none --locked | cut -d' ' -f1 | sort | tr '\n' ' ')" = "pkm-bookmarks pkm-command-menu pkm-notes pkm-search pkm-tasks " \
+		|| { echo 'error: crates/command-menu may only depend on the Contexts and pkm-search (ADR-0017)'; exit 1; }
 
 fmt: web-fmt
 	swift format -i -r $(SWIFT_SRC)
@@ -189,7 +191,7 @@ clean:
 	rm -rf apple/pkm.xcodeproj apple/build apple/Generated target web/generated web/dist
 
 # Screenshot of the Canvas with the sample Drawing open, for looking at layout:
-# make screenshot DEVICE=mac|ipad|iphone|web [SCREEN=canvas|dimensions|settings|books|reader|tasks|task|filters|filter|grouped|notes|note|bookmarks|article|bookmark|bookmark-search|article-find] [THEME=<id>] [APPEARANCE=light|dark] [OUT=/tmp/wt-<device>.png]
+# make screenshot DEVICE=mac|ipad|iphone|web [SCREEN=canvas|dimensions|settings|books|reader|tasks|task|filters|filter|grouped|notes|note|bookmarks|article|bookmark|bookmark-search|article-find|menu] [THEME=<id>] [APPEARANCE=light|dark] [OUT=/tmp/wt-<device>.png]
 DEVICE ?= iphone
 screenshot: $(if $(filter web,$(DEVICE)),web-install web-wasm,apple-project)
 	DEVICE=$(DEVICE) SCREEN='$(SCREEN)' THEME='$(THEME)' APPEARANCE='$(APPEARANCE)' OUT='$(OUT)' NOBUILD='$(NOBUILD)' scripts/screenshot.sh

@@ -273,7 +273,7 @@ pub fn is_document_address(address: &str) -> bool {
 #[wasm_bindgen]
 pub struct BookmarkStore {
     files: Arc<MemoryFiles>,
-    bookmarks: Bookmarks,
+    pub(crate) bookmarks: Bookmarks,
 }
 
 #[wasm_bindgen]

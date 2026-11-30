@@ -87,7 +87,7 @@ impl From<pkm_notes::Found> for SearchResult {
 #[wasm_bindgen]
 pub struct NoteStore {
     files: Arc<MemoryFiles>,
-    notes: Notes,
+    pub(crate) notes: Notes,
 }
 
 fn error(e: impl std::fmt::Display) -> JsError {

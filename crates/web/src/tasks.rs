@@ -346,7 +346,7 @@ impl ListedTask {
 #[wasm_bindgen]
 pub struct TaskStore {
     files: Arc<MemoryFiles>,
-    tasks: Tasks,
+    pub(crate) tasks: Tasks,
 }
 
 impl TaskStore {

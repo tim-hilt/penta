@@ -131,6 +131,7 @@ mirror_enum!(
 );
 
 mod bookmarks;
+mod command_menu;
 mod markdown;
 mod notes;
 mod tasks;

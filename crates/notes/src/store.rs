@@ -56,6 +56,9 @@ pub struct Found {
     /// marked, where only the Title matched.
     pub snippet: Snippet,
     pub title_matched: bool,
+    /// When it last changed, as UTC ISO 8601.
+    pub updated: String,
+    pub tags: Vec<String>,
 }
 
 /// The Notes in one folder (`Notes` in the app's storage).
@@ -242,11 +245,25 @@ impl Notes {
     /// each newest `updated` first. A blank query finds nothing. Reads every
     /// Note on each call.
     pub fn search(&self, query: &str) -> io::Result<Vec<Found>> {
+        Ok(Self::search_files(query, self.notes()?))
+    }
+
+    /// `search` among the Notes `ids` only (those that are none are skipped),
+    /// for a search done in slices.
+    pub fn search_ids(&self, query: &str, ids: &[String]) -> Vec<Found> {
+        let files = ids
+            .iter()
+            .filter_map(|id| self.find(id).ok())
+            .map(|(id, _, file)| (id, file));
+        Self::search_files(query, files.collect())
+    }
+
+    fn search_files(query: &str, files: Vec<(ItemId, Document)>) -> Vec<Found> {
         let Some(needle) = Needle::new(query) else {
-            return Ok(Vec::new());
+            return Vec::new();
         };
         let mut hits = Vec::new();
-        for (id, file) in self.notes()? {
+        for (id, file) in files {
             let title = file.scalar(TITLE).unwrap_or_default();
             let title_matched = needle.find(title).is_some();
             let snippet = match needle.find(&file.body) {
@@ -260,6 +277,8 @@ impl Notes {
                 title: title.to_owned(),
                 snippet,
                 title_matched,
+                updated: updated.clone(),
+                tags: tags_of(&file),
             };
             hits.push((updated, found));
         }
@@ -268,7 +287,7 @@ impl Notes {
                 .then_with(|| b_updated.cmp(a_updated))
                 .then_with(|| a.id.cmp(&b.id))
         });
-        Ok(hits.into_iter().map(|(_, found)| found).collect())
+        hits.into_iter().map(|(_, found)| found).collect()
     }
 
     /// Every Note, with its file.

@@ -779,6 +779,102 @@
         color: var(--control-ink);
         box-shadow: 0 4px 24px rgb(0 0 0 / 0.35);
       }
+      /* The Command Menu: a panel about 600 pt wide near the top, over a dimmed window. */
+      .command-menu {
+        width: min(600px, calc(100vw - 32px));
+        margin: 12vh auto 0;
+        padding: 0;
+        border: 0;
+        border-radius: 12px;
+        overflow: hidden;
+        color: var(--control-ink);
+        background: var(--island-fill);
+        box-shadow: 0 8px 32px rgb(0 0 0 / 0.4);
+      }
+      .command-menu::backdrop {
+        background: rgb(0 0 0 / 0.25);
+      }
+      .command-menu-field {
+        display: block;
+        width: 100%;
+        box-sizing: border-box;
+        padding: 14px 16px;
+        border: 0;
+        border-bottom: 1px solid var(--input-border);
+        background: transparent;
+        color: inherit;
+        font: inherit;
+        font-size: 1.1rem;
+        outline: none;
+      }
+      .command-menu-list {
+        list-style: none;
+        margin: 0;
+        padding: 4px;
+        max-height: min(60vh, 420px);
+        overflow-y: auto;
+      }
+      .command-menu-list:empty {
+        display: none;
+      }
+      .command-menu-row {
+        display: flex;
+        gap: 10px;
+        align-items: flex-start;
+        padding: 8px 10px;
+        border-radius: 8px;
+        cursor: default;
+      }
+      .command-menu-row[aria-selected="true"] {
+        background: var(--accent);
+        color: var(--accent-ink);
+      }
+      .command-menu-row[aria-selected="true"] .tag,
+      .command-menu-row[aria-selected="true"] .command-menu-priority {
+        color: inherit;
+      }
+      .command-menu-icon {
+        flex: none;
+        display: flex;
+        opacity: 0.8;
+      }
+      .command-menu-icon svg {
+        width: 20px;
+        height: 20px;
+      }
+      .command-menu-text {
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+      }
+      .command-menu-title,
+      .command-menu-snippet,
+      .command-menu-tags {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .command-menu-snippet,
+      .command-menu-tags {
+        font-size: 0.85rem;
+        opacity: 0.8;
+      }
+      .command-menu-priority {
+        font-weight: 600;
+      }
+      .command-menu mark {
+        background: transparent;
+        color: inherit;
+        font-weight: 700;
+        text-decoration: underline;
+      }
+      .command-menu-status {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+      }
       .export-dialog[open] {
         display: flex;
         flex-direction: column;

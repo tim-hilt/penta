@@ -19,6 +19,7 @@ use pkm_base::random::Entropy;
 use pkm_base::tag;
 use pkm_base::tag_store::TagStore;
 use pkm_base::tags::{Suggestions, Tags};
+use pkm_search::{Needle, Snippet, start_of};
 use std::cmp::Ordering;
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fs;
@@ -157,6 +158,18 @@ impl std::fmt::Display for Error {
 }
 
 impl std::error::Error for Error {}
+
+/// A Task that text search found.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Found {
+    pub task: Task,
+    /// When it last changed, as UTC ISO 8601.
+    pub updated: String,
+    /// Around the first match in the Description; the Description's start,
+    /// with no match marked, where only the Title matched.
+    pub snippet: Snippet,
+    pub title_matched: bool,
+}
 
 /// The Tasks in one folder (`Tasks` in the app's storage).
 #[derive(Debug)]
@@ -638,6 +651,37 @@ impl Tasks {
         ))
     }
 
+    /// The Open Tasks whose Title or Description has `query`, ignoring case
+    /// and accents, anywhere in a word, as typed. Those matching in the Title
+    /// come first, then those matching only in the Description, each newest
+    /// `updated` first. A blank query finds nothing.
+    pub fn search(&self, query: &str) -> io::Result<Vec<Found>> {
+        let Some(needle) = Needle::new(query) else {
+            return Ok(Vec::new());
+        };
+        let mut hits = Vec::new();
+        for node in self.shown()?.into_values() {
+            let title_matched = needle.find(&node.task.title).is_some();
+            let snippet = match needle.find(&node.task.description) {
+                Some(snippet) => snippet,
+                None if title_matched => start_of(&node.task.description),
+                None => continue,
+            };
+            hits.push(Found {
+                updated: node.updated,
+                task: node.task,
+                snippet,
+                title_matched,
+            });
+        }
+        hits.sort_by(|a, b| {
+            (b.title_matched.cmp(&a.title_matched))
+                .then_with(|| b.updated.cmp(&a.updated))
+                .then_with(|| a.task.id.cmp(&b.task.id))
+        });
+        Ok(hits)
+    }
+
     /// The direct Subtasks of the Open Task `parent`, as
     /// `rows` shows them, in their
     /// Subtask order. Empty for a Task that has none or isn't there.
@@ -721,6 +765,8 @@ pub(crate) struct Node {
     pub(crate) task: Task,
     /// When it was created (ISO 8601 UTC); `None` only until `load` gives it one.
     pub(crate) created: Option<String>,
+    /// When it last changed (ISO 8601 UTC); empty if the file says nothing.
+    pub(crate) updated: String,
     /// Its fractional key in its Subtask order; `None` for a Task that has
     /// none (a top-level one, or a Subtask another tool wrote), which follows
     /// the keyed siblings.
@@ -769,6 +815,7 @@ fn node_of(file: &Document) -> Option<Node> {
     Some(Node {
         task,
         created: file.scalar(CREATED).map(str::to_owned),
+        updated: file.scalar("updated").unwrap_or_default().to_owned(),
         subtask_position: (file.scalar(SUBTASK_POSITION))
             .and_then(|p| p.parse().ok())
             .filter(|p: &f64| p.is_finite()),
@@ -1130,6 +1177,59 @@ mod tests {
 
     fn titles(tasks: &Tasks) -> Vec<String> {
         list_of(tasks).into_iter().map(|t| t.title).collect()
+    }
+
+    #[test]
+    fn search_finds_title_and_description_ignoring_case_and_accents_anywhere_in_a_word() {
+        let dir = Scratch::new();
+        let tasks = dir.store();
+        let a = tasks.create("Plan Café menu", 4, &[]).unwrap();
+        let b = tasks.create("Groceries", 4, &[]).unwrap();
+        tasks
+            .edit(&b.id, "Groceries", "Buy REPORTS paper", 4, &[])
+            .unwrap();
+        tasks.create("Unrelated", 4, &[]).unwrap();
+        let ids = |q: &str| -> Vec<String> {
+            tasks
+                .search(q)
+                .unwrap()
+                .into_iter()
+                .map(|f| f.task.id)
+                .collect()
+        };
+        assert_eq!(ids("cafe"), [a.id]);
+        assert_eq!(ids("port"), [b.id]);
+        assert!(ids("  ").is_empty());
+        assert!(ids("zzz").is_empty());
+    }
+
+    #[test]
+    fn search_lists_title_matches_before_description_matches() {
+        let dir = Scratch::new();
+        let tasks = dir.store();
+        let body = tasks.create("Other", 4, &[]).unwrap();
+        tasks
+            .edit(&body.id, "Other", "the tea is cold", 4, &[])
+            .unwrap();
+        let title = tasks.create("Tea time", 4, &[]).unwrap();
+        let found = tasks.search("tea").unwrap();
+        let order: Vec<_> = found
+            .iter()
+            .map(|f| (f.task.id.clone(), f.title_matched))
+            .collect();
+        assert_eq!(order, [(title.id, true), (body.id, false)]);
+        assert_eq!(found[1].snippet.text, "the tea is cold");
+        assert_eq!(found[1].snippet.matched, 4..7);
+        assert!(found[0].snippet.matched.is_empty());
+    }
+
+    #[test]
+    fn search_skips_closed_tasks() {
+        let dir = Scratch::new();
+        let tasks = dir.store();
+        let task = tasks.create("Tea time", 4, &[]).unwrap();
+        tasks.close(&task.id).unwrap();
+        assert!(tasks.search("tea").unwrap().is_empty());
     }
 
     #[test]

@@ -204,11 +204,26 @@ impl Bookmarks {
     /// newest Saved first. A blank query finds nothing. Reads every Bookmark
     /// on each call.
     pub fn search(&self, query: &str) -> io::Result<Vec<Found>> {
+        Ok(self.search_files(query, self.all_files()?))
+    }
+
+    /// `search` among the Bookmarks `ids` only (those that are none are
+    /// skipped), for a search done in slices.
+    pub fn search_ids(&self, query: &str, ids: &[String]) -> Vec<Found> {
+        let files = ids.iter().filter_map(|id| {
+            let id = ItemId::parse(id)?;
+            let file = self.read_file(&id)?;
+            Some((id, file))
+        });
+        self.search_files(query, files.collect())
+    }
+
+    fn search_files(&self, query: &str, files: Vec<(ItemId, Document)>) -> Vec<Found> {
         let Some(needle) = Needle::new(query) else {
-            return Ok(Vec::new());
+            return Vec::new();
         };
         let mut hits = Vec::new();
-        for (id, file) in self.all_files()? {
+        for (id, file) in files {
             let bookmark = self.bookmark_of(&file, &id);
             let title_matched = needle.find(&bookmark.title).is_some();
             let snippet = (needle.find(&file.body))
@@ -231,7 +246,7 @@ impl Bookmarks {
                 .then_with(|| b.bookmark.saved.cmp(&a.bookmark.saved))
                 .then_with(|| a.bookmark.id.cmp(&b.bookmark.id))
         });
-        Ok(hits.into_iter().map(|(_, found)| found).collect())
+        hits.into_iter().map(|(_, found)| found).collect()
     }
 
     /// Article Search: where `query` is in the Article of the Bookmark `id`,

@@ -9,3 +9,5 @@ publish.workspace = true
 [dependencies]
 # Front matter, Item IDs, the clock and the random generator.
 pkm-base = { path = "../base" }
+# Text search's matching.
+pkm-search = { path = "../search" }
