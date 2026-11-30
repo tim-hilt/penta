@@ -1,5 +1,4 @@
 import {
-  Closing,
   type Direction,
   type FilterSortKey,
   TaskQuickAdd,
@@ -28,11 +27,9 @@ export interface ListedTask {
   parentTitle: string | undefined;
   /** How many of its direct Subtasks are still Open. */
   openSubtasks: number;
-  /** Closed as Done, the Close still pending. */
-  done: boolean;
-  /** Whether any Task it's Blocked by is Open. */
+  /** Whether it's Blocked by any Task. */
   blocked: boolean;
-  /** The Tasks it's Blocked by, Open or Closed. */
+  /** The Open Tasks it's Blocked by. */
   blockedBy: Blocker[];
 }
 
@@ -63,14 +60,16 @@ export interface Tag {
   relevance: number;
 }
 
-/** A Task another Task is Blocked by; a `closed` one no longer blocks. */
+/** An Open Task another Task is Blocked by. */
 export interface Blocker {
   id: string;
   title: string;
-  closed: boolean;
 }
 
-/** The Close that can still be Reverted, for the toast. */
+/** How a Task is Closed; the toast tells which. */
+export type Closing = "done" | "rejected";
+
+/** A Close that can still be Reverted, for the toast. */
 export interface PendingClose {
   title: string;
   closing: Closing;
@@ -119,8 +118,8 @@ export interface TaskEdit {
 /**
  * The Tasks Context's state: the list being shown (the Filters or a Filter's Tasks),
  * from the core's store, which every change is saved from. Views follow
- * `onChange`. A Close is pending, and can be Reverted, until its toast has
- * been shown for `revertWindow` milliseconds, the next Close, or `commit`. A
+ * `onChange`. Closes are pending, and can be Reverted together, until
+ * `revertWindow` milliseconds after the last, or `commit`. A
  * port of the Swift `TasksModel`.
  */
 export class TasksModel {
@@ -132,8 +131,8 @@ export class TasksModel {
   onSaved: () => void = () => {};
   /** Called with a Tag before it is Deleted, for the other Contexts to Remove it from their Items first. */
   onTagDeleted: (tag: string) => void = () => {};
-  /** The Close the toast offers to Revert. */
-  pendingClose: PendingClose | undefined;
+  /** The Closes the toast offers to Revert, first made first. */
+  pendingCloses: PendingClose[] = [];
   /** The IDs of the Tasks of the edit view, the first opened first: each Blocker or Subtask opened is pushed. */
   private stack: string[] = [];
   /** Whether the Task on top was last saved with an empty Title, which keeps the stack as it is. */
@@ -248,10 +247,7 @@ export class TasksModel {
     return true;
   }
 
-  /**
-   * The direct Subtasks of the Open Task `id`, in Subtask order: Open, or Done and
-   * still Revertable; never Rejected.
-   */
+  /** The direct Subtasks of the Open Task `id`, in Subtask order. */
   subtasks(id: string): ListedTask[] {
     try {
       return this.listed(this.files.store.subtasks(id));
@@ -285,15 +281,15 @@ export class TasksModel {
   }
 
   /**
-   * Sync or another tab wrote or deleted Task files: reads them again. A
-   * pending Close, even one made meanwhile, is committed, as it can't outlive
-   * the store.
+   * Sync or another tab wrote or deleted Task files: reads them again. The
+   * pending Closes, even ones made meanwhile, are committed, as they can't
+   * outlive the store.
    */
   async syncDidChange(): Promise<void> {
     this.commit();
     await this.files.reload();
     clearTimeout(this.commitTimer);
-    this.pendingClose = undefined;
+    this.pendingCloses = [];
     this.reload();
     this.onChange();
   }
@@ -561,41 +557,41 @@ export class TasksModel {
   }
 
   /**
-   * Closes a Task, committing the previous Close first. Done leaves it in
-   * place, marked, Rejected removes it; either way nothing is saved until
-   * `commit`, which follows `revertWindow` later.
+   * Closes a Task with its Open Subtasks: they leave the lists and the edit
+   * view's stack at once, but nothing is saved until `commit`, `revertWindow`
+   * after the last Close.
    */
   close(task: ListedTask, closing: Closing): void {
-    clearTimeout(this.commitTimer);
     const closed = this.apply(() => {
-      this.pendingClose = undefined;
-      this.files.store.close(task.id, closing);
-      this.pendingClose = { title: task.title, closing };
+      this.files.store.close(task.id);
+      this.pendingCloses.push({ title: task.title, closing });
+      const open = new Set(this.openTasks().map((t) => t.id));
+      const stack = this.stack.filter((id) => open.has(id));
+      if (stack.length < this.stack.length) {
+        this.stack = stack;
+        this.titleMissing = false;
+      }
     });
-    if (closed) this.commitTimer = setTimeout(() => this.commit(), this.revertWindow);
+    if (!closed) return;
+    clearTimeout(this.commitTimer);
+    this.commitTimer = setTimeout(() => this.commit(), this.revertWindow);
   }
 
-  /** The circle of a Task: Done if it is Open, Reverts the Close if it is Done. */
-  toggleDone(task: ListedTask): void {
-    if (task.done) this.revert();
-    else this.close(task, Closing.Done);
-  }
-
-  /** Takes the pending Close back, as if it never happened. */
+  /** Takes every pending Close back, as if none happened. */
   revert(): void {
     clearTimeout(this.commitTimer);
     this.files.store.revert();
-    this.pendingClose = undefined;
+    this.pendingCloses = [];
     this.reload();
     this.onChange();
   }
 
-  /** Saves the pending Close, if any; a Done Task leaves the list. */
+  /** Saves the pending Closes. */
   commit(): void {
     clearTimeout(this.commitTimer);
-    if (!this.pendingClose) return;
+    if (this.pendingCloses.length === 0) return;
     this.apply(() => {
-      this.pendingClose = undefined;
+      this.pendingCloses = [];
       this.files.store.commit();
     });
   }
@@ -742,10 +738,9 @@ export class TasksModel {
         parent: row.parent ?? undefined,
         parentTitle: row.parentTitle ?? undefined,
         openSubtasks: row.openSubtasks,
-        done: row.done,
         blocked: row.blocked,
         blockedBy: row.blockedBy().map((b) => {
-          const blocker = { id: b.id, title: b.title, closed: b.closed };
+          const blocker = { id: b.id, title: b.title };
           b.free();
           return blocker;
         }),

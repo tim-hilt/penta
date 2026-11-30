@@ -546,7 +546,7 @@ impl Tasks {
             Document::parse(&self.files.read(&path)?).ok_or(io::ErrorKind::InvalidData)?;
         let before = file.render();
         change(&mut file);
-        // Not `shown`: a Task pending Rejected keeps its place, to be Reverted.
+        // Not `shown`: a pending Close keeps its place, to be Reverted.
         let nodes = self.load()?;
         let query = file.scalar("query").unwrap_or_default();
         let shown: HashMap<&str, &Node> = (matching(nodes.values().collect(), query).into_iter())
@@ -1363,12 +1363,12 @@ mod tests {
     }
 
     #[test]
-    fn a_task_pending_rejected_keeps_its_place_to_be_reverted() {
+    fn a_pending_close_keeps_its_place_to_be_reverted() {
         let (_, tasks, f, ids) = order_fixture();
         tasks
             .move_in_filter(&f.id, None, &ids[3], Some(&ids[0]))
             .unwrap();
-        tasks.close(&ids[3], crate::Closing::Rejected).unwrap();
+        tasks.close(&ids[3]).unwrap();
         assert_eq!(shown(&tasks, &f), ["a", "b", "c"]);
         tasks.edit_filter(&f.id, "Renamed", "@work", "").unwrap();
         tasks.revert();
@@ -1809,7 +1809,7 @@ mod tests {
             .into_iter()
             .find(|r| r.task.title == "xy");
         let xy = xy.unwrap().task.id;
-        tasks.close(&xy, crate::Closing::Rejected).unwrap();
+        tasks.close(&xy).unwrap();
         assert_eq!(
             grouped(&tasks, &f.id),
             [
@@ -2101,7 +2101,7 @@ mod tests {
         drag(&tasks, &f, Some("work"), "xy", Some("x"));
         drag(&tasks, &f, Some("private"), "xy", Some("y"));
         let xy = id_of(&tasks, "xy");
-        tasks.close(&xy, crate::Closing::Rejected).unwrap();
+        tasks.close(&xy).unwrap();
         tasks
             .edit_filter(&f.id, "Renamed", "*", "@work @private")
             .unwrap();

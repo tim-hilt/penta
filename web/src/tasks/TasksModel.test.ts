@@ -1,22 +1,13 @@
 import { readFileSync } from "node:fs";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import {
-  type Core,
-  Closing,
-  Direction,
-  FilterSortKey,
-  TaskQuickAdd,
-  loadCore,
-  sortKeys,
-} from "../core/Core";
+import { Direction, FilterSortKey, TaskQuickAdd, loadCore, sortKeys } from "../core/Core";
 import { MemoryStorage } from "../storage/MemoryStorage";
 import { TaskFiles } from "./TaskFiles";
 import { type ListedTask, TasksModel } from "./TasksModel";
 
 const generated = new URL("../../generated/", import.meta.url);
-let core: Core;
 beforeAll(async () => {
-  core = await loadCore(readFileSync(new URL("pkm_web_bg.wasm", generated)));
+  await loadCore(readFileSync(new URL("pkm_web_bg.wasm", generated)));
 });
 
 let storage: MemoryStorage;
@@ -365,29 +356,19 @@ describe("Done, Reject and Revert", () => {
     return again;
   };
 
-  it("keeps a Done Task in place, marked, with a toast", () => {
+  it("removes a Closed Task at once, with a toast", () => {
     model.add("a");
-    model.close(first(), Closing.Done);
-    expect(first()).toMatchObject({ title: "a", done: true });
-    expect(model.pendingClose).toEqual({ title: "a", closing: Closing.Done });
-  });
-
-  it("removes a Rejected Task at once", () => {
-    model.add("a");
-    model.close(first(), Closing.Rejected);
+    model.close(first(), "done");
     expect(titles()).toEqual([]);
-    expect(model.pendingClose).toEqual({
-      title: "a",
-      closing: Closing.Rejected,
-    });
+    expect(model.pendingCloses).toEqual([{ title: "a", closing: "done" }]);
   });
 
-  it("lets a Done Task leave once the toast goes away, and saves it", async () => {
+  it("saves a Close once the toast goes away", async () => {
     model.add("a");
-    model.close(first(), Closing.Done);
+    model.close(first(), "done");
     vi.advanceTimersByTime(5000);
     expect(titles()).toEqual([]);
-    expect(model.pendingClose).toBeUndefined();
+    expect(model.pendingCloses).toEqual([]);
     vi.useRealTimers();
     await model.saved();
     expect((await reopened()).tasks).toEqual([]);
@@ -395,37 +376,41 @@ describe("Done, Reject and Revert", () => {
 
   it("Reverts a Close, leaving no trace", async () => {
     model.add("a");
-    model.close(first(), Closing.Rejected);
+    model.close(first(), "rejected");
     model.revert();
-    expect(first()).toMatchObject({ title: "a", done: false });
-    expect(model.pendingClose).toBeUndefined();
+    expect(titles()).toEqual(["a"]);
+    expect(model.pendingCloses).toEqual([]);
     vi.advanceTimersByTime(10000);
     vi.useRealTimers();
     await model.saved();
     expect((await reopened()).tasks).toHaveLength(1);
   });
 
-  it("toggles a Done Task back with its circle", () => {
-    model.add("a");
-    model.toggleDone(first());
-    expect(first().done).toBe(true);
-    model.toggleDone(first());
-    expect(first().done).toBe(false);
-    expect(model.pendingClose).toBeUndefined();
+  it("piles Closes up, to Revert them together, and waits for the last", () => {
+    for (const title of ["a", "b", "c"]) model.add(title);
+    model.close(first(), "done");
+    vi.advanceTimersByTime(4000);
+    model.close(first(), "rejected");
+    vi.advanceTimersByTime(4000);
+    expect(titles()).toEqual(["c"]);
+    expect(model.pendingCloses.map((c) => c.closing)).toEqual(["done", "rejected"]);
+    model.revert();
+    expect(titles()).toEqual(["a", "b", "c"]);
   });
 
-  it("makes the previous Close final at once on a new one", () => {
+  it("takes a Closed Task off the edit view's stack", () => {
     model.add("a");
-    model.add("b");
-    model.close(model.tasks[0], Closing.Rejected);
-    model.close(model.tasks[0], Closing.Rejected);
-    expect(titles()).toEqual([]);
-    expect(model.pendingClose?.title).toBe("b");
+    model.addSubtask("sub", first());
+    const [a, sub] = model.tasks;
+    model.openLinked(sub.id);
+    model.open(a.id);
+    model.close(sub, "done");
+    expect([model.depth, model.editing?.id]).toEqual([1, a.id]);
   });
 
   it("commits a pending Close when asked, as when the page is hidden", async () => {
     model.add("a");
-    model.close(first(), Closing.Done);
+    model.close(first(), "done");
     model.commit();
     expect(titles()).toEqual([]);
     await model.saved();
@@ -436,7 +421,7 @@ describe("Done, Reject and Revert", () => {
     model.add("a");
     let changes = 0;
     model.onChange = () => changes++;
-    model.close(first(), Closing.Done);
+    model.close(first(), "done");
     vi.advanceTimersByTime(5000);
     expect(changes).toBe(2);
   });
@@ -457,7 +442,7 @@ describe("Subtasks", () => {
 
   it("shows both markers on a Task that is Parent and Subtask, and counts only Open Subtasks", () => {
     model.addSubtask("grandchild", model.tasks[1]);
-    model.close(model.tasks[2], Closing.Done);
+    model.close(model.tasks[2], "done");
     model.commit();
     expect(model.tasks.map((t) => t.title)).toEqual(["parent", "child"]);
     expect(model.tasks[1]).toMatchObject({
@@ -471,19 +456,14 @@ describe("Subtasks", () => {
   });
 
   it("Closes the Subtasks with a Parent, and Reverts them together", () => {
-    model.close(first(), Closing.Rejected);
+    model.close(first(), "rejected");
     expect(titles()).toEqual([]);
     model.revert();
     expect(titles()).toEqual(["parent", "child"]);
   });
 
-  it("drops a Closed Subtask from the list once the Close is committed", () => {
-    model.close(model.tasks[1], Closing.Done);
-    expect(model.tasks.map((t) => [t.title, t.done])).toEqual([
-      ["parent", false],
-      ["child", true],
-    ]);
-    model.commit();
+  it("drops a Closed Subtask from the list", () => {
+    model.close(model.tasks[1], "done");
     expect(titles()).toEqual(["parent"]);
   });
 });
@@ -552,7 +532,7 @@ describe("Blocked by", () => {
   it("marks a Task Blocked by another, listing the blocker", () => {
     expect(model.setBlockedBy(task("a"), [task("b").id])).toBe(true);
     expect(task("a").blocked).toBe(true);
-    expect(task("a").blockedBy).toEqual([{ id: task("b").id, title: "b", closed: false }]);
+    expect(task("a").blockedBy).toEqual([{ id: task("b").id, title: "b" }]);
   });
 
   it("removes a Blocked by", () => {
@@ -580,7 +560,7 @@ describe("Blocked by", () => {
 
   it("unblocks a Task once its blocker is Done", () => {
     model.setBlockedBy(task("a"), [task("b").id]);
-    model.close(task("b"), Closing.Done);
+    model.close(task("b"), "done");
     expect(task("a").blocked).toBe(false);
   });
 });
@@ -620,7 +600,7 @@ describe("opening a Task by its id", () => {
     model.add("Parent");
     model.addSubtask("Sub", first());
     const sub = model.tasks[1];
-    model.close(sub, Closing.Done);
+    model.close(sub, "done");
     model.commit();
     model.openLinked(sub.id);
     expect(model.editing).toBeUndefined();
@@ -666,7 +646,7 @@ describe("opening Blockers and Subtasks", () => {
   it("refuses a Closed Blocker", () => {
     const { mid, top } = chain();
     model.openLinked(top.id);
-    model.close(mid, Closing.Done);
+    model.close(mid, "done");
     model.commit();
     expect(model.open(mid.id)).toBe(false);
     expect(model.depth).toBe(1);
@@ -735,7 +715,7 @@ describe("Subtasks of a Task", () => {
     model.addSubtask("Gone", parent);
     model.close(
       model.tasks.find((t) => t.title === "Gone")!,
-      Closing.Rejected,
+      "rejected",
     );
     model.commit();
     expect(model.subtasks(parent.id).map((t) => t.title)).toEqual(["One", "Two"]);
@@ -764,20 +744,8 @@ describe("Subtasks of a Task", () => {
       model.addSubtask("Two", parent);
     });
 
-    it("keeps a Done Subtask, marked, but no longer counts it; Revert takes it back", () => {
-      model.close(model.subtasks(parent.id)[0], Closing.Done);
-      expect(model.subtasks(parent.id).map((t) => [t.title, t.done])).toEqual([
-        ["One", true],
-        ["Two", false],
-      ]);
-      expect(open()).toBe(1);
-      model.revert();
-      expect(model.subtasks(parent.id).map((t) => t.done)).toEqual([false, false]);
-      expect(open()).toBe(2);
-    });
-
-    it("drops a Rejected Subtask from the section and the counter", () => {
-      model.close(model.subtasks(parent.id)[0], Closing.Rejected);
+    it("drops a Closed Subtask from the section and the counter; Revert takes it back", () => {
+      model.close(model.subtasks(parent.id)[0], "done");
       expect(model.subtasks(parent.id).map((t) => t.title)).toEqual(["Two"]);
       expect(open()).toBe(1);
       model.revert();
@@ -858,10 +826,10 @@ describe("Sync", () => {
 
   it("keeps a pending Close", async () => {
     model.add("Now");
-    model.close(first(), Closing.Done);
+    model.close(first(), "done");
     await model.syncDidChange();
     expect(model.tasks).toEqual([]);
-    expect(model.pendingClose).toBeUndefined();
+    expect(model.pendingCloses).toEqual([]);
     await model.saved();
     expect(titles()).toEqual([]);
   });
@@ -870,9 +838,9 @@ describe("Sync", () => {
     model.add("Now");
     await model.saved();
     const syncing = model.syncDidChange();
-    model.close(first(), Closing.Rejected);
+    model.close(first(), "rejected");
     await syncing;
-    expect(model.pendingClose).toBeUndefined();
+    expect(model.pendingCloses).toEqual([]);
     expect(model.tasks).toEqual([]);
   });
 
@@ -1105,9 +1073,9 @@ describe("Filters", () => {
     model.add("Plain", { tags: ["work"] });
     expect(model.list).toEqual(list);
     expect(titles()).toEqual(["A", "Plain"]);
-    model.close(first(), Closing.Done);
-    expect(titles()).toEqual(["A", "Plain"]); // a pending Done stays, marked
-    expect(filter("Work").matches).toBe(2);
+    model.close(first(), "done");
+    expect(titles()).toEqual(["Plain"]);
+    expect(filter("Work").matches).toBe(1);
   });
 
   it("orders Tasks within a Filter only", () => {

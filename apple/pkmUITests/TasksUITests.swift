@@ -343,16 +343,16 @@ import XCTest
         XCTAssertTrue(UIPasteboard.general.hasImages)
     }
 
-    func testTheSheetsCircleMarksTheTaskDoneAndTheToastReverts() {
+    func testTheSheetsCircleClosesTheTaskAndTheToastRevertsIt() {
         app.staticTexts["Book the dentist"].tap()
         XCTAssertTrue(showsForm(of: "Book the dentist"))
 
         app.buttons["task-done"].tap()
         let revert = app.buttons["Revert"]
         XCTAssertTrue(revert.waitForExistence(timeout: 5))
-        XCTAssertEqual(app.buttons["task-done"].label, "Revert Done")
+        XCTAssertTrue(app.staticTexts["Book the dentist"].waitForNonExistence(timeout: 5))
         revert.tap()
-        XCTAssertEqual(app.buttons["task-done"].label, "Done")
+        XCTAssertTrue(app.staticTexts["Book the dentist"].waitForExistence(timeout: 5))
     }
 
     func testTheCloseButtonClosesTheSheetUnlessTheTitleIsEmpty() throws {

@@ -233,35 +233,39 @@ import Testing
         #expect(model.tasks.isEmpty)
     }
 
-    @Test func aDoneTaskStaysMarkedUntilCommittedThenLeavesAndStays() throws {
+    @Test func aClosedTaskLeavesAtOnceAndIsDeletedOnCommit() throws {
         let model = try openModel()
         model.add(title: "Buy milk")
-        model.toggleDone(model.tasks[0])
-        #expect(model.tasks.map(\.done) == [true])
-        #expect(model.pendingClose == .done)
+        model.close(model.tasks[0], as: .done)
+        #expect(model.tasks.isEmpty && model.pendingCloses == [.done])
         #expect(try openModel().tasks.map(\.title) == ["Buy milk"])  // nothing saved yet
         model.commit()
-        #expect(model.tasks.isEmpty && model.pendingClose == nil)
+        #expect(model.tasks.isEmpty && model.pendingCloses.isEmpty)
         #expect(try openModel().tasks.isEmpty)
     }
 
-    @Test func tappingTheFilledCircleReverts() throws {
+    @Test func closesPileUpAndRevertBringsThemAllBack() throws {
         let model = try openModel()
-        model.add(title: "Buy milk")
-        model.toggleDone(model.tasks[0])
-        model.toggleDone(model.tasks[0])
-        #expect(model.tasks.map(\.done) == [false] && model.pendingClose == nil)
+        for title in ["a", "b", "c"] { model.add(title: title) }
+        model.close(model.tasks[0], as: .done)
+        model.close(model.tasks[0], as: .rejected)
+        #expect(model.tasks.map(\.title) == ["c"] && model.pendingCloses == [.done, .rejected])
+        model.revert()
+        #expect(model.tasks.map(\.title) == ["a", "b", "c"] && model.pendingCloses.isEmpty)
         model.commit()
-        #expect(try openModel().tasks.map(\.title) == ["Buy milk"])
+        #expect(try openModel().tasks.count == 3)
     }
 
-    @Test func aRejectedTaskLeavesAtOnceAndRevertBringsItBack() throws {
+    @Test func closingTheTaskOfTheSheetTakesItOffTheStack() throws {
         let model = try openModel()
-        model.add(title: "Oops")
+        model.add(title: "a")
+        model.addSubtask(title: "sub", under: model.tasks[0])
+        model.startEditing(model.tasks[0])
+        model.open(id: model.tasks[1].id)
+        model.close(model.tasks[1], as: .done)
+        #expect(model.editing == [model.tasks[0].id])
         model.close(model.tasks[0], as: .rejected)
-        #expect(model.tasks.isEmpty && model.pendingClose == .rejected)
-        model.revert()
-        #expect(model.tasks.map(\.title) == ["Oops"])
+        #expect(model.editing.isEmpty)
     }
 
     @Test func aCloseIsCommittedWhenItsToastGoesAway() async throws {
@@ -273,7 +277,7 @@ import Testing
         model.add(title: "Gone")
         model.close(model.tasks[0], as: .rejected)
         try await Task.sleep(for: .milliseconds(300))
-        #expect(model.pendingClose == nil)
+        #expect(model.pendingCloses.isEmpty)
         #expect(try openModel().tasks.isEmpty)
     }
 
@@ -378,12 +382,12 @@ import Testing
         for title in ["a", "b"] { model.addSubtask(title: title, under: p) }
         model.addSubtask(title: "deep", under: model.subtasks(of: p.id)[0])
 
-        model.toggleDone(model.subtasks(of: p.id)[0])
-        #expect(model.subtasks(of: p.id).map(\.done) == [true, false])
+        model.close(model.subtasks(of: p.id)[0], as: .done)
+        #expect(model.subtasks(of: p.id).map(\.title) == ["b"])
         #expect(model.task(id: p.id)?.openSubtasks == 1)
 
-        model.toggleDone(model.subtasks(of: p.id)[0])
-        #expect(model.subtasks(of: p.id).map(\.done) == [false, false])
+        model.revert()
+        #expect(model.subtasks(of: p.id).map(\.title) == ["a", "b"])
         #expect(model.task(id: p.id)?.openSubtasks == 2)
 
         model.close(model.subtasks(of: p.id)[0], as: .rejected)
@@ -572,7 +576,7 @@ import Testing
         model.add(title: "Parent")
         model.addSubtask(title: "Child", under: model.tasks[0])
         model.addSubtask(title: "Grandchild", under: model.tasks[1])
-        model.toggleDone(model.tasks[2])
+        model.close(model.tasks[2], as: .done)
         model.commit()
         #expect(model.tasks.map(\.title) == ["Parent", "Child"])
         #expect(model.tasks[1].parentTitle == "Parent")
@@ -583,10 +587,10 @@ import Testing
         let model = try openModel()
         model.add(title: "Parent")
         model.addSubtask(title: "Child", under: model.tasks[0])
-        model.toggleDone(model.tasks[0])
-        #expect(model.tasks.map(\.done) == [true, true])
+        model.close(model.tasks[0], as: .done)
+        #expect(model.tasks.isEmpty)
         model.revert()
-        #expect(model.tasks.map(\.done) == [false, false])
+        #expect(model.tasks.map(\.title) == ["Parent", "Child"])
     }
 
     @Test func aClosedSubtaskLeavesTheList() throws {
@@ -697,7 +701,7 @@ import Testing
         #expect(model.setBlockedBy(model.tasks[0], to: [model.tasks[1].id]))
         #expect(model.tasks.map(\.blocked) == [true, false])
         #expect(model.tasks[0].blockedBy.map(\.title) == ["b"])
-        model.toggleDone(model.tasks[1])
+        model.close(model.tasks[1], as: .done)
         model.commit()
         #expect(model.tasks.map(\.blocked) == [false])
     }

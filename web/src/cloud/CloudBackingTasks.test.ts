@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { Closing, type Core, loadCore } from "../core/Core";
+import { type Core, loadCore } from "../core/Core";
 import { DrawingStore } from "../drawings/gallery/DrawingStore";
 import { MemoryStorage } from "../storage/MemoryStorage";
 import { TaskFiles } from "../tasks/TaskFiles";
@@ -107,7 +107,7 @@ describe("the Tasks folders", () => {
 
     const files = await TaskFiles.open(tablet.storage);
     const [row] = files.store.tasks();
-    files.store.close(row.id, Closing.Done);
+    files.store.close(row.id);
     row.free();
     files.store.commit();
     await files.save();

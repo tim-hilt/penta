@@ -1195,6 +1195,13 @@
         border-bottom: 1px solid var(--divider);
         -webkit-touch-callout: none;
       }
+      @media (prefers-reduced-motion: reduce) {
+        ::view-transition-group(*),
+        ::view-transition-old(*),
+        ::view-transition-new(*) {
+          animation: none;
+        }
+      }
       .task-row.drop-before {
         box-shadow: 0 -2px 0 var(--accent);
       }
@@ -1238,9 +1245,6 @@
       }
       .task-circle:disabled {
         cursor: default;
-      }
-      .task-circle.done {
-        background: radial-gradient(currentColor 45%, transparent 50%);
       }
       /* Priority colours, for Light and Dark mode (`color-scheme` is set by ChromeColors). */
       .priority-1 {
@@ -2178,9 +2182,6 @@
         display: flex;
         border-radius: 16px;
         background: var(--control-fill);
-      }
-      .tasks-chip-pair.closed .tasks-chip-title {
-        text-decoration: line-through;
       }
       .tasks-chip-title {
         display: inline-flex;

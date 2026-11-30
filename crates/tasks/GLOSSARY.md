@@ -53,7 +53,7 @@ Ending a Task for good as **Done** (finished) or **Rejected** (given up on, or n
 _Avoid_: Complete, check off, resolve, cancel, drop, delete
 
 **Revert**:
-Taking back a Close in the moment after it, as if it never happened.
+Taking back the Closes of the moment just past, together, as if they never happened. A Closed Task leaves the lists at once and comes back on Revert.
 _Avoid_: Undo, Reopen, restore
 
 ### Order

@@ -1,4 +1,4 @@
-import { Closing, rowPreview } from "../core/Core";
+import { rowPreview } from "../core/Core";
 import { make } from "../Dom";
 import type { RowMenuItem } from "./RowMenu";
 import { pickTagsDialog } from "./TagPicker";
@@ -12,7 +12,7 @@ const lockGlyph = `<svg viewBox="0 0 24 24" width="16" height="16" fill="current
 
 /**
  * The line of a Task as the list and the Subtasks section draw it: the circle
- * (Done, or Reverts the Done), the Title, Description, markers and Tags, and
+ * (Done), the Title, Description, markers and Tags, and
  * the Blocked lock. `open` is the button of the text, which `onOpen` follows;
  * `showsParent` is off where the Parent is obvious.
  */
@@ -24,9 +24,8 @@ export function taskLine(
 ): { line: HTMLElement; open: HTMLButtonElement } {
   const circle = make("button", `task-circle priority-${task.priority}`);
   circle.type = "button";
-  circle.classList.toggle("done", task.done);
-  circle.setAttribute("aria-label", task.done ? "Revert Done" : "Done");
-  circle.addEventListener("click", () => model.toggleDone(task));
+  circle.setAttribute("aria-label", "Done");
+  circle.addEventListener("click", () => model.close(task, "done"));
   const text = make("span", "task-text", [make("span", "task-title", titleNodes(task.title))]);
   const preview = rowPreview(task.description);
   if (preview) text.append(make("span", "task-description", titleNodes(preview)));
@@ -54,10 +53,9 @@ export function taskLine(
 /**
  * The row menu of a Task, as the list and the Subtasks section offer it: the
  * Priority palette, "Tags…" (a dialog that toggles one Tag), a divider,
- * Reject. None while its Done is pending: that is Reverted at its circle.
+ * Reject.
  */
 export function taskMenuItems(task: ListedTask, model: TasksModel): RowMenuItem[] {
-  if (task.done) return [];
   return [
     {
       choices: [1, 2, 3, 4].map((priority) => ({
@@ -77,7 +75,7 @@ export function taskMenuItems(task: ListedTask, model: TasksModel): RowMenuItem[
     },
     {
       label: "Reject",
-      run: () => model.close(task, Closing.Rejected),
+      run: () => model.close(task, "rejected"),
       danger: true,
       separated: true,
     },

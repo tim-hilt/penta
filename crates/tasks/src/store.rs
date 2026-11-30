@@ -31,33 +31,14 @@ const BLOCKED_BY: &str = "blocked-by";
 const CREATED: &str = "created";
 const SUBTASK_POSITION: &str = "subtask-position";
 
-/// How a Task is Closed.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Closing {
-    Done,
-    Rejected,
-}
-
-/// A Close not yet saved, which `revert` can still take back.
-#[derive(Debug, Clone)]
-struct Pending {
-    /// The Task and its Open Subtasks, which are Deleted with it.
-    ids: Vec<ItemId>,
-    /// Kept apart for the view while the toast shows (Done stays marked in
-    /// place, Rejected leaves at once); it changes nothing once committed.
-    closing: Closing,
-}
-
 /// A Task another Task is Blocked by.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Blocker {
     pub id: String,
     pub title: String,
-    /// Closed (a pending Done counts): it no longer blocks.
-    pub closed: bool,
 }
 
-/// An Open Task as the lists show it (a pending Done included).
+/// An Open Task as the lists show it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Task {
     pub id: String,
@@ -68,16 +49,13 @@ pub struct Task {
     pub description: String,
     /// Valid Tags, in the order they were added.
     pub tags: Vec<String>,
-    /// Closed as Done, but the Close is still pending: the list keeps the Task
-    /// in place, marked.
-    pub done: bool,
     /// The Parent's ID, if this is a Subtask.
     pub parent: Option<String>,
-    /// Whether any Task it's Blocked by is Open. Only listings fill this and
+    /// Whether it's Blocked by any Task. Only listings fill this and
     /// `blocked_by`; a Task a change returns has neither.
     pub blocked: bool,
-    /// The Tasks it's Blocked by, Open or Closed, in the order they were added;
-    /// one that is missing is left out.
+    /// The Open Tasks it's Blocked by, in the order they were added; a Closed
+    /// one, pending or Deleted, is left out.
     pub blocked_by: Vec<Blocker>,
 }
 
@@ -95,8 +73,7 @@ pub struct Row {
     pub task: Task,
     /// The Title of its Parent (whose ID is `task.parent`), if it is a Subtask.
     pub parent_title: Option<String>,
-    /// How many of its direct Subtasks are still Open; one with a pending
-    /// Done no longer counts.
+    /// How many of its direct Subtasks are still Open.
     pub open_subtasks: u32,
 }
 
@@ -184,8 +161,8 @@ impl std::error::Error for Error {}
 pub struct Tasks {
     files: Arc<dyn Files>,
     root: PathBuf,
-    /// The one Close that can still be reverted.
-    pending: Mutex<Option<Pending>>,
+    /// The Tasks Closed but not yet Deleted, which `revert` can still take back.
+    pending: Mutex<Vec<ItemId>>,
     tags: TagStore,
     /// Whole seconds of the last `created` given here.
     last_created: AtomicU64,
@@ -210,7 +187,7 @@ impl Tasks {
             tags: TagStore::beside(files.clone(), &root),
             files,
             root,
-            pending: Mutex::new(None),
+            pending: Mutex::default(),
             last_created: AtomicU64::new(0),
         }
     }
@@ -408,35 +385,31 @@ impl Tasks {
             .map(drop)
     }
 
-    /// Closes the Open Task `id` and its Open Subtasks as one pending change:
-    /// nothing is Deleted until `commit`, and `revert` leaves no trace. Done
-    /// and Rejected differ only in how the list shows the Task meanwhile. A
-    /// Close still pending is committed first. Fails with `NotFound` if there is no such Open Task.
-    pub fn close(&self, id: &str, closing: Closing) -> Result<(), Error> {
-        let id = ItemId::parse(id).ok_or(io::ErrorKind::NotFound)?;
-        self.commit()?;
-        let nodes = self.load()?;
-        nodes.get(id.as_str()).ok_or(io::ErrorKind::NotFound)?;
-        *self.pending() = Some(Pending {
-            ids: open_subtree(&nodes, id.as_str()),
-            closing,
-        });
+    /// Closes the Open Task `id` and its Open Subtasks, Done or Rejected
+    /// alike: they leave the lists at once, but nothing is Deleted until
+    /// `commit`, and `revert` leaves no trace. Closes pile up until either.
+    /// Fails with `NotFound` if there is no such Open Task.
+    pub fn close(&self, id: &str) -> Result<(), Error> {
+        let nodes = self.shown()?;
+        nodes.get(id).ok_or(io::ErrorKind::NotFound)?;
+        self.pending().extend(open_subtree(&nodes, id));
         Ok(())
     }
 
-    /// Drops the pending Close, if any, as if it never happened.
+    /// Drops the pending Closes, as if they never happened.
     pub fn revert(&self) {
-        self.pending().take();
+        self.pending().clear();
     }
 
-    /// Deletes the files of the pending Close, if any: the Task and its Open
+    /// Deletes the files of the pending Closes: the Tasks and their Open
     /// Subtasks, and their Images no other Task shows. One Deleted meanwhile,
     /// e.g. by Sync, is already as wanted; where another Device edited one
     /// meanwhile, the Delete wins on Sync (ADR-0020).
     pub fn commit(&self) -> Result<(), Error> {
-        let Some(Pending { ids, .. }) = self.pending().take() else {
+        let ids = std::mem::take(&mut *self.pending());
+        if ids.is_empty() {
             return Ok(());
-        };
+        }
         let images: Vec<String> = (ids.iter())
             .filter_map(|id| read_node(self.files.as_ref(), &self.path(id)))
             .flat_map(|(node, _)| image_targets(&node.task.description))
@@ -450,7 +423,7 @@ impl Tasks {
         Ok(self.release_images(&images)?)
     }
 
-    fn pending(&self) -> MutexGuard<'_, Option<Pending>> {
+    fn pending(&self) -> MutexGuard<'_, Vec<ItemId>> {
         self.pending.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
@@ -510,8 +483,7 @@ impl Tasks {
         let mut rows = self.rows()?;
         rows.retain(|row| {
             let candidate = &row.task;
-            !candidate.done
-                && !task.blocked_by.contains(&candidate.id)
+            !task.blocked_by.contains(&candidate.id)
                 && blocker_refusal(&nodes, id, &candidate.id).is_none()
         });
         Ok(rows)
@@ -646,8 +618,8 @@ impl Tasks {
     }
 
     /// Every Open Task, Subtasks included, as one flat list in the order
-    /// created, the Subtasks of one Parent in their Subtask order. A pending
-    /// Done shows marked, a pending Rejected not at all. Structure Sync left
+    /// created, the Subtasks of one Parent in their Subtask order; a pending
+    /// Close is gone already. Structure Sync left
     /// broken is repaired here, not in the files.
     pub fn rows(&self) -> io::Result<Vec<Row>> {
         let nodes = self.shown()?;
@@ -658,29 +630,19 @@ impl Tasks {
     }
 
     /// The direct Subtasks of the Open Task `parent`, as
-    /// `rows` shows them: Open or pending Done, never Rejected, in their
+    /// `rows` shows them, in their
     /// Subtask order. Empty for a Task that has none or isn't there.
     pub fn subtasks(&self, parent: &str) -> io::Result<Vec<Row>> {
         let nodes = self.shown()?;
         Ok(rows_of(&nodes, subtask_order(&nodes, parent)))
     }
 
-    /// Every Task as the lists show it: repaired, with the pending Close
-    /// applied (a pending Done marked, a pending Rejected gone) and Blockers
-    /// resolved.
+    /// Every Task as the lists show it: repaired, without the pending Closes,
+    /// and Blockers resolved.
     fn shown(&self) -> io::Result<Nodes> {
         let mut nodes = self.load()?;
-        if let Some(Pending { ids, closing, .. }) = self.pending().clone() {
-            for id in ids {
-                match closing {
-                    Closing::Rejected => drop(nodes.remove(id.as_str())),
-                    Closing::Done => {
-                        if let Some(node) = nodes.get_mut(id.as_str()) {
-                            node.task.done = true;
-                        }
-                    }
-                }
-            }
+        for id in self.pending().iter() {
+            nodes.remove(id.as_str());
         }
         resolve_blockers(&mut nodes);
         Ok(nodes)
@@ -766,7 +728,6 @@ fn node_of(file: &Document) -> Option<Node> {
             .unwrap_or(DEFAULT_PRIORITY),
         description: file.body.trim().to_owned(),
         tags,
-        done: false,
         parent: file
             .scalar("parent")
             .filter(|p| !p.is_empty())
@@ -832,7 +793,6 @@ fn resolve_blockers(nodes: &mut Nodes) {
             let blocker = Blocker {
                 id: n.task.id.clone(),
                 title: n.task.title.clone(),
-                closed: n.task.done,
             };
             (blocker.id.clone(), blocker)
         })
@@ -843,7 +803,7 @@ fn resolve_blockers(nodes: &mut Nodes) {
             .iter()
             .filter_map(|id| known.get(id).cloned())
             .collect();
-        node.task.blocked = node.task.blocked_by.iter().any(|b| !b.closed);
+        node.task.blocked = !node.task.blocked_by.is_empty();
     }
 }
 
@@ -1025,10 +985,10 @@ fn compare_positions(a: f64, b: f64) -> Ordering {
 }
 
 /// What a Parent's marker shows, by Parent ID: how many of its direct
-/// Subtasks are still Open (a pending Done is no longer).
+/// Subtasks are still Open.
 fn open_subtask_counts(nodes: &Nodes) -> HashMap<&str, u32> {
     let mut counts = HashMap::new();
-    for node in nodes.values().filter(|n| !n.task.done) {
+    for node in nodes.values() {
         if let Some(parent) = node.task.parent.as_deref() {
             *counts.entry(parent).or_default() += 1;
         }
@@ -1656,23 +1616,10 @@ mod tests {
     }
 
     #[test]
-    fn a_pending_done_task_stays_in_place_marked_done() {
+    fn a_pending_close_is_left_out() {
         let dir = Scratch::new();
         let (tasks, task) = closing_fixture(&dir);
-        tasks.close(&task.id, Closing::Done).unwrap();
-        let listed = list_of(&tasks);
-        assert_eq!(
-            listed.iter().map(|t| t.done).collect::<Vec<_>>(),
-            [false, true]
-        );
-        assert_eq!(listed[1].id, task.id);
-    }
-
-    #[test]
-    fn a_pending_rejected_task_is_left_out() {
-        let dir = Scratch::new();
-        let (tasks, task) = closing_fixture(&dir);
-        tasks.close(&task.id, Closing::Rejected).unwrap();
+        tasks.close(&task.id).unwrap();
         assert_eq!(titles(&tasks), ["other"]);
     }
 
@@ -1681,11 +1628,10 @@ mod tests {
         let dir = Scratch::new();
         let (tasks, task) = closing_fixture(&dir);
         let before = file_of(&dir, &task);
-        tasks.close(&task.id, Closing::Done).unwrap();
+        tasks.close(&task.id).unwrap();
         tasks.revert();
         tasks.commit().unwrap();
         assert_eq!(list_of(&tasks).len(), 2);
-        assert!(list_of(&tasks).iter().all(|t| !t.done));
         assert_eq!(file_of(&dir, &task), before);
     }
 
@@ -1694,21 +1640,19 @@ mod tests {
         let dir = Scratch::new();
         let (tasks, task) = closing_fixture(&dir);
         let before = file_of(&dir, &task);
-        tasks.close(&task.id, Closing::Done).unwrap();
+        tasks.close(&task.id).unwrap();
         assert_eq!(file_of(&dir, &task), before);
     }
 
     #[test]
-    fn done_and_rejected_both_delete_the_file_on_commit() {
-        for closing in [Closing::Done, Closing::Rejected] {
-            let dir = Scratch::new();
-            let (tasks, task) = closing_fixture(&dir);
-            tasks.close(&task.id, closing).unwrap();
-            tasks.commit().unwrap();
-            assert!(!dir.0.join(format!("{}.md", task.id)).exists());
-            assert_eq!(titles(&dir.store()), ["other"]);
-            tasks.commit().unwrap(); // nothing pending: nothing to do
-        }
+    fn a_close_deletes_the_file_on_commit() {
+        let dir = Scratch::new();
+        let (tasks, task) = closing_fixture(&dir);
+        tasks.close(&task.id).unwrap();
+        tasks.commit().unwrap();
+        assert!(!dir.0.join(format!("{}.md", task.id)).exists());
+        assert_eq!(titles(&dir.store()), ["other"]);
+        tasks.commit().unwrap(); // nothing pending: nothing to do
     }
 
     #[test]
@@ -1717,36 +1661,41 @@ mod tests {
         let (tasks, task) = closing_fixture(&dir);
         let other = list_of(&tasks).remove(0);
         let before = file_of(&dir, &other);
-        tasks.close(&task.id, Closing::Done).unwrap();
+        tasks.close(&task.id).unwrap();
         tasks.commit().unwrap();
         assert_eq!(file_of(&dir, &other), before);
     }
 
     #[test]
-    fn a_new_close_commits_the_previous_one_first() {
+    fn closes_pile_up_until_reverted_or_committed_together() {
         let dir = Scratch::new();
         let tasks = dir.store();
         let first = tasks.create("first", 4, &[]).unwrap();
         let second = tasks.create("second", 4, &[]).unwrap();
-        tasks.close(&first.id, Closing::Done).unwrap();
-        tasks.close(&second.id, Closing::Rejected).unwrap();
-        assert!(!dir.0.join(format!("{}.md", first.id)).exists());
-        assert!(dir.0.join(format!("{}.md", second.id)).exists());
+        tasks.create("third", 4, &[]).unwrap();
+        tasks.close(&first.id).unwrap();
+        tasks.close(&second.id).unwrap();
+        assert!(tasks.close(&first.id).is_err()); // pending: no longer Open
+        assert_eq!(titles(&tasks), ["third"]);
         tasks.revert();
-        assert_eq!(titles(&tasks), ["second"]);
+        assert_eq!(titles(&tasks), ["first", "second", "third"]);
+        tasks.close(&first.id).unwrap();
+        tasks.close(&second.id).unwrap();
+        tasks.commit().unwrap();
+        assert_eq!(titles(&dir.store()), ["third"]);
     }
 
     #[test]
     fn closing_an_unknown_task_fails() {
         let dir = Scratch::new();
-        assert!(dir.store().close("aaaaaaaaaaaa", Closing::Done).is_err());
+        assert!(dir.store().close("aaaaaaaaaaaa").is_err());
     }
 
     #[test]
     fn a_pending_close_deletes_the_file_whatever_was_edited_meanwhile() {
         let dir = Scratch::new();
         let (tasks, task) = closing_fixture(&dir);
-        tasks.close(&task.id, Closing::Done).unwrap();
+        tasks.close(&task.id).unwrap();
         tasks.edit(&task.id, "Renamed", "", 1, &[]).unwrap();
         tasks.commit().unwrap();
         assert!(!dir.0.join(format!("{}.md", task.id)).exists());
@@ -1760,7 +1709,7 @@ mod tests {
         let waiting = tasks.create("waiting", 4, &[]).unwrap();
         tasks.add_blocker(&waiting.id, &blocker.id).unwrap();
         assert!(list_of(&tasks)[1].blocked);
-        tasks.close(&blocker.id, Closing::Rejected).unwrap();
+        tasks.close(&blocker.id).unwrap();
         tasks.commit().unwrap();
         let rows = tasks.rows().unwrap();
         assert!(!rows[0].task.blocked && rows[0].task.blocked_by.is_empty());
@@ -1842,13 +1791,13 @@ mod tests {
         let child = subtask(&tasks, &parent, "c");
         let grandchild = subtask(&tasks, &child, "g");
         let before = file_of(&dir, &child);
-        tasks.close(&parent.id, Closing::Done).unwrap();
-        assert!(list_of(&tasks).iter().all(|t| t.done));
+        tasks.close(&parent.id).unwrap();
+        assert!(list_of(&tasks).is_empty());
         tasks.revert();
         tasks.commit().unwrap();
         assert_eq!(file_of(&dir, &child), before);
 
-        tasks.close(&parent.id, Closing::Rejected).unwrap();
+        tasks.close(&parent.id).unwrap();
         assert!(list_of(&tasks).is_empty());
         tasks.commit().unwrap();
         for task in [&parent, &child, &grandchild] {
@@ -1863,12 +1812,12 @@ mod tests {
         let parent = tasks.create("p", 4, &[]).unwrap();
         let open = subtask(&tasks, &parent, "open");
         let gone = subtask(&tasks, &parent, "gone");
-        tasks.close(&gone.id, Closing::Rejected).unwrap();
+        tasks.close(&gone.id).unwrap();
         assert_eq!(titles(&tasks), ["p", "open"]);
         tasks.commit().unwrap();
         assert_eq!(list_of(&tasks)[1].id, open.id);
         assert_eq!(titles(&tasks), ["p", "open"]);
-        tasks.close(&parent.id, Closing::Done).unwrap();
+        tasks.close(&parent.id).unwrap();
         tasks.commit().unwrap();
         assert!(list_of(&tasks).is_empty());
     }
@@ -1917,7 +1866,7 @@ mod tests {
         let parent = tasks.create("p", 4, &[]).unwrap();
         let gone = subtask(&tasks, &parent, "gone");
         let kept = subtask(&tasks, &parent, "kept");
-        tasks.close(&parent.id, Closing::Done).unwrap();
+        tasks.close(&parent.id).unwrap();
         fs::remove_file(dir.0.join(format!("{}.md", gone.id))).unwrap();
         tasks.commit().unwrap();
         assert!(!dir.0.join(format!("{}.md", parent.id)).exists());
@@ -2154,7 +2103,6 @@ mod tests {
             [Blocker {
                 id: b.id.clone(),
                 title: "b".into(),
-                closed: false
             }]
         );
         assert!(!listed(&tasks, &b.id).blocked);
@@ -2180,15 +2128,15 @@ mod tests {
         let c = tasks.create("c", 4, &[]).unwrap();
         tasks.add_blocker(&a.id, &b.id).unwrap();
         tasks.add_blocker(&a.id, &c.id).unwrap();
-        tasks.close(&b.id, Closing::Done).unwrap();
+        tasks.close(&b.id).unwrap();
         assert!(listed(&tasks, &a.id).blocked);
         tasks.commit().unwrap();
         assert!(listed(&tasks, &a.id).blocked);
-        tasks.close(&c.id, Closing::Rejected).unwrap();
+        tasks.close(&c.id).unwrap();
         assert!(!listed(&tasks, &a.id).blocked);
         tasks.revert();
         assert!(listed(&tasks, &a.id).blocked);
-        tasks.close(&c.id, Closing::Done).unwrap();
+        tasks.close(&c.id).unwrap();
         tasks.commit().unwrap();
         let a = listed(&tasks, &a.id);
         assert!(!a.blocked);
@@ -2201,7 +2149,7 @@ mod tests {
         let tasks = dir.store();
         let (a, b) = two_tasks(&tasks);
         tasks.add_blocker(&a.id, &b.id).unwrap();
-        tasks.close(&a.id, Closing::Done).unwrap();
+        tasks.close(&a.id).unwrap();
         tasks.commit().unwrap();
         assert!(!dir.0.join(format!("{}.md", a.id)).exists());
     }
@@ -2261,7 +2209,7 @@ mod tests {
         let d = tasks.create("d", 4, &tag_names(&["backlog"])).unwrap();
         let e = tasks.create("e", 4, &[]).unwrap();
         let gone = tasks.create("gone", 4, &[]).unwrap();
-        tasks.close(&gone.id, Closing::Done).unwrap();
+        tasks.close(&gone.id).unwrap();
         tasks.commit().unwrap();
         tasks.add_blocker(&b.id, &a.id).unwrap(); // direct loop for a
         tasks.add_blocker(&c.id, &b.id).unwrap(); // longer loop for a
@@ -2379,20 +2327,17 @@ mod tests {
         let done = subtask(&tasks, &top, "done");
         let rejected = subtask(&tasks, &top, "rejected");
         tasks.create("other", 4, &tag_names(&["backlog"])).unwrap();
-        tasks.close(&rejected.id, Closing::Rejected).unwrap();
+        tasks.close(&rejected.id).unwrap();
         tasks.commit().unwrap();
-        tasks.close(&done.id, Closing::Done).unwrap();
+        tasks.close(&done.id).unwrap();
         let rows = tasks.subtasks(&top.id).unwrap();
         let shown: Vec<_> = rows
             .iter()
-            .map(|r| (r.task.title.as_str(), r.task.done, r.open_subtasks))
+            .map(|r| (r.task.title.as_str(), r.open_subtasks))
             .collect();
-        assert_eq!(
-            shown,
-            [("first", false, 1), ("second", false, 0), ("done", true, 0)]
-        );
+        assert_eq!(shown, [("first", 1), ("second", 0)]);
         assert_eq!(rows[1].task.id, second.id);
-        assert_eq!(rows[2].parent_title.as_deref(), Some("top"));
+        assert_eq!(rows[1].parent_title.as_deref(), Some("top"));
         assert!(tasks.subtasks(&second.id).unwrap().is_empty());
     }
 
@@ -2417,9 +2362,9 @@ mod tests {
         let done = subtask(&tasks, &parent, "done");
         let rejected = subtask(&tasks, &parent, "rejected");
         subtask(&tasks, &parent, "open");
-        tasks.close(&done.id, Closing::Done).unwrap();
+        tasks.close(&done.id).unwrap();
         tasks.commit().unwrap();
-        tasks.close(&rejected.id, Closing::Rejected).unwrap();
+        tasks.close(&rejected.id).unwrap();
         tasks.commit().unwrap();
         let rows = tasks.rows().unwrap();
         assert_eq!(rows[0].open_subtasks, 1);
@@ -2427,14 +2372,14 @@ mod tests {
     }
 
     #[test]
-    fn a_pending_done_subtask_stays_listed_but_is_no_longer_counted() {
+    fn a_pending_closed_subtask_is_no_longer_listed_or_counted() {
         let dir = Scratch::new();
         let tasks = dir.store();
         let parent = tasks.create("p", 4, &[]).unwrap();
         let child = subtask(&tasks, &parent, "c");
-        tasks.close(&child.id, Closing::Done).unwrap();
+        tasks.close(&child.id).unwrap();
         let rows = tasks.rows().unwrap();
-        assert!(rows[1].task.done);
+        assert_eq!(rows.len(), 1);
         assert_eq!(rows[0].open_subtasks, 0);
     }
 

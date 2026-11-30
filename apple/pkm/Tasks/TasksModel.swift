@@ -29,6 +29,11 @@ enum TasksList: Hashable {
     }
 }
 
+/// How a Task is Closed; the toast tells which.
+enum Closing {
+    case done, rejected
+}
+
 /// What the Filter sheet or its Delete confirmation is open for.
 enum FilterRequest: Identifiable {
     case new
@@ -153,15 +158,14 @@ final class TasksModel {
         groups(in: list).flatMap(\.tasks)
     }
 
-    /// The direct Subtasks of the Open Task `id`, in Subtask order: Open, or Done and still
-    /// Revertable; never Rejected.
+    /// The direct Subtasks of the Open Task `id`, in Subtask order.
     func subtasks(of id: String) -> [ListedTask] {
         _ = tasks  // reloads change it: views asking for Subtasks update with the list
         return (try? store.subtasks(parent: id)) ?? []
     }
 
-    /// The Close that can still be Reverted, for the toast.
-    private(set) var pendingClose: Closing?
+    /// The Closes that can still be Reverted, all at once, first made first; for the toast.
+    private(set) var pendingCloses: [Closing] = []
 
     /// The name of a list: a Filter's Title, or "Filters".
     func title(of list: TasksList) -> String {
@@ -178,7 +182,7 @@ final class TasksModel {
         set { list = newValue.last.map { .filter($0) } ?? .filters }
     }
 
-    /// A Close is saved once its toast has been shown for `revertWindow`. `defaults` holds the last
+    /// The Closes are saved once `revertWindow` has passed since the last. `defaults` holds the last
     /// list, which opens again unless it is a Filter that is gone; then the Filters list. `nil` remembers
     /// nothing.
     init(store: TaskStore, revertWindow: Duration = .seconds(5), defaults: UserDefaults? = nil) {
@@ -414,42 +418,37 @@ final class TasksModel {
         reload()
     }
 
-    /// Closes a Task, committing the previous Close first. Done leaves it in
-    /// place, marked, Rejected removes it; either way nothing is saved until
-    /// `commit`, which follows `revertWindow` later.
+    /// Closes a Task with its Open Subtasks: they leave the lists and the sheet's stack at once,
+    /// but nothing is saved until `commit`, `revertWindow` after the last Close.
     func close(_ task: ListedTask, as closing: Closing) {
-        commitTimer?.cancel()
-        guard (try? store.close(id: task.id, closing: closing)) != nil else {
-            pendingClose = nil
-            reload()
-            return
-        }
-        pendingClose = closing
+        guard (try? store.close(id: task.id)) != nil else { return reload() }
+        pendingCloses.append(closing)
         reload()
+        let open = Set(openTasks().map(\.id))
+        if editing.contains(where: { !open.contains($0) }) {
+            editing.removeAll { !open.contains($0) }
+            isLeavingBlocked = false
+        }
+        commitTimer?.cancel()
         commitTimer = Task { [revertWindow] in
             try? await Task.sleep(for: revertWindow)
             if !Task.isCancelled { commit() }
         }
     }
 
-    /// The circle of a Task: Done if it is Open, Reverts the Close if it is Done.
-    func toggleDone(_ task: ListedTask) {
-        if task.done { revert() } else { close(task, as: .done) }
-    }
-
-    /// Takes the pending Close back, as if it never happened.
+    /// Takes every pending Close back, as if none happened.
     func revert() {
         commitTimer?.cancel()
         store.revert()
-        pendingClose = nil
+        pendingCloses = []
         reload()
     }
 
-    /// Saves the pending Close, if any; a Done Task leaves the list.
+    /// Saves the pending Closes.
     func commit() {
         commitTimer?.cancel()
         try? store.commit()
-        pendingClose = nil
+        pendingCloses = []
         reload()
     }
 

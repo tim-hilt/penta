@@ -10,11 +10,6 @@ use std::sync::Arc;
 use wasm_bindgen::prelude::*;
 
 mirror_enum!(
-    /// How a Task is Closed.
-    Closing in pkm_tasks::Closing { Done, Rejected }
-);
-
-mirror_enum!(
     /// What a Sort orders by.
     FilterSortKey in pkm_tasks::FilterSortKey { Manual, Priority }
 );
@@ -33,12 +28,11 @@ pub fn sort_keys() -> Vec<FilterSortKey> {
         .collect()
 }
 
-/// A Task another Task is Blocked by; a `closed` one no longer blocks.
+/// An Open Task another Task is Blocked by.
 #[wasm_bindgen(getter_with_clone)]
 pub struct Blocker {
     pub id: String,
     pub title: String,
-    pub closed: bool,
 }
 
 /// A Filter: a Title and a Query, see `pkm_tasks::Filter`.
@@ -298,9 +292,7 @@ pub struct ListedTask {
     /// How many of its direct Subtasks are still Open.
     #[wasm_bindgen(js_name = openSubtasks)]
     pub open_subtasks: u32,
-    /// Closed as Done, the Close still pending.
-    pub done: bool,
-    /// Whether any Task it's Blocked by is Open.
+    /// Whether it's Blocked by any Task.
     pub blocked: bool,
     blocked_by: Vec<pkm_tasks::Blocker>,
     tags: Vec<TagEntry>,
@@ -313,7 +305,7 @@ impl ListedTask {
         self.tags.clone()
     }
 
-    /// The Tasks it's Blocked by, Open or Closed.
+    /// The Open Tasks it's Blocked by.
     #[wasm_bindgen(js_name = blockedBy)]
     pub fn blocked_by(&self) -> Vec<Blocker> {
         let blockers = self.blocked_by.iter();
@@ -321,7 +313,6 @@ impl ListedTask {
             .map(|b| Blocker {
                 id: b.id.clone(),
                 title: b.title.clone(),
-                closed: b.closed,
             })
             .collect()
     }
@@ -345,7 +336,6 @@ impl ListedTask {
             parent: t.parent,
             parent_title: row.parent_title,
             open_subtasks: row.open_subtasks,
-            done: t.done,
             blocked: t.blocked,
             blocked_by: t.blocked_by,
         }
@@ -479,18 +469,19 @@ impl TaskStore {
             .map_err(error)
     }
 
-    /// Closes a Task as a pending change, committing the previous one first.
-    /// Nothing is Deleted until `commit`; `revert` takes it back.
-    pub fn close(&self, id: &str, closing: Closing) -> Result<(), JsError> {
-        self.tasks.close(id, closing.into()).map_err(error)
+    /// Closes a Task as a pending change, beside those pending already. It
+    /// leaves the lists, but nothing is Deleted until `commit`; `revert` takes
+    /// every pending one back.
+    pub fn close(&self, id: &str) -> Result<(), JsError> {
+        self.tasks.close(id).map_err(error)
     }
 
-    /// Drops the pending Close, leaving no trace.
+    /// Drops the pending Closes, leaving no trace.
     pub fn revert(&self) {
         self.tasks.revert();
     }
 
-    /// Deletes the files of the pending Close, if any.
+    /// Deletes the files of the pending Closes.
     pub fn commit(&self) -> Result<(), JsError> {
         self.tasks.commit().map_err(error)
     }

@@ -74,8 +74,8 @@ private struct TaskSheets: ViewModifier {
     }
 }
 
-/// The Tasks of the list shown (`model.tasks`) as rows with their actions, and the toast of a
-/// pending Close. A row dragged onto another of its Group becomes its Subtask, between two it
+/// The Tasks of the list shown (`model.tasks`) as rows with their actions, and the toast of the
+/// pending Closes; a Task Closed or Reverted animates out or in. A row dragged onto another of its Group becomes its Subtask, between two it
 /// moves there, and below the rows or on a heading to the end of its Group (`RowDrop`).
 /// Not a `List`: there, a drag only reorders and never reaches a row's drop target.
 private struct TaskListView: View {
@@ -134,11 +134,11 @@ private struct TaskListView: View {
         }
         .safeAreaInset(edge: .bottom) {
             // While the edit sheet is open, its own toast shows instead.
-            if let pendingClose = model.pendingClose, model.editing.isEmpty {
-                ClosedToast(closing: pendingClose)
+            if !model.pendingCloses.isEmpty, model.editing.isEmpty {
+                ClosedToast(closings: model.pendingCloses)
             }
         }
-        .animation(.default, value: model.pendingClose)
+        .animation(.default, value: model.pendingCloses)
     }
 
     private func row(_ task: ListedTask, in tag: String?) -> some View {
@@ -227,7 +227,7 @@ private struct TaskListRow: View {
     @State private var height: CGFloat = 0
 
     var body: some View {
-        TaskRow(task: task, onCircle: { model.toggleDone(task) })
+        TaskRow(task: task, onCircle: { model.close(task, as: .done) })
             .padding(.vertical, RowMetrics.vertical)
             .padding(.horizontal, margin)
             .frame(minHeight: RowMetrics.minHeight)
@@ -363,16 +363,17 @@ private struct SortMenu: View {
     }
 }
 
-/// Tells that a Task was just Closed and offers to Revert it.
+/// Tells which Tasks were just Closed and offers to Revert them all.
 private struct ClosedToast: View {
     @Environment(TasksModel.self) private var model
-    let closing: Closing
+    let closings: [Closing]
 
     var body: some View {
         HStack {
-            switch closing {
-            case .done: Text("Task Done")
-            case .rejected: Text("Task Rejected")
+            switch closings {
+            case [.done]: Text("Task Done")
+            case [.rejected]: Text("Task Rejected")
+            default: Text("\(closings.count) Tasks Closed")
             }
             Spacer()
             Button("Revert") { model.revert() }
@@ -395,7 +396,7 @@ private func marker(_ text: Text, symbol: String) -> some View {
     .foregroundStyle(.secondary)
 }
 
-/// One Task: a circle, coloured by Priority and filled while Done, and beside
+/// One Task: a circle, coloured by Priority, that marks it Done, and beside
 /// it the Title, the Description faded on one line, and the Tags fainter still.
 /// A Parent shows how many of its Subtasks are Done, a Subtask its Parent's Title, before
 /// the Tags. A Blocked Task has a lock at the end. `onCircle` is a tap on the circle.
@@ -408,12 +409,12 @@ struct TaskRow: View {
     var body: some View {
         HStack(spacing: 12) {
             Button(action: onCircle) {
-                Image(systemName: task.done ? "circle.inset.filled" : "circle")
+                Image(systemName: "circle")
                     .font(.title2)
                     .foregroundStyle(task.priorityColor)
             }
             .buttonStyle(.plain)
-            .accessibilityLabel(task.done ? "Revert Done" : "Done")
+            .accessibilityLabel("Done")
             VStack(alignment: .leading, spacing: 2) {
                 Text(AttributedString(title: task.title))
                     .anchorPreference(key: TitleLeading.self, value: .leading) { $0 }
@@ -466,8 +467,7 @@ struct TitleLeading: PreferenceKey {
 extension View {
     /// The quick actions of a Task row: its context menu (long press, right click: the Priority
     /// palette, "Tags…", a divider, then Reject), a trailing swipe that Rejects and, on iPhone and
-    /// iPad, a leading swipe that opens the same Tag picker. A pending Done (reverted at its
-    /// circle) has none.
+    /// iPad, a leading swipe that opens the same Tag picker.
     func taskQuickActions(_ task: ListedTask) -> some View {
         modifier(TaskQuickActions(task: task))
     }
@@ -481,49 +481,43 @@ private struct TaskQuickActions: ViewModifier {
     func body(content: Content) -> some View {
         content
             .swipeActions(edge: .trailing) {
-                if !task.done {
-                    Button("Reject", systemImage: "xmark.circle", role: .destructive) {
-                        model.close(task, as: .rejected)
-                    }
-                    .accessibilityLabel("Reject")
+                Button("Reject", systemImage: "xmark.circle", role: .destructive) {
+                    model.close(task, as: .rejected)
                 }
+                .accessibilityLabel("Reject")
             }
             #if os(iOS)
                 .swipeActions(edge: .leading, allowsFullSwipe: true) {
-                    if !task.done {
-                        Button("Tags", systemImage: "tag") { isPickingTags = true }.tint(.accentColor)
-                        .accessibilityLabel("Tags")
-                    }
+                    Button("Tags", systemImage: "tag") { isPickingTags = true }.tint(.accentColor)
+                    .accessibilityLabel("Tags")
                 }
             #endif
             .contextMenu {
-                if !task.done {
-                    // The palette applies a tap at once and closes the menu (it would stay open);
-                    // a row that moves does so animated. Menus ignore a symbol's foregroundStyle:
-                    // `tint` colours the circles.
-                    Picker(
-                        "Priority",
-                        selection: Binding(
-                            get: { task.priority },
-                            set: { priority in withAnimation { model.setPriority(task, to: priority) } })
-                    ) {
-                        ForEach(UInt8(1)...4, id: \.self) { priority in
-                            Label {
-                                Text(verbatim: "P\(priority)")
-                            } icon: {
-                                Image(systemName: "circle.fill")
-                            }
-                            .tint(ListedTask.color(ofPriority: priority))
-                            .tag(priority)
+                // The palette applies a tap at once and closes the menu (it would stay open);
+                // a row that moves does so animated. Menus ignore a symbol's foregroundStyle:
+                // `tint` colours the circles.
+                Picker(
+                    "Priority",
+                    selection: Binding(
+                        get: { task.priority },
+                        set: { priority in withAnimation { model.setPriority(task, to: priority) } })
+                ) {
+                    ForEach(UInt8(1)...4, id: \.self) { priority in
+                        Label {
+                            Text(verbatim: "P\(priority)")
+                        } icon: {
+                            Image(systemName: "circle.fill")
                         }
+                        .tint(ListedTask.color(ofPriority: priority))
+                        .tag(priority)
                     }
-                    .pickerStyle(.palette)
-                    .menuActionDismissBehavior(.enabled)
-                    Button("Tags…", systemImage: "tag") { isPickingTags = true }
-                    Divider()
-                    Button("Reject", systemImage: "xmark.circle", role: .destructive) {
-                        model.close(task, as: .rejected)
-                    }
+                }
+                .pickerStyle(.palette)
+                .menuActionDismissBehavior(.enabled)
+                Button("Tags…", systemImage: "tag") { isPickingTags = true }
+                Divider()
+                Button("Reject", systemImage: "xmark.circle", role: .destructive) {
+                    model.close(task, as: .rejected)
                 }
             }
             .sheet(isPresented: $isPickingTags) {
@@ -701,10 +695,10 @@ private struct EditTaskSheet: View {
                 #if os(iOS)
                     TagChoiceBar()
                 #endif
-                if let pendingClose = model.pendingClose { ClosedToast(closing: pendingClose) }
+                if !model.pendingCloses.isEmpty { ClosedToast(closings: model.pendingCloses) }
             }
         }
-        .animation(.default, value: model.pendingClose)
+        .animation(.default, value: model.pendingCloses)
         .interactiveDismissDisabled(model.isLeavingBlocked)
         // After the forms' last save, which their own onDisappear does.
         .onDisappear { Task { model.releaseImages() } }
@@ -757,9 +751,6 @@ private struct EditTaskForm: View {
 
     private var hasTitle: Bool { !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
-    /// The Task as last saved, for its Done state, which the toast Reverts.
-    private var saved: ListedTask { model.task(id: task.id) ?? task }
-
     /// What the typing pause waits on.
     private var text: [String] { [title, description] }
 
@@ -768,14 +759,14 @@ private struct EditTaskForm: View {
             Section {
                 HStack(alignment: .top, spacing: 12) {
                     Button {
-                        model.toggleDone(saved)
+                        model.close(task, as: .done)
                     } label: {
-                        Image(systemName: saved.done ? "circle.inset.filled" : "circle")
+                        Image(systemName: "circle")
                             .font(.title2)
                             .foregroundStyle(ListedTask.color(ofPriority: priority))
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel(saved.done ? "Revert Done" : "Done")
+                    .accessibilityLabel("Done")
                     .accessibilityIdentifier("task-done")
                     QuickAddField(
                         quickAdd: quickAdd, title: $title, revision: quickAddRevision, taskTags: tags,
@@ -819,26 +810,20 @@ private struct EditTaskForm: View {
             SubtasksSection(task: task, canOpen: hasTitle)
             Section("Blocked by") {
                 ForEach(blockedBy, id: \.id) { blocker in
-                    Group {
-                        if blocker.closed {
-                            Text(AttributedString(title: blocker.title)).strikethrough().foregroundStyle(.secondary)
-                        } else {
-                            NavigationLink(value: blocker.id) { Text(AttributedString(title: blocker.title)) }
-                                .disabled(!hasTitle)
+                    NavigationLink(value: blocker.id) { Text(AttributedString(title: blocker.title)) }
+                        .disabled(!hasTitle)
+                        .swipeActions(edge: .trailing) {
+                            Button("Remove", role: .destructive) {
+                                blockedBy.removeAll { $0.id == blocker.id }
+                                saveBlockedBy()
+                            }
                         }
-                    }
-                    .swipeActions(edge: .trailing) {
-                        Button("Remove", role: .destructive) {
-                            blockedBy.removeAll { $0.id == blocker.id }
-                            saveBlockedBy()
-                        }
-                    }
                 }
                 if !blockerCandidates.isEmpty {
                     Menu("Add Blocker") {
                         ForEach(blockerCandidates) { candidate in
                             Button {
-                                blockedBy.append(Blocker(id: candidate.id, title: candidate.title, closed: false))
+                                blockedBy.append(Blocker(id: candidate.id, title: candidate.title))
                                 saveBlockedBy()
                             } label: {
                                 Text(AttributedString(title: candidate.title))
@@ -872,7 +857,7 @@ private struct EditTaskForm: View {
                 ToolbarItem(placement: .primaryAction) {
                     Menu("More", systemImage: "ellipsis") {
                         Button("Reject", systemImage: "xmark.circle", role: .destructive) {
-                            model.close(saved, as: .rejected)
+                            model.close(task, as: .rejected)
                         }
                     }
                     .accessibilityIdentifier("task-more")

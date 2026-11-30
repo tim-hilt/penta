@@ -5,8 +5,8 @@ use std::sync::Mutex;
 
 use pkm_base::tags::{Entry as TagEntry, Suggestions as TagSuggestions, Tags};
 use pkm_tasks::{
-    Blocker, Closing, Direction, Error, Filter, FilterSort, FilterSortKey, QuickAdd, QuickShortcut,
-    Row, ShortcutMeaning, TagQuery, Task, Tasks,
+    Blocker, Direction, Error, Filter, FilterSort, FilterSortKey, QuickAdd, QuickShortcut, Row,
+    ShortcutMeaning, TagQuery, Task, Tasks,
 };
 
 /// Why a Task wasn't saved or the Tasks couldn't be read.
@@ -72,19 +72,11 @@ impl From<Error> for TasksError {
     }
 }
 
-/// How a Task is Closed.
-#[uniffi::remote(Enum)]
-pub enum Closing {
-    Done,
-    Rejected,
-}
-
-/// A Task another Task is Blocked by; `closed` ones no longer block.
+/// An Open Task another Task is Blocked by.
 #[uniffi::remote(Record)]
 pub struct Blocker {
     pub id: String,
     pub title: String,
-    pub closed: bool,
 }
 
 /// Which end of a Sort key comes first.
@@ -198,8 +190,6 @@ pub struct ListedTask {
     pub description: String,
     /// In the order they were added, each with its Tag Color.
     pub tags: Vec<TagEntry>,
-    /// Closed as Done, the Close still pending: shown in place, marked.
-    pub done: bool,
     /// The Parent's ID, if it is a Subtask.
     pub parent: Option<String>,
     /// The Parent's Title, if it is a Subtask. Only listings fill this and
@@ -207,9 +197,9 @@ pub struct ListedTask {
     pub parent_title: Option<String>,
     /// How many of its direct Subtasks are still Open.
     pub open_subtasks: u32,
-    /// Whether any Task it's Blocked by is Open.
+    /// Whether it's Blocked by any Task.
     pub blocked: bool,
-    /// The Tasks it's Blocked by, Open or Closed.
+    /// The Open Tasks it's Blocked by.
     pub blocked_by: Vec<Blocker>,
 }
 
@@ -227,7 +217,6 @@ impl ListedTask {
             priority: t.priority,
             description: t.description,
             tags: tags.collect(),
-            done: t.done,
             parent: t.parent,
             parent_title: None,
             open_subtasks: 0,
@@ -411,18 +400,19 @@ impl TaskStore {
         Ok(self.listed(self.0.move_subtask(&id, before.as_deref())?))
     }
 
-    /// Closes a Task as a pending change, committing the previous one first.
-    /// Nothing is Deleted until `commit`; `revert` takes it back.
-    pub fn close(&self, id: String, closing: Closing) -> Result<(), TasksError> {
-        Ok(self.0.close(&id, closing)?)
+    /// Closes a Task as a pending change, beside those pending already. It
+    /// leaves the lists, but nothing is Deleted until `commit`; `revert` takes
+    /// every pending one back.
+    pub fn close(&self, id: String) -> Result<(), TasksError> {
+        Ok(self.0.close(&id)?)
     }
 
-    /// Drops the pending Close, leaving no trace.
+    /// Drops the pending Closes, leaving no trace.
     pub fn revert(&self) {
         self.0.revert();
     }
 
-    /// Deletes the files of the pending Close, if any.
+    /// Deletes the files of the pending Closes.
     pub fn commit(&self) -> Result<(), TasksError> {
         Ok(self.0.commit()?)
     }

@@ -1,13 +1,12 @@
 import { readFileSync } from "node:fs";
 import { beforeAll, describe, expect, it } from "vitest";
-import { type Core, Closing, loadCore } from "../core/Core";
+import { loadCore } from "../core/Core";
 import { MemoryStorage } from "../storage/MemoryStorage";
 import { TaskFiles } from "./TaskFiles";
 
 const generated = new URL("../../generated/", import.meta.url);
-let core: Core;
 beforeAll(async () => {
-  core = await loadCore(readFileSync(new URL("pkm_web_bg.wasm", generated)));
+  await loadCore(readFileSync(new URL("pkm_web_bg.wasm", generated)));
 });
 
 const titles = (files: TaskFiles) => {
@@ -41,7 +40,7 @@ describe("the Tasks in storage", () => {
     const reloading = files.reload();
     files.store.create("Made meanwhile", 4, []);
     void files.save();
-    files.store.close(closed.id, Closing.Done);
+    files.store.close(closed.id);
     await reloading;
 
     expect(titles(files)).toEqual(["Made meanwhile"]);

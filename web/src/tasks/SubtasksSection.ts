@@ -14,7 +14,7 @@ const chevronGlyph = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none
  * rows, then an "Add Subtask" button that turns into a focused Quick Add field:
  * Enter adds the Subtask at the end and empties the field, which keeps the focus;
  * Enter on an empty field, or blur, closes it. A click opens a Subtask via
- * `open`. A row's circle marks it Done or Reverts that; its menu (right click,
+ * `open`. A row's circle marks it Done; its menu (right click,
  * long press) is the list rows'; a mouse drags it to reorder among its
  * siblings. Starts unfolded; the fold is not saved; folding hides the button
  * too.

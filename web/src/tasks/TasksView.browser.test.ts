@@ -54,3 +54,29 @@ describe("the Tasks Context's Filters list", () => {
     view.element.remove();
   });
 });
+
+describe("the Tasks Context's toast", () => {
+  it("takes Closed rows away at once and Reverts them all together", async () => {
+    const model = new TasksModel(await TaskFiles.open(new MemoryStorage()));
+    model.addFilter("Work", "@work");
+    model.list = { kind: "filter", id: model.filters[0].id };
+    for (const title of ["a", "b", "c"]) model.add(title, { tags: ["work"] });
+    const view = new TasksView(model, { open: () => {}, back: () => {}, close: () => {} });
+    document.body.append(view.element);
+    const rows = () => [...view.element.querySelectorAll(".task-title")].map((t) => t.textContent);
+    const circle = () => view.element.querySelector<HTMLButtonElement>(".task-circle")!;
+    const toast = () => view.element.querySelector<HTMLElement>(".tasks-toast")!;
+
+    await userEvent.click(circle());
+    await vi.waitFor(() => expect(rows()).toEqual(["b", "c"]));
+    expect(toast().textContent).toContain("a done");
+    await userEvent.click(circle());
+    await vi.waitFor(() => expect(rows()).toEqual(["c"]));
+    expect(toast().textContent).toContain("2 Tasks closed");
+
+    await userEvent.click(toast().querySelector("button")!);
+    await vi.waitFor(() => expect(rows()).toEqual(["a", "b", "c"]));
+    expect(toast().hidden).toBe(true);
+    view.element.remove();
+  });
+});

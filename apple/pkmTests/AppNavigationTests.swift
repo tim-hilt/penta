@@ -198,7 +198,7 @@ extension AppNavigationTests {
         tasks.add(title: "Parent")
         _ = tasks.addSubtask(title: "Sub", under: tasks.tasks[0])
         let sub = tasks.tasks[1]
-        tasks.toggleDone(sub)
+        tasks.close(sub, as: .done)
         tasks.commit()
 
         links.follow(URL(string: "pkm://tasks/\(sub.id)")!)

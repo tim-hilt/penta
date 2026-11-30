@@ -61,7 +61,7 @@ impl Tasks {
 
 #[cfg(test)]
 mod tests {
-    use super::super::{Closing, tests::Scratch};
+    use super::super::tests::Scratch;
     use super::*;
 
     const PNG: &[u8] = b"\x89PNG\r\n\x1a\n rest";
@@ -170,7 +170,7 @@ mod tests {
         let (own, shared) = (tasks.add_image(PNG).unwrap(), tasks.add_image(PNG).unwrap());
         describe(&tasks, &task.id, &format!("![]({own})\n\n![]({shared})"));
         describe(&tasks, &other.id, &format!("![]({shared})"));
-        tasks.close(&task.id, Closing::Done).unwrap();
+        tasks.close(&task.id).unwrap();
         assert!(exists(&scratch, &own));
         tasks.commit().unwrap();
         assert!(!exists(&scratch, &own));
@@ -184,7 +184,7 @@ mod tests {
         let task = tasks.create("a", 4, &[]).unwrap();
         let image = tasks.add_image(PNG).unwrap();
         describe(&tasks, &task.id, &format!("![]({image})"));
-        tasks.close(&task.id, Closing::Rejected).unwrap();
+        tasks.close(&task.id).unwrap();
         tasks.revert();
         tasks.commit().unwrap();
         assert!(exists(&scratch, &image));

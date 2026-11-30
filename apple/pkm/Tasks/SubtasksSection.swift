@@ -3,7 +3,7 @@ import SwiftUI
 /// A Task's Subtasks in its edit form: a header with the Open Subtasks counter and a
 /// fold chevron, then the direct Subtasks as list rows. A tap opens a Subtask's form on top
 /// (the sheet's stack, as for a Blocker), unless `canOpen` is false (the Title on top is
-/// empty). The circle marks a Subtask Done or Reverts it, a swipe Rejects it, a drag reorders it
+/// empty). The circle marks a Subtask Done, a swipe Rejects it, a drag reorders it
 /// among its siblings. Ends with an "Add Subtask" row. Starts unfolded; the fold is not saved.
 struct SubtasksSection: View {
     @Environment(TasksModel.self) private var model
@@ -18,7 +18,7 @@ struct SubtasksSection: View {
         Section {
             if !isFolded {
                 ForEach(subtasks) { subtask in
-                    TaskRow(task: subtask, showsParent: false, onCircle: { model.toggleDone(subtask) })
+                    TaskRow(task: subtask, showsParent: false, onCircle: { model.close(subtask, as: .done) })
                         .contentShape(Rectangle())
                         .onTapGesture { if canOpen { model.open(id: subtask.id) } }
                         .taskQuickActions(subtask)

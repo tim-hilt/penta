@@ -56,6 +56,17 @@
         }
       }
     },
+    "%lld Tasks Closed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld Tasks Closed"
+          }
+        }
+      }
+    },
     "Actions": {
       "extractionState": "manual",
       "localizations": {
@@ -1845,17 +1856,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Revert"
-          }
-        }
-      }
-    },
-    "Revert Done": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Revert Done"
           }
         }
       }

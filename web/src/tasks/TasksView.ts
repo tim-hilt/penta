@@ -1,4 +1,4 @@
-import { Closing, Direction, FilterSortKey, sortKeys } from "../core/Core";
+import { Direction, FilterSortKey, sortKeys } from "../core/Core";
 import { button, make, onNewKey } from "../Dom";
 import { filterDialog } from "./FilterDialogs";
 import { filterMenuItems, filterRows } from "./FiltersList";
@@ -23,7 +23,8 @@ const plusGlyph = `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" s
  * The Tasks Context: the Filters and the Tasks they match as Todoist-style rows: a
  * circle coloured by Priority, the Title, the Description faded on one line
  * and the Tags fainter still. The circle marks the Task Done, and a toast
- * offers to Revert a Close, in the edit view while that is shown. A Parent
+ * offers to Revert the Closes, in the edit view while that is shown; rows a
+ * Close or Revert takes away or brings back animate. A Parent
  * shows how many of its Subtasks are Open, a Subtask its Parent's Title,
  * before the Tags; rows are dragged to reorder, or onto another to become its
  * Subtask. A row opens the edit view; its
@@ -47,6 +48,8 @@ export class TasksView {
   private readonly scroll: HTMLElement;
   private readonly filterDrag: RowDrag<Filter>;
   private readonly create = button("tasks-new", "", () => this.createNew());
+  /** How many Closes were pending, and which rows were shown, when last shown. */
+  private shown = { closes: 0, rows: "" };
   /** The edit view, while shown, and the Task it is of. */
   private editor: { dialog: HTMLDialogElement; task: string; refresh: () => void } | undefined;
 
@@ -79,8 +82,17 @@ export class TasksView {
     this.update();
   }
 
-  /** Shows the list as the model has it. */
+  /** Shows the list as the model has it; animated where a Close or Revert changed the rows. */
   update(): void {
+    const closes = this.model.pendingCloses.length;
+    const rows = this.model.tasks.map((task) => task.id).join();
+    const animate = closes !== this.shown.closes && rows !== this.shown.rows;
+    this.shown = { closes, rows };
+    if (animate && document.startViewTransition) document.startViewTransition(() => this.render());
+    else this.render();
+  }
+
+  private render(): void {
     const { model } = this;
     const { list } = model;
     this.menu.hide();
@@ -164,9 +176,9 @@ export class TasksView {
   /** The Tasks without a Group, then each Group's heading (its Tag in its Tag Color) and Tasks. */
   private taskList(): HTMLElement[] {
     const { model } = this;
-    return model.groups.flatMap(({ tag, color, tasks }) => {
+    return model.groups.flatMap(({ tag, color, tasks }, group) => {
       const drag = this.dragOf(tag);
-      const rows = tasks.map((task) => this.row(task, drag));
+      const rows = tasks.map((task) => this.row(task, drag, group));
       if (tag === undefined) return rows;
       const heading = make("li", "tasks-group-heading", [tagLabel(tag, color)]);
       heading.setAttribute("role", "heading");
@@ -214,14 +226,17 @@ export class TasksView {
     this.editor = { dialog, task: editing.id, refresh };
   }
 
-  /** Names the Task just Closed and offers to Revert it. */
+  /** Names the Tasks just Closed and offers to Revert them all. */
   private showToast(): void {
-    const { pendingClose } = this.model;
-    this.toast.hidden = pendingClose === undefined;
-    if (!pendingClose) return;
-    const verb = pendingClose.closing === Closing.Done ? "done" : "rejected";
+    const closes = this.model.pendingCloses;
+    this.toast.hidden = closes.length === 0;
+    if (closes.length === 0) return;
+    const text =
+      closes.length === 1
+        ? `${closes[0].title} ${closes[0].closing}`
+        : `${closes.length} Tasks closed`;
     this.toast.replaceChildren(
-      make("span", "tasks-toast-text", [`${pendingClose.title} ${verb}`]),
+      make("span", "tasks-toast-text", [text]),
       button("tasks-toast-revert", "Revert", () => this.model.revert()),
     );
   }
@@ -245,10 +260,12 @@ export class TasksView {
     return drag;
   }
 
-  private row(task: ListedTask, drag: RowDrag<ListedTask>): HTMLElement {
+  private row(task: ListedTask, drag: RowDrag<ListedTask>, group: number): HTMLElement {
     const { line, open } = taskLine(task, this.model, () => this.places.open(task.id));
     open.setAttribute("aria-haspopup", "menu");
     const row = make("li", "task-row", [line]);
+    // A name of its own, which a view transition moves it by.
+    row.style.viewTransitionName = `task-${group}-${task.id}`;
     this.menu.attach(row, () => taskMenuItems(task, this.model), open);
     drag.attachRow(row, task);
     return row;

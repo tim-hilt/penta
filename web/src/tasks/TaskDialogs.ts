@@ -372,7 +372,7 @@ class TagField {
 /**
  * The Tasks a Task is Blocked by: chips with a title button to open an Open
  * Blocker and a × to remove it, and a menu of the Open Tasks it could be
- * Blocked by to add. Closed blockers stay listed, struck through, with only the ×.
+ * Blocked by to add.
  */
 class BlockedByField {
   readonly element = make("fieldset", "tasks-blocked");
@@ -388,7 +388,7 @@ class BlockedByField {
     this.choose.setAttribute("aria-label", "Add Blocked by");
     this.choose.addEventListener("change", () => {
       const task = this.candidates.find((t) => t.id === this.choose.value);
-      if (task) this.chosen.push({ id: task.id, title: task.title, closed: false });
+      if (task) this.chosen.push({ id: task.id, title: task.title });
       this.show();
       this.changed();
     });
@@ -409,19 +409,11 @@ class BlockedByField {
           this.changed();
         });
         remove.setAttribute("aria-label", `Remove ${blocker.title}`);
-        const title = make(
-          blocker.closed ? "span" : "button",
-          "tasks-chip-title",
-          titleNodes(blocker.title),
-        );
-        if (title instanceof HTMLButtonElement) {
-          title.type = "button";
-          title.setAttribute("aria-label", `Open ${blocker.title}`);
-          title.addEventListener("click", () => this.open(blocker.id));
-        }
-        const chip = make("li", "tasks-chip-pair", [title, remove]);
-        chip.classList.toggle("closed", blocker.closed);
-        return chip;
+        const title = make("button", "tasks-chip-title", titleNodes(blocker.title));
+        title.type = "button";
+        title.setAttribute("aria-label", `Open ${blocker.title}`);
+        title.addEventListener("click", () => this.open(blocker.id));
+        return make("li", "tasks-chip-pair", [title, remove]);
       }),
     );
     const open = this.candidates.filter((t) => !this.chosen.some((b) => b.id === t.id));
