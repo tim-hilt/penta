@@ -7,14 +7,18 @@ Spec: .scratch/lighter-lists/spec.md
 
 **Blocked by:** 01 (Tasks benchmark)
 
-**Status:** ready-for-agent
+**Status:** in-review
 
-- [ ] Test double in the store's tests: a `Files` over `MemoryFiles` that counts reads per path
-- [ ] Listing twice reads each Task file once
-- [ ] An edit, a Tag change, or a Close and commit here shows in the next listing, and only the changed file is read again
-- [ ] A file rewritten, removed or added behind the store's back (as Sync does) shows its new state
-- [ ] Malformed and misnamed files stay out of the lists and aren't read again while unchanged
-- [ ] A Tag dropped from a replaced Tags file but still on a Task comes back
-- [ ] Existing store, Filter and Sync tests pass unchanged
-- [ ] Benchmark before/after numbers recorded under `## Comments` and on the performance benchmarks page
-- [ ] `make check` passes
+- [x] Test double in the store's tests: a `Files` over `MemoryFiles` that counts reads per path
+- [x] Listing twice reads each Task file once
+- [x] An edit, a Tag change, or a Close and commit here shows in the next listing, and only the changed file is read again
+- [x] A file rewritten, removed or added behind the store's back (as Sync does) shows its new state
+- [x] Malformed and misnamed files stay out of the lists and aren't read again while unchanged
+- [x] A Tag dropped from a replaced Tags file but still on a Task comes back
+- [x] Existing store, Filter and Sync tests pass unchanged
+- [x] Benchmark before/after numbers recorded under `## Comments` and on the performance benchmarks page
+- [x] `make check` passes
+
+## Comments
+
+Tasks screen after one edit, 1,000 Tasks on disk, `make bench` (best of 5, MacBook Air M1): **1.74 s before, 193 ms after**. `Tasks::load` keeps each file's parsed Task by file name and stamp.

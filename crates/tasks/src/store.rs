@@ -11,7 +11,7 @@ pub use filters::{Direction, Filter, FilterSort, FilterSortKey};
 
 use crate::query::QueryError;
 use pkm_base::clock::{iso8601, now_ms};
-use pkm_base::files::{DiskFiles, Files};
+use pkm_base::files::{DiskFiles, Files, Stamp};
 use pkm_base::front_matter::{Document, Value};
 use pkm_base::item_id::ItemId;
 use pkm_base::markdown::image_targets;
@@ -166,6 +166,8 @@ pub struct Tasks {
     /// The Tasks Closed but not yet Deleted, which `revert` can still take back.
     pending: Mutex<Vec<ItemId>>,
     tags: TagStore,
+    /// What `load` read from each file, by file name, with the stamp it had.
+    read: Mutex<HashMap<String, Read>>,
     /// Whole seconds of the last `created` given here.
     last_created: AtomicU64,
 }
@@ -190,6 +192,7 @@ impl Tasks {
             files,
             root,
             pending: Mutex::default(),
+            read: Mutex::default(),
             last_created: AtomicU64::new(0),
         }
     }
@@ -651,21 +654,33 @@ impl Tasks {
     }
 
     /// Every Task in the folder, repaired. Only `<id>.md` is the Task `id`: a
-    /// copy under another name (`<id> 1.md`) would shadow it.
+    /// copy under another name (`<id> 1.md`) would shadow it. A file is read
+    /// only when it is new or its stamp changed, whoever changed it; malformed
+    /// and misnamed ones are remembered as such.
     fn load(&self) -> io::Result<Nodes> {
+        let listed = self.files.list(&self.root)?;
+        let mut read = self.read.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut current = HashMap::with_capacity(listed.len());
+        for file in listed.into_iter().filter(|f| f.name.ends_with(".md")) {
+            let kept = match read.remove(&file.name) {
+                Some(kept) if kept.stamp == file.stamp => kept,
+                _ => Read {
+                    stamp: file.stamp,
+                    task: read_node(self.files.as_ref(), &self.root.join(&file.name)),
+                },
+            };
+            current.insert(file.name, kept);
+        }
+        // Files no longer listed are dropped with the old map.
+        *read = current;
+
         let mut read_tags = BTreeSet::new();
         let mut nodes = Nodes::new();
-        for listed in self.files.list(&self.root)? {
-            if !listed.name.ends_with(".md") {
-                continue;
-            }
-            let Some((node, tags)) = read_node(self.files.as_ref(), &self.root.join(&listed.name))
-            else {
-                continue;
-            };
-            read_tags.extend(tags);
-            nodes.insert(node.task.id.clone(), node);
+        for (node, tags) in read.values().filter_map(|r| r.task.as_ref()) {
+            read_tags.extend(tags.iter().cloned());
+            nodes.insert(node.task.id.clone(), node.clone());
         }
+        drop(read);
         self.tags.remember(read_tags)?;
         repair(&mut nodes);
         Ok(nodes)
@@ -707,6 +722,14 @@ pub(crate) struct Node {
 }
 
 type Nodes = HashMap<String, Node>;
+
+/// A Task file as `load` read it, valid for as long as the file keeps its stamp.
+#[derive(Debug)]
+struct Read {
+    stamp: Stamp,
+    /// The Task and the Tags the file carries; `None` if it is no Task.
+    task: Option<(Node, Vec<String>)>,
+}
 
 /// The Task in the file at `path`, if it is one and is named by its id, and
 /// the valid Tags the file carries.
@@ -2401,5 +2424,146 @@ mod tests {
         assert_eq!(changed.len(), 2, "{changed:?}"); // the Task and the Tags
         assert!(changed.contains(&PathBuf::from("Tags/tags.json")));
         assert!(changed.contains(&PathBuf::from(format!("Tasks/{}.md", task.id))));
+    }
+
+    /// `MemoryFiles` that counts the reads of each path.
+    #[derive(Debug, Default)]
+    struct CountingFiles {
+        inner: pkm_base::files::MemoryFiles,
+        reads: Mutex<HashMap<PathBuf, usize>>,
+    }
+
+    impl CountingFiles {
+        /// The reads since the last call, by path.
+        fn take_reads(&self) -> HashMap<PathBuf, usize> {
+            std::mem::take(&mut *self.reads.lock().unwrap())
+        }
+    }
+
+    impl Files for CountingFiles {
+        fn read_bytes(&self, path: &Path) -> io::Result<Vec<u8>> {
+            *self.reads.lock().unwrap().entry(path.into()).or_default() += 1;
+            self.inner.read_bytes(path)
+        }
+        fn write_bytes(&self, path: &Path, bytes: &[u8]) -> io::Result<()> {
+            self.inner.write_bytes(path, bytes)
+        }
+        fn exists(&self, path: &Path) -> bool {
+            self.inner.exists(path)
+        }
+        fn remove(&self, path: &Path) -> io::Result<()> {
+            self.inner.remove(path)
+        }
+        fn list(&self, folder: &Path) -> io::Result<Vec<pkm_base::files::Listed>> {
+            self.inner.list(folder)
+        }
+        fn list_folders(&self, folder: &Path) -> io::Result<Vec<String>> {
+            self.inner.list_folders(folder)
+        }
+        fn make_folder(&self, folder: &Path) -> io::Result<()> {
+            self.inner.make_folder(folder)
+        }
+        fn rename(&self, from: &Path, to: &Path) -> io::Result<()> {
+            self.inner.rename(from, to)
+        }
+        fn remove_folder(&self, folder: &Path) -> io::Result<()> {
+            self.inner.remove_folder(folder)
+        }
+    }
+
+    fn counted() -> (Arc<CountingFiles>, Tasks) {
+        let files = Arc::new(CountingFiles::default());
+        let tasks = Tasks::open_in(files.clone(), "Tasks");
+        (files, tasks)
+    }
+
+    fn task_path(task: &Task) -> PathBuf {
+        PathBuf::from(format!("Tasks/{}.md", task.id))
+    }
+
+    #[test]
+    fn listing_twice_reads_each_task_file_once() {
+        let (files, tasks) = counted();
+        let a = tasks.create("a", 4, &[]).unwrap();
+        let b = tasks.create("b", 4, &[]).unwrap();
+        files.take_reads();
+        tasks.rows().unwrap();
+        tasks.rows().unwrap();
+        let reads = files.take_reads();
+        assert_eq!(reads.get(&task_path(&a)), Some(&1));
+        assert_eq!(reads.get(&task_path(&b)), Some(&1));
+    }
+
+    #[test]
+    fn a_change_made_here_shows_and_rereads_only_that_file() {
+        let (files, tasks) = counted();
+        let a = tasks.create("a", 4, &[]).unwrap();
+        let b = tasks.create("b", 4, &[]).unwrap();
+        tasks.rows().unwrap();
+        tasks.edit(&a.id, "A", "", 1, &[]).unwrap();
+        tasks.add_tag(&a.id, "home").unwrap();
+        files.take_reads();
+        let rows = tasks.rows().unwrap();
+        let shown = rows.iter().find(|r| r.task.id == a.id).unwrap();
+        assert_eq!((shown.task.title.as_str(), shown.task.tags.len()), ("A", 1));
+        let reads = files.take_reads();
+        assert_eq!(reads.get(&task_path(&a)), Some(&1));
+        assert_eq!(reads.get(&task_path(&b)), None);
+
+        tasks.close(&b.id).unwrap();
+        tasks.commit().unwrap();
+        files.take_reads();
+        assert_eq!(titles(&tasks), ["A"]);
+        let reads = files.take_reads();
+        assert!(!reads.contains_key(&task_path(&a)), "{reads:?}");
+    }
+
+    #[test]
+    fn a_file_changed_behind_the_stores_back_shows() {
+        let (files, tasks) = counted();
+        let a = tasks.create("a", 4, &[]).unwrap();
+        let b = tasks.create("b", 4, &[]).unwrap();
+        tasks.rows().unwrap();
+        let text = files.inner.read(&task_path(&a)).unwrap();
+        files
+            .inner
+            .load(&task_path(&a), text.replace("title: a", "title: rewritten"));
+        files.inner.unload(&task_path(&b));
+        let c = "00000000-0000-0000-0000-00000000000c";
+        let added = text
+            .replace(a.id.as_str(), c)
+            .replace("title: a", "title: added");
+        files.inner.load(Path::new(&format!("Tasks/{c}.md")), added);
+        let mut shown = titles(&tasks);
+        shown.sort();
+        assert_eq!(shown, ["added", "rewritten"]);
+    }
+
+    #[test]
+    fn malformed_and_misnamed_files_stay_out_and_are_not_reread() {
+        let (files, tasks) = counted();
+        let a = tasks.create("a", 4, &[]).unwrap();
+        let text = files.inner.read(&task_path(&a)).unwrap();
+        files
+            .inner
+            .load(Path::new("Tasks/broken.md"), "no front matter".into());
+        files.inner.load(Path::new("Tasks/copy.md"), text);
+        assert_eq!(titles(&tasks), ["a"]);
+        files.take_reads();
+        assert_eq!(titles(&tasks), ["a"]);
+        assert!(files.take_reads().is_empty());
+    }
+
+    #[test]
+    fn a_tag_dropped_from_a_replaced_tags_file_comes_back() {
+        let (files, tasks) = counted();
+        let a = tasks.create("a", 4, &["home".to_owned()]).unwrap();
+        tasks.rows().unwrap();
+        files
+            .inner
+            .load(Path::new(Tags::FILE), Tags::default().render());
+        assert!(!tasks.tags().contains("home"));
+        tasks.rows().unwrap();
+        assert!(tasks.tags().contains("home"), "{a:?}");
     }
 }

@@ -26,7 +26,7 @@ Run everything from the repo root, on a Release build.
 | Target | How to measure |
 | --- | --- |
 | Open 1,000 Elements < 200 ms | `make bench`: loads `scene-1000` and builds its geometry through the `Editor`, best of 10. This is the core's share. For the end-to-end time on a device, open the Scene from the Gallery while recording with Instruments' *Time Profiler* and measure from the tap to the first Canvas frame. |
-| Tasks screen over 1,000 Tasks (no target yet; ticket `lighter-lists/02`) | `make bench`: after editing one Task, times the Filters with counts, the first Filter's Groups and the Subtasks of every row that has some, on disk, best of 5. |
+| Tasks screen over 1,000 Tasks (no target yet) | `make bench`: after editing one Task, times the Filters with counts, the first Filter's Groups and the Subtasks of every row that has some, on disk, best of 5. |
 | Download < 10 MB | `make ipa`, then check the size of `apple/build/pkm.ipa` (an unsigned iOS Release build, zipped). App Store thinning only makes it smaller. |
 | < 150 MB memory at 5,000 Elements | Paste the JSON of `scene-5000` into a new Drawing on the device, then pan, zoom and draw for 30 s while recording with Instruments' *Allocations* (or Xcode's memory gauge). Record the peak *Persistent* footprint. As a quick core-only check, run `/usr/bin/time -l` on the release `benchmarks` test binary and read *maximum resident set size*. |
 | 120 fps pan/zoom/draw at 5,000 Elements | On iPhone 15 Pro and iPad Pro 4th gen (both ProMotion), paste the JSON of `scene-5000` into a new Drawing, then pan, pinch-zoom and draw freedraw strokes for 30 s each while recording with Instruments' *Animation Hitches* template. Target: frame time ≤ 8.3 ms and no hitches. Simulators don't count. `make bench` also measures the core's share of one input event in `scene-5000` (a pinch step with one Element selected, and a mouse box-select step that grows the Selection to thousands of Elements), including the queries the client makes after each event; it fails above 8.3 ms. |
@@ -52,7 +52,7 @@ after.
 | Target | Result | Status |
 | --- | --- | --- |
 | Open 1,000 Elements < 200 ms | 4.4 ms (core: load + geometry, best of 10) | met (core); end-to-end on device not yet measured |
-| Tasks screen over 1,000 Tasks | 1.74 s (core, best of 5, before caching: 102 full folder reads; MacBook Air M1) | baseline |
+| Tasks screen over 1,000 Tasks | 193 ms (core, best of 5, MacBook Air M1; 1.74 s before the store kept the Task files it had read, ticket `lighter-lists/02`) | baseline |
 | Download < 10 MB | 1.2 MB `.ipa` (3.8 MB uncompressed `.app`), iOS Release | met |
 | < 150 MB memory at 5,000 Elements | 35 MB peak RSS (core only, both Scenes loaded with geometry); 110 MB footprint of the Mac app with `scene-5000` open | met (core, Mac); app on device not yet measured |
 | 120 fps pan/zoom/draw at 5,000 Elements | core's share of an input event: pinch step 2.2 ms, box-select step 4.4 ms (`make bench`); `geometry()` after a one-Element change 0.9 ms mean, 1.4 ms slowest (was 8.8 ms before the per-Element cache, issue 56) and, with all 5,000 selected, a move step 3.6 ms, a resize step 6 ms and a rotate step 5 ms, their first step (setting the gesture up) 7, 14 and 11 ms, undo 6-8 ms (issue 63) | pending device run; known misses filed |
