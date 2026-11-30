@@ -76,17 +76,17 @@ const theme = (name: string, light: [string, string], dark: [string, string]): T
 /** Excalidraw, then the provided Themes. */
 export const providedThemes: readonly Theme[] = [
   excalidraw,
-  theme("Butter", ["#fff8d6", "#3b3200"], ["#2b2610", "#f5ecc0"]),
-  theme("Amber", ["#ffe9c2", "#3d2600"], ["#2e2110", "#fbdfae"]),
-  theme("Mint", ["#dff5e8", "#0f3d28"], ["#10261c", "#c8ecd9"]),
-  theme("Peach", ["#ffe3d6", "#4a1f10"], ["#2e1a14", "#fbd5c3"]),
-  theme("Olive", ["#eceed3", "#2e3310"], ["#22250f", "#dfe3b8"]),
-  theme("Forest", ["#d5e8d9", "#12301b"], ["#0f2216", "#c1dfc8"]),
-  theme("Sky", ["#dcecfb", "#0f2f52"], ["#101d2c", "#c5def6"]),
-  theme("Aubergine", ["#eadcf0", "#3a1646"], ["#231128", "#e4c9ee"]),
-  theme("Gold", ["#f6e7b0", "#3d2e00"], ["#2a2208", "#f0de9c"]),
-  theme("Lime", ["#e6f6c4", "#263d05"], ["#1a2508", "#d9efab"]),
-  theme("Orchid", ["#f6dcef", "#4a1240"], ["#2a1226", "#f3cbe9"]),
+  theme("Butter", ["#e8de94", "#23505a"], ["#2b5f67", "#f4e66a"]),
+  theme("Amber", ["#eb9f66", "#14213d"], ["#14213d", "#fca311"]),
+  theme("Mint", ["#b3e6cb", "#1d2b2a"], ["#1f2428", "#7ee8b0"]),
+  theme("Peach", ["#f3c0af", "#3b2a4a"], ["#3b2a4a", "#ffb48a"]),
+  theme("Olive", ["#d7dca8", "#2f3e24"], ["#3a4a2f", "#f2e9c9"]),
+  theme("Forest", ["#f4efe3", "#2d4a3e"], ["#243b32", "#dad4c0"]),
+  theme("Sky", ["#bfe3ee", "#123f4a"], ["#17434a", "#c6dcde"]),
+  theme("Aubergine", ["#e0d0ee", "#34204a"], ["#31223e", "#e2d7d2"]),
+  theme("Gold", ["#d3bd5e", "#0a2a0a"], ["#002400", "#db9c00"]),
+  theme("Lime", ["#c5e88a", "#4f1a85"], ["#4b1a7c", "#b4e35a"]),
+  theme("Orchid", ["#e3b7e1", "#2a0a33"], ["#100017", "#d680d4"]),
 ];
 
 /** The destructive red of the chrome in Light and Dark mode, which no Theme changes. */

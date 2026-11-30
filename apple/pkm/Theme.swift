@@ -67,17 +67,17 @@ struct Theme: Identifiable, Equatable {
     /// Excalidraw, then the provided Themes.
     static let provided: [Theme] = [
         excalidraw,
-        provided("Butter", light: (0xFFF8D6, 0x3B3200), dark: (0x2B2610, 0xF5ECC0)),
-        provided("Amber", light: (0xFFE9C2, 0x3D2600), dark: (0x2E2110, 0xFBDFAE)),
-        provided("Mint", light: (0xDFF5E8, 0x0F3D28), dark: (0x10261C, 0xC8ECD9)),
-        provided("Peach", light: (0xFFE3D6, 0x4A1F10), dark: (0x2E1A14, 0xFBD5C3)),
-        provided("Olive", light: (0xECEED3, 0x2E3310), dark: (0x22250F, 0xDFE3B8)),
-        provided("Forest", light: (0xD5E8D9, 0x12301B), dark: (0x0F2216, 0xC1DFC8)),
-        provided("Sky", light: (0xDCECFB, 0x0F2F52), dark: (0x101D2C, 0xC5DEF6)),
-        provided("Aubergine", light: (0xEADCF0, 0x3A1646), dark: (0x231128, 0xE4C9EE)),
-        provided("Gold", light: (0xF6E7B0, 0x3D2E00), dark: (0x2A2208, 0xF0DE9C)),
-        provided("Lime", light: (0xE6F6C4, 0x263D05), dark: (0x1A2508, 0xD9EFAB)),
-        provided("Orchid", light: (0xF6DCEF, 0x4A1240), dark: (0x2A1226, 0xF3CBE9)),
+        provided("Butter", light: (0xE8DE94, 0x23505A), dark: (0x2B5F67, 0xF4E66A)),
+        provided("Amber", light: (0xEB9F66, 0x14213D), dark: (0x14213D, 0xFCA311)),
+        provided("Mint", light: (0xB3E6CB, 0x1D2B2A), dark: (0x1F2428, 0x7EE8B0)),
+        provided("Peach", light: (0xF3C0AF, 0x3B2A4A), dark: (0x3B2A4A, 0xFFB48A)),
+        provided("Olive", light: (0xD7DCA8, 0x2F3E24), dark: (0x3A4A2F, 0xF2E9C9)),
+        provided("Forest", light: (0xF4EFE3, 0x2D4A3E), dark: (0x243B32, 0xDAD4C0)),
+        provided("Sky", light: (0xBFE3EE, 0x123F4A), dark: (0x17434A, 0xC6DCDE)),
+        provided("Aubergine", light: (0xE0D0EE, 0x34204A), dark: (0x31223E, 0xE2D7D2)),
+        provided("Gold", light: (0xD3BD5E, 0x0A2A0A), dark: (0x002400, 0xDB9C00)),
+        provided("Lime", light: (0xC5E88A, 0x4F1A85), dark: (0x4B1A7C, 0xB4E35A)),
+        provided("Orchid", light: (0xE3B7E1, 0x2A0A33), dark: (0x100017, 0xD680D4)),
     ]
 
     private static func provided(_ name: String, light: (UInt32, UInt32), dark: (UInt32, UInt32)) -> Theme {

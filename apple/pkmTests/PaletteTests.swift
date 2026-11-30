@@ -39,23 +39,24 @@ import Testing
     @Test func aThemeColoursTheChromeFromItsTwoColoursInEachMode() {
         let butter = Palette(.named("butter"))
         #expect(butter.isThemed)
-        #expect(rgb(butter.page, dark: false) == [0xFF, 0xF8, 0xD6])
-        #expect(rgb(butter.island, dark: false) == [0xF3, 0xEC, 0xC9])
-        #expect(rgb(butter.island, dark: true) == [0x37, 0x32, 0x1B])
-        #expect(rgb(butter.secondary, dark: false) == [0x89, 0x81, 0x56])
+        #expect(rgb(butter.page, dark: false) == [0xE8, 0xDE, 0x94])
+        #expect(rgb(butter.page, dark: true) == [0x2B, 0x5F, 0x67])
+        #expect(rgb(butter.island, dark: false) == [0xDC, 0xD5, 0x91])
+        #expect(rgb(butter.island, dark: true) == [0x37, 0x67, 0x67])
+        #expect(rgb(butter.secondary, dark: false) == [0x72, 0x89, 0x71])
     }
 
     @Test func aThemesAccentIsItsTextAndOnTheAccentIsItsBackground() {
         let butter = Palette(.named("butter"))
-        #expect(rgb(butter.accent, dark: false) == [0x3B, 0x32, 0x00])
-        #expect(rgb(butter.accent, dark: true) == [0xF5, 0xEC, 0xC0])
-        #expect(rgb(butter.checkedGlyph, dark: true) == [0xF5, 0xEC, 0xC0])
+        #expect(rgb(butter.accent, dark: false) == [0x23, 0x50, 0x5A])
+        #expect(rgb(butter.accent, dark: true) == [0xF4, 0xE6, 0x6A])
+        #expect(rgb(butter.checkedGlyph, dark: true) == [0xF4, 0xE6, 0x6A])
     }
 
     @Test func aThemesTextSurfacesTakeItsTextSecondaryAndControlFill() {
         let colors = Palette(.named("butter")).textColors
-        #expect(rgb(colors.text, dark: false) == [0x3B, 0x32, 0x00])
-        #expect(rgb(colors.secondary, dark: false) == [0x89, 0x81, 0x56])
+        #expect(rgb(colors.text, dark: false) == [0x23, 0x50, 0x5A])
+        #expect(rgb(colors.secondary, dark: false) == [0x72, 0x89, 0x71])
         #expect(rgb(colors.fence, dark: true) == rgb(Palette(.named("butter")).controlFill, dark: true))
     }
 

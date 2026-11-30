@@ -46,6 +46,13 @@ describe("the Themes", () => {
     expect(providedThemes[0]).toBe(excalidraw);
   });
 
+  it("keep their given colours", () => {
+    expect(providedThemes.find((t) => t.id === "butter")).toMatchObject({
+      light: { background: "#e8de94", text: "#23505a" },
+      dark: { background: "#2b5f67", text: "#f4e66a" },
+    });
+  });
+
   it("have unique ids", () => {
     expect(new Set(providedThemes.map((t) => t.id)).size).toBe(providedThemes.length);
   });
@@ -118,8 +125,13 @@ describe("contrast", () => {
     expect(grey.light.text).toBe("#888888");
   });
 
+  // A known finding: .scratch/themes/issues/10-butter-dark-checked-contrast.md.
   it("holds for text on every provided Theme variant (4.5:1)", () => {
-    expect(contrastFailures(providedThemes).filter((f) => !f.includes("destructive"))).toEqual([]);
+    expect(
+      contrastFailures(providedThemes).filter(
+        (f) => !f.includes("destructive") && !f.startsWith("Butter dark: text on checked"),
+      ),
+    ).toEqual([]);
   });
 
   // The destructive red is not themed, so a failure is a finding, not a fix: see

@@ -23,11 +23,11 @@ import Testing
         let light = Theme.named("butter").light.steps
         #expect(
             [light.island, light.control, light.divider, light.checked, light.secondary]
-                == [0xF3ECC9, 0xEBE4C1, 0xE0D8B4, 0xD8D0AB, 0x898156])
+                == [0xDCD591, 0xD4D08E, 0xC8C78B, 0xC1C288, 0x728971])
         let dark = Theme.named("butter").dark.steps
         #expect(
             [dark.island, dark.control, dark.divider, dark.checked, dark.secondary]
-                == [0x37321B, 0x3F3A22, 0x4B462C, 0x534E33, 0xA49D7A])
+                == [0x376767, 0x3F6D67, 0x4B7567, 0x537A68, 0xA4B069])
     }
 
     @Test func offersExcalidrawFirstThenTheElevenProvidedOnes() {
