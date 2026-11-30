@@ -131,6 +131,20 @@ describe("Saving an Address", () => {
     expect(served.asked).toEqual([]);
   });
 
+  it("Saves an Address without asking, and opens one Saved already", async () => {
+    const first = await model.saveAddress("https://example.com/post");
+    if (first.kind !== "saved") throw new Error(first.kind);
+    expect(model.all.map((b) => [b.title, b.hasArticle, b.tags])).toEqual([["A Post", true, []]]);
+    served.asked.length = 0;
+    expect(await model.saveAddress("https://EXAMPLE.com/post#top")).toEqual({
+      kind: "existing",
+      bookmark: first.bookmark,
+    });
+    expect(served.asked).toEqual([]);
+    expect(await model.saveAddress("ftp://example.com/file")).toEqual({ kind: "invalid" });
+    expect(model.all).toHaveLength(1);
+  });
+
   it("refuses what is no web address", async () => {
     expect(await model.prepare("ftp://example.com/file")).toEqual({ kind: "invalid" });
   });

@@ -70,6 +70,19 @@ describe("opening and leaving", () => {
     expect(gallery.failure).toBeUndefined();
   });
 
+  it("creating a Drawing with a name opens it under that name, made distinct if taken", async () => {
+    const gallery = await start();
+    await gallery.createDrawing(" Roadmap ");
+    expect(gallery.open?.name).toBe("Roadmap");
+    await gallery.close();
+    await store.save(emptyDrawing(), "Plan");
+    await gallery.createDrawing("Plan");
+    expect(gallery.open?.name).toBe("Plan 2");
+    await gallery.close();
+    await gallery.createDrawing("  ");
+    expect(gallery.open?.name.startsWith("Untitled ")).toBe(true);
+  });
+
   it("going back saves the Drawing and lists it", async () => {
     const gallery = await start();
     await gallery.createDrawing();

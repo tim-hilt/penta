@@ -58,7 +58,8 @@ export class QuickAddField {
   /**
    * `taskTags` gives the Tags the Task has now, which the list doesn't suggest;
    * `submit` is what Return does while the list is closed, submitting the form
-   * if omitted; `blur` is called when the field loses focus.
+   * if omitted; `blur` is called when the field loses focus; `label` names the
+   * field (and is its placeholder), "Title" if omitted.
    */
   constructor(
     private readonly model: TasksModel,
@@ -67,6 +68,7 @@ export class QuickAddField {
       taskTags?: () => readonly string[];
       submit?: () => void;
       blur?: () => void;
+      label?: string;
     } = {},
   ) {
     this.taskTags = options.taskTags ?? (() => []);
@@ -74,9 +76,9 @@ export class QuickAddField {
     const editor = this.editor;
     editor.setAttribute("contenteditable", "plaintext-only");
     editor.setAttribute("role", "combobox");
-    editor.setAttribute("aria-label", "Title");
+    editor.setAttribute("aria-label", options.label ?? "Title");
     editor.setAttribute("aria-autocomplete", "list");
-    editor.dataset.placeholder = "Title";
+    editor.dataset.placeholder = options.label ?? "Title";
     // The email keyboard has "@" beside the space bar for Tags, without the `#` Quick Add doesn't use.
     editor.inputMode = "email";
     editor.autocapitalize = "sentences";
@@ -116,6 +118,11 @@ export class QuickAddField {
   /** Quick Add's Title (the text without Shortcuts). */
   get title(): string {
     return this.quickAdd.title();
+  }
+
+  /** Whether Tags are suggested now (its own list is open). */
+  get isSuggesting(): boolean {
+    return this.suggestions.length > 0;
   }
 
   /** Shows another Quick Add (which the caller owns, as the first) instead, e.g. after a commit. */

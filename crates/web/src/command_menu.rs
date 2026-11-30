@@ -6,18 +6,22 @@
 
 use crate::bookmarks::BookmarkStore;
 use crate::notes::NoteStore;
-use crate::tasks::TaskStore;
-use pkm_command_menu::{CommandMenu, Context, Drawing, Row, Search};
+use crate::tasks::{TaskQuickAdd, TaskStore};
+use pkm_command_menu::{Command, CommandMenu, Context, Drawing, Entry, Search};
 use wasm_bindgen::prelude::*;
 
-/// An Item found, see `pkm_command_menu::Row`.
+/// A row of the list: an Item found or a Command to run, see `pkm_command_menu::Entry`.
 #[wasm_bindgen(getter_with_clone)]
 pub struct CommandRow {
-    /// `tasks`, `notes`, `drawings` or `bookmarks`.
+    /// `item`, or the Command: `new-task`, `new-note`, `new-drawing`, `save-bookmark`, `go-to` or `settings`.
+    pub kind: String,
+    /// An Item's Context, or the one `go-to` goes to: `tasks`, `notes`, `drawings` or `bookmarks`; empty for the other Commands.
     pub context: String,
+    /// An Item's ID; for `save-bookmark` the Address to Save; empty otherwise.
     pub id: String,
+    /// An Item's Title (blank for a Note without one), or a Command's name.
     pub title: String,
-    /// Around the match, or what to show in place; empty for a Drawing.
+    /// Around the match, or what to show in place; empty for a Drawing and a Command.
     pub snippet: String,
     /// The match in `snippet`, in UTF-16 units (JavaScript's): `matchedStart` up to `matchedEnd`.
     #[wasm_bindgen(js_name = matchedStart)]
@@ -29,17 +33,39 @@ pub struct CommandRow {
     pub tags: Vec<String>,
 }
 
-impl From<Row> for CommandRow {
-    fn from(row: Row) -> Self {
-        Self {
-            context: name_of(row.context).to_owned(),
-            id: row.id,
-            title: row.title,
-            matched_start: row.snippet.matched.start as u32,
-            matched_end: row.snippet.matched.end as u32,
-            snippet: row.snippet.text,
-            priority: row.priority.unwrap_or(0),
-            tags: row.tags,
+impl From<Entry> for CommandRow {
+    fn from(entry: Entry) -> Self {
+        let command = |kind: &str, context: &str, id: String, label: String| Self {
+            kind: kind.to_owned(),
+            context: context.to_owned(),
+            id,
+            title: label,
+            snippet: String::new(),
+            matched_start: 0,
+            matched_end: 0,
+            priority: 0,
+            tags: Vec::new(),
+        };
+        match entry {
+            Entry::Item(row) => Self {
+                kind: "item".to_owned(),
+                context: name_of(row.context).to_owned(),
+                id: row.id,
+                title: row.title,
+                matched_start: row.snippet.matched.start as u32,
+                matched_end: row.snippet.matched.end as u32,
+                snippet: row.snippet.text,
+                priority: row.priority.unwrap_or(0),
+                tags: row.tags,
+            },
+            Entry::Command { command: c, label } => match c {
+                Command::NewTask => command("new-task", "", String::new(), label),
+                Command::NewNote(title) => command("new-note", "", title, label),
+                Command::NewDrawing(name) => command("new-drawing", "", name, label),
+                Command::SaveBookmark(address) => command("save-bookmark", "", address, label),
+                Command::GoTo(context) => command("go-to", name_of(context), String::new(), label),
+                Command::Settings => command("settings", "", String::new(), label),
+            },
         }
     }
 }
@@ -59,6 +85,7 @@ pub struct CommandSearch {
     search: Search,
     drawings: Vec<Drawing>,
     context: Context,
+    clipboard: String,
 }
 
 /// The menu over the stores as they are now.
@@ -66,6 +93,7 @@ fn menu<'a>(
     (tasks, notes, bookmarks): (&'a TaskStore, &'a NoteStore, &'a BookmarkStore),
     drawings: &'a [Drawing],
     context: Context,
+    clipboard: &'a str,
 ) -> CommandMenu<'a> {
     CommandMenu {
         tasks: &tasks.tasks,
@@ -73,15 +101,17 @@ fn menu<'a>(
         bookmarks: &bookmarks.bookmarks,
         drawings,
         context,
+        clipboard,
     }
 }
 
 #[wasm_bindgen]
 impl CommandSearch {
-    /// Searches `query` from `context` (`tasks`, `notes`, `drawings` or
-    /// `bookmarks`; any other counts as Tasks), with the name matches found.
-    /// `drawings` holds each Drawing as three entries: its ID, its name and
-    /// when it changed (UTC ISO 8601, or empty).
+    /// Searches for what is typed in `field` from `context` (`tasks`, `notes`,
+    /// `drawings` or `bookmarks`; any other counts as Tasks), with the Commands
+    /// and name matches found. `drawings` holds each Drawing as three entries:
+    /// its ID, its name and when it changed (UTC ISO 8601, or empty).
+    /// `clipboard` is the text on the clipboard, empty if none.
     #[wasm_bindgen(constructor)]
     pub fn new(
         tasks: &TaskStore,
@@ -89,7 +119,8 @@ impl CommandSearch {
         bookmarks: &BookmarkStore,
         drawings: Vec<String>,
         context: &str,
-        query: &str,
+        clipboard: String,
+        field: &TaskQuickAdd,
     ) -> Result<CommandSearch, JsError> {
         let context = match context {
             "notes" => Context::Notes,
@@ -104,13 +135,14 @@ impl CommandSearch {
                 changed: d[2].clone(),
             })
             .collect();
-        let search = menu((tasks, notes, bookmarks), &drawings, context)
-            .search(query)
+        let search = menu((tasks, notes, bookmarks), &drawings, context, &clipboard)
+            .search(&field.0)
             .map_err(|e| JsError::new(&e.to_string()))?;
         Ok(Self {
             search,
             drawings,
             context,
+            clipboard,
         })
     }
 
@@ -138,9 +170,10 @@ impl CommandSearch {
             search,
             drawings,
             context,
+            clipboard,
         } = self;
         search.step(
-            &menu((tasks, notes, bookmarks), drawings, *context),
+            &menu((tasks, notes, bookmarks), drawings, *context, clipboard),
             items as usize,
         )
     }

@@ -794,18 +794,41 @@
       .command-menu::backdrop {
         background: rgb(0 0 0 / 0.25);
       }
-      .command-menu-field {
-        display: block;
-        width: 100%;
-        box-sizing: border-box;
+      /* Tag suggestions take their place above the rows instead of floating over them. */
+      .command-menu .tasks-quick-add .tasks-suggestions {
+        position: static;
+        max-height: none;
+        border: 0;
+        border-bottom: 1px solid var(--input-border);
+        border-radius: 0;
+        box-shadow: none;
+      }
+      .command-menu .tasks-quick-add .tasks-suggestions:empty {
+        display: none;
+      }
+      .command-menu .tasks-quick-input {
         padding: 14px 16px;
         border: 0;
         border-bottom: 1px solid var(--input-border);
+        border-radius: 0;
         background: transparent;
-        color: inherit;
-        font: inherit;
         font-size: 1.1rem;
         outline: none;
+      }
+      .confirmation {
+        position: fixed;
+        left: 50%;
+        bottom: max(20px, env(safe-area-inset-bottom));
+        transform: translateX(-50%);
+        z-index: 2;
+        padding: 10px 16px;
+        border-radius: 12px;
+        background: var(--island-fill);
+        color: var(--control-ink);
+        box-shadow: 0 2px 10px rgb(0 0 0 / 0.25);
+      }
+      .confirmation[hidden] {
+        display: none;
       }
       .command-menu-list {
         list-style: none;

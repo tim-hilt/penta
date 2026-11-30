@@ -3,12 +3,13 @@
 //! Names (Titles, Drawing names) match at once; text matches follow as the
 //! scan of the files goes on in slices (`Search::step`), so that a client can
 //! yield to input between them and drop a `Search` the next keystroke makes
-//! stale. Matching is `pkm-search`'s. Owns every rule; clients draw the rows.
+//! stale. Matching is `pkm-search`'s. Owns every rule; clients draw the rows
+//! and run the Commands.
 
-use pkm_bookmarks::Bookmarks;
+use pkm_bookmarks::{Bookmarks, normalise};
 use pkm_notes::Notes;
 use pkm_search::{Needle, Snippet, start_of};
-use pkm_tasks::Tasks;
+use pkm_tasks::{QuickAdd, Tasks};
 use std::cmp::Reverse;
 use std::io;
 
@@ -41,6 +42,31 @@ pub struct CommandMenu<'a> {
     pub drawings: &'a [Drawing],
     /// Where the Command Menu was opened from: its Items rank first.
     pub context: Context,
+    /// What the clipboard holds as text; empty if nothing.
+    pub clipboard: &'a str,
+}
+
+/// What the client does when a Command row is run. The text a Command acts on
+/// is the field's: the client has its Quick Add, so New Task carries none.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Command {
+    /// Adds the field's Quick Add as a Task; with an empty Title, opens the New Task sheet.
+    NewTask,
+    /// Creates a Note titled so (blank for none) and opens it.
+    NewNote(String),
+    /// Creates a Drawing named so (blank for none) and opens it.
+    NewDrawing(String),
+    /// Saves the Address (normalised); one Saved already opens its Bookmark.
+    SaveBookmark(String),
+    GoTo(Context),
+    Settings,
+}
+
+/// One row of the list: a Command to run or an Item to open.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Entry {
+    Command { command: Command, label: String },
+    Item(Row),
 }
 
 /// An Item found, as one row.
@@ -70,19 +96,94 @@ struct Hit {
 pub struct Search {
     query: String,
     context: Context,
+    /// The Commands that match, in order.
+    commands: Vec<Entry>,
     hits: Vec<Hit>,
     /// The Notes and Bookmarks whose text is still to scan.
     notes: Vec<String>,
     bookmarks: Vec<String>,
 }
 
+/// How many Commands head the list.
+const MAX_COMMANDS: usize = 3;
+
+/// The Address that `text` is, if it is one: with a scheme, or a host with a
+/// dot (`pkm.app/x`), so that plain words are not.
+fn address_of(text: &str) -> Option<String> {
+    let text = text.trim();
+    if text.contains("://") {
+        return normalise(text);
+    }
+    let host = text.split(['/', '?']).next().unwrap_or("");
+    let dotted = host.contains('.') && !host.starts_with('.') && !host.ends_with('.');
+    if !dotted || text.contains(char::is_whitespace) {
+        return None;
+    }
+    normalise(&format!("https://{text}"))
+}
+
 impl CommandMenu<'_> {
-    /// Starts a search for `query`, with the name matches found. A blank
-    /// query finds nothing.
-    pub fn search(&self, query: &str) -> io::Result<Search> {
+    /// The Commands for `title`, the field's text without Shortcuts: for a
+    /// blank one, the creation Command of the current Context; else an
+    /// Address typed Saves first, then those whose name matches (Save with
+    /// the clipboard's Address among them), three in all.
+    fn commands(&self, title: &str) -> Vec<Entry> {
+        let title = title.trim();
+        let clipboard = address_of(self.clipboard).map(Command::SaveBookmark);
+        let named: Vec<(Command, &str)> = if title.is_empty() {
+            match self.context {
+                Context::Tasks => vec![(Command::NewTask, "New Task")],
+                Context::Notes => vec![(Command::NewNote(String::new()), "New Note")],
+                Context::Drawings => vec![(Command::NewDrawing(String::new()), "New Drawing")],
+                Context::Bookmarks => (clipboard.into_iter())
+                    .map(|save| (save, "Save Bookmark"))
+                    .collect(),
+            }
+        } else {
+            let mut all = Vec::new();
+            // Save is first, as it is when asked for with an Address on the clipboard.
+            if let Some(save) = address_of(title).map(Command::SaveBookmark).or(clipboard) {
+                all.push((save, "Save Bookmark"));
+            }
+            all.extend([
+                (Command::NewTask, "New Task"),
+                (Command::NewNote(title.to_owned()), "New Note"),
+                (Command::NewDrawing(title.to_owned()), "New Drawing"),
+                (Command::GoTo(Context::Tasks), "Go to Tasks"),
+                (Command::GoTo(Context::Notes), "Go to Notes"),
+                (Command::GoTo(Context::Drawings), "Go to Drawings"),
+                (Command::GoTo(Context::Bookmarks), "Go to Bookmarks"),
+                (Command::Settings, "Settings"),
+            ]);
+            // A typed Address Saves whatever is typed; the others need their name to match.
+            let needle = Needle::new(title);
+            let typed = address_of(title).is_some();
+            all.into_iter()
+                .enumerate()
+                .filter(|(i, (_, name))| {
+                    (*i == 0 && typed) || needle.as_ref().is_some_and(|n| n.find(name).is_some())
+                })
+                .map(|(_, named)| named)
+                .collect()
+        };
+        (named.into_iter().take(MAX_COMMANDS))
+            .map(|(command, name)| Entry::Command {
+                command,
+                label: name.to_owned(),
+            })
+            .collect()
+    }
+
+    /// Starts a search for what is typed in `field`, with the Commands and the
+    /// name matches found. The Shortcuts in it are not searched for. A blank
+    /// Title finds no Items.
+    pub fn search(&self, field: &QuickAdd) -> io::Result<Search> {
+        let title = field.title();
+        let query = title.as_str();
         let mut search = Search {
             query: query.to_owned(),
             context: self.context,
+            commands: self.commands(query),
             hits: Vec::new(),
             notes: Vec::new(),
             bookmarks: Vec::new(),
@@ -161,10 +262,12 @@ impl CommandMenu<'_> {
 }
 
 impl Search {
-    /// The rows found so far, best first: name matches, then text matches;
-    /// in each, Items of the Context the menu was opened from first, then the
-    /// most recently changed. At most `MAX_ROWS`.
-    pub fn rows(&self) -> Vec<Row> {
+    /// The rows found so far, best first: the Commands (see `commands`), then
+    /// Items whose name matched, then those whose text did; in each, Items of
+    /// the Context the menu was opened from first, then the most recently
+    /// changed. At most `MAX_ROWS` Items. Once the scan is done and nothing
+    /// was found for a Title, "New Task '<Title>'" is the only row.
+    pub fn rows(&self) -> Vec<Entry> {
         let mut order: Vec<&Hit> = self.hits.iter().collect();
         order.sort_by_key(|hit| {
             (
@@ -174,9 +277,15 @@ impl Search {
                 &hit.row.id,
             )
         });
-        (order.into_iter().take(MAX_ROWS))
-            .map(|hit| hit.row.clone())
-            .collect()
+        let mut rows = self.commands.clone();
+        rows.extend((order.into_iter().take(MAX_ROWS)).map(|hit| Entry::Item(hit.row.clone())));
+        if rows.is_empty() && self.is_done() && !self.query.is_empty() {
+            rows.push(Entry::Command {
+                command: Command::NewTask,
+                label: format!("New Task '{}'", self.query),
+            });
+        }
+        rows
     }
 
     /// Whether every text is scanned: nothing more will be added.
@@ -240,6 +349,14 @@ mod tests {
         bookmarks: (Arc<BookmarkFiles>, Bookmarks),
         drawings: Vec<Drawing>,
         context: Context,
+        clipboard: &'static str,
+    }
+
+    /// What is typed in the field.
+    fn typed(text: &str) -> QuickAdd {
+        let mut field = QuickAdd::new();
+        field.replace(0, 0, text);
+        field
     }
 
     impl Fixture {
@@ -252,6 +369,7 @@ mod tests {
                 bookmarks: (b.clone(), Bookmarks::open_in(b, Bookmarks::FOLDER)),
                 drawings: Vec::new(),
                 context: Context::Tasks,
+                clipboard: "",
             }
         }
 
@@ -295,6 +413,7 @@ mod tests {
                 bookmarks: &self.bookmarks.1,
                 drawings: &self.drawings,
                 context: self.context,
+                clipboard: self.clipboard,
             }
         }
 
@@ -305,14 +424,44 @@ mod tests {
 
         fn complete(&self, query: &str) -> Search {
             let menu = self.menu();
-            let mut search = menu.search(query).unwrap();
+            let mut search = menu.search(&typed(query)).unwrap();
             while search.step(&menu, 2) {}
             search
         }
     }
 
-    fn rows_of(rows: &[Row]) -> Vec<(Context, String)> {
-        rows.iter().map(|r| (r.context, r.id.clone())).collect()
+    /// The Items among `rows`, as `(context, id)`.
+    fn rows_of(rows: &[Entry]) -> Vec<(Context, String)> {
+        rows.iter()
+            .filter_map(|row| match row {
+                Entry::Item(r) => Some((r.context, r.id.clone())),
+                Entry::Command { .. } => None,
+            })
+            .collect()
+    }
+
+    /// The labels of the Commands among `rows`.
+    fn labels(rows: &[Entry]) -> Vec<String> {
+        rows.iter()
+            .filter_map(|row| match row {
+                Entry::Command { label, .. } => Some(label.clone()),
+                Entry::Item(_) => None,
+            })
+            .collect()
+    }
+
+    fn item(row: &Entry) -> &Row {
+        match row {
+            Entry::Item(row) => row,
+            Entry::Command { .. } => panic!("a Command"),
+        }
+    }
+
+    fn command(row: &Entry) -> &Command {
+        match row {
+            Entry::Command { command, .. } => command,
+            Entry::Item(_) => panic!("an Item"),
+        }
     }
 
     fn at(context: Context, id: &str) -> (Context, String) {
@@ -418,7 +567,7 @@ mod tests {
     }
 
     #[test]
-    fn a_blank_query_finds_nothing() {
+    fn a_blank_query_finds_no_items() {
         let f = Fixture::new();
         f.note("aaaaaaaaaaaa", "A", "b", "");
         assert!(f.find("").is_empty());
@@ -431,16 +580,18 @@ mod tests {
         f.task("aaaaaaaaaaaa", "Buy", "oat milk 😀 now", "");
         f.note("bbbbbbbbbbbb", "Other", "😀 tea", "");
         let rows = f.complete("milk").rows();
+        let row = item(&rows[0]);
         assert_eq!(
-            (rows[0].priority, rows[0].tags.as_slice()),
+            (row.priority, row.tags.as_slice()),
             (Some(2), ["work".to_owned()].as_slice())
         );
-        assert_eq!(rows[0].snippet.text, "oat milk 😀 now");
-        assert_eq!(rows[0].snippet.matched, 4..8);
+        assert_eq!(row.snippet.text, "oat milk 😀 now");
+        assert_eq!(row.snippet.matched, 4..8);
         let rows = f.complete("tea").rows();
-        assert_eq!((rows[0].title.as_str(), rows[0].priority), ("Other", None));
-        assert_eq!(rows[0].snippet.text, "😀 tea");
-        assert_eq!(rows[0].snippet.matched, 3..6);
+        let row = item(&rows[0]);
+        assert_eq!((row.title.as_str(), row.priority), ("Other", None));
+        assert_eq!(row.snippet.text, "😀 tea");
+        assert_eq!(row.snippet.matched, 3..6);
     }
 
     #[test]
@@ -450,7 +601,7 @@ mod tests {
         f.note("bbbbbbbbbbbb", "Other", "tea", "");
         f.bookmark("cccccccccccc", "Other", "Site", "https://x.test/", "tea");
         let menu = f.menu();
-        let mut search = menu.search("tea").unwrap();
+        let mut search = menu.search(&typed("tea")).unwrap();
         assert_eq!(rows_of(&search.rows()), [at(N, "aaaaaaaaaaaa")]);
         assert!(!search.is_done());
         assert!(search.step(&menu, 1));
@@ -471,5 +622,158 @@ mod tests {
             f.note(&format!("{id}aaaaaaaaa"), "Tea", "", "");
         }
         assert_eq!(f.complete("tea").rows().len(), MAX_ROWS);
+    }
+
+    fn commands_of(f: &Fixture, query: &str) -> Vec<(Command, String)> {
+        (f.complete(query).rows().iter())
+            .filter_map(|row| match row {
+                Entry::Command { command, label } => Some((command.clone(), label.clone())),
+                Entry::Item(_) => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn commands_whose_name_matches_come_first_at_most_three() {
+        let f = Fixture::new();
+        f.note("aaaaaaaaaaaa", "New ideas", "", "");
+        let rows = f.complete("new").rows();
+        assert_eq!(labels(&rows), ["New Task", "New Note", "New Drawing"]);
+        assert!(matches!(rows[3], Entry::Item(_)));
+        // Four match "o", the first three show.
+        assert_eq!(labels(&f.complete("go to").rows()).len(), 3);
+        assert_eq!(
+            labels(&f.complete("SETT").rows()),
+            ["Settings"],
+            "case folded, anywhere in the name"
+        );
+    }
+
+    #[test]
+    fn go_to_names_its_context_and_settings_is_one_command() {
+        let f = Fixture::new();
+        assert_eq!(
+            commands_of(&f, "go to n"),
+            [(Command::GoTo(N), "Go to Notes".to_owned())]
+        );
+        assert_eq!(
+            commands_of(&f, "settings"),
+            [(Command::Settings, "Settings".to_owned())]
+        );
+    }
+
+    #[test]
+    fn commands_carry_the_typed_text_as_title_or_name() {
+        let f = Fixture::new();
+        let found = commands_of(&f, "note");
+        assert_eq!(found[0].0, Command::NewNote("note".into()));
+        let found = commands_of(&f, "drawing");
+        assert_eq!(found[0].0, Command::NewDrawing("drawing".into()));
+    }
+
+    #[test]
+    fn shortcuts_are_not_searched_for() {
+        let f = Fixture::new();
+        f.task("aaaaaaaaaaaa", "Buy milk", "", "");
+        assert_eq!(f.find("milk p1 @home"), [at(T, "aaaaaaaaaaaa")]);
+    }
+
+    #[test]
+    fn nothing_found_offers_a_new_task_with_the_text_first_and_only() {
+        let f = Fixture::new();
+        f.note("aaaaaaaaaaaa", "A", "", "");
+        let rows = f.complete("Buy milk p1 @home").rows();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(
+            rows[0],
+            Entry::Command {
+                command: Command::NewTask,
+                label: "New Task 'Buy milk'".into()
+            }
+        );
+    }
+
+    #[test]
+    fn the_new_task_row_waits_for_the_scan_that_may_find_something() {
+        let f = Fixture::new();
+        f.note("aaaaaaaaaaaa", "A", "zzz", "");
+        let menu = f.menu();
+        let mut search = menu.search(&typed("zzz")).unwrap();
+        assert!(search.rows().is_empty());
+        search.step(&menu, 5);
+        assert_eq!(rows_of(&search.rows()), [at(N, "aaaaaaaaaaaa")]);
+    }
+
+    #[test]
+    fn a_typed_address_is_saved_first() {
+        let f = Fixture::new();
+        f.note("aaaaaaaaaaaa", "example.com notes", "", "");
+        for typed in ["https://Example.com/a?utm_source=x", "example.com/a"] {
+            let rows = f.complete(typed).rows();
+            assert_eq!(
+                command(&rows[0]),
+                &Command::SaveBookmark("https://example.com/a".into()),
+                "{typed}"
+            );
+        }
+        let rows = f.complete("example.com").rows();
+        assert!(matches!(command(&rows[0]), Command::SaveBookmark(_)));
+        assert!(matches!(rows[1], Entry::Item(_)));
+    }
+
+    #[test]
+    fn plain_words_are_no_address() {
+        let f = Fixture::new();
+        for text in ["milk", "Buy milk.", "a. b", "e.g."] {
+            let found = commands_of(&f, text);
+            assert!(
+                found
+                    .iter()
+                    .all(|(c, _)| !matches!(c, Command::SaveBookmark(_))),
+                "{text}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_clipboard_address_is_saved_first_when_saving_is_looked_for() {
+        let mut f = Fixture::new();
+        f.clipboard = "https://clip.test/page#top";
+        let rows = f.complete("s").rows();
+        assert_eq!(
+            command(&rows[0]),
+            &Command::SaveBookmark("https://clip.test/page".into())
+        );
+        // Not looked for: it stays out.
+        let saves = |f: &Fixture, query| {
+            (commands_of(f, query).iter()).any(|(c, _)| matches!(c, Command::SaveBookmark(_)))
+        };
+        assert!(!saves(&f, "notes"));
+        // No Address on the clipboard: nothing to Save.
+        f.clipboard = "not an address";
+        assert!(!saves(&f, "save"));
+    }
+
+    #[test]
+    fn an_empty_field_offers_the_creation_command_of_the_context() {
+        let mut f = Fixture::new();
+        for (context, expected) in [
+            (Context::Tasks, Command::NewTask),
+            (Context::Notes, Command::NewNote(String::new())),
+            (Context::Drawings, Command::NewDrawing(String::new())),
+        ] {
+            f.context = context;
+            assert_eq!(commands_of(&f, "")[0].0, expected);
+        }
+        f.context = Context::Bookmarks;
+        assert!(commands_of(&f, "").is_empty());
+        f.clipboard = "https://clip.test/";
+        assert_eq!(
+            commands_of(&f, "")[0].0,
+            Command::SaveBookmark("https://clip.test/".into())
+        );
+        // An empty field offers no New Task '<text>' either.
+        f.clipboard = "";
+        assert!(f.complete("").rows().is_empty());
     }
 }

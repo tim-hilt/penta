@@ -1,7 +1,9 @@
 import { make } from "../Dom";
 import { contextIcon } from "../shell/Shell";
+import { QuickAddField } from "../tasks/QuickAddField";
 import { tagLabel } from "../tasks/TagLabel";
-import type { CommandMenuModel, ItemContext, ItemRow } from "./CommandMenuModel";
+import type { TasksModel } from "../tasks/TasksModel";
+import type { CommandMenuModel, ItemContext, ItemRow, Row } from "./CommandMenuModel";
 
 /** What a row is called to a screen reader. */
 const kinds: Record<ItemContext, string> = {
@@ -22,52 +24,71 @@ function snippetNodes(row: ItemRow): (Node | string)[] {
   ];
 }
 
+/** What a Command row shows in place of a Context's symbol. */
+const commandIcon =
+  '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 3L5 13.5h6L10 21l8-10.5h-6z"/></svg>';
+
 /**
  * The Command Menu as a floating panel over a dimmed window: a native modal
- * `<dialog>` (focus stays inside, Escape closes), with a combobox field and a
- * listbox of rows. ⌘K (Ctrl-K elsewhere) toggles it from anywhere.
+ * `<dialog>` (focus stays inside, Escape closes), with the Quick Add field (its Shortcuts
+ * highlighted, Return runs the selected row, ⌘Return adds a Task) and a listbox of rows.
+ * ⌘K (Ctrl-K elsewhere) toggles it from anywhere.
  */
 export class CommandMenuView {
   private readonly dialog = make("dialog", "command-menu");
-  private readonly field = make("input", "command-menu-field");
+  private readonly field: QuickAddField;
+  /** The field's text box, which has the focus. */
+  private readonly editor: Element;
   private readonly list = make("ul", "command-menu-list");
   private readonly status = make("div", "command-menu-status");
+  private readonly tagColors: () => Map<string, string | undefined>;
   /** The row count last announced. */
   private announced = -1;
 
   constructor(
     private readonly model: CommandMenuModel,
-    /** Colours of the Tags by name; `undefined` is Default. */
-    private readonly tagColors: () => Map<string, string | undefined>,
+    /** Suggests Tags, and colours them. */
+    tasks: TasksModel,
     isMac = /Mac|iPhone|iPad/.test(navigator.platform),
   ) {
-    const { dialog, field, list, status } = this;
-    field.type = "text";
-    field.placeholder = "Search…";
-    field.autocomplete = "off";
-    field.spellcheck = false;
-    field.setAttribute("role", "combobox");
-    field.setAttribute("aria-label", "Search");
-    field.setAttribute("aria-expanded", "true");
-    field.setAttribute("aria-controls", "command-menu-list");
-    field.setAttribute("aria-autocomplete", "list");
+    this.tagColors = () => new Map(tasks.allTags.map((t) => [t.name, t.color]));
+    const field = new QuickAddField(tasks, model.quickAdd, {
+      label: "Search or run…",
+      submit: () => model.run(),
+    });
+    this.field = field;
+    const { dialog, list, status } = this;
     list.id = "command-menu-list";
     list.setAttribute("role", "listbox");
     list.setAttribute("aria-label", "Results");
     status.setAttribute("role", "status");
     dialog.setAttribute("aria-label", "Command Menu");
-    dialog.append(field, list, status);
+    // The field's own Tag suggestions and the rows are both what it controls.
+    const editor = field.element.querySelector(".tasks-quick-input")!;
+    editor.setAttribute("aria-controls", `${editor.getAttribute("aria-controls")} ${list.id}`);
+    this.editor = editor;
+    dialog.append(field.element, list, status);
     document.body.append(dialog);
 
-    field.addEventListener("input", () => model.type(field.value));
-    field.addEventListener("keydown", (event) => {
-      if (event.isComposing) return;
+    // Typing, picks and Ignores reach the field's own handlers first.
+    field.element.addEventListener("input", () => model.refresh());
+    field.element.addEventListener(
+      "keydown",
+      (event) => {
+        if (event.isComposing) return;
+        if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+          event.preventDefault();
+          event.stopPropagation();
+          model.addTask();
+        }
+      },
+      true,
+    );
+    field.element.addEventListener("keydown", (event) => {
+      if (event.isComposing || event.defaultPrevented) return;
       if (event.key === "ArrowDown" || event.key === "ArrowUp") {
         event.preventDefault();
         model.move(event.key === "ArrowDown" ? 1 : -1);
-      } else if (event.key === "Enter") {
-        event.preventDefault();
-        model.run();
       }
     });
     // A click on the dimmed window, outside the panel, closes it.
@@ -90,41 +111,50 @@ export class CommandMenuView {
   }
 
   private update(): void {
-    const { model, dialog, field } = this;
+    const { model, dialog } = this;
     if (!model.isOpen) {
       this.announced = -1;
       if (dialog.open) dialog.close();
       return;
     }
     if (!dialog.open) {
-      field.value = "";
+      this.field.clear();
       dialog.showModal();
-      field.focus();
+      this.field.focus();
     }
     const colors = this.tagColors();
     this.list.replaceChildren(
       ...model.rows.map((row, index) => {
         const item = make("li", "command-menu-row", [
           make("span", "command-menu-icon"),
-          this.text(row, colors),
+          row.kind === "item"
+            ? this.text(row, colors)
+            : make("span", "command-menu-text", [make("span", "command-menu-title", [row.label])]),
         ]);
-        item.firstElementChild!.innerHTML = contextIcon(row.context);
+        item.firstElementChild!.innerHTML =
+          row.kind === "item" ? contextIcon(row.context) : commandIcon;
         item.id = `command-menu-row-${index}`;
         item.dataset.index = String(index);
         item.setAttribute("role", "option");
         item.setAttribute("aria-selected", String(index === model.selected));
-        item.setAttribute("aria-label", `${kinds[row.context]}, ${row.title || row.snippet}`);
+        item.setAttribute("aria-label", this.name(row));
         return item;
       }),
     );
+    // Tag suggestions have the selection of their own while they are open.
     const active = this.list.children[model.selected];
-    if (active) {
-      this.field.setAttribute("aria-activedescendant", active.id);
+    if (active && !this.field.isSuggesting) {
+      this.editor.setAttribute("aria-activedescendant", active.id);
       active.scrollIntoView({ block: "nearest" });
-    } else {
-      this.field.removeAttribute("aria-activedescendant");
     }
     this.announce();
+  }
+
+  /** What a row is called to a screen reader. */
+  private name(row: Row): string {
+    return row.kind === "item"
+      ? `${kinds[row.context]}, ${row.title || row.snippet}`
+      : `Command, ${row.label}`;
   }
 
   private text(row: ItemRow, colors: Map<string, string | undefined>): HTMLElement {

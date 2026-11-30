@@ -105,6 +105,11 @@ export class TasksView {
     this.editor?.refresh();
   }
 
+  /** Opens the New Task sheet, whatever list is shown. */
+  openNewTask(): void {
+    newTaskDialog(this.model, this.element);
+  }
+
   /** "+" and the "n" key: a new Filter in the Filters list, a new Task elsewhere. */
   private createNew(): void {
     if (this.model.list.kind === "filters") filterDialog(this.model, this.element);

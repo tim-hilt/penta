@@ -28,8 +28,10 @@ import { PageDownloader } from "./bookmarks/PageDownloader";
 import { NoteFiles } from "./notes/NoteFiles";
 import { NotesModel } from "./notes/NotesModel";
 import { NotesView } from "./notes/NotesView";
+import { readClipboardIfAllowed } from "./commandmenu/Clipboard";
 import { CommandMenuModel } from "./commandmenu/CommandMenuModel";
 import { CommandMenuView } from "./commandmenu/CommandMenuView";
+import { Confirmation } from "./commandmenu/Confirmation";
 import { Shell } from "./shell/Shell";
 import { TaskFiles } from "./tasks/TaskFiles";
 import { TasksModel } from "./tasks/TasksModel";
@@ -89,13 +91,12 @@ export async function startApp(
   root.replaceChildren(shell.element);
   tasks.onSaved = () => cloud.tasksSaved();
   cloud.onTasksChanged(() => void tasks.syncDidChange());
-  shell.pane("tasks").append(
-    new TasksView(tasks, {
-      open: (id) => navigation.openItem(id),
-      back: () => navigation.back(),
-      close: () => navigation.closeItem(),
-    }).element,
-  );
+  const tasksView = new TasksView(tasks, {
+    open: (id) => navigation.openItem(id),
+    back: () => navigation.back(),
+    close: () => navigation.closeItem(),
+  });
+  shell.pane("tasks").append(tasksView.element);
   const sidebar = new TasksSidebar(tasks, navigation, shell.section("tasks"));
   // A list the user opens gets its own History entry and address.
   const listShown = tasks.onChange;
@@ -133,7 +134,8 @@ export async function startApp(
   });
   const pane = shell.pane("drawings");
 
-  // ⌘K / Ctrl-K: find any Item; opening one goes the way a link to it does.
+  // ⌘K / Ctrl-K: find any Item and run any Command; opening an Item goes the way a link to it does.
+  const confirmation = new Confirmation();
   const commandMenu = new CommandMenuModel(
     {
       stores: () => ({
@@ -148,14 +150,42 @@ export async function startApp(
           changed: new Date(d.modified).toISOString(),
         })),
       context: () => (navigation.selected === "books" ? "tasks" : navigation.selected),
+      clipboard: readClipboardIfAllowed,
     },
-    (context, id) => {
-      navigation.select(context);
-      if (context === "notes") notes.open(id);
-      else navigation.openItem(id);
+    {
+      openItem: (context, id) => {
+        navigation.select(context);
+        if (context === "notes") notes.open(id);
+        else navigation.openItem(id);
+      },
+      addTask: ({ title, priority, tags }) => tasks.add(title, { priority, tags }),
+      openNewTaskSheet: () => {
+        navigation.select("tasks");
+        tasksView.openNewTask();
+      },
+      newNote: (title) => {
+        navigation.select("notes");
+        notes.add(title);
+      },
+      newDrawing: (name) => {
+        navigation.select("drawings");
+        void gallery.createDrawing(name);
+      },
+      saveBookmark: async (address) => {
+        const saved = await bookmarks.saveAddress(address);
+        if (saved.kind === "invalid") return confirmation.show("Not a web address");
+        // One Saved already is opened, as Save does.
+        if (saved.kind === "existing") {
+          navigation.select("bookmarks");
+          navigation.openItem(saved.bookmark.id);
+        } else confirmation.show("Bookmark saved");
+      },
+      goTo: (context) => navigation.select(context),
+      openSettings: () => navigation.openSettings(),
+      confirm: (message) => confirmation.show(message),
     },
   );
-  new CommandMenuView(commandMenu, () => new Map(tasks.allTags.map((t) => [t.name, t.color])));
+  new CommandMenuView(commandMenu, tasks);
 
   let canvas: { drawing: OpenDrawing; stop: () => void } | undefined;
   let galleryView: GalleryView | undefined;

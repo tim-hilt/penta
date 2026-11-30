@@ -1,11 +1,12 @@
 import type { BookmarkStore, NoteStore, TaskStore } from "../core/Core";
-import { CommandSearch } from "../core/Core";
+import { CommandSearch, TaskQuickAdd } from "../core/Core";
 
 /** The Contexts whose Items the Command Menu finds. */
 export type ItemContext = "tasks" | "notes" | "drawings" | "bookmarks";
 
 /** An Item found, as a plain copy of the core's row (those must be freed). */
 export interface ItemRow {
+  kind: "item";
   context: ItemContext;
   id: string;
   /** Blank for a Note without a Title. */
@@ -19,6 +20,49 @@ export interface ItemRow {
   tags: string[];
 }
 
+/** What a Command does, as the core names it. */
+export type CommandKind =
+  | "new-task"
+  | "new-note"
+  | "new-drawing"
+  | "save-bookmark"
+  | "go-to"
+  | "settings";
+
+/** A Command, as a plain copy of the core's row. */
+export interface CommandRow {
+  kind: "command";
+  command: CommandKind;
+  /** Its name, e.g. "Go to Notes" or "New Task 'Buy milk'". */
+  label: string;
+  /** A Title or name for a Note or Drawing, the Address for Save Bookmark; empty otherwise. */
+  argument: string;
+  /** The Context `go-to` goes to. */
+  context: ItemContext | undefined;
+}
+
+export type Row = ItemRow | CommandRow;
+
+/** What the Commands do, which the app knows how to. */
+export interface Host {
+  /** Opens the Item `id` of `context`. */
+  openItem(context: ItemContext, id: string): void;
+  /** Adds a Task where the user is, without switching Context; false if it could not be added. */
+  addTask(task: { title: string; priority: number | undefined; tags: string[] }): boolean;
+  /** Opens the New Task sheet in Tasks. */
+  openNewTaskSheet(): void;
+  /** Creates a Note with this Title (blank for none) and opens it. */
+  newNote(title: string): void;
+  /** Creates a Drawing with this name (blank for a default) and opens it. */
+  newDrawing(name: string): void;
+  /** Saves the Address, or opens its Bookmark if it is Saved already. */
+  saveBookmark(address: string): Promise<void>;
+  goTo(context: ItemContext): void;
+  openSettings(): void;
+  /** Tells the user briefly that something was done. */
+  confirm(message: string): void;
+}
+
 /** What the Command Menu searches, as the app has it now. */
 export interface Sources {
   /** The stores; Sync may replace them, so they are asked for at each use. */
@@ -27,6 +71,8 @@ export interface Sources {
   drawings(): { id: string; name: string; changed: string }[];
   /** Where the Command Menu is opened from. */
   context(): ItemContext;
+  /** The text on the clipboard, empty if there is none or it may not be read. */
+  clipboard(): Promise<string>;
 }
 
 /** Notes and Bookmarks whose text is scanned between two yields to input. */
@@ -35,16 +81,24 @@ const SLICE = 40;
 /** Lets input be handled before the next slice. */
 const yieldToInput = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
+const sameRow = (a: Row, b: Row): boolean =>
+  a.kind === "item"
+    ? b.kind === "item" && a.context === b.context && a.id === b.id
+    : b.kind === "command" && a.label === b.label;
+
 /**
- * The Command Menu's state: the rows of the query typed, the selection, and
- * the open Item. The core finds the Items; the name matches show at once and the
+ * The Command Menu's state: the rows of what is typed (a Quick Add, which the
+ * field shows and edits; call `refresh` after it changed) and the selection.
+ * The core finds the Commands and Items and says what a Command is; `run` does
+ * it, through the `Host`. The name matches show at once and the
  * text matches are added slice by slice, so typing never waits on the scan. A
  * newer query ends the scan of the older one, whose rows are never shown.
  */
 export class CommandMenuModel {
   isOpen = false;
-  query = "";
-  rows: ItemRow[] = [];
+  /** What is typed, Shortcuts included. */
+  readonly quickAdd = new TaskQuickAdd();
+  rows: Row[] = [];
   /** The index of the selected row; 0 (the first) whenever the rows change. */
   selected = 0;
   /** Called after anything above changed. */
@@ -52,19 +106,31 @@ export class CommandMenuModel {
   /** The newest query's number; a scan of another one stops. */
   private generation = 0;
   private search: CommandSearch | undefined;
+  private clipboard = "";
 
   constructor(
     private readonly sources: Sources,
-    /** Opens the Item `id` of `context`. */
-    private readonly openItem: (context: ItemContext, id: string) => void,
+    private readonly host: Host,
     private readonly yielding: () => Promise<void> = yieldToInput,
   ) {}
+
+  /** What is typed, trimmed; empty if nothing. */
+  get query(): string {
+    return this.quickAdd.text().trim();
+  }
 
   /** Opens the menu, empty. */
   open(): void {
     if (this.isOpen) return;
     this.isOpen = true;
-    this.type("");
+    this.clipboard = "";
+    this.quickAdd.replace(0, this.quickAdd.text().length, "");
+    this.refresh();
+    void this.sources.clipboard().then((text) => {
+      if (!this.isOpen || text === this.clipboard) return;
+      this.clipboard = text;
+      this.refresh();
+    });
   }
 
   close(): void {
@@ -72,7 +138,6 @@ export class CommandMenuModel {
     this.isOpen = false;
     this.generation++;
     this.drop();
-    this.query = "";
     this.rows = [];
     this.onChange();
   }
@@ -82,10 +147,9 @@ export class CommandMenuModel {
     else this.open();
   }
 
-  /** Searches for `text`, ending the scan of the one before. */
-  type(text: string): void {
+  /** Searches for what is typed now, ending the scan of the one before. */
+  refresh(): void {
     const generation = ++this.generation;
-    this.query = text;
     this.drop();
     try {
       const { tasks, notes, bookmarks } = this.sources.stores();
@@ -98,7 +162,8 @@ export class CommandMenuModel {
         bookmarks,
         drawings,
         this.sources.context(),
-        text,
+        this.clipboard,
+        this.quickAdd,
       );
     } catch {
       this.search = undefined;
@@ -114,12 +179,52 @@ export class CommandMenuModel {
     this.onChange();
   }
 
-  /** Opens the row `index` (the selected one if not given) and closes the menu. */
+  /** Runs the row `index` (the selected one if not given): opens the Item, or does what the Command is. */
   run(index = this.selected): void {
     const row = this.rows[index];
     if (!row) return;
+    if (row.kind === "item") {
+      this.close();
+      this.host.openItem(row.context, row.id);
+      return;
+    }
+    const { host } = this;
+    switch (row.command) {
+      case "new-task":
+        return this.addTask();
+      case "new-note":
+        this.close();
+        return host.newNote(row.argument);
+      case "new-drawing":
+        this.close();
+        return host.newDrawing(row.argument);
+      case "save-bookmark":
+        this.close();
+        return void host.saveBookmark(row.argument);
+      case "go-to":
+        this.close();
+        return host.goTo(row.context ?? "tasks");
+      case "settings":
+        this.close();
+        return host.openSettings();
+    }
+  }
+
+  /**
+   * Adds what is typed as a Task, with its Priority and Tags, whatever row is selected; with
+   * nothing but Shortcuts typed, opens the New Task sheet. Closes the menu and confirms; if the
+   * Task could not be added the menu stays.
+   */
+  addTask(): void {
+    const { quickAdd, host } = this;
+    const task = { title: quickAdd.title(), priority: quickAdd.priority(), tags: quickAdd.tags() };
+    if (task.title === "") {
+      this.close();
+      return host.openNewTaskSheet();
+    }
+    if (!host.addTask(task)) return;
     this.close();
-    this.openItem(row.context, row.id);
+    host.confirm("Task added");
   }
 
   private async scan(generation: number): Promise<void> {
@@ -139,22 +244,30 @@ export class CommandMenuModel {
     const kept = keepSelection ? this.rows[this.selected] : undefined;
     const found = this.search?.rows() ?? [];
     this.rows = found.map((row) => {
-      const copy: ItemRow = {
-        context: row.context as ItemContext,
-        id: row.id,
-        title: row.title,
-        snippet: row.snippet,
-        matchStart: row.matchedStart,
-        matchEnd: row.matchedEnd,
-        priority: row.priority === 0 ? undefined : row.priority,
-        tags: row.tags,
-      };
+      const copy: Row =
+        row.kind === "item"
+          ? {
+              kind: "item",
+              context: row.context as ItemContext,
+              id: row.id,
+              title: row.title,
+              snippet: row.snippet,
+              matchStart: row.matchedStart,
+              matchEnd: row.matchedEnd,
+              priority: row.priority === 0 ? undefined : row.priority,
+              tags: row.tags,
+            }
+          : {
+              kind: "command",
+              command: row.kind as CommandKind,
+              label: row.title,
+              argument: row.id,
+              context: row.context === "" ? undefined : (row.context as ItemContext),
+            };
       row.free();
       return copy;
     });
-    const at = kept
-      ? this.rows.findIndex((r) => r.context === kept.context && r.id === kept.id)
-      : -1;
+    const at = kept ? this.rows.findIndex((row) => sameRow(row, kept)) : -1;
     this.selected = Math.max(at, 0);
     this.onChange();
   }

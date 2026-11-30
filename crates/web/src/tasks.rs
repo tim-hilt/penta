@@ -152,7 +152,7 @@ pub struct TagQuery {
 /// The text of a Title field with Shortcuts in it, see `pkm_tasks::QuickAdd`.
 /// One per field.
 #[wasm_bindgen]
-pub struct TaskQuickAdd(QuickAdd);
+pub struct TaskQuickAdd(pub(crate) QuickAdd);
 
 #[wasm_bindgen]
 impl TaskQuickAdd {

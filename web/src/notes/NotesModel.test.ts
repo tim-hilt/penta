@@ -32,6 +32,14 @@ describe("the Notes list", () => {
     expect(await saved()).toBe(0);
   });
 
+  it("opens a new Note with the Title given, which keeps it", async () => {
+    model.add("  Budget 2025 ");
+    const id = model.openId!;
+    model.open(undefined);
+    await model.saving;
+    expect(model.notes.map((row) => [row.id, row.title])).toEqual([[id, "Budget 2025"]]);
+  });
+
   it("saves edits as typed and lists them", async () => {
     model.add();
     const id = model.openId!;

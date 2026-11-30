@@ -88,13 +88,14 @@ export class NotesModel {
     return this.files.save().catch(() => {});
   }
 
-  /** Adds an empty Note, carrying the Tag the list is narrowed to, and opens it, for its Title to be typed. */
-  add(): void {
+  /** Adds a Note with the Title (none if blank), carrying the Tag the list is narrowed to, and opens it, for its Title to be typed. */
+  add(title = ""): void {
     const tag = this.tagFilter;
     const note = this.store.create(tag === undefined ? [] : [tag]);
     const id = note.id;
     note.free();
     this.newId = id;
+    if (title.trim() !== "") this.save(id, title.trim(), "");
     this.open(id);
   }
 

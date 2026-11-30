@@ -276,6 +276,27 @@ export class BookmarksModel {
     }
   }
 
+  /**
+   * Saves the page at `address` as it is, with the page's Title and no Tags and its Article if it
+   * reads like one, without asking: the Bookmark Saved before under the Address if there is one
+   * (`existing`, nothing is downloaded), `invalid` if it is no Address.
+   */
+  async saveAddress(
+    address: string,
+  ): Promise<{ kind: "saved" | "existing"; bookmark: BookmarkRow } | { kind: "invalid" }> {
+    const prepared = await this.prepare(address);
+    if (prepared.kind === "invalid") return prepared;
+    if (prepared.kind === "existing") return prepared;
+    const { draft } = prepared;
+    const bookmark = await this.save(
+      draft,
+      "",
+      [],
+      draft.readsLikeArticle && draft.markdown !== "",
+    );
+    return { kind: "saved", bookmark };
+  }
+
   /** Renames the Bookmark; a blank `title` changes nothing. */
   rename(id: string, title: string): void {
     this.store.rename(id, title).free();

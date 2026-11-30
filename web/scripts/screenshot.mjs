@@ -1,3 +1,4 @@
+// MENU_TEXT=<text> is what SCREEN=menu types into the Command Menu (default "re").
 // Usage: [SCREEN=filters|filter|notes|bookmarks|article|menu] [SCHEME=dark] node scripts/screenshot.mjs [out.png] [url-path]
 // SCREEN=filters shows the Filters list, SCREEN=filter one Filter's Tasks, over
 // Tasks and Filters it first makes through the UI. SCREEN=notes shows Notes it makes so, the last one open.
@@ -105,7 +106,7 @@ async function seedMenu(page) {
   await page.keyboard.type("Review the plan every week");
   await page.keyboard.press("Escape");
   await page.keyboard.press("ControlOrMeta+k");
-  await page.keyboard.type("re");
+  await page.keyboard.type(process.env.MENU_TEXT ?? "re");
   await page.waitForTimeout(500);
 }
 

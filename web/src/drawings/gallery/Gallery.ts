@@ -47,13 +47,15 @@ export class Gallery {
     this.onChange();
   }
 
-  /** Makes a new empty Drawing and opens it. */
-  createDrawing(): Promise<void> {
+  /** Makes a new empty Drawing, named `name` (made distinct if taken) or, if blank, by the date, and opens it. */
+  createDrawing(name = ""): Promise<void> {
     return this.attempt("Could not create a Drawing.", async () => {
       const editor = this.core.makeEditor();
       const empty = editor.save();
       editor.free();
-      await this.show(await this.store.create(empty));
+      await this.show(
+        name.trim() === "" ? await this.store.create(empty) : await this.store.add(empty, name),
+      );
     });
   }
 
