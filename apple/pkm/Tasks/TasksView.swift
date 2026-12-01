@@ -30,6 +30,7 @@ struct FilterView: View {
 
     var body: some View {
         TaskListView(emptyText: "No Open Tasks match.")
+            .pullDownOpensCommandMenu()
             .addButton(
                 "New Task", identifier: "add-task",
                 isCovered: model.filterRequest != nil || model.isShowingSheet

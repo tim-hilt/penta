@@ -423,6 +423,24 @@ import XCTest
     }
 }
 
+/// On an iPhone, pulling down at the top of a Filter opens the Command Menu, as on the Filters list.
+@MainActor final class FilterPullDownUITests: XCTestCase {
+    func testPullDownOpensTheCommandMenu() throws {
+        continueAfterFailure = false
+        let app = XCUIApplication()
+        app.launchArguments = ["-UITestingOpenTasks"]
+        app.launch()
+        try XCTSkipUnless(
+            app.windows.firstMatch.frame.width < 500, "the pull is for touch screens; checked on an iPhone")
+        let first = app.staticTexts["Book the dentist"]
+        XCTAssertTrue(first.waitForExistence(timeout: 10))
+        let window = app.windows.firstMatch
+        let point = { (y: Double) in window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: y)) }
+        point(0.3).press(forDuration: 0.05, thenDragTo: point(0.9), withVelocity: .slow, thenHoldForDuration: 0)
+        XCTAssertTrue(app.descendants(matching: .any)["command-menu-field"].firstMatch.waitForExistence(timeout: 5))
+    }
+}
+
 /// The Tags page in Settings: a tap on a Tag offers its actions, a swipe only Delete.
 @MainActor final class ManageTagsUITests: XCTestCase {
     private var app: XCUIApplication!
