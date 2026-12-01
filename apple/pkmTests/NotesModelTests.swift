@@ -110,23 +110,6 @@ import Testing
         #expect(model.notes.map(\.id) == [id])
     }
 
-    @Test func searchCoversAllNotesWhateverTheNarrowing() throws {
-        let model = try openModel()
-        model.add()
-        let tagged = try #require(model.openID)
-        model.save(id: tagged, title: "Tagged", body: "")
-        model.setTags(["work"], of: tagged)
-        model.add()
-        let other = try #require(model.openID)
-        model.save(id: other, title: "Groceries", body: "")
-        model.openID = nil
-        model.tagFilter = "work"
-        model.searchText = "grocer"
-        #expect(model.results.map(\.id) == [other])
-        model.searchText = ""
-        #expect(model.notes.map(\.id) == [tagged])
-    }
-
     @Test func aDeletedTagIsGoneFromNotes() throws {
         let model = try openModel()
         model.add()
@@ -278,32 +261,4 @@ import Testing
         #expect(!fileExists(image))
     }
 
-    @Test func searchFindsNotesAsTheTextChanges() throws {
-        let model = try openModel()
-        model.add()
-        let id = try #require(model.openID)
-        model.save(id: id, title: "Plan", body: "Visit the Café\n")
-        #expect(model.results.isEmpty)
-        model.searchText = "cafe"
-        #expect(model.results.map(\.id) == [id])
-        #expect(model.results.first?.snippet == "Visit the Café")
-        #expect(model.results.first.map { $0.matchedStart..<$0.matchedEnd } == 10..<14)
-        model.searchText = "cafes"
-        #expect(model.results.isEmpty)
-        model.searchText = ""
-        #expect(model.results.isEmpty)
-    }
-
-    @Test func aTitleMatchComesBeforeABodyMatch() throws {
-        let model = try openModel()
-        model.add()
-        let body = try #require(model.openID)
-        model.save(id: body, title: "x", body: "tea")
-        model.add()
-        let title = try #require(model.openID)
-        model.save(id: title, title: "Tea", body: "")
-        model.searchText = "tea"
-        #expect(model.results.map(\.id) == [title, body])
-        #expect(model.results.map(\.titleMatched) == [true, false])
-    }
 }

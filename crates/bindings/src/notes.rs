@@ -1,7 +1,20 @@
 //! The Notes surface of the UniFFI library (ADR-0007): the Notes store. The
 //! logic lives in `pkm-notes`.
 
+use pkm_base::markdown::TextRange;
 use pkm_notes::{Found, Note, Notes, Row};
+use pkm_search::Needle;
+
+/// Where Search first finds `query` in `text` (ignoring case and accents), in UTF-16 units of
+/// `text` as written; `None` if it is not there or blank. Where a Note opens when found by its Body.
+#[uniffi::export]
+pub fn first_match(text: String, query: String) -> Option<TextRange> {
+    let range = Needle::new(&query)?.find_all(&text).into_iter().next()?;
+    Some(TextRange {
+        start: range.start as u32,
+        end: range.end as u32,
+    })
+}
 
 /// Why the Notes couldn't be read or saved.
 #[derive(Debug, uniffi::Error)]
@@ -178,6 +191,14 @@ impl NoteStore {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_first_match_ignores_case_and_accents_and_counts_utf16_units() {
+        let found = first_match("😀 a Café, a CAFE".into(), "cafe".into()).unwrap();
+        assert_eq!((found.start, found.end), (5, 9));
+        assert!(first_match("tea".into(), "coffee".into()).is_none());
+        assert!(first_match("tea".into(), "  ".into()).is_none());
+    }
 
     #[test]
     fn a_note_written_through_the_bindings_is_listed() {

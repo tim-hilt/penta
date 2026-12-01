@@ -35,6 +35,9 @@
                     }
                 }
             }
+            .safeAreaInset(edge: .top) {
+                CommandMenuField().padding(.horizontal, 12).padding(.top, 4)
+            }
         }
 
         private var isContext: Bool {

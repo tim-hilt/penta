@@ -192,7 +192,7 @@ clean:
 	rm -rf apple/pkm.xcodeproj apple/build apple/Generated target web/generated web/dist
 
 # Screenshot of the Canvas with the sample Drawing open, for looking at layout:
-# make screenshot DEVICE=mac|ipad|iphone|web [SCREEN=canvas|dimensions|settings|books|reader|tasks|task|filters|filter|grouped|notes|note|bookmarks|article|bookmark|bookmark-search|article-find|menu] [THEME=<id>] [APPEARANCE=light|dark] [OUT=/tmp/wt-<device>.png]
+# make screenshot DEVICE=mac|ipad|iphone|web [SCREEN=canvas|dimensions|settings|books|reader|tasks|task|filters|filter|grouped|notes|note|bookmarks|article|bookmark|article-find|menu] [THEME=<id>] [APPEARANCE=light|dark] [OUT=/tmp/wt-<device>.png]
 DEVICE ?= iphone
 screenshot: $(if $(filter web,$(DEVICE)),web-install web-wasm,apple-project)
 	DEVICE=$(DEVICE) SCREEN='$(SCREEN)' THEME='$(THEME)' APPEARANCE='$(APPEARANCE)' OUT='$(OUT)' NOBUILD='$(NOBUILD)' scripts/screenshot.sh

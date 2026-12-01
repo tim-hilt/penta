@@ -43,6 +43,16 @@ struct CommandRunner {
         }
     }
 
+    /// Opens the Item found. A Note found by its Body opens scrolled to the match.
+    func open(_ item: CommandItem) {
+        let snippet = Array(item.snippet.utf16)
+        if item.context == .notes, item.matchedStart < item.matchedEnd, Int(item.matchedEnd) <= snippet.count {
+            let matched = snippet[Int(item.matchedStart)..<Int(item.matchedEnd)]
+            links.notes.revealing = String(decoding: matched, as: UTF16.self)
+        }
+        links.follow(item.link)
+    }
+
     /// Adds the Task the field describes, with its Priority and Tags, where the user is, and
     /// confirms. Nothing happens for an empty Title.
     func addTask(from field: TaskQuickAdd) {

@@ -146,4 +146,43 @@ import Testing
         #expect(window.links.navigation.selected == .bookmarks)
         #expect(window.links.bookmarks.detailsID == saved.id)
     }
+
+    private func item(
+        _ context: CommandContext, id: String, snippet: String = "", matched: Range<UInt32> = 0..<0
+    ) -> CommandItem {
+        CommandItem(
+            context: context, id: id, title: "", snippet: snippet, matchedStart: matched.lowerBound,
+            matchedEnd: matched.upperBound, priority: 0, tags: [])
+    }
+
+    @Test func openingANoteFoundByItsBodyHasItScrollToTheMatchAsWritten() throws {
+        let window = try Window()
+        let notes = window.links.notes
+        notes.add()
+        let id = try #require(notes.openID)
+        notes.save(id: id, title: "Plan", body: "Visit the Café\n")
+        notes.openID = nil
+
+        window.runner.open(item(.notes, id: id, snippet: "Visit the Café", matched: 10..<14))
+
+        #expect(notes.openID == id)
+        #expect(notes.takeRevealing() == "Café")
+        #expect(notes.takeRevealing() == nil, "asked for once")
+    }
+
+    @Test func aNoteFoundByItsTitleOrAnotherItemOpensWithoutScrolling() throws {
+        let window = try Window()
+        let notes = window.links.notes
+        notes.add()
+        let id = try #require(notes.openID)
+        notes.save(id: id, title: "Plan", body: "Visit the Café\n")
+        notes.openID = nil
+
+        window.runner.open(item(.notes, id: id, snippet: "Visit the Café"))
+        #expect(notes.openID == id)
+        #expect(notes.takeRevealing() == nil)
+
+        window.runner.open(item(.bookmarks, id: "x", snippet: "Visit the Café", matched: 10..<14))
+        #expect(notes.takeRevealing() == nil)
+    }
 }

@@ -10,11 +10,11 @@ import XCTest
         return app
     }
 
-    /// ⌘K, again if the first one came before the window took keys.
-    private func openMenu(_ app: XCUIApplication) -> XCUIElement {
+    /// ⌘K (or the `key` given), again if the first one came before the window took keys.
+    private func openMenu(_ app: XCUIApplication, key: String = "k") -> XCUIElement {
         let field = app.descendants(matching: .any)["command-menu-field"].firstMatch
         for _ in 0..<3 {
-            app.typeKey("k", modifierFlags: .command)
+            app.typeKey(key, modifierFlags: .command)
             if field.waitForExistence(timeout: 3) { break }
         }
         return field
@@ -77,5 +77,31 @@ import XCTest
         XCTAssertTrue(app.staticTexts["Task added"].waitForExistence(timeout: 5))
         XCTAssertFalse(field.exists, "adding a Task closes the menu")
         XCTAssertTrue(app.staticTexts["Reading list"].exists, "the Context stays")
+    }
+
+    /// ⌘F in a list opens the Command Menu, which replaced its Search; typing a word of a Body finds the
+    /// Note, and Return opens it.
+    func testCommandFInTheNotesListOpensTheMenuThatFindsANoteByItsBody() throws {
+        continueAfterFailure = false
+        let app = try launchNotes()
+
+        let field = openMenu(app, key: "f")
+        XCTAssertTrue(field.exists)
+        type("oat", in: app)
+        app.keyboards.buttons.matching(NSPredicate(format: "identifier IN {'Return', 'Go'}")).firstMatch.tap()
+
+        XCTAssertTrue(app.descendants(matching: .any)["note-body"].waitForExistence(timeout: 5))
+        XCTAssertFalse(field.exists)
+    }
+
+    func testTheSidebarFieldOpensTheMenu() throws {
+        continueAfterFailure = false
+        let app = try launchNotes()
+        let sidebarField = app.descendants(matching: .any)["command-menu-open"].firstMatch
+        try XCTSkipUnless(sidebarField.waitForExistence(timeout: 3), "no sidebar on an iPhone")
+
+        sidebarField.tap()
+
+        XCTAssertTrue(app.descendants(matching: .any)["command-menu-field"].firstMatch.waitForExistence(timeout: 5))
     }
 }

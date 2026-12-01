@@ -4,7 +4,7 @@ import SwiftUI
 /// mark if it has an Article, narrowed to one Tag from the menu. Tapping one opens its Article in the
 /// Reader, or else its page in the in-app browser; swipe right or the context menu Edit it (its
 /// Details), swipe left or the context menu Delete it, after asking. "+" opens the Save sheet.
-/// Searching lists the matches instead, each with a snippet of where the words were found.
+/// ⌘F opens the Command Menu, which finds Bookmarks by Title, Site, Address and Article.
 struct BookmarksView: View {
     @Environment(BookmarksModel.self) private var model
     @Environment(\.openURL) private var openURL
@@ -12,16 +12,14 @@ struct BookmarksView: View {
     /// The Bookmark the Save sheet found Saved already, whose Details show once the sheet is gone.
     @State private var existing: String?
     @State private var deleting: Bookmark?
-    @State private var isSearchPresented = false
 
     var body: some View {
         @Bindable var model = model
-        List(rows, id: \.bookmark.id) { row in
-            let bookmark = row.bookmark
+        List(model.shown, id: \.id) { bookmark in
             Button {
                 open(bookmark)
             } label: {
-                BookmarkRow(bookmark: bookmark, found: row.found)
+                BookmarkRow(bookmark: bookmark)
             }
             .buttonStyle(.plain)
             .themedRows()
@@ -37,11 +35,9 @@ struct BookmarksView: View {
             }
         }
         .listStyle(.plain)
-        .toolbarSearchable(text: $model.searchText, isPresented: $isSearchPresented)
+        .findOpensCommandMenu()
         .overlay {
-            if isSearching {
-                if model.results.isEmpty { ContentUnavailableView.search(text: model.searchText) }
-            } else if model.bookmarks.isEmpty {
+            if model.bookmarks.isEmpty {
                 ContentUnavailableView(
                     "No Bookmarks", systemImage: "bookmark",
                     description: Text("Tap + and enter the address of a page to Save it."))
@@ -60,8 +56,6 @@ struct BookmarksView: View {
                 }
             }
             #if os(iOS)
-                // At the top, so that the bottom stays free for the "+", as in Notes and Books; after the own controls.
-                SearchToolbarItem(isPresented: $isSearchPresented)
                 SettingsToolbarItem()
             #endif
         }
@@ -79,21 +73,6 @@ struct BookmarksView: View {
             Button("Delete", role: .destructive) { model.delete(id: bookmark.id) }
         }
         .accessibilityIdentifier("bookmarks-list")
-    }
-
-    private var isSearching: Bool { !model.searchText.isEmpty }
-
-    /// The list's rows: the Bookmarks that match, or else those the Tag filter leaves.
-    private var rows: [Row] {
-        isSearching
-            ? model.results.map { Row(bookmark: $0.bookmark, found: $0) }
-            : model.shown.map { Row(bookmark: $0, found: nil) }
-    }
-
-    private struct Row {
-        let bookmark: Bookmark
-        /// What Search found; nil when not searching.
-        let found: BookmarkFound?
     }
 
     private func showExisting() {
@@ -114,8 +93,6 @@ struct BookmarksView: View {
 private struct BookmarkRow: View {
     @Environment(BookmarksModel.self) private var model
     let bookmark: Bookmark
-    /// What Search found in it, to show a snippet of; nil when not searching.
-    let found: BookmarkFound?
 
     var body: some View {
         HStack(spacing: 12) {
@@ -132,13 +109,6 @@ private struct BookmarkRow: View {
                     Text(bookmark.site).lineLimit(1)
                 }
                 .font(.caption).foregroundStyle(.secondary)
-                if let found, !found.snippet.isEmpty {
-                    Text(
-                        AttributedString(
-                            snippet: found.snippet, matchedStart: found.matchedStart, matchedEnd: found.matchedEnd)
-                    )
-                    .lineLimit(2).font(.subheadline).foregroundStyle(.secondary)
-                }
                 if !bookmark.tags.isEmpty {
                     TagPills(tags: bookmark.tags)
                         .font(.caption2)

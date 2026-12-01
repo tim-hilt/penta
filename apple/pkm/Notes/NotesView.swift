@@ -35,16 +35,13 @@ enum NotesLayout {
     static func pushes(_ sizeClass: UserInterfaceSizeClass?) -> Bool { sizeClass == .compact }
 }
 
-/// The Notes newest changed first; while searching, the results instead. Copy and Delete in a
-/// row's context menu, Delete by swipe, and on the Mac with the Delete key.
+/// The Notes newest changed first. Copy and Delete in a row's context menu, Delete by swipe, and on
+/// the Mac with the Delete key. ⌘F opens the Command Menu, which finds Notes by Title and Body.
 private struct NotesBrowser: View {
     @Environment(NotesModel.self) private var model
     /// Whether a row pushes its editor, rather than selecting.
     let pushes: Bool
     @State private var deletingNote: String?
-    @State private var isSearchPresented = false
-
-    private var isSearching: Bool { !model.searchText.isEmpty }
 
     var body: some View {
         list
@@ -60,24 +57,18 @@ private struct NotesBrowser: View {
 
     private var list: some View {
         List(selection: pushes ? nil : Bindable(model).openID) {
-            if isSearching {
-                ForEach(model.results, id: \.id) { result in
-                    row(id: result.id) { ResultRow(result: result) }.themedRows()
-                }
-            } else {
-                ForEach(model.notes, id: \.id) { note in
-                    row(id: note.id) { NoteRow(row: note) }
-                        .themedRows()
-                        .swipeActions { Button("Delete", role: .destructive) { delete(note.id) } }
-                        .contextMenu {
-                            Button("Copy Note", systemImage: "doc.on.doc") { model.copy(id: note.id) }
-                            Button("Delete", systemImage: "trash", role: .destructive) { delete(note.id) }
-                        }
-                }
+            ForEach(model.notes, id: \.id) { note in
+                row(id: note.id) { NoteRow(row: note) }
+                    .themedRows()
+                    .swipeActions { Button("Delete", role: .destructive) { delete(note.id) } }
+                    .contextMenu {
+                        Button("Copy Note", systemImage: "doc.on.doc") { model.copy(id: note.id) }
+                        Button("Delete", systemImage: "trash", role: .destructive) { delete(note.id) }
+                    }
             }
         }
         .listStyle(.plain)
-        .toolbarSearchable(text: Bindable(model).searchText, isPresented: $isSearchPresented)
+        .findOpensCommandMenu()
         .toolbar {
             if !model.tagsInUse.isEmpty {
                 ToolbarItem {
@@ -91,15 +82,11 @@ private struct NotesBrowser: View {
                 }
             }
             #if os(iOS)
-                // At the top, so that the bottom stays free for the "+", as in Books.
-                SearchToolbarItem(isPresented: $isSearchPresented)
                 SettingsToolbarItem()
             #endif
         }
         .overlay {
-            if isSearching {
-                if model.results.isEmpty { ContentUnavailableView.search(text: model.searchText) }
-            } else if model.notes.isEmpty {
+            if model.notes.isEmpty {
                 ContentUnavailableView("No Notes", systemImage: "note.text", description: Text("Tap + to write one."))
             }
         }
@@ -139,27 +126,6 @@ extension View {
     fileprivate func addNoteButton() -> some View { modifier(AddNoteButton()) }
 }
 
-/// A Search result: the Title and the snippet with the match emphasized.
-private struct ResultRow: View {
-    let result: SearchResult
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            if result.title.isEmpty {
-                Text(snippet).lineLimit(2)
-            } else {
-                Text(AttributedString(title: result.title)).lineLimit(1)
-                Text(snippet).lineLimit(2).font(.subheadline).foregroundStyle(.secondary)
-            }
-        }
-    }
-
-    private var snippet: AttributedString {
-        AttributedString(
-            snippet: result.snippet, matchedStart: result.matchedStart, matchedEnd: result.matchedEnd)
-    }
-}
-
 /// A Note in the list: its Title formatted, or the Body's first line, or "New Note", and its Tags.
 private struct NoteRow: View {
     let row: ListedNote
@@ -185,7 +151,8 @@ private struct NoteRow: View {
     }
 }
 
-/// The Title and Body of one Note, saved as typed.
+/// The Title and Body of one Note, saved as typed. A Note the Command Menu found by its Body opens
+/// scrolled to the match, selected.
 private struct NoteEditor: View {
     @Environment(NotesModel.self) private var model
     @Environment(TasksModel.self) private var tasks
@@ -196,13 +163,15 @@ private struct NoteEditor: View {
     @State private var text = ""
     /// The Note is read; what is typed before is no edit.
     @State private var isLoaded = false
+    /// The first match of what the Command Menu found, in the Body.
+    @State private var reveal: NSRange?
 
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
                 TitleField(text: $title, autofocus: model.newID == id)
                 TagsRow(tags: tags) { isPickingTags = true }
-                MarkdownEditor(text: $text, placeholder: "Note", images: model.images(for: id))
+                MarkdownEditor(text: $text, placeholder: "Note", images: model.images(for: id), reveal: reveal)
                     .accessibilityIdentifier("note-body")
             }
             .padding()
@@ -211,7 +180,9 @@ private struct NoteEditor: View {
             guard !isLoaded, let note = model.note(id: id) else { return }
             (title, text, tags) = (note.title, note.body, note.tags)
             isLoaded = true
+            revealMatch()
         }
+        .onChange(of: model.revealing) { revealMatch() }
         .onChange(of: title) { save() }
         .onChange(of: text) { save() }
         // Sync may have merged another Device's edits in: shown, the next keystroke keeps them.
@@ -239,6 +210,14 @@ private struct NoteEditor: View {
         #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
         #endif
+    }
+
+    /// Scrolls to what the Command Menu found, if it is in the Body.
+    private func revealMatch() {
+        guard isLoaded, let query = model.takeRevealing(), let found = firstMatch(text: text, query: query) else {
+            return
+        }
+        reveal = NSRange(found.start, found.end)
     }
 
     private func save() {

@@ -1,16 +1,15 @@
 import SwiftUI
 
 /// The Books Context's first screen, the Gallery: the Library as a grid of
-/// Covers, sorted by Date Imported, Title or Recently Read and narrowed by
-/// Library Search. Import by the "+" button, File > Import… or dropping Files
+/// Covers, sorted by Date Imported, Title or Recently Read; ⌘F opens the Command Menu,
+/// which finds Books. Import by the "+" button, File > Import… or dropping Files
 /// onto the grid; a single File opens its Book, new or already in the Library.
 /// A cell's context menu (long-press, right-click) shows the Book's
 /// `BookInfo`; it or a VoiceOver action offers "Delete", after confirmation.
 ///
 /// With a keyboard (Mac, iPad), arrow keys move a highlight through the grid;
 /// nothing is highlighted until the first press.
-/// Return opens the highlighted cell, ⌘⌫ asks to Delete it, and ↓ in the
-/// search field highlights the first match.
+/// Return opens the highlighted cell and ⌘⌫ asks to Delete it.
 struct BooksView: View {
     @Environment(LibraryModel.self) private var library
     @State private var isDropTargeted = false
@@ -21,13 +20,6 @@ struct BooksView: View {
     /// The id of the Book under the keyboard highlight; nil until the first arrow press.
     @State private var highlighted: String?
     @FocusState private var isGridFocused: Bool
-    @FocusState private var isSearchFocused: Bool
-    @State private var isSearchPresented = false
-    /// Library Search; empty when not searching.
-    @State private var searchText = ""
-
-    /// The Books shown, in grid order.
-    private var visibleBooks: [Book] { library.visibleBooks(matching: searchText) }
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -62,13 +54,10 @@ struct BooksView: View {
         }
         .onScrollPhaseChange { _, phase in scroll.scrollingChanged(isScrolling: phase != .idle) }
         .environment(scroll)
-        .toolbarSearchable(text: $searchText, isPresented: $isSearchPresented)
-        .searchFocused($isSearchFocused)
+        .findOpensCommandMenu()
         .toolbar {
             ToolbarItem { SortMenu(sort: Bindable(library).sort) }
             #if os(iOS)
-                // At the top, so that the bottom stays free for the "+", where the other Galleries have it.
-                SearchToolbarItem(isPresented: $isSearchPresented)
                 SettingsToolbarItem()
             #endif
         }
@@ -100,9 +89,9 @@ struct BooksView: View {
         Binding(get: { deleting?.id == book.id }, set: { if !$0 { deleting = nil } })
     }
 
-    /// The cells, and "No Results" when a search matches no Book.
+    /// The cells.
     private var grid: some View {
-        let visibleBooks = visibleBooks
+        let books = library.sortedBooks
         return VStack(alignment: .leading, spacing: GalleryLayout.spacing) {
             LazyVGrid(
                 columns: Array(
@@ -110,7 +99,7 @@ struct BooksView: View {
                     count: columnCount),
                 spacing: GalleryLayout.spacing
             ) {
-                ForEach(visibleBooks) { book in
+                ForEach(books) { book in
                     Button {
                         library.openBook(id: book.id)
                     } label: {
@@ -131,24 +120,14 @@ struct BooksView: View {
             }
             .buttonStyle(.plain)
             // Animates a Book to its new place when the order changes.
-            .animation(.default, value: visibleBooks.map(\.id))
-            if visibleBooks.isEmpty && !searchText.isEmpty {
-                Text("No Results for “\(searchText)”").foregroundStyle(.secondary)
-            }
+            .animation(.default, value: books.map(\.id))
         }
         .padding(GalleryLayout.spacing)
     }
 
-    /// Moves the highlight; from the search field, ↓ highlights the first
-    /// match and hands the keyboard to the grid. False if the key isn't ours.
+    /// Moves the highlight. False if the key isn't ours.
     private func handleArrow(_ arrow: GridHighlight.Arrow) -> Bool {
-        if isSearchFocused {
-            guard arrow == .down, let first = visibleBooks.first else { return false }
-            highlighted = first.id
-            isGridFocused = true
-            return true
-        }
-        let ids = visibleBooks.map(\.id)
+        let ids = library.sortedBooks.map(\.id)
         guard !ids.isEmpty else { return false }
         let grid = GridHighlight(columns: columnCount, cellCount: ids.count)
         let current = highlighted.flatMap(ids.firstIndex(of:))
@@ -158,12 +137,12 @@ struct BooksView: View {
 
     /// Return opens the highlighted cell; ⌘⌫ asks to Delete its Book.
     private func handleAction(_ press: KeyPress) -> Bool {
-        guard !isSearchFocused, let highlighted else { return false }
+        guard let highlighted else { return false }
         switch press.key {
         case .return:
             library.openBook(id: highlighted)
         case .delete where press.modifiers == .command:
-            deleting = visibleBooks.first { $0.id == highlighted }
+            deleting = library.sortedBooks.first { $0.id == highlighted }
         default:
             return false
         }

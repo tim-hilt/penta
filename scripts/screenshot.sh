@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Usage: DEVICE=mac|ipad|iphone|web [SCREEN=canvas|dimensions|settings|books|reader|tasks|task|filters|filter|grouped|notes|note|bookmarks|article|bookmark|bookmark-search|article-find|menu] [OUT=path] scripts/screenshot.sh
+# Usage: DEVICE=mac|ipad|iphone|web [SCREEN=canvas|dimensions|settings|books|reader|tasks|task|filters|filter|grouped|notes|note|bookmarks|article|bookmark|article-find|menu] [OUT=path] scripts/screenshot.sh
 # Builds the app, launches it with the sample Drawing already open
 # (-UITestingOpenSampleDrawing), or with the Settings sheet open (SCREEN=settings,
 # -UITestingOpenSettings), or with the Books Gallery over sample Books
@@ -44,10 +44,9 @@ note) LAUNCH_ARG=-UITestingOpenNote WINDOW_NAME= ;;
 bookmarks) LAUNCH_ARG=-UITestingOpenBookmarks WINDOW_NAME= ;;
 bookmark) LAUNCH_ARG=-UITestingOpenBookmarkDetails WINDOW_NAME= ;;
 article) LAUNCH_ARG=-UITestingOpenArticle WINDOW_NAME= ;;
-bookmark-search) LAUNCH_ARG=-UITestingSearchBookmarks WINDOW_NAME= ;;
 article-find) LAUNCH_ARG=-UITestingFindInArticle WINDOW_NAME= ;;
 menu) LAUNCH_ARG='-UITestingOpenNotes -UITestingOpenTasks -UITestingOpenCommandMenu -UITestingCommandMenuQuery=re' WINDOW_NAME= ;;
-*) echo "SCREEN must be canvas, dimensions, settings, books, reader, tasks, task, filters, filter, grouped, notes, note, bookmarks, article, bookmark, bookmark-search, article-find or menu" >&2; exit 2 ;;
+*) echo "SCREEN must be canvas, dimensions, settings, books, reader, tasks, task, filters, filter, grouped, notes, note, bookmarks, article, bookmark, article-find or menu" >&2; exit 2 ;;
 esac
 # THEME=<id> (e.g. mint) and APPEARANCE=light|dark are the Theme and Appearance of this launch.
 [ -z "${THEME:-}" ] || LAUNCH_ARG="$LAUNCH_ARG -UITestingTheme=$THEME"

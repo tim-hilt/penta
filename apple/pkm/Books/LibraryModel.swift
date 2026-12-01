@@ -182,12 +182,11 @@ final class LibraryModel {
             })
     }
 
-    /// The Books a Gallery shows for Library Search `searchText`: those whose
-    /// Title, file name or Author contains it, ignoring case and accents, in
-    /// `sort` order. Blank `searchText` matches every Book.
-    func visibleBooks(matching searchText: String) -> [Book] {
+    /// Every Book, in `sort` order, as the Gallery shows them.
+    var sortedBooks: [Book] {
         guard let listing else { return [] }
-        return listing.sorted.matching(search: searchText).map { listing.books[Int($0)] }
+        // A blank search matches every Book.
+        return listing.sorted.matching(search: "").map { listing.books[Int($0)] }
     }
 
     /// Sync wrote or deleted Book Files or their state: lists again, and reads

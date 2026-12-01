@@ -371,17 +371,4 @@ import Testing
         #expect(model.highlight(NSRange(location: 2, length: 0), of: article, in: id, color: yellow) == nil)
     }
 
-    @Test func searchListsMatchesWithASnippet() async throws {
-        let model = try await saved(["https://example.com/long"], pages: ["https://example.com/long": Self.shortPage])
-        _ = await model.addArticle(to: model.bookmarks[0])
-        let id = model.bookmarks[0].id
-
-        model.searchText = "WELCOME"
-        #expect(model.results.map(\.bookmark.id) == [id])
-        let found = try #require(model.results.first)
-        let units = Array(found.snippet.utf16)[Int(found.matchedStart)..<Int(found.matchedEnd)]
-        #expect(String(decoding: units, as: UTF16.self).lowercased() == "welcome")
-        model.searchText = ""
-        #expect(model.results.isEmpty)
-    }
 }

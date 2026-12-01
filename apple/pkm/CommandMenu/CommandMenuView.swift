@@ -284,7 +284,7 @@ private struct CommandMenuLayer: ViewModifier {
                         onRun: { row, field in
                             navigation.isShowingCommandMenu = false
                             switch row {
-                            case .item(let item): runner.links.follow(item.link)
+                            case .item(let item): runner.open(item)
                             case .command(let action, _, _): runner.run(action, field: field)
                             }
                         },

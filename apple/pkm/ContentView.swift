@@ -208,6 +208,7 @@ extension ContentView {
             }
             .defaultAdaptableTabBarPlacement(.sidebar)
             .tabViewStyle(.sidebarAdaptable)
+            .tabViewSidebarHeader { CommandMenuField() }
             .filterRequests()
             .tabBarMinimizeBehavior(.onScrollDown)
             .addButtonAccessory()
@@ -300,7 +301,7 @@ extension AppNavigation {
             navigation.selected = .notes
         } else if [
             "-UITestingOpenBookmarks", "-UITestingOpenArticle", "-UITestingOpenBookmarkDetails",
-            "-UITestingSearchBookmarks", "-UITestingFindInArticle",
+            "-UITestingFindInArticle",
         ].contains(where: arguments.contains) {
             navigation.selected = .bookmarks
         } else if arguments.contains("-UITestingOpenBooks") || arguments.contains("-UITestingOpenReader") {

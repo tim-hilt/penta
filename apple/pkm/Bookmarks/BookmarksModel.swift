@@ -52,14 +52,6 @@ final class BookmarksModel {
     /// The Bookmarks the list shows: those carrying `tagFilter`, or all.
     private(set) var shown: [Bookmark] = []
 
-    /// What Search looks for; empty when not searching.
-    var searchText = "" {
-        didSet { if searchText != oldValue { reloadResults() } }
-    }
-
-    /// The Bookmarks that match `searchText`, Title matches first; empty when not searching.
-    private(set) var results: [BookmarkFound] = []
-
     /// The Tags some Bookmark carries, by Relevance: what the list can be narrowed to.
     private(set) var tagsInUse: [String] = []
 
@@ -272,18 +264,13 @@ final class BookmarksModel {
 
     /// Keeps `offset` (UTF-16, into the Article Text `text`) as where the Bookmark was left; it is
     /// stored as an Article offset. Only that Bookmark is updated in place: Reading Progress changes
-    /// no Tag, order or match, so nothing is reloaded.
+    /// no Tag or order, so nothing is reloaded.
     func saveProgress(id: String, offset: Int, of text: ArticleText) {
         let offset = text.articleOffset(textOffset: UInt64(max(0, offset)))
         guard let saved = try? store.saveProgress(id: id, offset: offset) else { return }
         func updated(_ bookmark: Bookmark) -> Bookmark { bookmark.id == id ? saved : bookmark }
         bookmarks = bookmarks.map(updated)
         shown = shown.map(updated)
-        results = results.map { found in
-            var found = found
-            found.bookmark = updated(found.bookmark)
-            return found
-        }
     }
 
     /// The Markup of the Bookmark's Article, in offsets of the Article Text `text`; empty if it has none.
@@ -388,11 +375,6 @@ final class BookmarksModel {
         bookmarks = (try? store.bookmarks()) ?? []
         tagsInUse = (try? store.tagsInUse()) ?? []
         shown = tagFilter.flatMap { try? store.bookmarksTagged(tag: $0) } ?? bookmarks
-        reloadResults()
-    }
-
-    private func reloadResults() {
-        results = searchText.isEmpty ? [] : (try? store.search(query: searchText)) ?? []
     }
 }
 

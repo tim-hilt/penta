@@ -536,7 +536,7 @@ import UniformTypeIdentifiers
         let library = try await libraryForSorting()
 
         #expect(library.sort == LibrarySort(key: .dateImported, isReversed: false))
-        #expect(library.visibleBooks(matching: "").map(\.title) == ["Zebra", "résumé 10", "Resume 2", "apple"])
+        #expect(library.sortedBooks.map(\.title) == ["Zebra", "résumé 10", "Resume 2", "apple"])
     }
 
     @Test func reversingDateImportedListsTheOldestFirst() async throws {
@@ -737,12 +737,11 @@ import UniformTypeIdentifiers
         #expect(library.books.count == 2)
     }
 
-    @Test func searchFindsAnEPUBByItsAuthorAndItSortsLikeAPDF() async throws {
+    @Test func anEPUBSortsLikeAPDF() async throws {
         let library = try openLibrary()
         _ = await library.import(try writePDF(named: "a.pdf", metadataTitle: "Moby-Dick", author: "Melville"))
         _ = await library.import(try writeEPUB(named: "b.epub", title: "Emma", author: "Jane Austen"))
 
-        #expect(library.visibleBooks(matching: "austen").map(\.title) == ["Emma"])
         library.sort.key = .title
         try await expectListed(["Emma", "Moby-Dick"], in: library)
     }
@@ -758,50 +757,6 @@ import UniformTypeIdentifiers
 
         #expect(library.books.isEmpty)
         #expect(savedCovers().isEmpty)
-    }
-
-    // MARK: Library Search
-
-    @Test func searchMatchesPartsOfTheTitleTheFileNameAndTheAuthor() async throws {
-        let library = try openLibrary()
-        _ = await library.import(try writePDF(named: "a.pdf", metadataTitle: "Moby-Dick", author: "Melville"))
-        _ = await library.import(try writePDF(named: "scan0042.pdf", metadataTitle: "Walden", author: "Thoreau"))
-
-        #expect(library.visibleBooks(matching: "oby").map(\.title) == ["Moby-Dick"])
-        #expect(library.visibleBooks(matching: "can004").map(\.title) == ["Walden"])
-        #expect(library.visibleBooks(matching: "melv").map(\.title) == ["Moby-Dick"])
-    }
-
-    @Test func searchIgnoresCaseAndAccents() async throws {
-        let library = try openLibrary()
-        try await importPDF(titled: "Résumé", into: library)
-        try await importPDF(titled: "Other", into: library)
-
-        #expect(library.visibleBooks(matching: "RESUME").map(\.title) == ["Résumé"])
-    }
-
-    @Test func searchKeepsTheCurrentOrder() async throws {
-        let library = try await libraryForSorting()
-
-        #expect(library.visibleBooks(matching: "resume").map(\.title) == ["résumé 10", "Resume 2"])
-
-        library.sort.key = .title
-        try await expectListed(["Resume 2", "résumé 10"], matching: "resume", in: library)
-    }
-
-    @Test func noMatchesShowNothingAndABlankSearchShowsEverything() async throws {
-        let library = try await libraryForSorting()
-
-        #expect(library.visibleBooks(matching: "xyz").isEmpty)
-        #expect(library.visibleBooks(matching: " ").count == 4)
-    }
-
-    @Test func aBookWhoseAuthorArrivesLaterJoinsTheResults() async throws {
-        try importWithoutDetails(try writePDF(named: "a.pdf", metadataTitle: "Moby-Dick", author: "Melville"))
-        let library = try openLibrary()
-        #expect(library.visibleBooks(matching: "melville").isEmpty)
-
-        try await waitUntil { library.visibleBooks(matching: "melville").map(\.title) == ["Moby-Dick"] }
     }
 
     /// Imports a new PDF and returns its Book.
@@ -903,7 +858,7 @@ import UniformTypeIdentifiers
 
         await library.saveProgress(.pdf(pageIndex: 0, x: 0, y: 0), of: never, at: Date(timeIntervalSince1970: 400))
 
-        #expect(library.visibleBooks(matching: "").map(\.title) == ["résumé 10", "Resume 2", "Zebra", "apple"])
+        #expect(library.sortedBooks.map(\.title) == ["résumé 10", "Resume 2", "Zebra", "apple"])
     }
 
     @Test func theRecentlyReadChoiceIsRememberedOnThisDevice() throws {
@@ -971,9 +926,9 @@ import UniformTypeIdentifiers
     /// Waits for the core's listing, which the model asks for off the main
     /// thread after a Sort change, to show `titles` for Library Search `search`.
     private func expectListed(
-        _ titles: [String], matching search: String = "", in library: LibraryModel
+        _ titles: [String], in library: LibraryModel
     ) async throws {
-        try await waitUntil { library.visibleBooks(matching: search).map(\.title) == titles }
+        try await waitUntil { library.sortedBooks.map(\.title) == titles }
     }
 
     /// Waits up to 10 s for `condition`, which the background pass makes true.

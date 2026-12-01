@@ -45,13 +45,15 @@ final class NotesModel {
     /// Grows when the files change, so that views asking for `notes` read them again.
     private var changes = 0
 
-    /// What Search looks for; empty when not searching.
-    var searchText = "" {
-        didSet { if searchText != oldValue { reloadResults() } }
-    }
+    /// The text the Command Menu found in a Note's Body, as written there: the editor that opens the
+    /// Note scrolls to its first match and takes this (`takeRevealing`).
+    var revealing: String?
 
-    /// The Notes that match `searchText`, Title matches first; empty when not searching.
-    private(set) var results: [SearchResult] = []
+    /// The text to scroll to in the Note just opened, if any; asked for once.
+    func takeRevealing() -> String? {
+        defer { revealing = nil }
+        return revealing
+    }
 
     /// The open Note's ID. Leaving a Note (opening another, or none) discards it if it is empty.
     var openID: String? {
@@ -107,12 +109,11 @@ final class NotesModel {
     func note(id: String) -> Note? { try? store.read(id: id) }
 
     /// Saves the Title and Body as typed. The views of the list hear of it once typing pauses, so that
-    /// a keystroke doesn't read every Note again; `notes` and `results`, asked for, are as saved.
+    /// a keystroke doesn't read every Note again; `notes`, asked for, is as saved.
     func save(id: String, title: String, body: String) {
         guard (try? store.edit(id: id, title: title, body: body)) != nil else { return }
         // Its Tags are as they were.
         listed = nil
-        if !searchText.isEmpty { reloadResults() }
         listChange?.cancel()
         listChange = Task { [weak self] in
             guard (try? await Task.sleep(for: .milliseconds(500))) != nil else { return }
@@ -208,10 +209,5 @@ final class NotesModel {
         listed = nil
         used = nil
         changes += 1
-        reloadResults()
-    }
-
-    private func reloadResults() {
-        results = searchText.isEmpty ? [] : (try? store.search(query: searchText)) ?? []
     }
 }

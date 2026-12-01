@@ -11,20 +11,24 @@ struct MarkdownEditor: View {
     var placeholder: LocalizedStringKey
     /// Where the Images are; without it, pictures can't be pasted or dropped and Images stay raw.
     var images: ImageSource?
+    /// A range of the text to scroll to and select, with the focus; set once the text is there.
+    var reveal: NSRange?
     /// The editor lost focus.
     var onBlur: () -> Void = {}
     /// Formats the selection; set while the editor has the focus.
     @State private var formatting: TextFormatter?
 
     var body: some View {
-        MarkdownTextRepresentable(text: $text, formatting: $formatting, images: images, onBlur: onBlur)
-            .focusedSceneValue(\.formatText, formatting)
-            .accessibilityLabel(placeholder)
-            .overlay(alignment: .topLeading) {
-                if text.isEmpty {
-                    Text(placeholder).foregroundStyle(.tertiary).allowsHitTesting(false)
-                }
+        MarkdownTextRepresentable(
+            text: $text, formatting: $formatting, images: images, reveal: reveal, onBlur: onBlur
+        )
+        .focusedSceneValue(\.formatText, formatting)
+        .accessibilityLabel(placeholder)
+        .overlay(alignment: .topLeading) {
+            if text.isEmpty {
+                Text(placeholder).foregroundStyle(.tertiary).allowsHitTesting(false)
             }
+        }
     }
 }
 
@@ -251,11 +255,29 @@ private let copyImageTitle = String(localized: "Copy Image to Clipboard")
         /// `let` left nil crashed the first `didMoveToWindow`.
         private(set) lazy var autoscroller = SelectionAutoscroller()
 
+        /// The scroll view the editor grows in.
+        private var enclosingScrollView: UIScrollView? {
+            // Not the text view itself, which is a scroll view too.
+            sequence(first: self as UIView, next: \.superview).dropFirst().first { $0 is UIScrollView }
+                as? UIScrollView
+        }
+
         override func didMoveToWindow() {
             super.didMoveToWindow()
-            var parent = superview
-            while let view = parent, !(view is UIScrollView) { parent = view.superview }
-            autoscroller.attach(self, to: parent as? UIScrollView)
+            autoscroller.attach(self, to: enclosingScrollView)
+        }
+
+        /// Selects `range`, with the focus, and scrolls it to about a third of the way down the view.
+        func reveal(_ range: NSRange) {
+            becomeFirstResponder()
+            selectedRange = range
+            guard let scroll = enclosingScrollView,
+                let start = position(from: beginningOfDocument, offset: range.location),
+                let end = position(from: start, offset: range.length),
+                let span = textRange(from: start, to: end)
+            else { return }
+            let rect = scroll.convert(firstRect(for: span), from: self)
+            scroll.scrollRectToVisible(rect.insetBy(dx: 0, dy: -scroll.bounds.height / 3), animated: false)
         }
 
         override func paste(_ sender: Any?) {
@@ -307,6 +329,7 @@ private let copyImageTitle = String(localized: "Copy Image to Clipboard")
         @Binding var text: String
         @Binding var formatting: TextFormatter?
         let images: ImageSource?
+        let reveal: NSRange?
         let onBlur: () -> Void
 
         func makeCoordinator() -> Coordinator { Coordinator(self) }
@@ -343,11 +366,13 @@ private let copyImageTitle = String(localized: "Copy Image to Clipboard")
                 context.coordinator.colors = colors
                 context.coordinator.restyle(view)
             }
-            guard view.text != text else { return }
-            context.coordinator.isUpdating = true
-            view.text = text
-            context.coordinator.isUpdating = false
-            context.coordinator.restyle(view)
+            if view.text != text {
+                context.coordinator.isUpdating = true
+                view.text = text
+                context.coordinator.isUpdating = false
+                context.coordinator.restyle(view)
+            }
+            context.coordinator.reveal(reveal, in: view)
         }
 
         func sizeThatFits(_ proposal: ProposedViewSize, uiView: UITextView, context: Context) -> CGSize? {
@@ -364,6 +389,16 @@ private let copyImageTitle = String(localized: "Copy Image to Clipboard")
             let attachments: ImageAttachments?
             var isUpdating = false
             private var isStyling = false
+            /// What was last revealed: a range is revealed once, not at every update.
+            private var revealed: NSRange?
+
+            /// Shows `range` once, after the layout that follows this update.
+            func reveal(_ range: NSRange?, in view: UITextView) {
+                guard let range, range != revealed, NSMaxRange(range) <= view.text.utf16.count else { return }
+                revealed = range
+                DispatchQueue.main.async { [weak view] in (view as? MarkdownTextView)?.reveal(range) }
+            }
+
             private var preview = LivePreview()
             /// What the text is styled with; the Theme's, set by the view's updates.
             var colors = TextColors.system
@@ -540,6 +575,13 @@ private let copyImageTitle = String(localized: "Copy Image to Clipboard")
             return resigned
         }
 
+        /// Selects `range`, with the focus, and scrolls it into view.
+        func reveal(_ range: NSRange) {
+            window?.makeFirstResponder(self)
+            setSelectedRange(range)
+            scrollRangeToVisible(range)
+        }
+
         /// Applies the core's edit for `key` as a typed change, so that undo takes it back.
         func apply(_ key: EditKey) -> Bool {
             guard let edit = key.edit(in: string, selection: selectedRange()) else { return false }
@@ -588,6 +630,7 @@ private let copyImageTitle = String(localized: "Copy Image to Clipboard")
         @Binding var text: String
         @Binding var formatting: TextFormatter?
         let images: ImageSource?
+        let reveal: NSRange?
         let onBlur: () -> Void
 
         func makeCoordinator() -> Coordinator { Coordinator(self) }
@@ -626,11 +669,13 @@ private let copyImageTitle = String(localized: "Copy Image to Clipboard")
                 context.coordinator.colors = colors
                 context.coordinator.restyle(view)
             }
-            guard view.string != text else { return }
-            context.coordinator.isUpdating = true
-            view.string = text
-            context.coordinator.isUpdating = false
-            context.coordinator.restyle(view)
+            if view.string != text {
+                context.coordinator.isUpdating = true
+                view.string = text
+                context.coordinator.isUpdating = false
+                context.coordinator.restyle(view)
+            }
+            context.coordinator.reveal(reveal, in: view)
         }
 
         func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSTextView, context: Context) -> CGSize? {
@@ -649,6 +694,16 @@ private let copyImageTitle = String(localized: "Copy Image to Clipboard")
             let attachments: ImageAttachments?
             var isUpdating = false
             private var isStyling = false
+            /// What was last revealed: a range is revealed once, not at every update.
+            private var revealed: NSRange?
+
+            /// Shows `range` once, after the layout that follows this update.
+            func reveal(_ range: NSRange?, in view: NSTextView) {
+                guard let range, range != revealed, NSMaxRange(range) <= view.string.utf16.count else { return }
+                revealed = range
+                DispatchQueue.main.async { [weak view] in (view as? MarkdownTextView)?.reveal(range) }
+            }
+
             private var preview = LivePreview()
             /// What the text is styled with; the Theme's, set by the view's updates.
             var colors = TextColors.system

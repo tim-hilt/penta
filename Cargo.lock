@@ -541,6 +541,7 @@ dependencies = [
  "pkm-command-menu",
  "pkm-drawing",
  "pkm-notes",
+ "pkm-search",
  "pkm-tasks",
  "uniffi",
 ]
