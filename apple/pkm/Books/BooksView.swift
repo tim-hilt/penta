@@ -55,6 +55,7 @@ struct BooksView: View {
         .onScrollPhaseChange { _, phase in scroll.scrollingChanged(isScrolling: phase != .idle) }
         .environment(scroll)
         .findOpensCommandMenu()
+        .pullDownOpensCommandMenu()
         .toolbar {
             ToolbarItem { SortMenu(sort: Bindable(library).sort) }
             #if os(iOS)

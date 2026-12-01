@@ -29,6 +29,7 @@ struct FiltersList: View {
                 .onMove { model.moveFilters(from: $0, to: $1) }
             }
             .listStyle(.plain)
+            .pullDownOpensCommandMenu()
         }
     }
 }

@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// The Command Menu as a floating panel over a dimmed window: a Quick Add field and the Commands
+/// The Command Menu as a floating panel over a dimmed window, or on an iPhone (compact width) a full-screen
+/// layer with the field on top and the results above the keyboard: a Quick Add field and the Commands
 /// and Items found as it is typed. Opens empty, with the field focused; Escape, a click outside or
 /// ⌘K close it, Return or a click on a row runs it, ⌘Return (in the Go menu) adds the text as a Task
 /// whatever is selected. It only draws and forwards; `CommandMenuModel`, `CommandRunner` and the core hold the rules.
@@ -8,6 +9,7 @@ struct CommandMenuView: View {
     @State private var model: CommandMenuModel
     @Environment(ThemeStore.self) private var themes
     @Environment(\.palette) private var palette
+    @Environment(\.horizontalSizeClass) private var sizeClass
     /// Runs a row, given the field it was picked from; the menu is closed afterwards.
     let onRun: (CommandRow, TaskQuickAdd) -> Void
     /// Adds the field's text as a Task; the menu is closed afterwards.
@@ -36,12 +38,18 @@ struct CommandMenuView: View {
         self.onClose = onClose
     }
 
+    private var isFullScreen: Bool { sizeClass == .compact }
+
     var body: some View {
         ZStack(alignment: .top) {
-            Color.black.opacity(0.25)
-                .ignoresSafeArea()
-                .onTapGesture(perform: onClose)
-                .accessibilityHidden(true)
+            if !isFullScreen {
+                Color.black.opacity(0.25)
+                    .ignoresSafeArea()
+                    .onTapGesture(perform: onClose)
+                    .accessibilityHidden(true)
+            } else {
+                palette.island.ignoresSafeArea()
+            }
             VStack(spacing: 0) {
                 field
                 if !model.rows.isEmpty {
@@ -49,15 +57,16 @@ struct CommandMenuView: View {
                     results
                 }
                 #if os(iOS)
+                    if isFullScreen { Spacer(minLength: 0) }
                     TagChoiceBar()
                 #endif
             }
-            .frame(maxWidth: 600)
+            .frame(maxWidth: isFullScreen ? .infinity : 600)
             // A colour, not `.background`: in a sheet that is the sheet's see-through glass.
-            .background(palette.island, in: .rect(cornerRadius: 12))
-            .shadow(color: .black.opacity(0.3), radius: 20, y: 8)
-            .padding(.horizontal, 16)
-            .padding(.top, 80)
+            .background(palette.island, in: .rect(cornerRadius: isFullScreen ? 0 : 12))
+            .shadow(color: .black.opacity(isFullScreen ? 0 : 0.3), radius: 20, y: 8)
+            .padding(.horizontal, isFullScreen ? 0 : 16)
+            .padding(.top, isFullScreen ? 0 : 80)
             .onKeyPress(.downArrow) { move(by: 1) }
             .onKeyPress(.upArrow) { move(by: -1) }
             // Escape: on the Mac the exit command; on an iPad's keyboard the shortcut of a Cancel button.
@@ -121,7 +130,7 @@ struct CommandMenuView: View {
                 .padding(6)
                 .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { rowsHeight = $0 }
             }
-            .frame(height: min(rowsHeight, 400))
+            .frame(height: isFullScreen ? nil : min(rowsHeight, 400))
             .onChange(of: model.selection) { proxy.scrollTo(model.selection) }
             .accessibilityIdentifier("command-menu-results")
         }

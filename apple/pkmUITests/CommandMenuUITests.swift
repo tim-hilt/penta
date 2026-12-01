@@ -104,4 +104,26 @@ import XCTest
 
         XCTAssertTrue(app.descendants(matching: .any)["command-menu-field"].firstMatch.waitForExistence(timeout: 5))
     }
+
+    /// On an iPhone the pull down opens the menu at the top of the list; scrolled down it only scrolls back.
+    func testPullDownOpensTheMenuOnlyAtTheTopOfTheList() throws {
+        continueAfterFailure = false
+        let app = try launchNotes()
+        try XCTSkipUnless(
+            app.windows.firstMatch.frame.width < 500, "the pull is for touch screens; checked on an iPhone")
+        let list = app.descendants(matching: .any)["notes-browser"].firstMatch
+        let field = app.descendants(matching: .any)["command-menu-field"].firstMatch
+
+        // Scrolled down, then pulled back part of the way: the list is not at the top, so it only scrolls.
+        let top = list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3))
+        let middle = list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45))
+        let bottom = list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8))
+        bottom.press(forDuration: 0.05, thenDragTo: top, withVelocity: .slow, thenHoldForDuration: 1)
+        top.press(forDuration: 0.05, thenDragTo: middle, withVelocity: .slow, thenHoldForDuration: 1)
+        XCTAssertFalse(field.exists, "a list not at the top only scrolls")
+
+        // Pulled on to the top and beyond: it opens.
+        top.press(forDuration: 0.05, thenDragTo: bottom, withVelocity: .slow, thenHoldForDuration: 0)
+        XCTAssertTrue(field.waitForExistence(timeout: 5), "the pull at the top opens the menu")
+    }
 }

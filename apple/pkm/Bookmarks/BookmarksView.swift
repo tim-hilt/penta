@@ -36,6 +36,7 @@ struct BookmarksView: View {
         }
         .listStyle(.plain)
         .findOpensCommandMenu()
+        .pullDownOpensCommandMenu()
         .overlay {
             if model.bookmarks.isEmpty {
                 ContentUnavailableView(

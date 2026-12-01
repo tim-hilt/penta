@@ -69,6 +69,7 @@ private struct NotesBrowser: View {
         }
         .listStyle(.plain)
         .findOpensCommandMenu()
+        .pullDownOpensCommandMenu()
         .toolbar {
             if !model.tagsInUse.isEmpty {
                 ToolbarItem {

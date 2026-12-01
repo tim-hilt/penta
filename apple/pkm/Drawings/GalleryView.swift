@@ -46,6 +46,7 @@ struct GalleryView: View {
             }
             .padding()
         }
+        .pullDownOpensCommandMenu()
         .toolbar {
             ToolbarItem(placement: .status) {
                 if let text = gallery.syncText {
