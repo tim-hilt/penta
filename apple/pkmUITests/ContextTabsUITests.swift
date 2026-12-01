@@ -49,3 +49,57 @@ import XCTest
         XCTAssertTrue(app.buttons["add-note"].waitForExistence(timeout: 5), "back on the list")
     }
 }
+
+/// On a phone, swiping left or right on a Context's first screen switches to the neighbouring tab;
+/// on a list's rows only off them, as a swipe on a row is the row's.
+@MainActor final class ContextSwipeUITests: XCTestCase {
+    private var app: XCUIApplication!
+
+    private func launch(_ argument: String, waitingFor element: (XCUIApplication) -> XCUIElement) throws {
+        continueAfterFailure = false
+        app = XCUIApplication()
+        app.launchArguments = [argument]
+        app.launch()
+        XCTAssertTrue(element(app).waitForExistence(timeout: 10))
+        try XCTSkipUnless(app.windows.firstMatch.horizontalSizeClass == .compact, "the swipe is a phone's")
+    }
+
+    /// Drags across `element` from `start` to `end`, fractions of its width, at its height `y`.
+    private func swipe(on element: XCUIElement, y: Double = 0.5, from start: Double, to end: Double) {
+        let point = { (x: Double) in element.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y)) }
+        point(start).press(forDuration: 0.05, thenDragTo: point(end), withVelocity: .fast, thenHoldForDuration: 0)
+    }
+
+    func testSwipingOffTheRowsSwitchesBothWays() throws {
+        try launch("-UITestingOpenNotes") { $0.staticTexts["Reading list"] }
+        let window = app.windows.firstMatch
+        swipe(on: window, y: 0.75, from: 0.8, to: 0.2)
+        XCTAssertTrue(app.buttons["new-drawing"].waitForExistence(timeout: 5), "on to Drawings")
+        swipe(on: window, y: 0.75, from: 0.2, to: 0.8)
+        XCTAssertTrue(app.buttons["add-note"].waitForExistence(timeout: 5), "back to Notes")
+        swipe(on: window, y: 0.75, from: 0.2, to: 0.8)
+        XCTAssertTrue(app.buttons["add-filter"].waitForExistence(timeout: 5), "back to Tasks")
+    }
+
+    func testSwipingOnARowShowsItsActions() throws {
+        try launch("-UITestingOpenNotes") { $0.staticTexts["Reading list"] }
+        swipe(on: app.staticTexts["Reading list"], from: 0.9, to: -0.5)
+        XCTAssertTrue(app.buttons["Delete"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["add-note"].exists, "still on Notes")
+    }
+
+    func testSwipingOnABookSwitches() throws {
+        try launch("-UITestingOpenBooks") {
+            $0.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'book-'")).firstMatch
+        }
+        let book = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'book-'")).firstMatch
+        let window = app.windows.firstMatch
+        let start = window.coordinate(withNormalizedOffset: .zero)
+            .withOffset(CGVector(dx: book.frame.midX, dy: book.frame.midY))
+        start.press(
+            forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 250, dy: 0)), withVelocity: .fast,
+            thenHoldForDuration: 0)
+        XCTAssertTrue(
+            app.descendants(matching: .any)["bookmarks-list"].waitForExistence(timeout: 5), "back to Bookmarks")
+    }
+}

@@ -239,7 +239,8 @@ extension ContentView {
     }
 
     @ViewBuilder private func root(of context: AppContext) -> some View {
-        rootView(of: context).themed()
+        // Drawings and Books have no swipe actions on their items: a swipe switches from anywhere there.
+        rootView(of: context).swipeSwitchesContext(onRows: context == .drawings || context == .books).themed()
     }
 
     @ViewBuilder private func rootView(of context: AppContext) -> some View {
