@@ -1,9 +1,9 @@
 import SwiftUI
 
 /// The Command Menu as a floating panel over a dimmed window, or on an iPhone (compact width) a full-screen
-/// layer with the field on top and the results above the keyboard: a Quick Add field and the Commands
-/// and Items found as it is typed. Opens empty, with the field focused; Escape, a click outside or
-/// ⌘K close it, Return or a click on a row runs it, ⌘Return (in the Go menu) adds the text as a Task
+/// layer with the field and a Close button on top and the results above the keyboard: a Quick Add field
+/// and the Commands and Items found as it is typed. Opens empty, with the field focused; Escape, a click
+/// outside the panel, Close or ⌘K close it, Return or a click on a row runs it, ⌘Return (in the Go menu) adds the text as a Task
 /// whatever is selected. It only draws and forwards; `CommandMenuModel`, `CommandRunner` and the core hold the rules.
 struct CommandMenuView: View {
     @State private var model: CommandMenuModel
@@ -57,7 +57,8 @@ struct CommandMenuView: View {
                     results
                 }
                 #if os(iOS)
-                    if isFullScreen { Spacer(minLength: 0) }
+                    // Keeps the bar above the keyboard; the results, when there are some, fill the room themselves.
+                    if isFullScreen && model.rows.isEmpty { Spacer(minLength: 0) }
                     TagChoiceBar()
                 #endif
             }
@@ -69,7 +70,7 @@ struct CommandMenuView: View {
             .padding(.top, isFullScreen ? 0 : 80)
             .onKeyPress(.downArrow) { move(by: 1) }
             .onKeyPress(.upArrow) { move(by: -1) }
-            // Escape: on the Mac the exit command; on an iPad's keyboard the shortcut of a Cancel button.
+            // Escape: on the Mac the exit command; on an iPad's keyboard the shortcut of a hidden button.
             #if os(macOS)
                 .onExitCommand(perform: onClose)
             #else
@@ -109,6 +110,11 @@ struct CommandMenuView: View {
             // The editor takes all the height it is offered; the field is one line, wrapping as it must.
             .fixedSize(horizontal: false, vertical: true)
             .accessibilityIdentifier("command-menu-field")
+            #if os(iOS)
+                // The full-screen layer has no outside to tap. Not "Cancel": XCUITest takes the modal menu
+                // for an alert and taps its Cancel button before each key a UI test types.
+                if isFullScreen { Button("Close", action: onClose).accessibilityIdentifier("command-menu-close") }
+            #endif
         }
         .padding(12)
     }

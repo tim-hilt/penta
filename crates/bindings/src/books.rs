@@ -10,7 +10,7 @@ use pkm_books::epub;
 use pkm_books::jump;
 use pkm_books::library::{Book as CoreBook, DetailsPass};
 use pkm_books::library::{ImportError, ImportResult, PdfProblem};
-use pkm_books::listing::{self, Sort, SortKey};
+use pkm_books::listing::{Sort, SortKey};
 use pkm_books::markup::{
     Anchor, EpubPosition, Highlight, Markup, PageComment, PageRects, Rect, Rgb,
 };
@@ -622,32 +622,14 @@ impl JumpHistory {
 }
 
 /// The Library as `Library::listing` lists it: the Books, newest Import
-/// first, and their `Listing` in the order of a `Sort`. One call makes both,
-/// so they can't disagree.
+/// first, and their order in a `Sort`. One call makes both, so they can't
+/// disagree.
 #[derive(uniffi::Record)]
 pub struct ListedLibrary {
     /// The Books, newest Import first.
     pub books: Vec<Book>,
-    /// Library Search over `books`: positions in them, in Sort order.
-    pub listing: Arc<Listing>,
-}
-
-/// What Library Search finds in the Books a `Library::listing` returned:
-/// positions in them, see `pkm_books::listing::Listing`.
-#[derive(uniffi::Object)]
-pub struct Listing(listing::Listing);
-
-#[uniffi::export]
-impl Listing {
-    /// Positions in the Books returned with this Listing of those matching
-    /// `search`, in the Listing's order.
-    pub fn matching(&self, search: &str) -> Vec<u32> {
-        self.0
-            .matching(search)
-            .into_iter()
-            .map(|i| i as u32)
-            .collect()
-    }
+    /// Positions in `books`, in Sort order.
+    pub order: Vec<u32>,
 }
 
 // `Book` is hand-made (computed Title and percent read): the core's
@@ -888,13 +870,13 @@ impl Library {
         Ok(self.core.remove_custom_color(&id)?)
     }
 
-    /// The Books, newest Import first, and what Library Search finds in
-    /// them in the order of `sort`. One call makes both, so they can't disagree.
+    /// The Books, newest Import first, and their order in `sort`. One call
+    /// makes both, so they can't disagree.
     pub fn listing(&self, sort: Sort) -> Result<ListedLibrary, LibraryError> {
         let (books, listing) = self.core.listing(sort)?;
         Ok(ListedLibrary {
+            order: listing.order().iter().map(|&i| i as u32).collect(),
             books: books.into_iter().map(Into::into).collect(),
-            listing: Arc::new(Listing(listing)),
         })
     }
 
@@ -1024,7 +1006,7 @@ mod tests {
     /// Counts the Sync steps that ended.
 
     #[test]
-    fn the_library_lists_its_books_by_id_in_order_and_searches_them() {
+    fn the_library_lists_its_books_by_id_in_order() {
         let dir =
             std::env::temp_dir().join(format!("pkm-books-ffi-listing-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
@@ -1051,21 +1033,17 @@ mod tests {
             ids.push(book.id);
             std::thread::sleep(Duration::from_millis(2));
         }
-        let listed = |key, reversed, search: &str| {
+        let listed = |key, reversed| {
             let listed = library.listing(Sort { key, reversed }).unwrap();
             let books = listed.books;
-            let matched = listed.listing.matching(search);
-            matched
-                .into_iter()
+            (listed.order.into_iter())
                 .map(|i| books[i as usize].id.clone())
                 .collect::<Vec<_>>()
         };
         let [zebra, ten, two] = [&ids[0], &ids[1], &ids[2]].map(String::as_str);
-        assert_eq!(listed(SortKey::DateImported, false, ""), [two, ten, zebra]);
-        assert_eq!(listed(SortKey::Title, false, ""), [two, ten, zebra]);
-        assert_eq!(listed(SortKey::Title, true, ""), [zebra, ten, two]);
-        assert_eq!(listed(SortKey::Title, false, "emile"), [ten]);
-        assert_eq!(listed(SortKey::Title, false, "2.PDF"), [two]);
+        assert_eq!(listed(SortKey::DateImported, false), [two, ten, zebra]);
+        assert_eq!(listed(SortKey::Title, false), [two, ten, zebra]);
+        assert_eq!(listed(SortKey::Title, true), [zebra, ten, two]);
         std::fs::remove_dir_all(dir).unwrap();
     }
 

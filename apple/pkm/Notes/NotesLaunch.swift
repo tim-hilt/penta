@@ -6,7 +6,8 @@ extension NotesModel {
 
     /// The Notes for this launch: the Notes folder. For UI tests and screenshots (`-UITesting…`) it
     /// is empty and temporary, with sample Notes when launched with `-UITestingOpenNotes`, and
-    /// also the "Reading list" open with `-UITestingOpenNote`.
+    /// also the "Reading list" open with `-UITestingOpenNote`. `-UITestingManyNotes` adds older
+    /// ones, enough for the list to scroll.
     @MainActor
     static func forLaunch() -> NotesModel {
         let arguments = ProcessInfo.processInfo.arguments
@@ -16,7 +17,7 @@ extension NotesModel {
         let store = openOrTemporary(temporaryFolder())
         let opensNote = arguments.contains("-UITestingOpenNote")
         if opensNote || arguments.contains("-UITestingOpenNotes") {
-            let samples = [
+            var samples = [
                 ("Reply to Anna", "About the trip: *train* or **plane**?\n", ["personal"]),
                 (
                     "Reading list",
@@ -32,6 +33,7 @@ extension NotesModel {
                 ),
                 ("", "Buy oat milk\nand bread", []),
             ]
+            if arguments.contains("-UITestingManyNotes") { samples += (1...30).map { ("Note \($0)", "", []) } }
             for (title, body, tags) in samples.reversed() {
                 guard let note = try? store.create(tags: tags) else { continue }
                 _ = try? store.edit(id: note.id, title: title, body: body)

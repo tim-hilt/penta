@@ -48,7 +48,7 @@ struct CommandRunner {
         let snippet = Array(item.snippet.utf16)
         if item.context == .notes, item.matchedStart < item.matchedEnd, Int(item.matchedEnd) <= snippet.count {
             let matched = snippet[Int(item.matchedStart)..<Int(item.matchedEnd)]
-            links.notes.revealing = String(decoding: matched, as: UTF16.self)
+            links.notes.revealing = (item.id, String(decoding: matched, as: UTF16.self))
         }
         links.follow(item.link)
     }

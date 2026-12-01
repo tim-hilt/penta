@@ -1,16 +1,27 @@
 import SwiftUI
 
-/// The pull down on a list scrolled to the top that opens the Command Menu: past `threshold`,
-/// letting go opens it. `pull` is how far the content is dragged below its resting top (negative
-/// when scrolled down the list), so a list that is not at the top never reaches the threshold.
+/// The pull down on a list scrolled to the top that opens the Command Menu: a drag that began with
+/// the list at its top and pulled it past `threshold` opens it on letting go. A drag that began
+/// further down the list only scrolls, even when it carries on past the top.
 struct PullDown {
     static let threshold: CGFloat = 80
+    /// How far the content is dragged below its resting top; negative when scrolled down the list.
+    private var pull: CGFloat = 0
+    /// The finger touched down with the list at its top: only then does pulling count.
+    private var isAtTopTouch = false
     private(set) var isPast = false
+
+    /// The finger touched down.
+    mutating func touched() {
+        // Half a point of slack for a top that rests on a fraction of a point.
+        isAtTopTouch = pull > -0.5
+    }
 
     /// Takes the current `pull`; true when this crossed the threshold, the moment for the haptic tick.
     mutating func scrolled(by pull: CGFloat) -> Bool {
+        self.pull = pull
         let wasPast = isPast
-        isPast = pull >= Self.threshold
+        isPast = isAtTopTouch && pull >= Self.threshold
         return isPast && !wasPast
     }
 
@@ -45,6 +56,7 @@ extension View {
                     if pull.scrolled(by: distance) { ticks += 1 }
                 }
                 .onScrollPhaseChange { old, new in
+                    if new == .interacting && old != .interacting { pull.touched() }
                     if old == .interacting && new != .interacting && pull.released() {
                         navigation.isShowingCommandMenu = true
                     }

@@ -924,10 +924,8 @@ import UniformTypeIdentifiers
     }
 
     /// Waits for the core's listing, which the model asks for off the main
-    /// thread after a Sort change, to show `titles` for Library Search `search`.
-    private func expectListed(
-        _ titles: [String], in library: LibraryModel
-    ) async throws {
+    /// thread after a Sort change, to show `titles`.
+    private func expectListed(_ titles: [String], in library: LibraryModel) async throws {
         try await waitUntil { library.sortedBooks.map(\.title) == titles }
     }
 

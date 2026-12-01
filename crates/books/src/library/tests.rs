@@ -1165,7 +1165,7 @@ fn the_pass_tells_the_gallery_nothing_for_a_pdf_it_refuses_and_retries_it_later(
 }
 
 #[test]
-fn the_listing_orders_and_searches_the_books_by_id() {
+fn the_listing_orders_the_books_by_id() {
     use crate::listing::SortKey;
     let scratch = Scratch::new();
     let library = scratch.library();
@@ -1179,17 +1179,19 @@ fn the_listing_orders_and_searches_the_books_by_id() {
         sleep(Duration::from_millis(2));
     }
     let sort = |key, reversed| Sort { key, reversed };
-    let by = |key, reversed, search: &str| -> Vec<String> {
+    let by = |key, reversed| -> Vec<String> {
         let (books, listing) = library.listing(sort(key, reversed)).unwrap();
-        let matched = listing.matching(search);
-        matched.into_iter().map(|i| books[i].id.clone()).collect()
+        listing
+            .order()
+            .iter()
+            .map(|&i| books[i].id.clone())
+            .collect()
     };
     let [zebra, ten, two] = [&ids[0], &ids[1], &ids[2]].map(String::as_str);
 
-    assert_eq!(by(SortKey::DateImported, false, ""), [two, ten, zebra]);
-    assert_eq!(by(SortKey::Title, false, ""), [two, ten, zebra]);
-    assert_eq!(by(SortKey::Title, true, ""), [zebra, ten, two]);
-    assert_eq!(by(SortKey::Title, false, "APPLE 1"), [ten]);
+    assert_eq!(by(SortKey::DateImported, false), [two, ten, zebra]);
+    assert_eq!(by(SortKey::Title, false), [two, ten, zebra]);
+    assert_eq!(by(SortKey::Title, true), [zebra, ten, two]);
 }
 
 #[test]
@@ -1498,9 +1500,9 @@ fn save_at(library: &Library, id: &str, page: u32, last_read: u64, sort: Sort) -
 fn gallery(library: &Library, sort: Sort) -> Vec<(String, Option<u8>)> {
     let (books, listing) = library.listing(sort).unwrap();
     listing
-        .matching("")
-        .into_iter()
-        .map(|i| {
+        .order()
+        .iter()
+        .map(|&i| {
             let book = &books[i];
             (book.id.clone(), book.percent_read())
         })

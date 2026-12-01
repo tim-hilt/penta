@@ -2,11 +2,11 @@ import XCTest
 
 /// The Command Menu: ⌘K opens it from anywhere, typing finds Items, Return opens the first.
 @MainActor final class CommandMenuUITests: XCTestCase {
-    private func launchNotes() throws -> XCUIApplication {
+    private func launchNotes(_ arguments: String...) throws -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = ["-UITestingOpenNotes"]
+        app.launchArguments = ["-UITestingOpenNotes"] + arguments
         app.launch()
-        try XCTSkipUnless(app.staticTexts["Reading list"].waitForExistence(timeout: 10))
+        try XCTSkipUnless(app.descendants(matching: .any)["notes-browser"].firstMatch.waitForExistence(timeout: 10))
         return app
     }
 
@@ -58,8 +58,14 @@ import XCTest
         XCTAssertFalse(field.exists, "⌘K again closes it")
 
         XCTAssertTrue(openMenu(app).exists)
-        app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.01, dy: 0.5)).tap()
-        XCTAssertFalse(field.exists, "a click outside closes it")
+        let close = app.buttons["command-menu-close"]
+        if close.exists {
+            close.tap()
+            XCTAssertFalse(field.exists, "Close closes the full-screen layer, which has no outside")
+        } else {
+            app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.01, dy: 0.5)).tap()
+            XCTAssertFalse(field.exists, "a click outside closes it")
+        }
     }
 
     /// Nothing matches "buy milk", so the first row is "New Task 'Buy milk'", which Return runs, as ⌘Return
@@ -88,6 +94,7 @@ import XCTest
         let field = openMenu(app, key: "f")
         XCTAssertTrue(field.exists)
         type("oat", in: app)
+        // The Return key is "Return" on an iPhone and "Go" on an iPad.
         app.keyboards.buttons.matching(NSPredicate(format: "identifier IN {'Return', 'Go'}")).firstMatch.tap()
 
         XCTAssertTrue(app.descendants(matching: .any)["note-body"].waitForExistence(timeout: 5))
@@ -105,25 +112,24 @@ import XCTest
         XCTAssertTrue(app.descendants(matching: .any)["command-menu-field"].firstMatch.waitForExistence(timeout: 5))
     }
 
-    /// On an iPhone the pull down opens the menu at the top of the list; scrolled down it only scrolls back.
+    /// On an iPhone the pull down opens the menu at the top of the list; a drag that began down the list
+    /// only scrolls, even on past the top.
     func testPullDownOpensTheMenuOnlyAtTheTopOfTheList() throws {
         continueAfterFailure = false
-        let app = try launchNotes()
+        let app = try launchNotes("-UITestingManyNotes")
         try XCTSkipUnless(
             app.windows.firstMatch.frame.width < 500, "the pull is for touch screens; checked on an iPhone")
         let list = app.descendants(matching: .any)["notes-browser"].firstMatch
         let field = app.descendants(matching: .any)["command-menu-field"].firstMatch
+        let point = { (y: Double) in list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: y)) }
 
-        // Scrolled down, then pulled back part of the way: the list is not at the top, so it only scrolls.
-        let top = list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3))
-        let middle = list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45))
-        let bottom = list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.8))
-        bottom.press(forDuration: 0.05, thenDragTo: top, withVelocity: .slow, thenHoldForDuration: 1)
-        top.press(forDuration: 0.05, thenDragTo: middle, withVelocity: .slow, thenHoldForDuration: 1)
-        XCTAssertFalse(field.exists, "a list not at the top only scrolls")
+        // Scrolled down, then dragged back to the top and on past it: the drag began down the list.
+        point(0.8).press(forDuration: 0.05, thenDragTo: point(0.3), withVelocity: .slow, thenHoldForDuration: 1)
+        point(0.2).press(forDuration: 0.05, thenDragTo: point(0.95), withVelocity: .slow, thenHoldForDuration: 1)
+        XCTAssertFalse(field.waitForExistence(timeout: 2), "a drag that began down the list only scrolls")
 
-        // Pulled on to the top and beyond: it opens.
-        top.press(forDuration: 0.05, thenDragTo: bottom, withVelocity: .slow, thenHoldForDuration: 0)
+        // At the top now, pulled down: it opens.
+        point(0.2).press(forDuration: 0.05, thenDragTo: point(0.8), withVelocity: .slow, thenHoldForDuration: 0)
         XCTAssertTrue(field.waitForExistence(timeout: 5), "the pull at the top opens the menu")
     }
 }

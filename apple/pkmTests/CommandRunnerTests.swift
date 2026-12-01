@@ -166,8 +166,9 @@ import Testing
         window.runner.open(item(.notes, id: id, snippet: "Visit the Café", matched: 10..<14))
 
         #expect(notes.openID == id)
-        #expect(notes.takeRevealing() == "Café")
-        #expect(notes.takeRevealing() == nil, "asked for once")
+        #expect(notes.takeRevealing(in: "other") == nil, "only for the Note found")
+        #expect(notes.takeRevealing(in: id) == "Café")
+        #expect(notes.takeRevealing(in: id) == nil, "asked for once")
     }
 
     @Test func aNoteFoundByItsTitleOrAnotherItemOpensWithoutScrolling() throws {
@@ -180,9 +181,9 @@ import Testing
 
         window.runner.open(item(.notes, id: id, snippet: "Visit the Café"))
         #expect(notes.openID == id)
-        #expect(notes.takeRevealing() == nil)
+        #expect(notes.revealing == nil)
 
         window.runner.open(item(.bookmarks, id: "x", snippet: "Visit the Café", matched: 10..<14))
-        #expect(notes.takeRevealing() == nil)
+        #expect(notes.revealing == nil)
     }
 }

@@ -45,14 +45,15 @@ final class NotesModel {
     /// Grows when the files change, so that views asking for `notes` read them again.
     private var changes = 0
 
-    /// The text the Command Menu found in a Note's Body, as written there: the editor that opens the
-    /// Note scrolls to its first match and takes this (`takeRevealing`).
-    var revealing: String?
+    /// The text the Command Menu found in the Body of Note `id`, as written there: that Note's
+    /// editor scrolls to its first match and takes this (`takeRevealing`).
+    var revealing: (id: String, text: String)?
 
-    /// The text to scroll to in the Note just opened, if any; asked for once.
-    func takeRevealing() -> String? {
-        defer { revealing = nil }
-        return revealing
+    /// The text to scroll to in Note `id`, if any; asked for once. Another Note's editor gets nil.
+    func takeRevealing(in id: String) -> String? {
+        guard let revealing, revealing.id == id else { return nil }
+        self.revealing = nil
+        return revealing.text
     }
 
     /// The open Note's ID. Leaving a Note (opening another, or none) discards it if it is empty.

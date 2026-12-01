@@ -91,17 +91,16 @@ extension Date {
 }
 
 /// The Library as the core listed it at one change: the Books, newest Import
-/// first, and the core's `Listing` that orders and searches those same Books.
-/// One core call makes both, so they can't disagree.
+/// first, and their order in the Sort. One core call makes both, so they can't disagree.
 private struct LibraryListing: Sendable {
     private(set) var books: [Book]
-    /// Library Search over `books`: positions in them, in Sort order.
-    let sorted: Listing
+    /// Positions in `books`, in Sort order.
+    let order: [UInt32]
 
     /// Nil if the core can't list the Library.
     init?(_ core: Library, sort: Sort) {
         guard let listed = try? core.listing(sort: sort) else { return nil }
-        sorted = listed.listing
+        order = listed.order
         books = listed.books
     }
 
@@ -185,8 +184,7 @@ final class LibraryModel {
     /// Every Book, in `sort` order, as the Gallery shows them.
     var sortedBooks: [Book] {
         guard let listing else { return [] }
-        // A blank search matches every Book.
-        return listing.sorted.matching(search: "").map { listing.books[Int($0)] }
+        return listing.order.map { listing.books[Int($0)] }
     }
 
     /// Sync wrote or deleted Book Files or their state: lists again, and reads

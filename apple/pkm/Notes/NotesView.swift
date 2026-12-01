@@ -164,7 +164,7 @@ private struct NoteEditor: View {
     @State private var text = ""
     /// The Note is read; what is typed before is no edit.
     @State private var isLoaded = false
-    /// The first match of what the Command Menu found, in the Body.
+    /// The first match of what the Command Menu found, in the Body; nil once shown.
     @State private var reveal: NSRange?
 
     var body: some View {
@@ -172,7 +172,7 @@ private struct NoteEditor: View {
             VStack(alignment: .leading, spacing: 12) {
                 TitleField(text: $title, autofocus: model.newID == id)
                 TagsRow(tags: tags) { isPickingTags = true }
-                MarkdownEditor(text: $text, placeholder: "Note", images: model.images(for: id), reveal: reveal)
+                MarkdownEditor(text: $text, placeholder: "Note", images: model.images(for: id), reveal: $reveal)
                     .accessibilityIdentifier("note-body")
             }
             .padding()
@@ -183,7 +183,7 @@ private struct NoteEditor: View {
             isLoaded = true
             revealMatch()
         }
-        .onChange(of: model.revealing) { revealMatch() }
+        .onChange(of: model.revealing?.id) { revealMatch() }
         .onChange(of: title) { save() }
         .onChange(of: text) { save() }
         // Sync may have merged another Device's edits in: shown, the next keystroke keeps them.
@@ -215,7 +215,7 @@ private struct NoteEditor: View {
 
     /// Scrolls to what the Command Menu found, if it is in the Body.
     private func revealMatch() {
-        guard isLoaded, let query = model.takeRevealing(), let found = firstMatch(text: text, query: query) else {
+        guard isLoaded, let query = model.takeRevealing(in: id), let found = firstMatch(text: text, query: query) else {
             return
         }
         reveal = NSRange(found.start, found.end)

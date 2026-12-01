@@ -456,9 +456,8 @@ impl Library {
     }
 
     /// The Books, newest Import first, and their `Listing` in the order of
-    /// `sort`, ready for Library Search: `matching` gives positions in the
-    /// Books. One call lists both, so a client holding both sees the same
-    /// Books.
+    /// `sort`: `order` gives positions in the Books. One call lists both,
+    /// so a client holding both sees the same Books.
     pub fn listing(&self, sort: Sort) -> io::Result<(Vec<Book>, Listing)> {
         let books = self.books()?;
         let listing = Listing::new(&books, sort);

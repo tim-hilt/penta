@@ -11,8 +11,9 @@ struct MarkdownEditor: View {
     var placeholder: LocalizedStringKey
     /// Where the Images are; without it, pictures can't be pasted or dropped and Images stay raw.
     var images: ImageSource?
-    /// A range of the text to scroll to and select, with the focus; set once the text is there.
-    var reveal: NSRange?
+    /// A range of the text to scroll to and select, with the focus; set once the text is there. The
+    /// editor sets it back to nil once shown, so that asking for the same range again shows it again.
+    var reveal: Binding<NSRange?> = .constant(nil)
     /// The editor lost focus.
     var onBlur: () -> Void = {}
     /// Formats the selection; set while the editor has the focus.
@@ -329,7 +330,7 @@ private let copyImageTitle = String(localized: "Copy Image to Clipboard")
         @Binding var text: String
         @Binding var formatting: TextFormatter?
         let images: ImageSource?
-        let reveal: NSRange?
+        let reveal: Binding<NSRange?>
         let onBlur: () -> Void
 
         func makeCoordinator() -> Coordinator { Coordinator(self) }
@@ -389,14 +390,13 @@ private let copyImageTitle = String(localized: "Copy Image to Clipboard")
             let attachments: ImageAttachments?
             var isUpdating = false
             private var isStyling = false
-            /// What was last revealed: a range is revealed once, not at every update.
-            private var revealed: NSRange?
-
-            /// Shows `range` once, after the layout that follows this update.
-            func reveal(_ range: NSRange?, in view: UITextView) {
-                guard let range, range != revealed, NSMaxRange(range) <= view.text.utf16.count else { return }
-                revealed = range
-                DispatchQueue.main.async { [weak view] in (view as? MarkdownTextView)?.reveal(range) }
+            /// Shows the range `reveal` asks for after the layout that follows this update, and clears the ask.
+            func reveal(_ reveal: Binding<NSRange?>, in view: UITextView) {
+                guard let range = reveal.wrappedValue, NSMaxRange(range) <= view.text.utf16.count else { return }
+                DispatchQueue.main.async { [weak view] in
+                    reveal.wrappedValue = nil
+                    (view as? MarkdownTextView)?.reveal(range)
+                }
             }
 
             private var preview = LivePreview()
@@ -630,7 +630,7 @@ private let copyImageTitle = String(localized: "Copy Image to Clipboard")
         @Binding var text: String
         @Binding var formatting: TextFormatter?
         let images: ImageSource?
-        let reveal: NSRange?
+        let reveal: Binding<NSRange?>
         let onBlur: () -> Void
 
         func makeCoordinator() -> Coordinator { Coordinator(self) }
@@ -694,14 +694,13 @@ private let copyImageTitle = String(localized: "Copy Image to Clipboard")
             let attachments: ImageAttachments?
             var isUpdating = false
             private var isStyling = false
-            /// What was last revealed: a range is revealed once, not at every update.
-            private var revealed: NSRange?
-
-            /// Shows `range` once, after the layout that follows this update.
-            func reveal(_ range: NSRange?, in view: NSTextView) {
-                guard let range, range != revealed, NSMaxRange(range) <= view.string.utf16.count else { return }
-                revealed = range
-                DispatchQueue.main.async { [weak view] in (view as? MarkdownTextView)?.reveal(range) }
+            /// Shows the range `reveal` asks for after the layout that follows this update, and clears the ask.
+            func reveal(_ reveal: Binding<NSRange?>, in view: NSTextView) {
+                guard let range = reveal.wrappedValue, NSMaxRange(range) <= view.string.utf16.count else { return }
+                DispatchQueue.main.async { [weak view] in
+                    reveal.wrappedValue = nil
+                    (view as? MarkdownTextView)?.reveal(range)
+                }
             }
 
             private var preview = LivePreview()
