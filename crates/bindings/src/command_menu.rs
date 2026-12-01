@@ -1,14 +1,11 @@
 //! The Command Menu surface of the UniFFI library: finds Items across the
 //! Contexts as the user types. The rules live in `pkm-command-menu`.
-//!
-//! The Commands given are those the Apple clients run; Filters, Themes and
-//! Appearances (which `pkm_command_menu` also ranks) are left out until they can.
 
 use crate::bookmarks::BookmarkStore;
 use crate::notes::NoteStore;
 use crate::tasks::{TaskQuickAdd, TaskStore};
 use pkm_command_menu::{
-    Appearance, Book, Command, CommandMenu, Context, Drawing, Entry, Look, Row, Search,
+    Appearance, Book, Command, CommandMenu, Context, Drawing, Entry, Look, Row, Search, Theme,
 };
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -81,6 +78,41 @@ pub struct CommandBook {
     pub changed: String,
 }
 
+/// The Appearance setting, as in `pkm_command_menu`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum CommandAppearance {
+    System,
+    Light,
+    Dark,
+}
+
+impl From<Appearance> for CommandAppearance {
+    fn from(appearance: Appearance) -> Self {
+        match appearance {
+            Appearance::System => Self::System,
+            Appearance::Light => Self::Light,
+            Appearance::Dark => Self::Dark,
+        }
+    }
+}
+
+impl From<CommandAppearance> for Appearance {
+    fn from(appearance: CommandAppearance) -> Self {
+        match appearance {
+            CommandAppearance::System => Self::System,
+            CommandAppearance::Light => Self::Light,
+            CommandAppearance::Dark => Self::Dark,
+        }
+    }
+}
+
+/// A Theme as the client knows it: Themes are named, not read here.
+#[derive(uniffi::Record)]
+pub struct CommandTheme {
+    pub id: String,
+    pub name: String,
+}
+
 /// What the client does when a Command row is run; see `pkm_command_menu::Command`.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
 pub enum CommandAction {
@@ -106,6 +138,18 @@ pub enum CommandAction {
         context: CommandContext,
     },
     Settings,
+    /// Switches to Tasks and shows the Filter with this id.
+    Filter {
+        id: String,
+    },
+    /// Keeps the Theme with this id; previewed while selected.
+    Theme {
+        id: String,
+    },
+    /// Keeps the Appearance; previewed while selected.
+    Appearance {
+        appearance: CommandAppearance,
+    },
 }
 
 /// A row of the list: a Command to run or an Item to open.
@@ -114,6 +158,8 @@ pub enum CommandRow {
     Command {
         action: CommandAction,
         label: String,
+        /// A Theme or Appearance in effect.
+        current: bool,
     },
     Item {
         item: CommandItem,
@@ -176,6 +222,12 @@ pub struct CommandOpened {
     pub from: CommandContext,
     /// The text on the clipboard, empty if none.
     pub clipboard: String,
+    /// The Themes to choose from, Custom ones included.
+    pub themes: Vec<CommandTheme>,
+    /// The id of the kept Theme.
+    pub theme: String,
+    /// The kept Appearance.
+    pub appearance: CommandAppearance,
 }
 
 /// `CommandOpened` as the core takes it.
@@ -184,6 +236,9 @@ struct Inputs {
     books: Vec<Book>,
     context: Context,
     clipboard: String,
+    themes: Vec<Theme>,
+    theme: String,
+    appearance: Appearance,
 }
 
 #[uniffi::export]
@@ -216,6 +271,14 @@ impl CommandSearch {
                 .collect(),
             context: opened.from.into(),
             clipboard: opened.clipboard,
+            themes: (opened.themes.into_iter())
+                .map(|t| Theme {
+                    id: t.id,
+                    name: t.name,
+                })
+                .collect(),
+            theme: opened.theme,
+            appearance: opened.appearance.into(),
         };
         let search = menu(&tasks, &notes, &bookmarks, &inputs)
             .search(&field.quick_add())
@@ -232,11 +295,17 @@ impl CommandSearch {
     /// The rows found so far, best first: Commands, then the Items.
     pub fn rows(&self) -> Vec<CommandRow> {
         let rows = self.search().rows();
-        let rows = rows.into_iter().filter_map(|entry| match entry {
-            Entry::Item(row) => Some(CommandRow::Item { item: row.into() }),
-            Entry::Command { command, label, .. } => {
-                action(command).map(|action| CommandRow::Command { action, label })
-            }
+        let rows = rows.into_iter().map(|entry| match entry {
+            Entry::Item(row) => CommandRow::Item { item: row.into() },
+            Entry::Command {
+                command,
+                label,
+                current,
+            } => CommandRow::Command {
+                action: action(command),
+                label,
+                current,
+            },
         });
         rows.collect()
     }
@@ -260,9 +329,8 @@ impl CommandSearch {
     }
 }
 
-/// The Command the client runs, if it runs it yet.
-fn action(command: Command) -> Option<CommandAction> {
-    Some(match command {
+fn action(command: Command) -> CommandAction {
+    match command {
         Command::NewTask(title) => CommandAction::NewTask { title },
         Command::NewNote(title) => CommandAction::NewNote { title },
         Command::NewDrawing(name) => CommandAction::NewDrawing { name },
@@ -272,11 +340,15 @@ fn action(command: Command) -> Option<CommandAction> {
             context: context.into(),
         },
         Command::Settings => CommandAction::Settings,
-        Command::Filter(_) | Command::Theme(_) | Command::Appearance(_) => return None,
-    })
+        Command::Filter(id) => CommandAction::Filter { id },
+        Command::Theme(id) => CommandAction::Theme { id },
+        Command::Appearance(appearance) => CommandAction::Appearance {
+            appearance: appearance.into(),
+        },
+    }
 }
 
-/// The menu over the stores, with no Themes and nothing recent.
+/// The menu over the stores, with nothing recent.
 fn menu<'a>(
     tasks: &'a TaskStore,
     notes: &'a NoteStore,
@@ -292,9 +364,9 @@ fn menu<'a>(
         context: inputs.context,
         clipboard: &inputs.clipboard,
         look: Look {
-            themes: &[],
-            theme: "",
-            appearance: Appearance::System,
+            themes: &inputs.themes,
+            theme: &inputs.theme,
+            appearance: inputs.appearance,
         },
         recent: &[],
     }
@@ -343,6 +415,12 @@ mod tests {
             books,
             from: CommandContext::Tasks,
             clipboard: clipboard.into(),
+            themes: vec![CommandTheme {
+                id: "dark-sky".into(),
+                name: "Dark sky".into(),
+            }],
+            theme: "dark-sky".into(),
+            appearance: CommandAppearance::Dark,
         };
         let search = CommandSearch::start(tasks, notes, bookmarks, opened, &typed(text)).unwrap();
         while search.step(10) {}
@@ -368,6 +446,9 @@ mod tests {
             books: vec![],
             from: CommandContext::Notes,
             clipboard: String::new(),
+            themes: vec![],
+            theme: String::new(),
+            appearance: CommandAppearance::System,
         };
         let search =
             CommandSearch::start(tasks, notes, bookmarks, opened, &typed("budget")).unwrap();
@@ -446,14 +527,35 @@ mod tests {
     }
 
     #[test]
-    fn commands_that_cannot_be_run_yet_are_left_out() {
-        // Matches the Appearance Commands only.
-        let search = start(stores("appearance"), vec![], "", "appearance");
-        assert!(
-            search
-                .rows()
-                .into_iter()
-                .all(|row| matches!(row, CommandRow::Item { .. }))
+    fn filters_themes_and_appearances_are_given_with_the_current_ones_marked() {
+        let rows = |text: &str| -> Vec<(CommandAction, bool)> {
+            (start(stores("looks"), vec![], "", text).rows().into_iter())
+                .filter_map(|row| match row {
+                    CommandRow::Command {
+                        action, current, ..
+                    } => Some((action, current)),
+                    CommandRow::Item { .. } => None,
+                })
+                .collect()
+        };
+        assert_eq!(
+            rows("sky"),
+            [(
+                CommandAction::Theme {
+                    id: "dark-sky".into()
+                },
+                true
+            )]
         );
+        assert_eq!(
+            rows("appearance: li")[..1],
+            [(
+                CommandAction::Appearance {
+                    appearance: CommandAppearance::Light
+                },
+                false
+            )]
+        );
+        assert!(rows("appearance: dark")[0].1);
     }
 }

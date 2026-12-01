@@ -11,7 +11,7 @@ import Testing
     /// `gate` can hold back for a query.
     func openModel(
         drawings: [CommandDrawing] = [], books: [CommandBook] = [], from context: AppContext = .notes,
-        clipboard: String = "",
+        clipboard: String = "", themes: [Theme] = [], theme: String = "", appearance: Appearance = .system,
         holding held: String? = nil, until gate: DispatchSemaphore = DispatchSemaphore(value: 0)
     ) throws -> CommandMenuModel {
         let tasks = try TaskStore.open(root: root.appending(path: "Tasks").path)
@@ -24,13 +24,15 @@ import Testing
         }
         let menu = CommandMenuModel(
             tasks: tasks, notes: notes, bookmarks: bookmarks, drawings: drawings, books: books, from: context,
-            clipboard: clipboard)
+            clipboard: clipboard, themes: themes, theme: theme, appearance: appearance)
         guard let held else { return menu }
         return CommandMenuModel { field in
             if field.text() == held { gate.wait() }
             return try CommandSearch.start(
                 tasks: tasks, notes: notes, bookmarks: bookmarks,
-                opened: CommandOpened(drawings: drawings, books: [], from: .notes, clipboard: ""), field: field)
+                opened: CommandOpened(
+                    drawings: drawings, books: [], from: .notes, clipboard: "", themes: [], theme: "",
+                    appearance: .system), field: field)
         }
     }
 
@@ -119,7 +121,7 @@ import Testing
         await model.settle()
 
         #expect(model.commands == ["New Task", "New Note", "New Drawing"])
-        guard case .command(let action, _) = try #require(model.selectedRow) else {
+        guard case .command(let action, _, _) = try #require(model.selectedRow) else {
             Issue.record("a Command")
             return
         }
@@ -148,6 +150,72 @@ import Testing
         #expect(model.commands.first == "Save Bookmark")
     }
 
+    /// A menu with the Theme Sky kept in Dark mode.
+    func lookModel() throws -> CommandMenuModel {
+        try openModel(themes: Theme.provided, theme: "sky", appearance: .dark)
+    }
+
+    @Test func themesAndAppearancesAreFoundWithTheKeptOnesMarked() async throws {
+        let model = try lookModel()
+        model.type("sky")
+        await model.settle()
+        guard case .command(.theme(let id), _, let current) = try #require(model.rows.first) else {
+            Issue.record("a Theme")
+            return
+        }
+        #expect((id, current) == ("sky", true))
+
+        model.type("appearance")
+        await model.settle()
+        let marked = model.rows.compactMap { row -> String? in
+            if case .command(_, let label, true) = row { label } else { nil }
+        }
+        #expect(marked == ["Appearance: Dark"])
+    }
+
+    @Test func selectingAThemeOrAppearancePreviewsItAndMovingAwayOrClosingRevertsIt() async throws {
+        let model = try lookModel()
+        model.type("appearance")
+        await model.settle()
+        #expect(model.previewed == .appearance(.system))
+
+        model.moveSelection(by: 1)
+        #expect(model.previewed == .appearance(.light))
+
+        model.type("zzz")  // only the creation Commands: nothing to preview
+        await model.settle()
+        #expect(model.previewed == nil)
+
+        model.type("appearance")
+        await model.settle()
+        model.cancel()
+        #expect(model.previewed == nil)
+    }
+
+    @Test func aTapPreviewsAnAppearanceFirstAndKeepsItOnTheSecond() async throws {
+        let model = try lookModel()
+        model.type("appearance")
+        await model.settle()
+        let theme = 1  // the first row is selected already
+        let first = model.tap(theme)
+        #expect(first == nil)
+        #expect(model.previewed != nil)
+        #expect(model.selection == theme)
+
+        guard case .command(let action, _, _)? = model.tap(theme) else {
+            Issue.record("a second tap runs the row")
+            return
+        }
+        #expect(action.look == model.previewed)
+    }
+
+    @Test func aTapRunsAnyOtherRowAtOnce() async throws {
+        let model = try lookModel()
+        model.type("new")
+        await model.settle()
+        #expect(model.tap(1) != nil)
+    }
+
     @Test func ignoringAShortcutSearchesAgainWithItsWordInTheText() async throws {
         let model = try openModel()
         model.type("apple p1")  // "p1" sets a Priority: it is no word to find
@@ -169,6 +237,6 @@ extension CommandMenuModel {
 
     /// The names of the Commands among the rows.
     var commands: [String] {
-        rows.compactMap { if case .command(_, let label) = $0 { label } else { nil } }
+        rows.compactMap { if case .command(_, let label, _) = $0 { label } else { nil } }
     }
 }

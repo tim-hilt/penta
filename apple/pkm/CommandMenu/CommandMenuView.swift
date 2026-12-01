@@ -6,6 +6,7 @@ import SwiftUI
 /// whatever is selected. It only draws and forwards; `CommandMenuModel`, `CommandRunner` and the core hold the rules.
 struct CommandMenuView: View {
     @State private var model: CommandMenuModel
+    @Environment(ThemeStore.self) private var themes
     /// Runs a row, given the field it was picked from; the menu is closed afterwards.
     let onRun: (CommandRow, TaskQuickAdd) -> Void
     /// Adds the field's text as a Task; the menu is closed afterwards.
@@ -75,7 +76,12 @@ struct CommandMenuView: View {
             // An empty field already offers the creation Command of the Context.
             model.fieldChanged()
         }
-        .onDisappear { model.cancel() }
+        // A Theme or Appearance row shows its look while selected; closing brings the kept one back.
+        .onChange(of: model.previewed, initial: true) { themes.previewedLook = model.previewed }
+        .onDisappear {
+            model.cancel()
+            themes.previewedLook = nil
+        }
         .onChange(of: model.isSearching) {
             if !model.isSearching { announceCount() }
         }
@@ -102,7 +108,7 @@ struct CommandMenuView: View {
                 LazyVStack(spacing: 0) {
                     ForEach(Array(model.rows.enumerated()), id: \.offset) { index, row in
                         Button {
-                            onRun(row, model.field)
+                            tap(index, row)
                         } label: {
                             CommandRowView(row: row, isSelected: index == model.selection)
                         }
@@ -122,6 +128,15 @@ struct CommandMenuView: View {
     private func move(by offset: Int) -> KeyPress.Result {
         model.moveSelection(by: offset)
         return .handled
+    }
+
+    /// A click runs the row; a touch on a Theme or Appearance first previews it, a second keeps it.
+    private func tap(_ index: Int, _ row: CommandRow) {
+        #if os(iOS)
+            if let row = model.tap(index) { onRun(row, model.field) }
+        #else
+            onRun(row, model.field)
+        #endif
     }
 
     private func runSelected() {
@@ -145,11 +160,12 @@ private struct CommandRowView: View {
     var body: some View {
         switch row {
         case .item(let item): CommandItemRow(item: item, isSelected: isSelected)
-        case .command(let action, let label):
+        case .command(let action, let label, let current):
             HStack(spacing: 10) {
                 Image(systemName: action.symbol).frame(width: 22).foregroundStyle(.secondary)
                 Text(label).lineLimit(1)
                 Spacer(minLength: 0)
+                if current { Image(systemName: "checkmark").foregroundStyle(.secondary) }
             }
             .padding(.horizontal, 8)
             .padding(.vertical, 6)
@@ -157,6 +173,7 @@ private struct CommandRowView: View {
             .contentShape(.rect)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(Text(label))
+            .accessibilityValue(current ? Text("Current") : Text(verbatim: ""))
             .accessibilityAddTraits(isSelected ? .isSelected : [])
         }
     }
@@ -172,6 +189,9 @@ extension CommandAction {
         case .importBook: "square.and.arrow.down"
         case .goTo: "arrow.right"
         case .settings: "gearshape"
+        case .filter: "line.3.horizontal.decrease"
+        case .theme: "paintpalette"
+        case .appearance: "circle.lefthalf.filled"
         }
     }
 }
@@ -229,6 +249,9 @@ private struct CommandMenuLayer: ViewModifier {
     @Environment(TasksModel.self) private var tasks
     @Environment(NotesModel.self) private var notes
     @Environment(BookmarksModel.self) private var bookmarks
+    @Environment(ThemeStore.self) private var themes
+    @AppStorage(Theme.key, store: .look) private var theme = ""
+    @AppStorage(Appearance.key, store: .look) private var appearance = Appearance.system
     #if os(macOS)
         @Environment(\.openSettings) private var openSettings
     #endif
@@ -255,12 +278,14 @@ private struct CommandMenuLayer: ViewModifier {
                         makeModel: CommandMenuModel(
                             tasks: tasks.store, notes: notes.store, bookmarks: bookmarks.store,
                             drawings: gallery.commandDrawings, books: library.commandBooks,
-                            from: navigation.selected, clipboard: Clipboard.address),
+                            from: navigation.selected, clipboard: Clipboard.address,
+                            themes: themes.all, theme: themes.find(theme)?.id ?? Theme.excalidraw.id,
+                            appearance: appearance),
                         onRun: { row, field in
                             navigation.isShowingCommandMenu = false
                             switch row {
                             case .item(let item): runner.links.follow(item.link)
-                            case .command(let action, _): runner.run(action, field: field)
+                            case .command(let action, _, _): runner.run(action, field: field)
                             }
                         },
                         onAddTask: { field in

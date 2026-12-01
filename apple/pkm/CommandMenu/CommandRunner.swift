@@ -6,6 +6,8 @@ import Foundation
 @MainActor
 struct CommandRunner {
     let links: AppLinks
+    /// Where the Device keeps its Theme and Appearance.
+    var settings: UserDefaults = .look
     /// Opens Settings: a sheet on iPhone and iPad, a window on the Mac.
     let openSettings: () -> Void
 
@@ -31,6 +33,13 @@ struct CommandRunner {
             go(to: context.appContext)
         case .settings:
             openSettings()
+        case .filter(let id):
+            go(to: .tasks)
+            links.tasks.list = .filter(id)
+        case .theme(let id):
+            settings.set(id, forKey: Theme.key)
+        case .appearance(let appearance):
+            settings.set(appearance.appearance.rawValue, forKey: Appearance.key)
         }
     }
 

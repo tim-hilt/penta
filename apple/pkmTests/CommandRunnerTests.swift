@@ -10,6 +10,8 @@ import Testing
         let links: AppLinks
         let runner: CommandRunner
         let settingsOpened: Box
+        /// Where the kept Theme and Appearance go.
+        let settings = UserDefaults(suiteName: UUID().uuidString)!
 
         final class Box { var count = 0 }
 
@@ -34,7 +36,7 @@ import Testing
                 notes: notes, bookmarks: bookmarks)
             let box = Box()
             settingsOpened = box
-            runner = CommandRunner(links: links, openSettings: { box.count += 1 })
+            runner = CommandRunner(links: links, settings: settings, openSettings: { box.count += 1 })
         }
 
         func typed(_ text: String) -> TaskQuickAdd {
@@ -54,6 +56,27 @@ import Testing
         #expect((task.title, task.priority, task.tags.map(\.name)) == ("Buy milk", 1, ["home"]))
         #expect(window.links.navigation.selected == .notes)
         #expect(window.links.navigation.confirmation != nil)
+    }
+
+    @Test func aFilterCommandShowsTheFilterInTasks() throws {
+        let window = try Window()
+        window.links.navigation.selected = .notes
+        let id = try #require(window.links.tasks.filters.last).id
+
+        window.runner.run(.filter(id: id), field: window.typed(""))
+
+        #expect(window.links.navigation.selected == .tasks)
+        #expect(window.links.tasks.list == .filter(id))
+    }
+
+    @Test func aThemeOrAppearanceCommandKeepsItForTheDevice() throws {
+        let window = try Window()
+
+        window.runner.run(.theme(id: "sky"), field: window.typed(""))
+        window.runner.run(.appearance(appearance: .dark), field: window.typed(""))
+
+        #expect(window.settings.string(forKey: Theme.key) == "sky")
+        #expect(Appearance.stored(in: window.settings) == .dark)
     }
 
     @Test func addingATaskNeedsATitle() throws {

@@ -12,6 +12,8 @@ import Observation
     private(set) var custom: [Theme] = []
     /// The Theme being edited, unsaved; applied in place of the chosen one.
     var preview: Theme?
+    /// The Theme or Appearance the Command Menu shows without keeping it; none when it is closed.
+    var previewedLook: Look?
 
     /// The Custom Themes in `directory`, which need not exist yet.
     init(directory: URL) {
@@ -35,9 +37,17 @@ import Observation
 
     func find(_ id: String?) -> Theme? { all.first { $0.id == id } }
 
-    /// The Theme in effect for the chosen `id`: the one being edited, else the chosen one, else
-    /// Excalidraw (silently, when it was deleted here or elsewhere).
-    func applied(_ id: String?) -> Theme { preview ?? find(id) ?? .excalidraw }
+    /// The Theme in effect for the chosen `id`: the one being edited, else the one the Command Menu
+    /// previews, else the chosen one, else Excalidraw (silently, when it was deleted here or elsewhere).
+    func applied(_ id: String?) -> Theme {
+        if case .theme(let previewed)? = previewedLook { return preview ?? find(previewed) ?? .excalidraw }
+        return preview ?? find(id) ?? .excalidraw
+    }
+
+    /// The Appearance in effect for the chosen one: the one the Command Menu previews, else it.
+    func applied(_ appearance: Appearance) -> Appearance {
+        if case .appearance(let previewed)? = previewedLook { previewed } else { appearance }
+    }
 
     /// An unsaved copy of `theme` named "<Name> copy", for the editor to change and `save`.
     func draft(copying theme: Theme) -> Theme {

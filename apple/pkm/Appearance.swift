@@ -101,9 +101,11 @@ extension View {
 }
 
 private struct AppliesAppearance: ViewModifier {
-    @AppStorage(Appearance.key, store: .look) private var appearance = Appearance.system
+    @AppStorage(Appearance.key, store: .look) private var kept = Appearance.system
+    @Environment(ThemeStore.self) private var themes
 
     func body(content: Content) -> some View {
+        let appearance = themes.applied(kept)
         #if os(macOS)
             // The app's appearance reaches every window, Settings included.
             content.onChange(of: appearance, initial: true) { NSApp.appearance = appearance.nsAppearance }

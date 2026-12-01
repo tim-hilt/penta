@@ -24,8 +24,17 @@ final class CommandMenuModel {
     /// The row Return runs: an index into `rows`.
     private(set) var selection = 0
 
+    /// The Theme or Appearance to show without keeping it: the one the selected row is, while the
+    /// menu is open. Moving to another row, or closing, brings the kept look back.
+    var previewed: Look? {
+        guard isOpen, case .command(let action, _, _)? = selectedRow else { return nil }
+        return action.look
+    }
+
     /// Whether texts are still being scanned for what is typed.
     private(set) var isSearching = false
+
+    @ObservationIgnored private var isOpen = true
 
     /// What the last search was started for: the Title and the Tags, all it looks for.
     @ObservationIgnored private var searched: (title: String, tags: [String])?
@@ -43,16 +52,20 @@ final class CommandMenuModel {
     }
 
     /// The menu over the stores, opened from `context`; `drawings` and `books` are named by the
-    /// Gallery and the Library, `clipboard` is the text on the clipboard.
+    /// Gallery and the Library, `clipboard` is the text on the clipboard, `themes` are the Themes
+    /// to choose from with the kept `theme` (id) and `appearance`.
     convenience init(
         tasks: TaskStore, notes: NoteStore, bookmarks: BookmarkStore, drawings: [CommandDrawing],
-        books: [CommandBook] = [], from context: AppContext, clipboard: String = ""
+        books: [CommandBook] = [], from context: AppContext, clipboard: String = "",
+        themes: [Theme] = [], theme: String = "", appearance: Appearance = .system
     ) {
         self.init { field in
             try CommandSearch.start(
                 tasks: tasks, notes: notes, bookmarks: bookmarks,
                 opened: CommandOpened(
-                    drawings: drawings, books: books, from: context.commandContext, clipboard: clipboard),
+                    drawings: drawings, books: books, from: context.commandContext, clipboard: clipboard,
+                    themes: themes.map { CommandTheme(id: $0.id, name: $0.name) }, theme: theme,
+                    appearance: appearance.commandAppearance),
                 field: field)
         }
     }
@@ -85,8 +98,20 @@ final class CommandMenuModel {
         if rows.indices.contains(index) { selection = index }
     }
 
-    /// Stops searching, for when the menu closes.
+    /// The row at `index` was tapped: returns it to run, except that a Theme or Appearance not yet
+    /// selected is only selected, so that the first tap previews it and a second keeps it.
+    func tap(_ index: Int) -> CommandRow? {
+        guard rows.indices.contains(index) else { return nil }
+        if case .command(let action, _, _) = rows[index], action.look != nil, index != selection {
+            selection = index
+            return nil
+        }
+        return rows[index]
+    }
+
+    /// Stops searching and drops the preview, for when the menu closes.
     func cancel() {
+        isOpen = false
         task?.cancel()
         generation += 1
         isSearching = false
@@ -196,6 +221,43 @@ extension LibraryModel {
                 id: $0.id, title: $0.title, fileName: URL(filePath: $0.path).lastPathComponent,
                 author: $0.author ?? "",
                 changed: Date(timeIntervalSince1970: Double($0.imported) / 1000).formatted(.iso8601))
+        }
+    }
+}
+
+/// A Theme or an Appearance, as a Command row keeps it and the selection previews it.
+enum Look: Equatable {
+    case theme(String)
+    case appearance(Appearance)
+}
+
+extension CommandAction {
+    /// The look the Command keeps, if it is one.
+    var look: Look? {
+        switch self {
+        case .theme(let id): .theme(id)
+        case .appearance(let appearance): .appearance(appearance.appearance)
+        default: nil
+        }
+    }
+}
+
+extension Appearance {
+    var commandAppearance: CommandAppearance {
+        switch self {
+        case .system: .system
+        case .light: .light
+        case .dark: .dark
+        }
+    }
+}
+
+extension CommandAppearance {
+    var appearance: Appearance {
+        switch self {
+        case .system: .system
+        case .light: .light
+        case .dark: .dark
         }
     }
 }
