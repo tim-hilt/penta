@@ -6,6 +6,9 @@ import SwiftUI
 /// iPhone and iPad Settings is a sheet over the tabs.
 struct ContentView: View {
     @State private var gallery = Gallery.forLaunch()
+    #if os(iOS)
+        @State private var pager = ContextPager()
+    #endif
     @Environment(AppNavigation.self) private var navigation
     @Environment(LibraryModel.self) private var library
     @Environment(CloudBackingModel.self) private var cloud
@@ -123,11 +126,6 @@ extension ContentView {
             set: { $0.select(in: navigation, tasks: tasks) })
     }
 
-    /// Tasks' first screen, the Filters list, with the Filter shown pushed on it.
-    private var tasksStack: some View {
-        NavigationStack(path: path(of: .tasks)) { root(of: .tasks) }
-    }
-
     #if os(macOS)
         /// The Contexts sidebar, as in Mail, beside what it selects.
         private var split: some View {
@@ -154,6 +152,11 @@ extension ContentView {
             }
         }
     #else
+        /// Tasks' first screen, the Filters list, with the Filter shown pushed on it.
+        private var tasksStack: some View {
+            NavigationStack(path: path(of: .tasks)) { root(of: .tasks) }.paged(by: pager)
+        }
+
         private var tabs: some View {
             let isStacked = sizeClass == .compact
             let selection = destination
@@ -200,7 +203,7 @@ extension ContentView {
                 }
                 ForEach(AppContext.allCases.filter { $0 != .tasks }) { context in
                     Tab(value: TabDestination.context(context)) {
-                        NavigationStack(path: path(of: context)) { root(of: context) }
+                        NavigationStack(path: path(of: context)) { root(of: context) }.paged(by: pager)
                     } label: {
                         tabLabel(context)
                     }
@@ -212,6 +215,7 @@ extension ContentView {
             .filterRequests()
             .tabBarMinimizeBehavior(.onScrollDown)
             .addButtonAccessory()
+            .environment(pager)
         }
 
         /// The Context's tab label; unselected under a Theme, its symbol in the Theme's text colour.

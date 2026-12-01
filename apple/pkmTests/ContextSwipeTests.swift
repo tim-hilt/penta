@@ -39,6 +39,14 @@ import Testing
         #expect(!ContextSwipe.starts(velocity: CGSize(width: -300, height: 250)))
     }
 
+    @Test func theScreenFollowsTheFingerTowardsANeighbour() {
+        #expect(ContextSwipe.offset(following: -120, hasNeighbour: true) == -120)
+    }
+
+    @Test func theScreenResistsWhereNoNeighbourIs() {
+        #expect(ContextSwipe.offset(following: 120, hasNeighbour: false) == 40)
+    }
+
     @Test func theNeighboursFollowTheTabsAndStopAtTheEnds() {
         #expect(AppContext.tasks.neighbour(1) == .notes)
         #expect(AppContext.notes.neighbour(-1) == .tasks)
