@@ -134,6 +134,8 @@ final class LibraryModel {
     /// Non-nil from the start of an Import until it finishes. The UI is
     /// disabled meanwhile.
     private(set) var runningImport: RunningImport?
+    /// Whether the Gallery shows the system's file picker for an Import; the Command Menu opens it too.
+    var isChoosingFiles = false
     private var openID: String?
     /// The Highlight Colors to choose from: the built-in ones, yellow first, then
     /// the Custom Colors in the order added.

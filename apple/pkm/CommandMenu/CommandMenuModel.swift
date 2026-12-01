@@ -1,28 +1,34 @@
 import Foundation
 import Observation
 
-/// The Command Menu's state: what is typed and the Items found for it, one of them selected.
-/// Every rule of finding and ranking lives in the core's `CommandSearch`; this only runs it off
-/// the main thread, in slices, and drops a search the next keystroke made stale.
+/// The Command Menu's state: what is typed (a Quick Add field) and the rows found for it, one of
+/// them selected. Every rule of finding and ranking lives in the core's `CommandSearch`; this
+/// only runs it off the main thread, in slices, and drops a search the next keystroke made stale.
 @MainActor @Observable
 final class CommandMenuModel {
-    /// Starts the core's search for a query.
-    typealias Start = @Sendable (_ query: String) throws -> CommandSearch
+    /// Starts the core's search for what is typed in a field.
+    typealias Start = @Sendable (_ field: TaskQuickAdd) throws -> CommandSearch
 
-    /// What is typed; changing it restarts the search and selects the first row.
-    var query = "" {
-        didSet { if query != oldValue { restart() } }
-    }
+    /// What is typed, with its Shortcuts: Quick Add for a new Task.
+    let field: TaskQuickAdd
 
-    /// The Items found so far, best first.
-    private(set) var items: [CommandItem] = []
+    /// The field's Title (its text without Shortcuts), as the field keeps it up to date.
+    var title = ""
 
-    /// The row Return opens: an index into `items`.
+    /// Changes when the field must redraw because it was replaced from outside.
+    private(set) var revision = 0
+
+    /// The rows found so far, best first: Commands, then Items.
+    private(set) var rows: [CommandRow] = []
+
+    /// The row Return runs: an index into `rows`.
     private(set) var selection = 0
 
-    /// Whether texts are still being scanned for the query.
+    /// Whether texts are still being scanned for what is typed.
     private(set) var isSearching = false
 
+    /// What the last search was started for: the Title and the Tags, all it looks for.
+    @ObservationIgnored private var searched: (title: String, tags: [String])?
     @ObservationIgnored private let start: Start
     @ObservationIgnored private var task: Task<Void, Never>?
     /// Counts the searches started: a result of an older one is never shown.
@@ -31,35 +37,52 @@ final class CommandMenuModel {
     /// How many Notes and Bookmarks a slice scans before the next keystroke is looked for.
     private nonisolated static let slice: UInt32 = 100
 
-    init(start: @escaping Start) {
+    init(field: TaskQuickAdd = TaskQuickAdd(), start: @escaping Start) {
+        self.field = field
         self.start = start
     }
 
-    /// The menu over the stores, opened from `context`; `drawings` are named by the Gallery.
+    /// The menu over the stores, opened from `context`; `drawings` and `books` are named by the
+    /// Gallery and the Library, `clipboard` is the text on the clipboard.
     convenience init(
         tasks: TaskStore, notes: NoteStore, bookmarks: BookmarkStore, drawings: [CommandDrawing],
-        from context: AppContext
+        books: [CommandBook] = [], from context: AppContext, clipboard: String = ""
     ) {
-        self.init { query in
-            let field = TaskQuickAdd()
-            field.replace(start: 0, end: UInt32(query.utf16.count), with: query)
-            return try CommandSearch.start(
-                tasks: tasks, notes: notes, bookmarks: bookmarks, drawings: drawings,
-                from: context.commandContext, field: field)
+        self.init { field in
+            try CommandSearch.start(
+                tasks: tasks, notes: notes, bookmarks: bookmarks,
+                opened: CommandOpened(
+                    drawings: drawings, books: books, from: context.commandContext, clipboard: clipboard),
+                field: field)
         }
     }
 
-    /// The row Return opens, if there is one.
-    var selectedItem: CommandItem? { items.indices.contains(selection) ? items[selection] : nil }
+    /// Replaces everything typed.
+    func type(_ text: String) {
+        field.replace(start: 0, end: UInt32(field.text().utf16.count), with: text)
+        revision += 1
+        fieldChanged()
+    }
+
+    /// The field's text or Shortcuts may have changed: searches again if what is looked for did.
+    func fieldChanged() {
+        let now = (title: field.title(), tags: field.tags())
+        guard now.title != searched?.title || now.tags != searched?.tags else { return }
+        searched = now
+        restart()
+    }
+
+    /// The row Return runs, if there is one.
+    var selectedRow: CommandRow? { rows.indices.contains(selection) ? rows[selection] : nil }
 
     /// Moves the selection by `offset` rows, staying within the list.
     func moveSelection(by offset: Int) {
-        selection = min(max(selection + offset, 0), max(items.count - 1, 0))
+        selection = min(max(selection + offset, 0), max(rows.count - 1, 0))
     }
 
     /// Selects the row `index`.
     func select(_ index: Int) {
-        if items.indices.contains(index) { selection = index }
+        if rows.indices.contains(index) { selection = index }
     }
 
     /// Stops searching, for when the menu closes.
@@ -69,7 +92,7 @@ final class CommandMenuModel {
         isSearching = false
     }
 
-    /// Returns once the search for the current `query` is over. For tests.
+    /// Returns once the search for what is typed is over. For tests.
     func settle() async {
         await task?.value
     }
@@ -79,9 +102,10 @@ final class CommandMenuModel {
         generation += 1
         selection = 0
         isSearching = true
-        let (generation, query, start) = (generation, query, start)
+        // What is typed now, whatever is typed while the search runs.
+        let (generation, start, field) = (generation, start, field.snapshot())
         task = Task.detached(priority: .userInitiated) { [weak self] in
-            guard let search = try? start(query) else {
+            guard let search = try? start(field) else {
                 await self?.show([], generation: generation, isDone: true)
                 return
             }
@@ -89,18 +113,18 @@ final class CommandMenuModel {
             while more {
                 if Task.isCancelled { return }
                 // The names at once, then the texts as they are scanned.
-                await self?.show(search.items(), generation: generation, isDone: false)
+                await self?.show(search.rows(), generation: generation, isDone: false)
                 more = search.step(items: Self.slice)
             }
             if Task.isCancelled { return }
-            await self?.show(search.items(), generation: generation, isDone: true)
+            await self?.show(search.rows(), generation: generation, isDone: true)
         }
     }
 
-    private func show(_ found: [CommandItem], generation: Int, isDone: Bool) {
+    private func show(_ found: [CommandRow], generation: Int, isDone: Bool) {
         guard generation == self.generation else { return }
-        if found != items {
-            items = found
+        if found != rows {
+            rows = found
             selection = min(selection, max(found.count - 1, 0))
         }
         isSearching = !isDone
@@ -108,14 +132,14 @@ final class CommandMenuModel {
 }
 
 extension AppContext {
-    /// The Context's counterpart in the Command Menu; Books are not searched there yet.
-    var commandContext: CommandContext? {
+    /// The Context's counterpart in the Command Menu.
+    var commandContext: CommandContext {
         switch self {
         case .tasks: .tasks
         case .notes: .notes
         case .drawings: .drawings
         case .bookmarks: .bookmarks
-        case .books: nil
+        case .books: .books
         }
     }
 }
@@ -127,6 +151,7 @@ extension CommandContext {
         case .notes: .notes
         case .drawings: .drawings
         case .bookmarks: .bookmarks
+        case .books: .books
         }
     }
 
@@ -137,6 +162,7 @@ extension CommandContext {
         case .notes: "Note"
         case .drawings: "Drawing"
         case .bookmarks: "Bookmark"
+        case .books: "Book"
         }
     }
 }
@@ -158,6 +184,18 @@ extension Gallery {
             entry.itemID.map {
                 CommandDrawing(id: $0, name: entry.name, changed: entry.modified.formatted(.iso8601))
             }
+        }
+    }
+}
+
+extension LibraryModel {
+    /// The Books by Title, file name and Author, for the Command Menu.
+    var commandBooks: [CommandBook] {
+        books.map {
+            CommandBook(
+                id: $0.id, title: $0.title, fileName: URL(filePath: $0.path).lastPathComponent,
+                author: $0.author ?? "",
+                changed: Date(timeIntervalSince1970: Double($0.imported) / 1000).formatted(.iso8601))
         }
     }
 }

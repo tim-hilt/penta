@@ -14,6 +14,10 @@ struct GoCommands: Commands {
         CommandMenu("Go") {
             Button("Command Menu") { navigation.isShowingCommandMenu.toggle() }
                 .keyboardShortcut("k")
+            // In the menu, not on a button of its view: a text field takes the key before that.
+            Button("Add Text as Task") { navigation.addTypedTextAsTask() }
+                .keyboardShortcut(.return, modifiers: .command)
+                .disabled(!navigation.isShowingCommandMenu)
             Divider()
             ForEach(AppContext.allCases) { context in
                 Button(String(localized: context.title)) { navigation.selected = context }

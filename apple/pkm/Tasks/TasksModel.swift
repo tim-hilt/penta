@@ -65,6 +65,8 @@ final class TasksModel {
             reload()
         }
     }
+    /// Whether the New Task sheet is open over the list shown; the Command Menu opens it too.
+    var isAddingTask = false
     /// The Tasks of the open sheet's stack, by id, first opened first: a Blocker
     /// or Subtask opened from a Task is pushed on it. Empty when no sheet is open. Over the
     /// list shown, which opening a Blocker never changes.

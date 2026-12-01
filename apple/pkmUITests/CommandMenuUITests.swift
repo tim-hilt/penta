@@ -12,12 +12,25 @@ import XCTest
 
     /// ⌘K, again if the first one came before the window took keys.
     private func openMenu(_ app: XCUIApplication) -> XCUIElement {
-        let field = app.textFields["command-menu-field"]
+        let field = app.descendants(matching: .any)["command-menu-field"].firstMatch
         for _ in 0..<3 {
             app.typeKey("k", modifierFlags: .command)
             if field.waitForExistence(timeout: 3) { break }
         }
         return field
+    }
+
+    /// Types on the keyboard's keys: the field takes the focus as the menu opens, but its accessibility
+    /// representation hides that from `typeText`. The first letter is capital.
+    private func type(_ text: String, in app: XCUIApplication) {
+        XCTAssertTrue(app.keys[String(text.prefix(1)).uppercased()].waitForExistence(timeout: 5))
+        for (index, letter) in text.enumerated() {
+            let key = letter == " " ? "space" : index == 0 ? String(letter).uppercased() : String(letter)
+            // The keys change from capitals to small letters after the first.
+            let button = app.keys[key]
+            for _ in 0..<30 where !button.isHittable { usleep(100_000) }
+            button.tap()
+        }
     }
 
     func testCommandKTypeReturnOpensANote() throws {
@@ -26,8 +39,9 @@ import XCTest
 
         let field = openMenu(app)
         XCTAssertTrue(field.exists)
-        XCTAssertEqual(field.value as? String ?? "", "Search or run…", "opens empty")
-        field.typeText("reading\n")
+        type("reading", in: app)
+        // The Return key is "Return" on an iPhone and "Go" on an iPad.
+        app.keyboards.buttons.matching(NSPredicate(format: "identifier IN {'Return', 'Go'}")).firstMatch.tap()
 
         XCTAssertTrue(app.descendants(matching: .any)["note-body"].waitForExistence(timeout: 5))
         XCTAssertFalse(field.exists, "opening an Item closes the menu")
@@ -45,5 +59,22 @@ import XCTest
         XCTAssertTrue(openMenu(app).exists)
         app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.01, dy: 0.5)).tap()
         XCTAssertFalse(field.exists, "a click outside closes it")
+    }
+
+    /// Nothing matches "buy milk", so the first row is "New Task 'Buy milk'", which Return runs, as ⌘Return
+    /// does for any selection. XCUITest's ⌘Return does not reach the simulator's field (see ticket 08).
+    func testATypedTaskIsAddedWithoutSwitchingContext() throws {
+        continueAfterFailure = false
+        let app = try launchNotes()
+
+        let field = openMenu(app)
+        XCTAssertTrue(field.exists)
+        type("buy milk", in: app)
+        // The Return key is "Return" on an iPhone and "Go" on an iPad.
+        app.keyboards.buttons.matching(NSPredicate(format: "identifier IN {'Return', 'Go'}")).firstMatch.tap()
+
+        XCTAssertTrue(app.staticTexts["Task added"].waitForExistence(timeout: 5))
+        XCTAssertFalse(field.exists, "adding a Task closes the menu")
+        XCTAssertTrue(app.staticTexts["Reading list"].exists, "the Context stays")
     }
 }

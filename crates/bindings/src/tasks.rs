@@ -1,7 +1,7 @@
 //! The Tasks surface of the UniFFI library (ADR-0007): the Tasks store. The
 //! logic lives in `pkm-tasks`.
 
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use pkm_base::tags::{Entry as TagEntry, Suggestions as TagSuggestions, Tags};
 use pkm_tasks::{
@@ -300,6 +300,11 @@ impl TaskQuickAdd {
     /// Where the cursor is, in UTF-16 code units.
     pub fn cursor(&self) -> u32 {
         self.lock().cursor()
+    }
+
+    /// A copy of the field as it is now, for work on another thread while it goes on being typed in.
+    pub fn snapshot(&self) -> Arc<Self> {
+        Arc::new(Self(Mutex::new(self.quick_add())))
     }
 
     /// The text as typed.
@@ -684,6 +689,18 @@ mod tests {
         let tags = task.tags.iter();
         tags.map(|t| (t.name.as_str(), t.color.as_deref()))
             .collect()
+    }
+
+    #[test]
+    fn a_snapshot_of_the_field_does_not_follow_it() {
+        let field = TaskQuickAdd::new();
+        field.replace(0, 0, "buy p1".into());
+        let snapshot = field.snapshot();
+        field.replace(0, 6, "sell".into());
+        assert_eq!(
+            (snapshot.text().as_str(), snapshot.priority()),
+            ("buy p1", Some(1))
+        );
     }
 
     #[test]

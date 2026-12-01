@@ -23,6 +23,7 @@ pub enum Context {
     Notes,
     Drawings,
     Bookmarks,
+    Books,
 }
 
 /// A Drawing as the client knows it: Drawings are not read here, only named.
@@ -31,6 +32,19 @@ pub struct Drawing {
     pub id: String,
     pub name: String,
     /// When it last changed, as UTC ISO 8601; empty if unknown.
+    pub changed: String,
+}
+
+/// A Book as the client knows it: Books are not read here, only named. Their
+/// texts are not searched.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Book {
+    pub id: String,
+    pub title: String,
+    pub file_name: String,
+    /// Empty if unknown.
+    pub author: String,
+    /// When it was imported, as UTC ISO 8601; empty if unknown.
     pub changed: String,
 }
 
@@ -76,6 +90,9 @@ pub struct CommandMenu<'a> {
     pub notes: &'a Notes,
     pub bookmarks: &'a Bookmarks,
     pub drawings: &'a [Drawing],
+    /// The Library; `None` where the client has no Books (the web), which
+    /// leaves out their Commands as well as their Items.
+    pub books: Option<&'a [Book]>,
     /// Where the Command Menu was opened from: its Items rank first.
     pub context: Context,
     /// What the clipboard holds as text; empty if nothing.
@@ -98,6 +115,8 @@ pub enum Command {
     NewDrawing(String),
     /// Saves the Address (normalised); one Saved already opens its Bookmark.
     SaveBookmark(String),
+    /// Opens the system's file picker, then shows the Books.
+    ImportBook,
     GoTo(Context),
     Settings,
     /// Switches to Tasks and shows the Filter with this id.
@@ -201,11 +220,18 @@ impl CommandMenu<'_> {
                 Context::Notes => Some(named(Command::NewNote(blank()), "New Note")),
                 Context::Drawings => Some(named(Command::NewDrawing(blank()), "New Drawing")),
                 Context::Bookmarks => clipboard,
+                Context::Books => Some((Command::ImportBook, "Import Book".to_owned(), false)),
             };
             return Ok(creation.into_iter().map(entry).collect());
         }
         let typed = address_of(title).map(save);
         let look = self.look;
+        let library = (self.books.is_some()).then(|| {
+            [
+                named(Command::ImportBook, "Import Book"),
+                named(Command::GoTo(Context::Books), "Go to Books"),
+            ]
+        });
         let fixed = [
             named(Command::NewTask(blank()), "New Task"),
             named(Command::NewNote(blank()), "New Note"),
@@ -215,7 +241,9 @@ impl CommandMenu<'_> {
             named(Command::GoTo(Context::Drawings), "Go to Drawings"),
             named(Command::GoTo(Context::Bookmarks), "Go to Bookmarks"),
             named(Command::Settings, "Settings"),
-        ];
+        ]
+        .into_iter()
+        .chain(library.into_iter().flatten());
         let filters = (self.tasks.filter_titles()?.into_iter())
             .map(|(id, title)| (Command::Filter(id), title, false));
         let themes = (look.themes.iter()).map(|t| {
@@ -259,6 +287,7 @@ impl CommandMenu<'_> {
         } else {
             Vec::new()
         };
+        let books = self.books.unwrap_or_default();
         let item = |context, id: &str, title: String, preview: &str, priority, tags| {
             Entry::Item(Row {
                 context,
@@ -304,6 +333,10 @@ impl CommandMenu<'_> {
                         b.tags.clone(),
                     )
                 }),
+                Context::Books => books
+                    .iter()
+                    .find(|b| b.id == *id)
+                    .map(|b| item(*context, id, b.title.clone(), &b.author, None, Vec::new())),
                 Context::Drawings => self
                     .drawings
                     .iter()
@@ -354,6 +387,28 @@ impl CommandMenu<'_> {
                     changed: drawing.changed.clone(),
                 });
             }
+        }
+        // Books carry no Tags either.
+        for book in (self.books.unwrap_or_default().iter()).filter(|_| tags.is_empty()) {
+            let by_author = needle.as_ref().and_then(|n| n.find(&book.author));
+            let by_name = [&book.title, &book.file_name]
+                .into_iter()
+                .any(|name| named(name));
+            if !by_name && by_author.is_none() {
+                continue;
+            }
+            search.hits.push(Hit {
+                row: Row {
+                    context: Context::Books,
+                    id: book.id.clone(),
+                    title: book.title.clone(),
+                    snippet: by_author.unwrap_or_else(|| start_of(&book.author)),
+                    priority: None,
+                    tags: Vec::new(),
+                },
+                name_matched: true,
+                changed: book.changed.clone(),
+            });
         }
         let tasks = match &needle {
             Some(_) => self.tasks.search(query)?,
@@ -521,6 +576,7 @@ mod tests {
         notes: (Arc<NoteFiles>, Notes),
         bookmarks: (Arc<BookmarkFiles>, Bookmarks),
         drawings: Vec<Drawing>,
+        books: Option<Vec<Book>>,
         context: Context,
         clipboard: &'static str,
         themes: Vec<Theme>,
@@ -544,6 +600,7 @@ mod tests {
                 notes: (n.clone(), Notes::open_in(n, Notes::FOLDER)),
                 bookmarks: (b.clone(), Bookmarks::open_in(b, Bookmarks::FOLDER)),
                 drawings: Vec::new(),
+                books: None,
                 context: Context::Tasks,
                 clipboard: "",
                 themes: ["excalidraw", "dark-sky", "mono"]
@@ -590,12 +647,24 @@ mod tests {
             });
         }
 
+        /// A Book, in a Library that exists from now on.
+        fn book(&mut self, id: &str, title: &str, file_name: &str, author: &str, changed: &str) {
+            (self.books.get_or_insert_default()).push(Book {
+                id: id.into(),
+                title: title.into(),
+                file_name: file_name.into(),
+                author: author.into(),
+                changed: changed.into(),
+            });
+        }
+
         fn menu(&self) -> CommandMenu<'_> {
             CommandMenu {
                 tasks: &self.tasks.1,
                 notes: &self.notes.1,
                 bookmarks: &self.bookmarks.1,
                 drawings: &self.drawings,
+                books: self.books.as_deref(),
                 context: self.context,
                 clipboard: self.clipboard,
                 look: Look {
@@ -662,6 +731,7 @@ mod tests {
     const N: Context = Context::Notes;
     const D: Context = Context::Drawings;
     const B: Context = Context::Bookmarks;
+    const L: Context = Context::Books;
 
     #[test]
     fn name_matches_come_before_text_matches_whatever_the_context_or_age() {
@@ -1128,5 +1198,76 @@ mod tests {
         assert_eq!(item(&rows[2]).priority, Some(2));
         // Typing replaces them.
         assert!(rows_of(&f.complete("sketch").rows()) == [at(D, "ffffffffffff")]);
+    }
+
+    #[test]
+    fn a_book_is_found_by_title_file_name_or_author_but_by_no_text() {
+        let mut f = Fixture::new();
+        f.book("aaaaaaaaaaaa", "Walden", "x.epub", "Thoreau", "");
+        f.book("bbbbbbbbbbbb", "Other", "Thoreau-notes.pdf", "", "");
+        f.book("cccccccccccc", "Café", "c.pdf", "Henry D. Thoreau", "");
+        assert_eq!(f.find("walden"), [at(L, "aaaaaaaaaaaa")]);
+        assert_eq!(
+            f.find("thoreau"),
+            [
+                at(L, "aaaaaaaaaaaa"),
+                at(L, "bbbbbbbbbbbb"),
+                at(L, "cccccccccccc")
+            ]
+        );
+        assert_eq!(f.find("cafe"), [at(L, "cccccccccccc")]);
+        let rows = f.complete("henry").rows();
+        let book = item(&rows[0]);
+        assert_eq!(
+            (book.title.as_str(), book.snippet.text.as_str()),
+            ("Café", "Henry D. Thoreau")
+        );
+        assert_eq!(book.snippet.matched, 0..5, "the match is shown");
+        assert_eq!(
+            item(&f.complete("walden").rows()[0]).snippet.text,
+            "Thoreau"
+        );
+    }
+
+    #[test]
+    fn books_rank_with_the_other_items_and_tags_leave_them_out() {
+        let mut f = tagged_fixture();
+        f.context = Context::Books;
+        f.book("eeeeeeeeeeee", "Tea book", "", "", "2020-01-01T00:00:00Z");
+        f.drawing("ffffffffffff", "Tea sketch", "2030-01-01T00:00:00Z");
+        assert_eq!(f.find("tea")[0], at(L, "eeeeeeeeeeee"));
+        assert!(!f.find("@work").contains(&at(L, "eeeeeeeeeeee")));
+    }
+
+    #[test]
+    fn the_book_commands_exist_only_with_a_library() {
+        let mut f = Fixture::new();
+        let none = |f: &Fixture, q: &str| {
+            let found = commands_of(f, q);
+            !found
+                .iter()
+                .any(|(c, _)| matches!(c, Command::ImportBook | Command::GoTo(L)))
+        };
+        assert!(none(&f, "import") && none(&f, "go to books"));
+        f.books = Some(Vec::new());
+        assert_eq!(
+            commands_of(&f, "import"),
+            [(Command::ImportBook, "Import Book".to_owned())]
+        );
+        assert_eq!(
+            commands_of(&f, "go to books"),
+            [(Command::GoTo(L), "Go to Books".to_owned())]
+        );
+    }
+
+    #[test]
+    fn an_empty_field_in_books_offers_import_and_lists_recent_books() {
+        let mut f = Fixture::new();
+        f.context = Context::Books;
+        f.book("aaaaaaaaaaaa", "Walden", "", "Thoreau", "");
+        f.recent = vec![at(L, "gone00000000"), at(L, "aaaaaaaaaaaa")];
+        let rows = f.complete("").rows();
+        assert_eq!(labels(&rows), ["Import Book"]);
+        assert_eq!(rows_of(&rows), [at(L, "aaaaaaaaaaaa")]);
     }
 }

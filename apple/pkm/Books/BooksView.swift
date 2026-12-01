@@ -13,7 +13,6 @@ import SwiftUI
 /// search field highlights the first match.
 struct BooksView: View {
     @Environment(LibraryModel.self) private var library
-    @State private var isImporting = false
     @State private var isDropTargeted = false
     @State private var rejection: ImportAlert?
     @State private var deleting: Book?
@@ -50,7 +49,7 @@ struct BooksView: View {
                     if let id { proxy.scrollTo(id) }
                 }
         }
-        .addButton("Import…", identifier: "import") { isImporting = true }
+        .addButton("Import…", identifier: "import") { library.isChoosingFiles = true }
         .overlay {
             if library.books.isEmpty {
                 ContentUnavailableView(
@@ -81,12 +80,13 @@ struct BooksView: View {
             handleAction(press) ? .handled : .ignored
         }
         .disabled(library.runningImport != nil)
-        .focusedSceneValue(\.isImporting, library.runningImport == nil ? $isImporting : nil)
+        .focusedSceneValue(\.isImporting, library.runningImport == nil ? Bindable(library).isChoosingFiles : nil)
         .overlay {
             if let running = library.runningImport { ImportProgressModal(running: running) }
         }
         .fileImporter(
-            isPresented: $isImporting, allowedContentTypes: ImportableTypes.all, allowsMultipleSelection: true
+            isPresented: Bindable(library).isChoosingFiles, allowedContentTypes: ImportableTypes.all,
+            allowsMultipleSelection: true
         ) { result in
             if case .success(let urls) = result { Task { await importFiles(urls) } }
         }

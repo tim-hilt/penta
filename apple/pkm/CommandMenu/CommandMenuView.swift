@@ -1,15 +1,18 @@
 import SwiftUI
 
-/// The Command Menu as a floating panel over a dimmed window: a field and the Items found as it
-/// is typed. Opens empty, with the field focused; Escape, a click outside or ⌘K close it, Return
-/// or a click on a row opens the Item through its `pkm://` link. It only draws and forwards;
-/// `CommandMenuModel` and the core hold the rules.
+/// The Command Menu as a floating panel over a dimmed window: a Quick Add field and the Commands
+/// and Items found as it is typed. Opens empty, with the field focused; Escape, a click outside or
+/// ⌘K close it, Return or a click on a row runs it, ⌘Return (in the Go menu) adds the text as a Task
+/// whatever is selected. It only draws and forwards; `CommandMenuModel`, `CommandRunner` and the core hold the rules.
 struct CommandMenuView: View {
     @State private var model: CommandMenuModel
-    /// Follows the link of the Item to open; the menu is closed afterwards.
-    let onOpen: (URL) -> Void
+    /// Runs a row, given the field it was picked from; the menu is closed afterwards.
+    let onRun: (CommandRow, TaskQuickAdd) -> Void
+    /// Adds the field's text as a Task; the menu is closed afterwards.
+    let onAddTask: (TaskQuickAdd) -> Void
+    /// Counts the asks to do so from the Go menu (⌘Return).
+    let taskAsks: Int
     let onClose: () -> Void
-    @FocusState private var isFocused: Bool
     /// The rows' height, so that the list is no taller than they are.
     @State private var rowsHeight: CGFloat = 0
 
@@ -18,9 +21,16 @@ struct CommandMenuView: View {
         .first { $0.hasPrefix("-UITestingCommandMenuQuery=") }
         .map { String($0.dropFirst("-UITestingCommandMenuQuery=".count)) }
 
-    init(model: CommandMenuModel, onOpen: @escaping (URL) -> Void, onClose: @escaping () -> Void) {
-        _model = State(initialValue: model)
-        self.onOpen = onOpen
+    /// `makeModel` is called once, when the menu opens.
+    init(
+        makeModel: @autoclosure @escaping () -> CommandMenuModel,
+        onRun: @escaping (CommandRow, TaskQuickAdd) -> Void, onAddTask: @escaping (TaskQuickAdd) -> Void,
+        taskAsks: Int, onClose: @escaping () -> Void
+    ) {
+        _model = State(wrappedValue: makeModel())
+        self.onRun = onRun
+        self.onAddTask = onAddTask
+        self.taskAsks = taskAsks
         self.onClose = onClose
     }
 
@@ -32,16 +42,21 @@ struct CommandMenuView: View {
                 .accessibilityHidden(true)
             VStack(spacing: 0) {
                 field
-                if !model.items.isEmpty {
+                if !model.rows.isEmpty {
                     Divider()
                     results
                 }
+                #if os(iOS)
+                    TagChoiceBar()
+                #endif
             }
             .frame(maxWidth: 600)
             .background(.background, in: .rect(cornerRadius: 12))
             .shadow(color: .black.opacity(0.3), radius: 20, y: 8)
             .padding(.horizontal, 16)
             .padding(.top, 80)
+            .onKeyPress(.downArrow) { move(by: 1) }
+            .onKeyPress(.upArrow) { move(by: -1) }
             // Escape: on the Mac the exit command; on an iPad's keyboard the shortcut of a Cancel button.
             #if os(macOS)
                 .onExitCommand(perform: onClose)
@@ -54,9 +69,11 @@ struct CommandMenuView: View {
             .accessibilityElement(children: .contain)
             .accessibilityAddTraits(.isModal)
         }
+        .onChange(of: taskAsks) { onAddTask(model.field) }
         .onAppear {
-            isFocused = true
-            if let query = Self.launchQuery { model.query = query }
+            if let query = Self.launchQuery { model.type(query) }
+            // An empty field already offers the creation Command of the Context.
+            model.fieldChanged()
         }
         .onDisappear { model.cancel() }
         .onChange(of: model.isSearching) {
@@ -67,18 +84,14 @@ struct CommandMenuView: View {
     private var field: some View {
         HStack(spacing: 8) {
             Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-            TextField("Search or run…", text: $model.query)
-                .textFieldStyle(.plain)
-                .font(.title3)
-                .focused($isFocused)
-                .autocorrectionDisabled()
-                #if os(iOS)
-                    .textInputAutocapitalization(.never)
-                #endif
-                .onSubmit(openSelected)
-                .onKeyPress(.downArrow) { move(by: 1) }
-                .onKeyPress(.upArrow) { move(by: -1) }
-                .accessibilityIdentifier("command-menu-field")
+            QuickAddField(
+                quickAdd: model.field, title: $model.title, revision: model.revision,
+                placeholder: "Search or run…", onShortcutsChange: model.fieldChanged, onSubmit: runSelected
+            )
+            .font(.title3)
+            // The editor takes all the height it is offered; the field is one line, wrapping as it must.
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityIdentifier("command-menu-field")
         }
         .padding(12)
     }
@@ -87,11 +100,11 @@ struct CommandMenuView: View {
         ScrollViewReader { proxy in
             ScrollView {
                 LazyVStack(spacing: 0) {
-                    ForEach(Array(model.items.enumerated()), id: \.offset) { index, item in
+                    ForEach(Array(model.rows.enumerated()), id: \.offset) { index, row in
                         Button {
-                            open(item)
+                            onRun(row, model.field)
                         } label: {
-                            CommandItemRow(item: item, isSelected: index == model.selection)
+                            CommandRowView(row: row, isSelected: index == model.selection)
                         }
                         .buttonStyle(.plain)
                         .id(index)
@@ -111,20 +124,55 @@ struct CommandMenuView: View {
         return .handled
     }
 
-    private func openSelected() {
-        if let item = model.selectedItem { open(item) }
-    }
-
-    private func open(_ item: CommandItem) {
-        onOpen(item.link)
+    private func runSelected() {
+        if let row = model.selectedRow { onRun(row, model.field) }
     }
 
     private func announceCount() {
-        guard !model.query.isEmpty else { return }
-        let count = model.items.count
+        guard !model.title.isEmpty else { return }
+        let count = model.rows.count
         AccessibilityNotification.Announcement(
             count == 0 ? String(localized: "No results") : String(localized: "\(count) results")
         ).post()
+    }
+}
+
+/// One row: a Command with its symbol and name, or an Item found.
+private struct CommandRowView: View {
+    let row: CommandRow
+    let isSelected: Bool
+
+    var body: some View {
+        switch row {
+        case .item(let item): CommandItemRow(item: item, isSelected: isSelected)
+        case .command(let action, let label):
+            HStack(spacing: 10) {
+                Image(systemName: action.symbol).frame(width: 22).foregroundStyle(.secondary)
+                Text(label).lineLimit(1)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 6)
+            .background(isSelected ? Color.accentColor.opacity(0.2) : .clear, in: .rect(cornerRadius: 8))
+            .contentShape(.rect)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text(label))
+            .accessibilityAddTraits(isSelected ? .isSelected : [])
+        }
+    }
+}
+
+extension CommandAction {
+    fileprivate var symbol: String {
+        switch self {
+        case .newTask: AppContext.tasks.symbol
+        case .newNote: AppContext.notes.symbol
+        case .newDrawing: AppContext.drawings.symbol
+        case .saveBookmark: AppContext.bookmarks.symbol
+        case .importBook: "square.and.arrow.down"
+        case .goTo: "arrow.right"
+        case .settings: "gearshape"
+        }
     }
 }
 
@@ -173,6 +221,7 @@ private struct CommandItemRow: View {
 
 /// The Command Menu over the window, or over the content it is attached to (a sheet): shown while
 /// `AppNavigation.isShowingCommandMenu`. A fresh menu each time it opens, so that it is empty.
+/// Also shows the confirmation of a Command that ran.
 private struct CommandMenuLayer: ViewModifier {
     @Environment(AppNavigation.self) private var navigation
     @Environment(Gallery.self) private var gallery
@@ -180,24 +229,73 @@ private struct CommandMenuLayer: ViewModifier {
     @Environment(TasksModel.self) private var tasks
     @Environment(NotesModel.self) private var notes
     @Environment(BookmarksModel.self) private var bookmarks
+    #if os(macOS)
+        @Environment(\.openSettings) private var openSettings
+    #endif
+
+    private var runner: CommandRunner {
+        CommandRunner(
+            links: AppLinks(
+                navigation: navigation, gallery: gallery, library: library, tasks: tasks, notes: notes,
+                bookmarks: bookmarks),
+            openSettings: {
+                #if os(macOS)
+                    openSettings()
+                #else
+                    navigation.isShowingSettings = true
+                #endif
+            })
+    }
 
     func body(content: Content) -> some View {
-        content.overlay {
-            if navigation.isShowingCommandMenu {
-                CommandMenuView(
-                    model: CommandMenuModel(
-                        tasks: tasks.store, notes: notes.store, bookmarks: bookmarks.store,
-                        drawings: gallery.commandDrawings, from: navigation.selected),
-                    onOpen: { url in
-                        navigation.isShowingCommandMenu = false
-                        AppLinks(
-                            navigation: navigation, gallery: gallery, library: library, tasks: tasks, notes: notes,
-                            bookmarks: bookmarks
-                        ).follow(url)
-                    },
-                    onClose: { navigation.isShowingCommandMenu = false })
+        content
+            .overlay {
+                if navigation.isShowingCommandMenu {
+                    CommandMenuView(
+                        makeModel: CommandMenuModel(
+                            tasks: tasks.store, notes: notes.store, bookmarks: bookmarks.store,
+                            drawings: gallery.commandDrawings, books: library.commandBooks,
+                            from: navigation.selected, clipboard: Clipboard.address),
+                        onRun: { row, field in
+                            navigation.isShowingCommandMenu = false
+                            switch row {
+                            case .item(let item): runner.links.follow(item.link)
+                            case .command(let action, _): runner.run(action, field: field)
+                            }
+                        },
+                        onAddTask: { field in
+                            guard !field.title().isEmpty else { return }
+                            navigation.isShowingCommandMenu = false
+                            runner.addTask(from: field)
+                        },
+                        taskAsks: navigation.taskAsks,
+                        onClose: { navigation.isShowingCommandMenu = false })
+                }
             }
-        }
+            .overlay(alignment: .bottom) {
+                if let text = navigation.confirmation {
+                    Text(text)
+                        .padding(.horizontal, 16).padding(.vertical, 10)
+                        .background(.regularMaterial, in: .capsule)
+                        .padding(.bottom, 24)
+                        .transition(.opacity)
+                        .allowsHitTesting(false)
+                        .accessibilityIdentifier("confirmation")
+                }
+            }
+            .animation(.default, value: navigation.confirmation)
+    }
+}
+
+/// The web address on the clipboard, if it holds one. Read when the menu opens.
+private enum Clipboard {
+    static var address: String {
+        #if os(macOS)
+            NSPasteboard.general.string(forType: .string) ?? ""
+        #else
+            // Asking what it holds first leaves out the system's paste prompt when it holds no link.
+            UIPasteboard.general.hasURLs ? UIPasteboard.general.url?.absoluteString ?? "" : ""
+        #endif
     }
 }
 

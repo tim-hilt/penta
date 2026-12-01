@@ -73,6 +73,8 @@ impl From<Entry> for CommandRow {
                 Command::NewNote(title) => command("new-note", "", title, label, current),
                 Command::NewDrawing(name) => command("new-drawing", "", name, label, current),
                 Command::SaveBookmark(a) => command("save-bookmark", "", a, label, current),
+                // The web has no Books: its menu is never given any.
+                Command::ImportBook => command("import-book", "", String::new(), label, current),
                 Command::GoTo(c) => command("go-to", name_of(c), String::new(), label, current),
                 Command::Settings => command("settings", "", String::new(), label, current),
                 Command::Filter(id) => command("filter", "", id, label, current),
@@ -95,6 +97,7 @@ fn name_of(context: Context) -> &'static str {
         Context::Notes => "notes",
         Context::Drawings => "drawings",
         Context::Bookmarks => "bookmarks",
+        Context::Books => "books",
     }
 }
 
@@ -203,6 +206,7 @@ fn menu<'a>(
         notes: &notes.notes,
         bookmarks: &bookmarks.bookmarks,
         drawings: &inputs.drawings,
+        books: None,
         context: inputs.context,
         clipboard: &inputs.clipboard,
         look: Look {

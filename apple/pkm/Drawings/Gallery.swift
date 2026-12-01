@@ -83,10 +83,12 @@ final class Gallery {
         for await _ in changes { reload() }
     }
 
-    /// Makes a new empty Drawing and opens it.
-    func createDrawing() {
+    /// Makes a new empty Drawing, named `name` unless that is blank or cannot be a name, and opens it.
+    func createDrawing(named name: String = "") {
         attempt("Could not create a Drawing.") {
-            let name = try store.create(contents: Editor().save())
+            let contents = try Editor().save()
+            let name =
+                try (name.isEmpty ? nil : try? store.add(contents, named: name)) ?? store.create(contents: contents)
             onLocalChange?()
             show(try OpenDrawing(name: name, store: store))
         }

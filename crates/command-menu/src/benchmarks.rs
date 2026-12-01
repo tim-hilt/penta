@@ -99,6 +99,7 @@ fn a_full_query_over_4500_items() {
         notes: &notes,
         bookmarks: &bookmarks,
         drawings: &[],
+        books: None,
         context: Context::Notes,
         clipboard: "",
         look: Look {

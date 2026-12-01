@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import SwiftUI
 
 /// Where the user is in the app: the selected Context, whether Settings is
 /// open over it, and whether an Item of it fills the window. The selected Context is the last one,
@@ -19,6 +20,15 @@ final class AppNavigation {
 
     /// Whether the Command Menu is open over the window.
     var isShowingCommandMenu = false
+
+    /// Counts the asks of the Go menu's ⌘Return to add the Command Menu's text as a Task.
+    private(set) var taskAsks = 0
+
+    /// Asks the open Command Menu to add what is typed as a Task.
+    func addTypedTextAsTask() { taskAsks += 1 }
+
+    /// A short confirmation of what a Command did, shown over the window until it clears itself.
+    private(set) var confirmation: String?
 
     /// Focused work is not left by accident: no switching while an Item is open.
     var canSwitchContext: Bool { !isItemOpen }
@@ -42,6 +52,19 @@ final class AppNavigation {
         let id = url.pathComponents.dropFirst().first
         return Link(context: context, itemID: id)
     }
+
+    /// Shows `text` for a moment and has VoiceOver say it.
+    func confirm(_ text: String) {
+        confirmation = text
+        AccessibilityNotification.Announcement(text).post()
+        confirmationTask?.cancel()
+        confirmationTask = Task { [weak self] in
+            guard (try? await Task.sleep(for: .seconds(2))) != nil else { return }
+            self?.confirmation = nil
+        }
+    }
+
+    @ObservationIgnored private var confirmationTask: Task<Void, Never>?
 
     /// A followed link: the Context now shown and the Item asked for.
     struct Link: Equatable {

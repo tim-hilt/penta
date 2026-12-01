@@ -16,6 +16,8 @@ struct QuickAddField: View {
     var refocusOnRevision = false
     /// Tags the Task already has, which the list doesn't suggest.
     var taskTags: [String] = []
+    /// What the empty field says.
+    var placeholder: LocalizedStringKey = "Title"
     /// Takes the keyboard focus when it appears.
     var autofocus = true
     /// The focus was taken because of `autofocus`; the owner then clears it, as a row that scrolls
@@ -118,7 +120,7 @@ struct QuickAddField: View {
             }
             .overlay(alignment: .topLeading) {
                 if text.characters.isEmpty {
-                    Text("Title").foregroundStyle(.tertiary).allowsHitTesting(false)
+                    Text(placeholder).foregroundStyle(.tertiary).allowsHitTesting(false)
                 }
             }
             .accessibilityRepresentation { shortcutElements }

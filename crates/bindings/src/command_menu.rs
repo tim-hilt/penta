@@ -1,14 +1,14 @@
 //! The Command Menu surface of the UniFFI library: finds Items across the
 //! Contexts as the user types. The rules live in `pkm-command-menu`.
 //!
-//! Only the Items are given for now; Commands (which `pkm_command_menu` also
-//! ranks) are left out until the Apple clients can run them.
+//! The Commands given are those the Apple clients run; Filters, Themes and
+//! Appearances (which `pkm_command_menu` also ranks) are left out until they can.
 
 use crate::bookmarks::BookmarkStore;
 use crate::notes::NoteStore;
 use crate::tasks::{TaskQuickAdd, TaskStore};
 use pkm_command_menu::{
-    Appearance, CommandMenu, Context, Drawing, Entry, Look, MAX_ROWS, Row, Search,
+    Appearance, Book, Command, CommandMenu, Context, Drawing, Entry, Look, Row, Search,
 };
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -33,6 +33,7 @@ pub enum CommandContext {
     Notes,
     Drawings,
     Bookmarks,
+    Books,
 }
 
 impl From<Context> for CommandContext {
@@ -42,6 +43,7 @@ impl From<Context> for CommandContext {
             Context::Notes => Self::Notes,
             Context::Drawings => Self::Drawings,
             Context::Bookmarks => Self::Bookmarks,
+            Context::Books => Self::Books,
         }
     }
 }
@@ -53,6 +55,7 @@ impl From<CommandContext> for Context {
             CommandContext::Notes => Self::Notes,
             CommandContext::Drawings => Self::Drawings,
             CommandContext::Bookmarks => Self::Bookmarks,
+            CommandContext::Books => Self::Books,
         }
     }
 }
@@ -64,6 +67,57 @@ pub struct CommandDrawing {
     pub name: String,
     /// When it last changed, UTC ISO 8601; empty if unknown.
     pub changed: String,
+}
+
+/// A Book as the client knows it: Books are named, not read here.
+#[derive(uniffi::Record)]
+pub struct CommandBook {
+    pub id: String,
+    pub title: String,
+    pub file_name: String,
+    /// Empty if unknown.
+    pub author: String,
+    /// When it was imported, UTC ISO 8601; empty if unknown.
+    pub changed: String,
+}
+
+/// What the client does when a Command row is run; see `pkm_command_menu::Command`.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
+pub enum CommandAction {
+    /// The title is Quick Add's, without Shortcuts; blank opens the New Task sheet.
+    /// The Priority and Tags are the field's own.
+    NewTask {
+        title: String,
+    },
+    /// The Title, blank for none.
+    NewNote {
+        title: String,
+    },
+    /// The name, blank for none.
+    NewDrawing {
+        name: String,
+    },
+    /// The normalised Address; one Saved already opens its Bookmark.
+    SaveBookmark {
+        address: String,
+    },
+    ImportBook,
+    GoTo {
+        context: CommandContext,
+    },
+    Settings,
+}
+
+/// A row of the list: a Command to run or an Item to open.
+#[derive(uniffi::Enum)]
+pub enum CommandRow {
+    Command {
+        action: CommandAction,
+        label: String,
+    },
+    Item {
+        item: CommandItem,
+    },
 }
 
 /// An Item found, as one row; see `pkm_command_menu::Row`.
@@ -106,55 +160,85 @@ pub struct CommandSearch {
     tasks: Arc<TaskStore>,
     notes: Arc<NoteStore>,
     bookmarks: Arc<BookmarkStore>,
-    drawings: Vec<Drawing>,
-    context: Context,
+    inputs: Inputs,
     /// Shared with the threads of the client: one steps while another reads.
     search: Mutex<Search>,
 }
 
+/// What the menu is opened with, besides the stores and what is typed.
+#[derive(uniffi::Record)]
+pub struct CommandOpened {
+    /// The Drawings, named by the Gallery.
+    pub drawings: Vec<CommandDrawing>,
+    /// The Books, named by the Library.
+    pub books: Vec<CommandBook>,
+    /// Where the menu was opened from: its Items rank first.
+    pub from: CommandContext,
+    /// The text on the clipboard, empty if none.
+    pub clipboard: String,
+}
+
+/// `CommandOpened` as the core takes it.
+struct Inputs {
+    drawings: Vec<Drawing>,
+    books: Vec<Book>,
+    context: Context,
+    clipboard: String,
+}
+
 #[uniffi::export]
 impl CommandSearch {
-    /// Searches the stores for what is typed in `field`. `from` is where the
-    /// menu was opened (its Items rank first; `None` outside the Contexts the
-    /// menu finds Items in counts as Tasks).
+    /// Searches the stores for what is typed in `field`, over what `opened` says.
     #[uniffi::constructor]
     pub fn start(
         tasks: Arc<TaskStore>,
         notes: Arc<NoteStore>,
         bookmarks: Arc<BookmarkStore>,
-        drawings: Vec<CommandDrawing>,
-        from: Option<CommandContext>,
+        opened: CommandOpened,
         field: &TaskQuickAdd,
     ) -> Result<Self, CommandMenuError> {
-        let drawings: Vec<_> = (drawings.into_iter())
-            .map(|d| Drawing {
-                id: d.id,
-                name: d.name,
-                changed: d.changed,
-            })
-            .collect();
-        let context = from.map_or(Context::Tasks, Into::into);
-        let search = menu(&tasks, &notes, &bookmarks, &drawings, context)
+        let inputs = Inputs {
+            drawings: (opened.drawings.into_iter())
+                .map(|d| Drawing {
+                    id: d.id,
+                    name: d.name,
+                    changed: d.changed,
+                })
+                .collect(),
+            books: (opened.books.into_iter())
+                .map(|b| Book {
+                    id: b.id,
+                    title: b.title,
+                    file_name: b.file_name,
+                    author: b.author,
+                    changed: b.changed,
+                })
+                .collect(),
+            context: opened.from.into(),
+            clipboard: opened.clipboard,
+        };
+        let search = menu(&tasks, &notes, &bookmarks, &inputs)
             .search(&field.quick_add())
             .map_err(|e| CommandMenuError::Failed(e.to_string()))?;
         Ok(Self {
             tasks,
             notes,
             bookmarks,
-            drawings,
-            context,
+            inputs,
             search: Mutex::new(search),
         })
     }
 
-    /// The Items found so far, best first.
-    pub fn items(&self) -> Vec<CommandItem> {
+    /// The rows found so far, best first: Commands, then the Items.
+    pub fn rows(&self) -> Vec<CommandRow> {
         let rows = self.search().rows();
-        let items = rows.into_iter().filter_map(|entry| match entry {
-            Entry::Item(row) => Some(row.into()),
-            Entry::Command { .. } => None,
+        let rows = rows.into_iter().filter_map(|entry| match entry {
+            Entry::Item(row) => Some(CommandRow::Item { item: row.into() }),
+            Entry::Command { command, label, .. } => {
+                action(command).map(|action| CommandRow::Command { action, label })
+            }
         });
-        items.take(MAX_ROWS).collect()
+        rows.collect()
     }
 
     /// Whether every text is scanned: nothing more will be added.
@@ -165,13 +249,7 @@ impl CommandSearch {
     /// Scans the text of up to `items` more Notes and Bookmarks; `true` while
     /// more are left.
     pub fn step(&self, items: u32) -> bool {
-        let menu = menu(
-            &self.tasks,
-            &self.notes,
-            &self.bookmarks,
-            &self.drawings,
-            self.context,
-        );
+        let menu = menu(&self.tasks, &self.notes, &self.bookmarks, &self.inputs);
         self.search().step(&menu, items as usize)
     }
 }
@@ -182,21 +260,37 @@ impl CommandSearch {
     }
 }
 
-/// The menu over the stores, with no Themes, no clipboard and nothing recent.
+/// The Command the client runs, if it runs it yet.
+fn action(command: Command) -> Option<CommandAction> {
+    Some(match command {
+        Command::NewTask(title) => CommandAction::NewTask { title },
+        Command::NewNote(title) => CommandAction::NewNote { title },
+        Command::NewDrawing(name) => CommandAction::NewDrawing { name },
+        Command::SaveBookmark(address) => CommandAction::SaveBookmark { address },
+        Command::ImportBook => CommandAction::ImportBook,
+        Command::GoTo(context) => CommandAction::GoTo {
+            context: context.into(),
+        },
+        Command::Settings => CommandAction::Settings,
+        Command::Filter(_) | Command::Theme(_) | Command::Appearance(_) => return None,
+    })
+}
+
+/// The menu over the stores, with no Themes and nothing recent.
 fn menu<'a>(
     tasks: &'a TaskStore,
     notes: &'a NoteStore,
     bookmarks: &'a BookmarkStore,
-    drawings: &'a [Drawing],
-    context: Context,
+    inputs: &'a Inputs,
 ) -> CommandMenu<'a> {
     CommandMenu {
         tasks: &tasks.0,
         notes: &notes.0,
         bookmarks: &bookmarks.0,
-        drawings,
-        context,
-        clipboard: "",
+        drawings: &inputs.drawings,
+        books: Some(&inputs.books),
+        context: inputs.context,
+        clipboard: &inputs.clipboard,
         look: Look {
             themes: &[],
             theme: "",
@@ -228,6 +322,33 @@ mod tests {
         field
     }
 
+    /// The Items among the rows, as `(context, title)`.
+    fn found(search: &CommandSearch) -> Vec<(CommandContext, String)> {
+        (search.rows().into_iter())
+            .filter_map(|row| match row {
+                CommandRow::Item { item } => Some((item.context, item.title)),
+                CommandRow::Command { .. } => None,
+            })
+            .collect()
+    }
+
+    fn start(
+        (tasks, notes, bookmarks): (Arc<TaskStore>, Arc<NoteStore>, Arc<BookmarkStore>),
+        books: Vec<CommandBook>,
+        clipboard: &str,
+        text: &str,
+    ) -> CommandSearch {
+        let opened = CommandOpened {
+            drawings: vec![],
+            books,
+            from: CommandContext::Tasks,
+            clipboard: clipboard.into(),
+        };
+        let search = CommandSearch::start(tasks, notes, bookmarks, opened, &typed(text)).unwrap();
+        while search.step(10) {}
+        search
+    }
+
     #[test]
     fn a_note_a_task_and_a_drawing_are_found_by_name_and_a_note_by_its_body() {
         let (tasks, notes, bookmarks) = stores("find");
@@ -242,22 +363,18 @@ mod tests {
             changed: String::new(),
         }];
 
-        let search = CommandSearch::start(
-            tasks,
-            notes,
-            bookmarks,
+        let opened = CommandOpened {
             drawings,
-            Some(CommandContext::Notes),
-            &typed("budget"),
-        )
-        .unwrap();
+            books: vec![],
+            from: CommandContext::Notes,
+            clipboard: String::new(),
+        };
+        let search =
+            CommandSearch::start(tasks, notes, bookmarks, opened, &typed("budget")).unwrap();
         while search.step(10) {}
 
-        let found: Vec<_> = (search.items().into_iter())
-            .map(|i| (i.context, i.title))
-            .collect();
         assert_eq!(
-            found,
+            found(&search),
             [
                 (CommandContext::Tasks, "Budget call".to_owned()),
                 (CommandContext::Drawings, "Budget sketch".to_owned()),
@@ -265,16 +382,78 @@ mod tests {
             ]
         );
         assert!(search.is_done());
-        let in_body = search.items().pop().unwrap();
+        let Some(CommandRow::Item { item: in_body }) = search.rows().pop() else {
+            panic!("an Item");
+        };
         assert_eq!(in_body.snippet, "the budget for May");
         assert_eq!((in_body.matched_start, in_body.matched_end), (4, 10));
     }
 
+    fn book(id: &str, title: &str, author: &str) -> CommandBook {
+        CommandBook {
+            id: id.into(),
+            title: title.into(),
+            file_name: format!("{id}.epub"),
+            author: author.into(),
+            changed: String::new(),
+        }
+    }
+
     #[test]
-    fn commands_are_not_given() {
-        let (tasks, notes, bookmarks) = stores("commands");
-        let search =
-            CommandSearch::start(tasks, notes, bookmarks, vec![], None, &typed("new")).unwrap();
-        assert!(search.items().is_empty());
+    fn books_are_found_by_title_file_name_and_author() {
+        let books = || vec![book("walden", "Moby", "Thoreau")];
+        for query in ["moby", "walden", "thoreau"] {
+            let search = start(stores("books"), books(), "", query);
+            assert_eq!(found(&search), [(CommandContext::Books, "Moby".to_owned())]);
+        }
+    }
+
+    #[test]
+    fn commands_are_given_with_what_they_do() {
+        let actions = |text: &str, clipboard: &str| -> Vec<CommandAction> {
+            (start(stores("commands"), vec![], clipboard, text)
+                .rows()
+                .into_iter())
+            .filter_map(|row| match row {
+                CommandRow::Command { action, .. } => Some(action),
+                CommandRow::Item { .. } => None,
+            })
+            .collect()
+        };
+        let books = CommandAction::GoTo {
+            context: CommandContext::Books,
+        };
+        assert_eq!(actions("go to books", ""), [books]);
+        assert_eq!(actions("import", "")[..1], [CommandAction::ImportBook]);
+        assert_eq!(
+            actions("save", "https://pkm.app/x")[0],
+            CommandAction::SaveBookmark {
+                address: "https://pkm.app/x".into()
+            }
+        );
+        assert_eq!(
+            actions("zzz", ""),
+            [
+                CommandAction::NewTask {
+                    title: "zzz".into()
+                },
+                CommandAction::NewNote {
+                    title: "zzz".into()
+                },
+                CommandAction::NewDrawing { name: "zzz".into() },
+            ]
+        );
+    }
+
+    #[test]
+    fn commands_that_cannot_be_run_yet_are_left_out() {
+        // Matches the Appearance Commands only.
+        let search = start(stores("appearance"), vec![], "", "appearance");
+        assert!(
+            search
+                .rows()
+                .into_iter()
+                .all(|row| matches!(row, CommandRow::Item { .. }))
+        );
     }
 }
