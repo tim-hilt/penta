@@ -158,17 +158,18 @@ struct BookmarkCover: View {
     @State private var cover: CGImage?
 
     var body: some View {
-        ZStack {
-            if let cover {
-                Image(decorative: cover, scale: 1).resizable().scaledToFill().transition(.opacity)
-            } else {
-                Image(systemName: "bookmark").foregroundStyle(.secondary).transition(.opacity)
+        // The image sits in an overlay, so that its filled size can't widen the frame.
+        Color.clear
+            .overlay {
+                if let cover {
+                    Image(decorative: cover, scale: 1).resizable().scaledToFill().transition(.opacity)
+                } else {
+                    Image(systemName: "bookmark").foregroundStyle(.secondary).transition(.opacity)
+                }
             }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(.quaternary)
-        .clipShape(RoundedRectangle(cornerRadius: 8))
-        .animation(.default, value: cover == nil)
-        .task(id: bookmark) { cover = await model.cover(of: bookmark) }
+            .background(.quaternary)
+            .clipShape(RoundedRectangle(cornerRadius: 8))
+            .animation(.default, value: cover == nil)
+            .task(id: bookmark) { cover = await model.cover(of: bookmark) }
     }
 }
