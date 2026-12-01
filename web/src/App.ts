@@ -273,8 +273,6 @@ export async function startApp(
     // The Title on top is empty: the address is put back, whatever the browser went to.
     const held = selected === "tasks" && tasks.isLeavingBlocked ? tasks.editing?.id : undefined;
     if (held !== undefined && held !== task) return navigation.openItem(held);
-    tasks.openLinked(task);
-    if (task !== undefined && !tasks.editing) return navigation.closeItem();
     if (selected === "tasks" && task === undefined && !navigation.settings) {
       // The address names the list; one that names none (or a Filter that is gone) gets the list shown.
       const named = navigation.list;
@@ -282,6 +280,8 @@ export async function startApp(
       if (named && known) tasks.list = named;
       else navigation.settleList(tasks.list);
     }
+    tasks.openLinked(task);
+    if (task !== undefined && !tasks.editing) return navigation.closeItem();
     if (drawing === undefined) void gallery.close();
     else if (gallery.openId === drawing) return;
     else if (gallery.drawings.some((entry) => entry.id === drawing))

@@ -59,7 +59,13 @@ export class TasksSidebar {
     const shown = selected === "tasks" && settings === undefined ? model.list : undefined;
     const row = (title: string, list: TasksList, count?: number) => {
       const open = button("tasks-sidebar-row", "", () => this.navigation.selectList(list));
-      open.append(make("span", "tasks-sidebar-title", [title]));
+      open.append(
+        make(
+          "span",
+          list.kind === "filters" ? "tasks-sidebar-title heading" : "tasks-sidebar-title",
+          [title],
+        ),
+      );
       if (count) open.append(make("span", "tasks-sidebar-count", [String(count)]));
       const current =
         list.kind === "filters"
