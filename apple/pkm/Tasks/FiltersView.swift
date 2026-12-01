@@ -22,7 +22,8 @@ struct FiltersList: View {
                         .themedRows()
                         .swipeActions(edge: .trailing) {
                             Button("Delete", systemImage: "trash", role: .destructive) { model.confirmDeleting(filter) }
-                            Button("Edit", systemImage: "pencil") { model.edit(filter) }.tint(.accentColor)
+                                .tint(.red)
+                            Button("Edit", systemImage: "pencil") { model.edit(filter) }.accentSwipeAction()
                         }
                         .contextMenu { FilterMenu(filter: filter) }
                 }
@@ -42,7 +43,7 @@ struct FilterMenu: View {
     var body: some View {
         Button("New Filter…", systemImage: "plus", action: model.newFilter)
         Button("Edit", systemImage: "pencil") { model.edit(filter) }
-        Button("Delete", systemImage: "trash", role: .destructive) { model.confirmDeleting(filter) }
+        Button("Delete", systemImage: "trash", role: .destructive) { model.confirmDeleting(filter) }.tint(.red)
     }
 }
 

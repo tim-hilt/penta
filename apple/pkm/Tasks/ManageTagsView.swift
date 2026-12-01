@@ -74,7 +74,7 @@ struct ManageTagsView: View {
                 .disabled(tag.relevance == 0)
         }
         .swipeActions(edge: .trailing) {
-            Button("Delete", systemImage: "trash", role: .destructive) { deletion.ask(for: tag.name) }
+            Button("Delete", systemImage: "trash", role: .destructive) { deletion.ask(for: tag.name) }.tint(.red)
         }
         .contextMenu {
             Button("Change Color…", systemImage: "pencil") { editing = tag.name }

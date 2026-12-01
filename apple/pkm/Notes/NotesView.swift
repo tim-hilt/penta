@@ -60,7 +60,7 @@ private struct NotesBrowser: View {
                     ) {
                         Button("Delete", role: .destructive) { model.delete(id: note.id) }
                     }
-                    .swipeActions { Button("Delete", role: .destructive) { delete(note.id) } }
+                    .swipeActions { Button("Delete", role: .destructive) { delete(note.id) }.tint(.red) }
                     .contextMenu {
                         Button("Copy Note", systemImage: "doc.on.doc") { model.copy(id: note.id) }
                         Button("Delete", systemImage: "trash", role: .destructive) { delete(note.id) }

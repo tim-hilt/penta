@@ -32,10 +32,11 @@ struct BookmarksView: View {
                 Button("Delete", role: .destructive) { model.delete(id: bookmark.id) }
             }
             .swipeActions(edge: .leading) {
-                Button("Edit", systemImage: "pencil") { model.detailsID = bookmark.id }.tint(.accentColor)
+                Button("Edit", systemImage: "pencil") { model.detailsID = bookmark.id }.accentSwipeAction()
             }
             .swipeActions(edge: .trailing) {
                 Button("Delete", systemImage: "trash", role: .destructive) { deleting = bookmark }
+                    .tint(.red)
             }
             .contextMenu {
                 Button("Edit", systemImage: "pencil") { model.detailsID = bookmark.id }

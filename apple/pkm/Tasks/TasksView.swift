@@ -483,11 +483,12 @@ private struct TaskQuickActions: ViewModifier {
                 Button("Reject", systemImage: "xmark.circle", role: .destructive) {
                     model.close(task, as: .rejected)
                 }
+                .tint(.red)
                 .accessibilityLabel("Reject")
             }
             #if os(iOS)
                 .swipeActions(edge: .leading, allowsFullSwipe: true) {
-                    Button("Tags", systemImage: "tag") { isPickingTags = true }.tint(.accentColor)
+                    Button("Tags", systemImage: "tag") { isPickingTags = true }.accentSwipeAction()
                     .accessibilityLabel("Tags")
                 }
             #endif
@@ -912,6 +913,7 @@ private struct BlockedBySection: View {
                             blockedBy.removeAll { $0.id == blocker.id }
                             save()
                         }
+                        .tint(.red)
                     }
             }
             if !candidates.isEmpty {
