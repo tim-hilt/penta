@@ -32,6 +32,16 @@ describe("the Notes list", () => {
     expect(await saved()).toBe(0);
   });
 
+  it("tells which Note is opened, once", () => {
+    const opened: string[] = [];
+    model.onOpened = (id) => opened.push(id);
+    model.add();
+    const id = model.openId!;
+    model.open(id);
+    model.open(undefined);
+    expect(opened).toEqual([id]);
+  });
+
   it("opens a new Note with the Title given, which keeps it", async () => {
     model.add("  Budget 2025 ");
     const id = model.openId!;

@@ -1,7 +1,7 @@
 import type { BookmarkStore, NoteStore, TaskStore } from "../core/Core";
 import { CommandInputs, CommandSearch, TaskQuickAdd } from "../core/Core";
 import type { AppearanceChoice } from "../settings/Appearance";
-import type { RecentItems } from "./RecentItems";
+import type { ItemRef } from "./RecentItems";
 
 /** The Contexts whose Items the Command Menu finds. */
 export type ItemContext = "tasks" | "notes" | "drawings" | "bookmarks";
@@ -43,7 +43,7 @@ export interface CommandRow {
   command: CommandKind;
   /** Its name, e.g. "Go to Notes" or "New Task 'Buy milk'". */
   label: string;
-  /** A Title or name for a Note or Drawing, the Address for Save Bookmark, the id of a Filter or Theme, the choice of an Appearance; empty otherwise. */
+  /** The Title or name of a new Task, Note or Drawing (blank for none), the Address for Save Bookmark, the id of a Filter or Theme, the choice of an Appearance; empty otherwise. */
   argument: string;
   /** The Context `go-to` goes to. */
   context: ItemContext | undefined;
@@ -91,10 +91,15 @@ export interface Sources {
   look(): { themes: { id: string; name: string }[]; theme: string; appearance: AppearanceChoice };
   /** The text on the clipboard, empty if there is none or it may not be read. */
   clipboard(): Promise<string>;
+  /** The Items opened last on this Device, newest first. */
+  recent(): ItemRef[];
 }
 
-/** Notes and Bookmarks whose text is scanned between two yields to input. */
+/** Notes and Bookmarks whose text is scanned between two looks at the clock. */
 const SLICE = 40;
+
+/** How long the scan runs before it yields to input, in ms: well within a frame. */
+const BUDGET = 8;
 
 /** Lets input be handled before the next slice. */
 const yieldToInput = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
@@ -123,7 +128,7 @@ const sameRow = (a: Row, b: Row): boolean =>
  * it, through the `Host`. The name matches show at once and the
  * text matches are added slice by slice, so typing never waits on the scan. A
  * newer query ends the scan of the older one, whose rows are never shown.
- * An empty field lists the recently opened Items; opening one records it.
+ * An empty field lists the recently opened Items.
  * A Theme or Appearance row previews while it is selected; only running it keeps it, and
  * moving away or closing brings the kept ones back.
  */
@@ -146,7 +151,6 @@ export class CommandMenuModel {
   constructor(
     private readonly sources: Sources,
     private readonly host: Host,
-    private readonly recent: RecentItems,
     private readonly yielding: () => Promise<void> = yieldToInput,
   ) {}
 
@@ -201,7 +205,7 @@ export class CommandMenuModel {
         look.themes.flatMap((theme) => [theme.id, theme.name]),
         look.theme,
         look.appearance,
-        this.recent.items().flatMap((item) => [item.context, item.id]),
+        this.sources.recent().flatMap((item) => [item.context, item.id]),
       );
       try {
         this.search = new CommandSearch(tasks, notes, bookmarks, inputs, this.quickAdd);
@@ -240,7 +244,6 @@ export class CommandMenuModel {
     const row = this.rows[index];
     if (!row) return;
     if (row.kind === "item") {
-      this.recent.record({ context: row.context, id: row.id });
       this.close();
       const matched = row.snippet.slice(row.matchStart, row.matchEnd);
       this.host.openItem(
@@ -263,7 +266,7 @@ export class CommandMenuModel {
         return host.keepLook(look);
       }
       case "new-task":
-        return this.addTask();
+        return this.addTask(row.argument);
       case "new-note":
         this.close();
         return host.newNote(row.argument);
@@ -283,14 +286,14 @@ export class CommandMenuModel {
   }
 
   /**
-   * Adds what is typed as a Task, with its Priority and Tags, whatever row is selected; with
-   * nothing but Shortcuts typed, opens the New Task sheet. Closes the menu and confirms; if the
-   * Task could not be added the menu stays.
+   * Adds a Task titled `title` (what is typed without Shortcuts, if not given) with the Priority
+   * and Tags typed, whatever row is selected; a blank Title opens the New Task sheet instead.
+   * Closes the menu and confirms; if the Task could not be added the menu stays.
    */
-  addTask(): void {
+  addTask(title = this.quickAdd.title()): void {
     const { quickAdd, host } = this;
-    const task = { title: quickAdd.title(), priority: quickAdd.priority(), tags: quickAdd.tags() };
-    if (task.title === "") {
+    const task = { title, priority: quickAdd.priority(), tags: quickAdd.tags() };
+    if (title === "") {
       this.close();
       return host.openNewTaskSheet();
     }
@@ -305,7 +308,10 @@ export class CommandMenuModel {
       const search = this.search;
       if (generation !== this.generation || !search) return;
       const { tasks, notes, bookmarks } = this.sources.stores();
-      const more = search.step(tasks, notes, bookmarks, SLICE);
+      const started = performance.now();
+      let more: boolean;
+      do more = search.step(tasks, notes, bookmarks, SLICE);
+      while (more && performance.now() - started < BUDGET);
       this.show(true);
       if (!more) return;
     }

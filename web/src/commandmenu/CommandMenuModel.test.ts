@@ -6,7 +6,7 @@ import { NoteFiles } from "../notes/NoteFiles";
 import { MemoryStorage } from "../storage/MemoryStorage";
 import { TaskFiles } from "../tasks/TaskFiles";
 import { CommandMenuModel, type Host, type Row } from "./CommandMenuModel";
-import { RecentItems } from "./RecentItems";
+import type { ItemRef } from "./RecentItems";
 
 const generated = new URL("../../generated/", import.meta.url);
 beforeAll(async () => {
@@ -22,7 +22,8 @@ let done: unknown[][];
 let canAdd: boolean;
 let clipboard: string;
 let menu: CommandMenuModel;
-let recent: RecentItems;
+/** The Items opened last, as the app keeps them. */
+let recent: ItemRef[];
 /** Resolves the pause between two slices of the scan, one at a time. */
 let pauses: (() => void)[];
 
@@ -35,11 +36,7 @@ beforeEach(async () => {
   canAdd = true;
   clipboard = "";
   pauses = [];
-  const settings = new Map<string, string>();
-  recent = new RecentItems({
-    getItem: (key) => settings.get(key) ?? null,
-    setItem: (key, value) => void settings.set(key, value),
-  });
+  recent = [];
   menu = new CommandMenuModel(
     {
       stores: () => ({ tasks: tasks.store, notes: notes.store, bookmarks: bookmarks.store }),
@@ -54,6 +51,7 @@ beforeEach(async () => {
         appearance: "system",
       }),
       clipboard: () => Promise.resolve(clipboard),
+      recent: () => recent,
     },
     {
       openItem: (context, id, match) =>
@@ -78,7 +76,6 @@ beforeEach(async () => {
       keepLook: (look) => done.push(["keepLook", look]),
       confirm: (message) => done.push(["confirm", message]),
     } satisfies Host,
-    recent,
     () => new Promise((resolve) => pauses.push(resolve)),
   );
 });
@@ -182,19 +179,17 @@ describe("the Command Menu", () => {
     expect(menu.rows.filter((r) => r.kind === "item").map((r) => r.id)).toEqual([work]);
   });
 
-  it("lists the recently opened Items for an empty field, and records the one opened", () => {
+  it("lists the recently opened Items for an empty field, after the creation Command", () => {
     const first = addNote("First", "");
     const second = addNote("Second", "");
+    recent = [
+      { context: "notes", id: second },
+      { context: "notes", id: first },
+    ];
     menu.open();
-    type("second");
-    menu.run(menu.rows.findIndex((r) => r.kind === "item"));
-    menu.open();
-    expect(shown()).toEqual(["New Note", second]);
+    expect(shown()).toEqual(["New Note", second, first]);
     type("first");
-    menu.run(menu.rows.findIndex((r) => r.kind === "item"));
-    menu.open();
-    expect(shown()).toEqual(["New Note", first, second]);
-    expect(recent.items().map((i) => i.id)).toEqual([first, second]);
+    expect(shown()).toEqual([first]);
   });
 
   describe("Commands", () => {
@@ -210,16 +205,35 @@ describe("the Command Menu", () => {
       expect(done.at(-1)).toEqual(["openSettings"]);
     });
 
-    it("run New Note and New Drawing with the typed text", () => {
+    it("run New Task, New Note and New Drawing found by name without the name as text", () => {
       menu.open();
-      type("new note");
-      menu.run();
+      type("new");
+      expect(shown()).toEqual(["New Task", "New Note", "New Drawing"]);
+      menu.run(0);
       menu.open();
-      type("new drawing");
-      menu.run();
+      type("new");
+      menu.run(1);
+      menu.open();
+      type("new");
+      menu.run(2);
+      expect(done).toEqual([["openNewTaskSheet"], ["newNote", ""], ["newDrawing", ""]]);
+    });
+
+    it("offer New Note and New Drawing with the typed text when nothing matches", () => {
+      menu.open();
+      type("Budget 2025");
+      expect(shown()).toEqual([
+        "New Task 'Budget 2025'",
+        "New Note 'Budget 2025'",
+        "New Drawing 'Budget 2025'",
+      ]);
+      menu.run(1);
+      menu.open();
+      type("Budget 2025");
+      menu.run(2);
       expect(done).toEqual([
-        ["newNote", "new note"],
-        ["newDrawing", "new drawing"],
+        ["newNote", "Budget 2025"],
+        ["newDrawing", "Budget 2025"],
       ]);
     });
 
@@ -263,7 +277,7 @@ describe("the Command Menu", () => {
     it("offer New Task '<text>' when nothing matches, and Return adds it", () => {
       menu.open();
       type("Call mum");
-      expect(shown()).toEqual(["New Task 'Call mum'"]);
+      expect(shown()[0]).toBe("New Task 'Call mum'");
       menu.run();
       expect(done[0]).toEqual(["addTask", { title: "Call mum", priority: undefined, tags: [] }]);
     });

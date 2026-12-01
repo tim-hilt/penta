@@ -136,6 +136,9 @@ export async function startApp(
   const pane = shell.pane("drawings");
 
   // ⌘K / Ctrl-K: find any Item and run any Command; opening an Item goes the way a link to it does.
+  // Every Item opened, from wherever, is listed by its empty field.
+  const recent = new RecentItems(localStorage);
+  notes.onOpened = (id) => recent.record({ context: "notes", id });
   const confirmation = new Confirmation();
   const commandMenu = new CommandMenuModel(
     {
@@ -157,6 +160,7 @@ export async function startApp(
         appearance: appearance.choice,
       }),
       clipboard: readClipboardIfAllowed,
+      recent: () => recent.items(),
     },
     {
       openItem: (context, id, match) => {
@@ -188,10 +192,7 @@ export async function startApp(
       },
       goTo: (context) => navigation.select(context),
       openSettings: () => navigation.openSettings(),
-      openFilter: (id) => {
-        navigation.select("tasks");
-        tasks.list = { kind: "filter", id };
-      },
+      openFilter: (id) => navigation.selectList({ kind: "filter", id }),
       previewLook: (look) => {
         themeSetting.preview(look?.kind === "theme" ? (themes.find(look.id) ?? null) : null);
         appearance.preview(look?.kind === "appearance" ? look.choice : null);
@@ -207,7 +208,6 @@ export async function startApp(
       },
       confirm: (message) => confirmation.show(message),
     },
-    new RecentItems(localStorage),
   );
   new CommandMenuView(commandMenu, tasks);
   shell.openCommandMenu = () => commandMenu.open();
@@ -288,8 +288,14 @@ export async function startApp(
       void gallery.openDrawing(drawing);
     else navigation.closeItem();
   };
-  navigation.onChange = followAddress;
-  followAddress();
+  // What the address opens, once it is settled (an Item that is not there is closed by then).
+  const follow = () => {
+    followAddress();
+    const { selected, item } = navigation;
+    if (item !== undefined && selected !== "books") recent.record({ context: selected, id: item });
+  };
+  navigation.onChange = follow;
+  follow();
   show();
 
   // The page may be gone before the delay of an autosave is over.

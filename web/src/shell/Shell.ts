@@ -35,9 +35,6 @@ const presentation: Record<Context, { title: string; icon: string; placeholder?:
 /** The symbol of a Context, as markup. */
 export const contextIcon = (context: Context): string => presentation[context].icon;
 
-/** The name of a Context. */
-export const contextTitle = (context: Context): string => presentation[context].title;
-
 const sidebarIcon = icon('<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M9 5v14"/>');
 const searchIcon = icon('<circle cx="11" cy="11" r="6.5"/><path d="M16 16l5 5"/>');
 const gearIcon = icon(

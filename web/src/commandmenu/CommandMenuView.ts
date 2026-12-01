@@ -187,6 +187,6 @@ export class CommandMenuView {
     if (count === this.announced) return;
     this.announced = count;
     this.status.textContent =
-      this.model.query.trim() === "" ? "" : count === 0 ? "No results" : `${count} results`;
+      this.model.query === "" ? "" : count === 0 ? "No results" : `${count} results`;
   }
 }

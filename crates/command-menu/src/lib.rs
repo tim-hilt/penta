@@ -86,12 +86,12 @@ pub struct CommandMenu<'a> {
     pub recent: &'a [(Context, String)],
 }
 
-/// What the client does when a Command row is run. The text a Command acts on
-/// is the field's: the client has its Quick Add, so New Task carries none.
+/// What the client does when a Command row is run.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Command {
-    /// Adds the field's Quick Add as a Task; with an empty Title, opens the New Task sheet.
-    NewTask,
+    /// Adds a Task titled so, with the Priority and Tags of the field's Quick
+    /// Add; a blank Title opens the New Task sheet instead.
+    NewTask(String),
     /// Creates a Note titled so (blank for none) and opens it.
     NewNote(String),
     /// Creates a Drawing named so (blank for none) and opens it.
@@ -174,86 +174,70 @@ fn address_of(text: &str) -> Option<String> {
     normalise(&format!("https://{text}"))
 }
 
+/// A Command row: what it does, its name, and whether it is the look in effect.
+fn entry((command, label, current): (Command, String, bool)) -> Entry {
+    Entry::Command {
+        command,
+        label,
+        current,
+    }
+}
+
 impl CommandMenu<'_> {
-    /// The Commands for `title`, the field's text without Shortcuts: for a
-    /// blank one, the creation Command of the current Context; else an
-    /// Address typed Saves first, then those whose name matches (Save with
-    /// the clipboard's Address among them), three in all.
+    /// The Commands for `title`, the field's text without Shortcuts, three at
+    /// most: for a blank one, the creation Command of the current Context;
+    /// else Save first for an Address typed, then those whose name matches
+    /// (Save with the clipboard's Address among them). A creation Command
+    /// found by its name carries no text: what is typed is its name.
     fn commands(&self, title: &str) -> io::Result<Vec<Entry>> {
         let title = title.trim();
-        let clipboard = address_of(self.clipboard).map(Command::SaveBookmark);
-        let named: Vec<(Command, String, bool)> = if title.is_empty() {
-            match self.context {
-                Context::Tasks => vec![(Command::NewTask, "New Task".to_owned(), false)],
-                Context::Notes => {
-                    vec![(
-                        Command::NewNote(String::new()),
-                        "New Note".to_owned(),
-                        false,
-                    )]
-                }
-                Context::Drawings => vec![(
-                    Command::NewDrawing(String::new()),
-                    "New Drawing".to_owned(),
-                    false,
-                )],
-                Context::Bookmarks => (clipboard.into_iter())
-                    .map(|save| (save, "Save Bookmark".to_owned(), false))
-                    .collect(),
-            }
-        } else {
-            let mut all = Vec::new();
-            // Save is first, as it is when asked for with an Address on the clipboard.
-            if let Some(save) = address_of(title).map(Command::SaveBookmark).or(clipboard) {
-                all.push((save, "Save Bookmark".to_owned(), false));
-            }
-            let fixed = [
-                (Command::NewTask, "New Task"),
-                (Command::NewNote(title.to_owned()), "New Note"),
-                (Command::NewDrawing(title.to_owned()), "New Drawing"),
-                (Command::GoTo(Context::Tasks), "Go to Tasks"),
-                (Command::GoTo(Context::Notes), "Go to Notes"),
-                (Command::GoTo(Context::Drawings), "Go to Drawings"),
-                (Command::GoTo(Context::Bookmarks), "Go to Bookmarks"),
-                (Command::Settings, "Settings"),
-            ];
-            all.extend(fixed.map(|(command, name)| (command, name.to_owned(), false)));
-            let look = self.look;
-            all.extend(
-                (self.tasks.filter_titles()?.into_iter())
-                    .map(|(id, title)| (Command::Filter(id), title, false)),
-            );
-            all.extend(look.themes.iter().map(|t| {
-                (
-                    Command::Theme(t.id.clone()),
-                    t.name.clone(),
-                    t.id == look.theme,
-                )
-            }));
-            all.extend(Appearance::ALL.map(|a| {
-                (
-                    Command::Appearance(a),
-                    format!("Appearance: {}", a.name()),
-                    a == look.appearance,
-                )
-            }));
-            // A typed Address Saves whatever is typed; the others need their name to match.
-            let needle = Needle::new(title);
-            let typed = address_of(title).is_some();
-            all.into_iter()
-                .enumerate()
-                .filter(|(i, (_, name, _))| {
-                    (*i == 0 && typed) || needle.as_ref().is_some_and(|n| n.find(name).is_some())
-                })
-                .map(|(_, named)| named)
-                .collect()
-        };
-        Ok((named.into_iter().take(MAX_COMMANDS))
-            .map(|(command, label, current)| Entry::Command {
-                command,
-                label,
-                current,
-            })
+        let named = |command, name: &str| (command, name.to_owned(), false);
+        let save = |address| named(Command::SaveBookmark(address), "Save Bookmark");
+        let clipboard = address_of(self.clipboard).map(save);
+        let blank = String::new;
+        if title.is_empty() {
+            let creation = match self.context {
+                Context::Tasks => Some(named(Command::NewTask(blank()), "New Task")),
+                Context::Notes => Some(named(Command::NewNote(blank()), "New Note")),
+                Context::Drawings => Some(named(Command::NewDrawing(blank()), "New Drawing")),
+                Context::Bookmarks => clipboard,
+            };
+            return Ok(creation.into_iter().map(entry).collect());
+        }
+        let typed = address_of(title).map(save);
+        let look = self.look;
+        let fixed = [
+            named(Command::NewTask(blank()), "New Task"),
+            named(Command::NewNote(blank()), "New Note"),
+            named(Command::NewDrawing(blank()), "New Drawing"),
+            named(Command::GoTo(Context::Tasks), "Go to Tasks"),
+            named(Command::GoTo(Context::Notes), "Go to Notes"),
+            named(Command::GoTo(Context::Drawings), "Go to Drawings"),
+            named(Command::GoTo(Context::Bookmarks), "Go to Bookmarks"),
+            named(Command::Settings, "Settings"),
+        ];
+        let filters = (self.tasks.filter_titles()?.into_iter())
+            .map(|(id, title)| (Command::Filter(id), title, false));
+        let themes = (look.themes.iter()).map(|t| {
+            (
+                Command::Theme(t.id.clone()),
+                t.name.clone(),
+                t.id == look.theme,
+            )
+        });
+        let appearances = Appearance::ALL.map(|a| {
+            let name = format!("Appearance: {}", a.name());
+            (Command::Appearance(a), name, a == look.appearance)
+        });
+        let needle = Needle::new(title);
+        let matching = (clipboard.filter(|_| typed.is_none()).into_iter())
+            .chain(fixed)
+            .chain(filters)
+            .chain(themes)
+            .chain(appearances)
+            .filter(|(_, name, _)| needle.as_ref().is_some_and(|n| n.find(name).is_some()));
+        Ok((typed.into_iter().chain(matching).take(MAX_COMMANDS))
+            .map(entry)
             .collect())
     }
 
@@ -434,7 +418,8 @@ impl Search {
     /// Items whose name matched, then those whose text did; in each, Items of
     /// the Context the menu was opened from first, then the most recently
     /// changed. At most `MAX_ROWS` Items. Once the scan is done and nothing
-    /// was found for a Title, "New Task '<Title>'" is the only row.
+    /// was found for a Title, "New Task '<Title>'", "New Note '<Title>'" and
+    /// "New Drawing '<Title>'" are the rows.
     pub fn rows(&self) -> Vec<Entry> {
         let mut order: Vec<&Hit> = self.hits.iter().collect();
         order.sort_by_key(|hit| {
@@ -448,11 +433,27 @@ impl Search {
         let mut rows = self.leading.clone();
         rows.extend((order.into_iter().take(MAX_ROWS)).map(|hit| Entry::Item(hit.row.clone())));
         if rows.is_empty() && self.is_done() && !self.query.is_empty() {
-            rows.push(Entry::Command {
-                command: Command::NewTask,
-                label: format!("New Task '{}'", self.query),
-                current: false,
-            });
+            let q = &self.query;
+            rows.extend(
+                [
+                    (
+                        Command::NewTask(q.clone()),
+                        format!("New Task '{q}'"),
+                        false,
+                    ),
+                    (
+                        Command::NewNote(q.clone()),
+                        format!("New Note '{q}'"),
+                        false,
+                    ),
+                    (
+                        Command::NewDrawing(q.clone()),
+                        format!("New Drawing '{q}'"),
+                        false,
+                    ),
+                ]
+                .map(entry),
+            );
         }
         rows
     }
@@ -849,12 +850,16 @@ mod tests {
     }
 
     #[test]
-    fn commands_carry_the_typed_text_as_title_or_name() {
+    fn creation_commands_found_by_their_name_carry_no_text() {
         let f = Fixture::new();
-        let found = commands_of(&f, "note");
-        assert_eq!(found[0].0, Command::NewNote("note".into()));
-        let found = commands_of(&f, "drawing");
-        assert_eq!(found[0].0, Command::NewDrawing("drawing".into()));
+        assert_eq!(
+            commands_of(&f, "new"),
+            [
+                (Command::NewTask(String::new()), "New Task".to_owned()),
+                (Command::NewNote(String::new()), "New Note".to_owned()),
+                (Command::NewDrawing(String::new()), "New Drawing".to_owned()),
+            ]
+        );
     }
 
     #[test]
@@ -865,19 +870,27 @@ mod tests {
     }
 
     #[test]
-    fn nothing_found_offers_a_new_task_with_the_text_first_and_only() {
+    fn nothing_found_offers_to_create_a_task_note_or_drawing_with_the_text() {
         let f = Fixture::new();
         f.note("aaaaaaaaaaaa", "A", "", "");
-        let rows = f.complete("Buy milk p1 @home").rows();
-        assert_eq!(rows.len(), 1);
         assert_eq!(
-            rows[0],
-            Entry::Command {
-                command: Command::NewTask,
-                label: "New Task 'Buy milk'".into(),
-                current: false
-            }
+            commands_of(&f, "Buy milk p1 @home"),
+            [
+                (
+                    Command::NewTask("Buy milk".into()),
+                    "New Task 'Buy milk'".to_owned()
+                ),
+                (
+                    Command::NewNote("Buy milk".into()),
+                    "New Note 'Buy milk'".to_owned()
+                ),
+                (
+                    Command::NewDrawing("Buy milk".into()),
+                    "New Drawing 'Buy milk'".to_owned()
+                ),
+            ]
         );
+        assert!(rows_of(&f.complete("Buy milk").rows()).is_empty());
     }
 
     #[test]
@@ -945,7 +958,7 @@ mod tests {
     fn an_empty_field_offers_the_creation_command_of_the_context() {
         let mut f = Fixture::new();
         for (context, expected) in [
-            (Context::Tasks, Command::NewTask),
+            (Context::Tasks, Command::NewTask(String::new())),
             (Context::Notes, Command::NewNote(String::new())),
             (Context::Drawings, Command::NewDrawing(String::new())),
         ] {

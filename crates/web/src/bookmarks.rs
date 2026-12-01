@@ -124,19 +124,6 @@ pub struct Saved {
     pub existing: bool,
 }
 
-/// A Bookmark that Search found, see `pkm_bookmarks::Found`.
-#[wasm_bindgen(getter_with_clone)]
-pub struct BookmarkFound {
-    pub bookmark: Bookmark,
-    /// Around the match, as written.
-    pub snippet: String,
-    /// The match in `snippet`, in UTF-16 units: `matchedStart` up to `matchedEnd`.
-    #[wasm_bindgen(js_name = matchedStart)]
-    pub matched_start: u32,
-    #[wasm_bindgen(js_name = matchedEnd)]
-    pub matched_end: u32,
-}
-
 /// A passage of an Article marked in a color; its offsets are UTF-16, into the Article's Markdown.
 #[wasm_bindgen(getter_with_clone)]
 #[derive(Clone)]
@@ -366,20 +353,6 @@ impl BookmarkStore {
     pub fn bookmarks_tagged(&self, tag: &str) -> Result<Vec<Bookmark>, JsError> {
         let rows = self.bookmarks.list_tagged(tag).map_err(error)?;
         Ok(rows.into_iter().map(Into::into).collect())
-    }
-
-    /// The Bookmarks with `query` in their Title, Site, Address or Article, Title matches first.
-    pub fn search(&self, query: &str) -> Result<Vec<BookmarkFound>, JsError> {
-        let found = self.bookmarks.search(query).map_err(error)?;
-        Ok(found
-            .into_iter()
-            .map(|f| BookmarkFound {
-                bookmark: f.bookmark.into(),
-                snippet: f.snippet.text,
-                matched_start: f.snippet.matched.start as u32,
-                matched_end: f.snippet.matched.end as u32,
-            })
-            .collect())
     }
 
     pub fn read(&self, id: &str) -> Result<Bookmark, JsError> {

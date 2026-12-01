@@ -3,7 +3,7 @@
 Spec: ../spec.md
 **ADRs:** ADR-0014, ADR-0023
 
-**Status:** in-review
+**Status:** done
 
 **Blocked by:** 01
 
@@ -15,3 +15,7 @@ Spec: ../spec.md
 - [x] Opening an Item records it; the list is per Device and short
 - [x] Model tests that opened Items are recorded and passed in
 - [x] make check passes
+
+## Comments
+
+- Review: every Item opened is recorded now, wherever it is opened from, not only from the Command Menu. The app records it from the address and from `NotesModel.onOpened`. The model only reads the list.

@@ -42,6 +42,8 @@ export class NotesModel {
   private releasable: string[] = [];
   /** Called after the rows, the open Note or the failure changed. */
   onChange: () => void = () => {};
+  /** Called with the ID of each Note opened. */
+  onOpened: (id: string) => void = () => {};
   /** The Tag the user narrowed the list to, even if no Note carries it any more. */
   private chosenTag: string | undefined;
 
@@ -94,6 +96,7 @@ export class NotesModel {
     }
     this.leave();
     this.openId = id;
+    if (id !== undefined) this.onOpened(id);
     this.releasable = id === undefined ? [] : imageTargets(this.note(id)?.body ?? "");
     if (id !== this.newId) this.newId = undefined;
     this.changed();

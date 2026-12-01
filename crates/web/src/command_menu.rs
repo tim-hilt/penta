@@ -19,7 +19,7 @@ pub struct CommandRow {
     pub kind: String,
     /// An Item's Context, or the one `go-to` goes to: `tasks`, `notes`, `drawings` or `bookmarks`; empty for the other Commands.
     pub context: String,
-    /// An Item's ID; for `save-bookmark` the Address to Save, for `filter` and `theme` the id, for `appearance` `system`, `light` or `dark`; empty otherwise.
+    /// An Item's ID; for `new-task`, `new-note` and `new-drawing` the Title or name (blank for none), for `save-bookmark` the Address to Save, for `filter` and `theme` the id, for `appearance` `system`, `light` or `dark`; empty otherwise.
     pub id: String,
     /// An Item's Title (blank for a Note without one), or a Command's name.
     pub title: String,
@@ -69,7 +69,7 @@ impl From<Entry> for CommandRow {
                 label,
                 current,
             } => match c {
-                Command::NewTask => command("new-task", "", String::new(), label, current),
+                Command::NewTask(title) => command("new-task", "", title, label, current),
                 Command::NewNote(title) => command("new-note", "", title, label, current),
                 Command::NewDrawing(name) => command("new-drawing", "", name, label, current),
                 Command::SaveBookmark(a) => command("save-bookmark", "", a, label, current),

@@ -3,7 +3,7 @@
 Spec: ../spec.md
 **ADRs:** ADR-0014, ADR-0025, ADR-0038 (themes-are-two-colours-per-variant)
 
-**Status:** in-review
+**Status:** done
 
 **Blocked by:** 01
 

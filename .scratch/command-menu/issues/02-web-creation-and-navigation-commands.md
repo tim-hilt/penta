@@ -3,7 +3,7 @@
 Spec: ../spec.md
 **ADRs:** ADR-0014, ADR-0017, ADR-0023
 
-**Status:** in-review
+**Status:** done
 
 **Blocked by:** 01
 
@@ -18,3 +18,7 @@ Spec: ../spec.md
 - [x] Go to Context and Settings Commands work
 - [x] Model tests (prior art: `TasksModel.test.ts`) that each Command kind is run right
 - [x] make check passes
+
+## Comments
+
+- Review: a creation Command found by its name no longer takes that name as its text (typing `new` and picking New Task added a Task "new"). It acts as with an empty field. The typed text goes to "New Task/Note/Drawing '<text>'", the rows shown when nothing matches.
