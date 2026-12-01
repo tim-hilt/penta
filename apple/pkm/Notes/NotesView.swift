@@ -44,15 +44,7 @@ private struct NotesBrowser: View {
     @State private var deletingNote: String?
 
     var body: some View {
-        list
-            .confirmationDialog(
-                "Delete this Note?",
-                isPresented: Binding(get: { deletingNote != nil }, set: { if !$0 { deletingNote = nil } }),
-                presenting: deletingNote
-            ) { id in
-                Button("Delete", role: .destructive) { model.delete(id: id) }
-            }
-            .accessibilityIdentifier("notes-browser")
+        list.accessibilityIdentifier("notes-browser")
     }
 
     private var list: some View {
@@ -60,6 +52,14 @@ private struct NotesBrowser: View {
             ForEach(model.notes, id: \.id) { note in
                 row(id: note.id) { NoteRow(row: note) }
                     .themedRows()
+                    // On the row, so the dialog's popover anchors there.
+                    .confirmationDialog(
+                        "Delete this Note?",
+                        isPresented: Binding(
+                            get: { deletingNote == note.id }, set: { if !$0 { deletingNote = nil } })
+                    ) {
+                        Button("Delete", role: .destructive) { model.delete(id: note.id) }
+                    }
                     .swipeActions { Button("Delete", role: .destructive) { delete(note.id) } }
                     .contextMenu {
                         Button("Copy Note", systemImage: "doc.on.doc") { model.copy(id: note.id) }

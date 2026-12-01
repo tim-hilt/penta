@@ -23,6 +23,14 @@ struct BookmarksView: View {
             }
             .buttonStyle(.plain)
             .themedRows()
+            // On the row, so the dialog's popover anchors there.
+            .confirmationDialog(
+                "Delete “\(bookmark.title)”?",
+                isPresented: Binding(
+                    get: { deleting?.id == bookmark.id }, set: { if !$0 { deleting = nil } })
+            ) {
+                Button("Delete", role: .destructive) { model.delete(id: bookmark.id) }
+            }
             .swipeActions(edge: .leading) {
                 Button("Edit", systemImage: "pencil") { model.detailsID = bookmark.id }.tint(.accentColor)
             }
@@ -66,13 +74,6 @@ struct BookmarksView: View {
         .sheet(isPresented: $isSaving, onDismiss: showExisting) { AppSaveSheet { existing = $0.id }.themed() }
         .bookmarkDetailsSheet(isInFront: model.openID == nil)
         .navigationDestination(for: String.self) { ArticleReader(id: $0).themed() }
-        .confirmationDialog(
-            deleting.map { "Delete “\($0.title)”?" } ?? "",
-            isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
-            presenting: deleting
-        ) { bookmark in
-            Button("Delete", role: .destructive) { model.delete(id: bookmark.id) }
-        }
         .accessibilityIdentifier("bookmarks-list")
     }
 
