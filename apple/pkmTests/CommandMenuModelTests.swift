@@ -12,7 +12,8 @@ import Testing
     func openModel(
         drawings: [CommandDrawing] = [], books: [CommandBook] = [], from context: AppContext = .notes,
         clipboard: String = "", themes: [Theme] = [], theme: String = "", appearance: Appearance = .system,
-        holding held: String? = nil, until gate: DispatchSemaphore = DispatchSemaphore(value: 0)
+        recent: [CommandRecent] = [], holding held: String? = nil,
+        until gate: DispatchSemaphore = DispatchSemaphore(value: 0)
     ) throws -> CommandMenuModel {
         let tasks = try TaskStore.open(root: root.appending(path: "Tasks").path)
         let notes = try NoteStore.open(root: root.appending(path: "Notes").path)
@@ -24,7 +25,8 @@ import Testing
         }
         let menu = CommandMenuModel(
             tasks: tasks, notes: notes, bookmarks: bookmarks, drawings: drawings, books: books, from: context,
-            clipboard: clipboard, themes: themes, theme: theme, appearance: appearance)
+            clipboard: clipboard, themes: themes, theme: theme, appearance: appearance,
+            recent: recent)
         guard let held else { return menu }
         return CommandMenuModel { field in
             if field.text() == held { gate.wait() }
@@ -32,7 +34,7 @@ import Testing
                 tasks: tasks, notes: notes, bookmarks: bookmarks,
                 opened: CommandOpened(
                     drawings: drawings, books: [], from: .notes, clipboard: "", themes: [], theme: "",
-                    appearance: .system), field: field)
+                    appearance: .system, recent: []), field: field)
         }
     }
 
@@ -41,6 +43,21 @@ import Testing
         #expect(model.field.text() == "")
         #expect(model.rows.isEmpty)
         #expect(model.selectedRow == nil)
+    }
+
+    @Test func anEmptyFieldOffersTheCreationCommandThenTheRecentItems() async throws {
+        let notes = try NoteStore.open(root: root.appending(path: "Notes").path)
+        let id = try notes.create(tags: []).id
+        _ = try notes.edit(id: id, title: "Recent note", body: "")
+        let model = try openModel(from: .tasks, recent: [CommandRecent(context: .notes, id: id)])
+        model.fieldChanged()
+        await model.settle()
+
+        guard case .command(.newTask, _, _)? = model.rows.first else {
+            Issue.record("a creation Command")
+            return
+        }
+        #expect(model.items.map(\.title) == ["Recent note"])
     }
 
     @Test func typingFindsItemsOfEveryContextAndTheFirstIsSelected() async throws {

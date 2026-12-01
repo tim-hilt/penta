@@ -280,7 +280,7 @@ private struct CommandMenuLayer: ViewModifier {
                             drawings: gallery.commandDrawings, books: library.commandBooks,
                             from: navigation.selected, clipboard: Clipboard.address,
                             themes: themes.all, theme: themes.find(theme)?.id ?? Theme.excalidraw.id,
-                            appearance: appearance),
+                            appearance: appearance, recent: RecentItems().items),
                         onRun: { row, field in
                             navigation.isShowingCommandMenu = false
                             switch row {

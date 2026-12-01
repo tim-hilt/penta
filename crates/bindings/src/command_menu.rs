@@ -113,6 +113,13 @@ pub struct CommandTheme {
     pub name: String,
 }
 
+/// An Item the user opened lately, named by its Context and ID.
+#[derive(uniffi::Record)]
+pub struct CommandRecent {
+    pub context: CommandContext,
+    pub id: String,
+}
+
 /// What the client does when a Command row is run; see `pkm_command_menu::Command`.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
 pub enum CommandAction {
@@ -228,6 +235,8 @@ pub struct CommandOpened {
     pub theme: String,
     /// The kept Appearance.
     pub appearance: CommandAppearance,
+    /// The Items opened last on this Device, newest first: listed for an empty field.
+    pub recent: Vec<CommandRecent>,
 }
 
 /// `CommandOpened` as the core takes it.
@@ -239,6 +248,7 @@ struct Inputs {
     themes: Vec<Theme>,
     theme: String,
     appearance: Appearance,
+    recent: Vec<(Context, String)>,
 }
 
 #[uniffi::export]
@@ -279,6 +289,9 @@ impl CommandSearch {
                 .collect(),
             theme: opened.theme,
             appearance: opened.appearance.into(),
+            recent: (opened.recent.into_iter())
+                .map(|r| (r.context.into(), r.id))
+                .collect(),
         };
         let search = menu(&tasks, &notes, &bookmarks, &inputs)
             .search(&field.quick_add())
@@ -348,7 +361,7 @@ fn action(command: Command) -> CommandAction {
     }
 }
 
-/// The menu over the stores, with nothing recent.
+/// The menu over the stores.
 fn menu<'a>(
     tasks: &'a TaskStore,
     notes: &'a NoteStore,
@@ -368,7 +381,7 @@ fn menu<'a>(
             theme: &inputs.theme,
             appearance: inputs.appearance,
         },
-        recent: &[],
+        recent: &inputs.recent,
     }
 }
 
@@ -409,6 +422,7 @@ mod tests {
         books: Vec<CommandBook>,
         clipboard: &str,
         text: &str,
+        recent: Vec<CommandRecent>,
     ) -> CommandSearch {
         let opened = CommandOpened {
             drawings: vec![],
@@ -421,6 +435,7 @@ mod tests {
             }],
             theme: "dark-sky".into(),
             appearance: CommandAppearance::Dark,
+            recent,
         };
         let search = CommandSearch::start(tasks, notes, bookmarks, opened, &typed(text)).unwrap();
         while search.step(10) {}
@@ -449,6 +464,7 @@ mod tests {
             themes: vec![],
             theme: String::new(),
             appearance: CommandAppearance::System,
+            recent: vec![],
         };
         let search =
             CommandSearch::start(tasks, notes, bookmarks, opened, &typed("budget")).unwrap();
@@ -484,7 +500,7 @@ mod tests {
     fn books_are_found_by_title_file_name_and_author() {
         let books = || vec![book("walden", "Moby", "Thoreau")];
         for query in ["moby", "walden", "thoreau"] {
-            let search = start(stores("books"), books(), "", query);
+            let search = start(stores("books"), books(), "", query, vec![]);
             assert_eq!(found(&search), [(CommandContext::Books, "Moby".to_owned())]);
         }
     }
@@ -492,7 +508,7 @@ mod tests {
     #[test]
     fn commands_are_given_with_what_they_do() {
         let actions = |text: &str, clipboard: &str| -> Vec<CommandAction> {
-            (start(stores("commands"), vec![], clipboard, text)
+            (start(stores("commands"), vec![], clipboard, text, vec![])
                 .rows()
                 .into_iter())
             .filter_map(|row| match row {
@@ -529,14 +545,16 @@ mod tests {
     #[test]
     fn filters_themes_and_appearances_are_given_with_the_current_ones_marked() {
         let rows = |text: &str| -> Vec<(CommandAction, bool)> {
-            (start(stores("looks"), vec![], "", text).rows().into_iter())
-                .filter_map(|row| match row {
-                    CommandRow::Command {
-                        action, current, ..
-                    } => Some((action, current)),
-                    CommandRow::Item { .. } => None,
-                })
-                .collect()
+            (start(stores("looks"), vec![], "", text, vec![])
+                .rows()
+                .into_iter())
+            .filter_map(|row| match row {
+                CommandRow::Command {
+                    action, current, ..
+                } => Some((action, current)),
+                CommandRow::Item { .. } => None,
+            })
+            .collect()
         };
         assert_eq!(
             rows("sky"),
@@ -557,5 +575,46 @@ mod tests {
             )]
         );
         assert!(rows("appearance: dark")[0].1);
+    }
+
+    #[test]
+    fn an_empty_field_lists_the_recent_items_that_still_exist_after_the_creation_command() {
+        let stores = stores("recent");
+        let task = stores.0.create("Call Ann".into(), 4, vec![]).unwrap();
+        let recent = |context, id: &str| CommandRecent {
+            context,
+            id: id.into(),
+        };
+        let recent = vec![
+            recent(CommandContext::Notes, "gone00000000"),
+            recent(CommandContext::Tasks, &task.id),
+        ];
+        let search = start(stores, vec![], "", "", recent);
+        assert_eq!(
+            found(&search),
+            [(CommandContext::Tasks, "Call Ann".to_owned())]
+        );
+        assert!(matches!(
+            search.rows()[0],
+            CommandRow::Command {
+                action: CommandAction::NewTask { .. },
+                ..
+            }
+        ));
+    }
+
+    #[test]
+    fn tags_narrow_the_items() {
+        let stores = stores("narrow");
+        stores
+            .0
+            .create("Call Ann".into(), 4, vec!["work".into()])
+            .unwrap();
+        stores.0.create("Call Bob".into(), 4, vec![]).unwrap();
+        let search = start(stores, vec![], "", "call @work", vec![]);
+        assert_eq!(
+            found(&search),
+            [(CommandContext::Tasks, "Call Ann".to_owned())]
+        );
     }
 }

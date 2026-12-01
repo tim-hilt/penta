@@ -56,6 +56,9 @@ struct ContentView: View {
         .onChange(of: gallery.open != nil || library.open != nil, initial: true) {
             navigation.isItemOpen = gallery.open != nil || library.open != nil
         }
+        .onChange(of: openedItem?.id) {
+            if let item = openedItem { RecentItems().record(item.context, id: item.id) }
+        }
         .onChange(of: cloud.progress, initial: true) { gallery.syncProgress = cloud.progress }
         .onChange(of: cloud.status, initial: true) { gallery.syncStatus = cloud.status }
         // Takes in what the Share extension Saved, and tells it what is Saved.
@@ -96,6 +99,21 @@ extension View {
 }
 
 extension ContentView {
+    /// The Item shown in front, whichever Context and however it was opened, if any; what the
+    /// Command Menu lists as recent.
+    private var openedItem: (context: AppContext, id: String)? {
+        if let name = gallery.open?.name, let id = gallery.drawings.first(where: { $0.name == name })?.itemID {
+            return (.drawings, id)
+        }
+        if let id = library.open?.id { return (.books, id) }
+        return switch navigation.selected {
+        case .tasks: tasks.editing.last.map { (.tasks, $0) }
+        case .notes: notes.openID.map { (.notes, $0) }
+        case .bookmarks: (bookmarks.openID ?? bookmarks.detailsID).map { (.bookmarks, $0) }
+        default: nil
+        }
+    }
+
     /// The shown Context, Filters list or Filter, as the sidebar's selection.
     private var destination: Binding<TabDestination> {
         let isStacked = sizeClass == .compact
