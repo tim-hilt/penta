@@ -10,7 +10,7 @@ import Observation
 /// The Notes Context's state: the flat list of Notes and the open Note, from the core's store. It only forwards to the store; every Notes rule lives in the core.
 @MainActor @Observable
 final class NotesModel {
-    private let store: NoteStore
+    let store: NoteStore
     @ObservationIgnored private let defaults: UserDefaults?
     private static let noteKey = "notesLastNote"
 

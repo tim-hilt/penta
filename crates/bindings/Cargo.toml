@@ -25,4 +25,5 @@ pkm-books = { path = "../books" }
 pkm-tasks = { path = "../tasks" }
 pkm-notes = { path = "../notes" }
 pkm-bookmarks = { path = "../bookmarks" }
+pkm-command-menu = { path = "../command-menu" }
 pkm-cloud = { path = "../cloud" }

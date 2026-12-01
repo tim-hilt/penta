@@ -41,12 +41,16 @@ struct ContentView: View {
                 #endif
             }
         }
+        .commandMenuLayer()
+        .environment(gallery)
         #if os(iOS)
             .sheet(isPresented: Bindable(navigation).isShowingSettings) { SettingsView().themed() }
         #endif
         .onOpenURL {
-            AppLinks(navigation: navigation, gallery: gallery, library: library, tasks: tasks, bookmarks: bookmarks)
-                .follow($0)
+            AppLinks(
+                navigation: navigation, gallery: gallery, library: library, tasks: tasks, notes: notes,
+                bookmarks: bookmarks
+            ).follow($0)
         }
         .task { attachCloudBacking() }
         .onChange(of: gallery.open != nil || library.open != nil, initial: true) {
@@ -268,6 +272,7 @@ extension AppNavigation {
         }
         let navigation = AppNavigation(remembering: nil)
         let arguments = ProcessInfo.processInfo.arguments
+        navigation.isShowingCommandMenu = arguments.contains("-UITestingOpenCommandMenu")
         if opensSettingsAtLaunch || arguments.contains("-UITestingOpenSampleDrawing") {
             navigation.selected = .drawings
         } else if arguments.contains("-UITestingOpenTasks") || arguments.contains("-UITestingOpenTaskSheet") {

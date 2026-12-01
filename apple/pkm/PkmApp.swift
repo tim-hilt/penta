@@ -55,6 +55,7 @@ struct PkmApp: App {
                     .appliesAppearance().appliesTheme().environment(themes)
             }
             .commands {
+                GoCommands(navigation: navigation)
                 FilterCommands(navigation: navigation, tasks: tasks)
                 CanvasCommands()
                 FormatCommands()

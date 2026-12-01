@@ -2,13 +2,14 @@ import Foundation
 
 /// What a `pkm://` link does to the window: leaves what is open, switches to the
 /// Context and opens the Item it names. A link to an Item that isn't there
-/// leaves its Context's Gallery shown, or for Tasks the list a Device opens on.
+/// leaves its Context's Gallery shown, or for Tasks the list a Device opens on, or for Notes the list.
 @MainActor
 struct AppLinks {
     let navigation: AppNavigation
     let gallery: Gallery
     let library: LibraryModel
     let tasks: TasksModel
+    let notes: NotesModel
     let bookmarks: BookmarksModel
 
     func follow(_ url: URL) {
@@ -23,7 +24,7 @@ struct AppLinks {
         case .books: library.openBook(id: itemID)
         case .tasks: tasks.openLinked(id: itemID)
         case .bookmarks: bookmarks.openLinked(id: itemID)
-        case .notes: break
+        case .notes: if notes.note(id: itemID) != nil { notes.openID = itemID }
         }
     }
 }

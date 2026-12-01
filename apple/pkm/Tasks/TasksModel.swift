@@ -52,7 +52,7 @@ enum FilterRequest: Identifiable {
 /// The Tasks Context's state: the list being shown, from the core's store.
 @MainActor @Observable
 final class TasksModel {
-    private let store: TaskStore
+    let store: TaskStore
     private let revertWindow: Duration
     private var commitTimer: Task<Void, Never>?
     @ObservationIgnored private let defaults: UserDefaults?

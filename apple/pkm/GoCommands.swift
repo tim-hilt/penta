@@ -12,6 +12,9 @@ struct GoCommands: Commands {
 
     var body: some Commands {
         CommandMenu("Go") {
+            Button("Command Menu") { navigation.isShowingCommandMenu.toggle() }
+                .keyboardShortcut("k")
+            Divider()
             ForEach(AppContext.allCases) { context in
                 Button(String(localized: context.title)) { navigation.selected = context }
                     .keyboardShortcut(KeyEquivalent(Character("\(context.shortcutDigit)")))

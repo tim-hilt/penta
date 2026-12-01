@@ -124,9 +124,10 @@ extension AppNavigationTests {
         let tasks = TasksModel(store: try TaskStore.withFilters(root: root.appending(path: "Tasks").path))
         tasks.list = .filter(tasks.filters[0].id)
         let bookmarks = BookmarksModel(store: try BookmarkStore.open(root: root.appending(path: "Bookmarks").path))
+        let notes = NotesModel(store: try NoteStore.open(root: root.appending(path: "Notes").path))
         let links = AppLinks(
             navigation: AppNavigation(remembering: device()), gallery: gallery, library: library, tasks: tasks,
-            bookmarks: bookmarks)
+            notes: notes, bookmarks: bookmarks)
         return (links, gallery, library, tasks, bookmarks)
     }
 
@@ -141,6 +142,22 @@ extension AppNavigationTests {
         links.follow(URL(string: "pkm://drawings/unknown")!)
         #expect(links.navigation.selected == .drawings)
         #expect(gallery.open == nil)
+    }
+
+    @Test func aNoteLinkOpensTheNoteAndAnUnknownOneLeavesTheList() throws {
+        let (links, _, _, _, _) = try makeLinks()
+        links.notes.add()
+        let id = try #require(links.notes.openID)
+        links.notes.save(id: id, title: "Plans", body: "")  // an empty Note is discarded when left
+        links.notes.openID = nil
+
+        links.follow(URL(string: "pkm://notes/\(id)")!)
+        #expect(links.navigation.selected == .notes)
+        #expect(links.notes.openID == id)
+
+        links.notes.openID = nil
+        links.follow(URL(string: "pkm://notes/unknown")!)
+        #expect(links.notes.openID == nil)
     }
 
     @Test func aBookLinkOpensTheBookAndAnUnknownOneShowsTheGallery() async throws {

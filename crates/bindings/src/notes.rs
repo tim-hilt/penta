@@ -86,7 +86,7 @@ impl From<Found> for SearchResult {
 
 /// The Notes in a folder, see `pkm_notes::Notes`.
 #[derive(uniffi::Object)]
-pub struct NoteStore(Notes);
+pub struct NoteStore(pub(crate) Notes);
 
 #[uniffi::export]
 impl NoteStore {

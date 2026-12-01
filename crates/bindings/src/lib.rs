@@ -3,6 +3,7 @@
 
 mod bookmarks;
 mod books;
+mod command_menu;
 mod markdown;
 mod notes;
 mod tasks;

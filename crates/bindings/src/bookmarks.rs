@@ -257,7 +257,7 @@ pub fn is_document_address(address: String) -> bool {
 
 /// The Bookmarks in a folder, see `pkm_bookmarks::Bookmarks`.
 #[derive(uniffi::Object)]
-pub struct BookmarkStore(Bookmarks);
+pub struct BookmarkStore(pub(crate) Bookmarks);
 
 #[uniffi::export]
 impl BookmarkStore {

@@ -339,6 +339,11 @@ impl TaskQuickAdd {
 }
 
 impl TaskQuickAdd {
+    /// A copy of the field as it is now.
+    pub(crate) fn quick_add(&self) -> QuickAdd {
+        self.lock().clone()
+    }
+
     fn lock(&self) -> std::sync::MutexGuard<'_, QuickAdd> {
         self.0
             .lock()
@@ -348,7 +353,7 @@ impl TaskQuickAdd {
 
 /// The Tasks in a folder, see `pkm_tasks::Tasks`.
 #[derive(uniffi::Object)]
-pub struct TaskStore(Tasks);
+pub struct TaskStore(pub(crate) Tasks);
 
 impl TaskStore {
     /// `task` as the lists show it.

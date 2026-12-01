@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Usage: DEVICE=mac|ipad|iphone|web [SCREEN=canvas|dimensions|settings|books|reader|tasks|task|filters|filter|grouped|notes|note|bookmarks|article|bookmark|bookmark-search|article-find] [OUT=path] scripts/screenshot.sh
+# Usage: DEVICE=mac|ipad|iphone|web [SCREEN=canvas|dimensions|settings|books|reader|tasks|task|filters|filter|grouped|notes|note|bookmarks|article|bookmark|bookmark-search|article-find|menu] [OUT=path] scripts/screenshot.sh
 # Builds the app, launches it with the sample Drawing already open
 # (-UITestingOpenSampleDrawing), or with the Settings sheet open (SCREEN=settings,
 # -UITestingOpenSettings), or with the Books Gallery over sample Books
@@ -14,7 +14,8 @@
 # -UITestingOpenNote), or with the Bookmarks list over sample Bookmarks
 # (SCREEN=bookmarks, -UITestingOpenBookmarks) or the first one's Article in the
 # Reader (SCREEN=article, -UITestingOpenArticle) or its Details (SCREEN=bookmark,
-# -UITestingOpenBookmarkDetails), or with one turned rectangle held mid-resize
+# -UITestingOpenBookmarkDetails), or with the Command Menu open over sample Notes and
+# Tasks, "re" typed (SCREEN=menu, -UITestingOpenCommandMenu), or with one turned rectangle held mid-resize
 # with Dimensions on (SCREEN=dimensions), and saves a screenshot to $OUT
 # (default /tmp/wt-$DEVICE.png). DEVICE=web captures the web app (see
 # screenshot-web.sh); THEME=<id> and APPEARANCE=light|dark launch with that Theme and Appearance. On Mac only the app's window is captured. NOBUILD=1
@@ -45,7 +46,8 @@ bookmark) LAUNCH_ARG=-UITestingOpenBookmarkDetails WINDOW_NAME= ;;
 article) LAUNCH_ARG=-UITestingOpenArticle WINDOW_NAME= ;;
 bookmark-search) LAUNCH_ARG=-UITestingSearchBookmarks WINDOW_NAME= ;;
 article-find) LAUNCH_ARG=-UITestingFindInArticle WINDOW_NAME= ;;
-*) echo "SCREEN must be canvas, dimensions, settings, books, reader, tasks, task, filters, filter, grouped, notes, note, bookmarks, article, bookmark, bookmark-search or article-find" >&2; exit 2 ;;
+menu) LAUNCH_ARG='-UITestingOpenNotes -UITestingOpenTasks -UITestingOpenCommandMenu -UITestingCommandMenuQuery=re' WINDOW_NAME= ;;
+*) echo "SCREEN must be canvas, dimensions, settings, books, reader, tasks, task, filters, filter, grouped, notes, note, bookmarks, article, bookmark, bookmark-search, article-find or menu" >&2; exit 2 ;;
 esac
 # THEME=<id> (e.g. mint) and APPEARANCE=light|dark are the Theme and Appearance of this launch.
 [ -z "${THEME:-}" ] || LAUNCH_ARG="$LAUNCH_ARG -UITestingTheme=$THEME"

@@ -71,7 +71,7 @@ private struct TaskSheets: ViewModifier {
             .sheet(
                 isPresented: Binding(
                     get: { isInFront && !model.editing.isEmpty }, set: { if !$0 { model.closeEditing() } })
-            ) { EditTaskSheet().themed() }
+            ) { EditTaskSheet().themed().commandMenuLayer() }
     }
 }
 
@@ -539,7 +539,7 @@ extension ListedTask {
     fileprivate var priorityColor: Color { Self.color(ofPriority: priority) }
 
     /// The colour of a Priority's circle, in the rows and the palette.
-    fileprivate static func color(ofPriority priority: UInt8) -> Color {
+    static func color(ofPriority priority: UInt8) -> Color {
         switch priority {
         case 1: .red
         case 2: .orange

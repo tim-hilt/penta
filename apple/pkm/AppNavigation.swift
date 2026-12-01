@@ -17,6 +17,9 @@ final class AppNavigation {
     /// Whether the Settings sheet is open over the Context (iPhone and iPad).
     var isShowingSettings = false
 
+    /// Whether the Command Menu is open over the window.
+    var isShowingCommandMenu = false
+
     /// Focused work is not left by accident: no switching while an Item is open.
     var canSwitchContext: Bool { !isItemOpen }
 

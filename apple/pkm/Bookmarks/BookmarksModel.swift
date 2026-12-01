@@ -29,7 +29,7 @@ enum Prepared: Equatable {
 /// since only a client can, and otherwise forwards to the store; every Bookmarks rule lives in the core.
 @MainActor @Observable
 final class BookmarksModel {
-    private let store: BookmarkStore
+    let store: BookmarkStore
     private let download: PageDownloader
     private let parallelDownloads: Int
 

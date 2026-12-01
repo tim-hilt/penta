@@ -538,6 +538,7 @@ dependencies = [
  "pkm-bookmarks",
  "pkm-books",
  "pkm-cloud",
+ "pkm-command-menu",
  "pkm-drawing",
  "pkm-notes",
  "pkm-tasks",
