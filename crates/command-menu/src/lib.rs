@@ -504,6 +504,9 @@ impl Search {
 }
 
 #[cfg(test)]
+mod benchmarks;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use pkm_bookmarks::MemoryFiles as BookmarkFiles;
