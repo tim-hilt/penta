@@ -365,6 +365,7 @@ private struct SortMenu: View {
 /// Tells which Tasks were just Closed and offers to Revert them all.
 private struct ClosedToast: View {
     @Environment(TasksModel.self) private var model
+    @Environment(\.addButtonIsExpanded) private var addButtonIsExpanded
     let closings: [Closing]
 
     var body: some View {
@@ -382,6 +383,7 @@ private struct ClosedToast: View {
         .frame(minHeight: AddButtonMetrics.size)
         .glassEffect(.regular, in: .rect(cornerRadius: 12))
         .padding(.horizontal)
+        .padding(.bottom, addButtonIsExpanded ? 4 : 0)
         .transition(.move(edge: .bottom).combined(with: .opacity))
     }
 }

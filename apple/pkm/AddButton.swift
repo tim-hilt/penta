@@ -6,6 +6,16 @@ enum AddButtonMetrics {
     static let margin: CGFloat = 12
 }
 
+private struct AddButtonExpandedKey: EnvironmentKey { static let defaultValue = false }
+
+extension EnvironmentValues {
+    /// Whether the "+" sits in its own row right above the tab bar, not beside the minimised one.
+    var addButtonIsExpanded: Bool {
+        get { self[AddButtonExpandedKey.self] }
+        set { self[AddButtonExpandedKey.self] = newValue }
+    }
+}
+
 extension View {
     /// A screen's "+" action, also on the "n" key, where the thumb or pointer expects it:
     /// - iOS with a bottom tab bar (compact width): the tab bar's bottom accessory, set by
@@ -100,13 +110,15 @@ extension View {
     /// The tab bar's bottom accessory: the "+" handed up by the screen in front, gone without one.
     private struct AddButtonAccessory: ViewModifier {
         @State private var button: AddButton?
+        @State private var isExpanded = false
 
         func body(content: Content) -> some View {
             content
+                .environment(\.addButtonIsExpanded, isExpanded)
                 .onPreferenceChange(AddButtonKey.self) { button = $0 }
                 .tabViewBottomAccessory(isEnabled: button != nil) {
                     if let button {
-                        Button(button.title, systemImage: "plus", action: button.action)
+                        AccessoryButton(button: button, isExpanded: $isExpanded)
                             .fontWeight(.semibold)
                             .frame(maxWidth: .infinity, maxHeight: .infinity)
                             .contentShape(Rectangle())
@@ -114,6 +126,18 @@ extension View {
                             .accessibilityIdentifier(button.identifier)
                     }
                 }
+        }
+    }
+
+    /// The accessory's button, which reports whether the accessory is expanded.
+    private struct AccessoryButton: View {
+        let button: AddButton
+        @Binding var isExpanded: Bool
+        @Environment(\.tabViewBottomAccessoryPlacement) private var placement
+
+        var body: some View {
+            Button(button.title, systemImage: "plus", action: button.action)
+                .onChange(of: placement, initial: true) { isExpanded = placement == .expanded }
         }
     }
 #endif
