@@ -11,7 +11,7 @@ struct TasksView: View {
         FiltersList()
             .addButton(
                 "New Filter", identifier: "add-filter",
-                isCovered: model.filterRequest != nil || !model.editing.isEmpty,
+                isCovered: model.filterRequest != nil || model.isShowingSheet,
                 action: model.newFilter
             )
             .navigationTitle(model.title(of: .filters))
@@ -32,7 +32,7 @@ struct FilterView: View {
         TaskListView(emptyText: "No Open Tasks match.")
             .addButton(
                 "New Task", identifier: "add-task",
-                isCovered: model.filterRequest != nil || model.isAddingTask || !model.editing.isEmpty
+                isCovered: model.filterRequest != nil || model.isShowingSheet
             ) { model.isAddingTask = true }
             .navigationTitle(model.title(of: .filter(id)))
             .toolbar {

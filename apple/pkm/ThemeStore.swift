@@ -40,8 +40,11 @@ import Observation
     /// The Theme in effect for the chosen `id`: the one being edited, else the one the Command Menu
     /// previews, else the chosen one, else Excalidraw (silently, when it was deleted here or elsewhere).
     func applied(_ id: String?) -> Theme {
-        if case .theme(let previewed)? = previewedLook { return preview ?? find(previewed) ?? .excalidraw }
-        return preview ?? find(id) ?? .excalidraw
+        preview ?? previewedTheme ?? find(id) ?? .excalidraw
+    }
+
+    private var previewedTheme: Theme? {
+        if case .theme(let id)? = previewedLook { find(id) } else { nil }
     }
 
     /// The Appearance in effect for the chosen one: the one the Command Menu previews, else it.

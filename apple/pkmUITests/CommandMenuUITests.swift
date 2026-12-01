@@ -26,9 +26,10 @@ import XCTest
         XCTAssertTrue(app.keys[String(text.prefix(1)).uppercased()].waitForExistence(timeout: 5))
         for (index, letter) in text.enumerated() {
             let key = letter == " " ? "space" : index == 0 ? String(letter).uppercased() : String(letter)
-            // The keys change from capitals to small letters after the first.
+            // The keys change from capitals to small letters after the first. Not `isHittable`: XCUITest
+            // takes the modal panel for an alert, and no key is ever hittable under it.
             let button = app.keys[key]
-            for _ in 0..<30 where !button.isHittable { usleep(100_000) }
+            _ = button.waitForExistence(timeout: 3)
             button.tap()
         }
     }

@@ -7,6 +7,7 @@ import SwiftUI
 struct CommandMenuView: View {
     @State private var model: CommandMenuModel
     @Environment(ThemeStore.self) private var themes
+    @Environment(\.palette) private var palette
     /// Runs a row, given the field it was picked from; the menu is closed afterwards.
     let onRun: (CommandRow, TaskQuickAdd) -> Void
     /// Adds the field's text as a Task; the menu is closed afterwards.
@@ -52,7 +53,8 @@ struct CommandMenuView: View {
                 #endif
             }
             .frame(maxWidth: 600)
-            .background(.background, in: .rect(cornerRadius: 12))
+            // A colour, not `.background`: in a sheet that is the sheet's see-through glass.
+            .background(palette.island, in: .rect(cornerRadius: 12))
             .shadow(color: .black.opacity(0.3), radius: 20, y: 8)
             .padding(.horizontal, 16)
             .padding(.top, 80)
@@ -152,30 +154,32 @@ struct CommandMenuView: View {
     }
 }
 
-/// One row: a Command with its symbol and name, or an Item found.
+/// One row, tinted while selected: a Command with its symbol and name, or an Item found.
 private struct CommandRowView: View {
     let row: CommandRow
     let isSelected: Bool
 
     var body: some View {
-        switch row {
-        case .item(let item): CommandItemRow(item: item, isSelected: isSelected)
-        case .command(let action, let label, let current):
-            HStack(spacing: 10) {
-                Image(systemName: action.symbol).frame(width: 22).foregroundStyle(.secondary)
-                Text(label).lineLimit(1)
-                Spacer(minLength: 0)
-                if current { Image(systemName: "checkmark").foregroundStyle(.secondary) }
+        Group {
+            switch row {
+            case .item(let item): CommandItemRow(item: item)
+            case .command(let action, let label, let current):
+                HStack(spacing: 10) {
+                    Image(systemName: action.symbol).frame(width: 22).foregroundStyle(.secondary)
+                    Text(label).lineLimit(1)
+                    Spacer(minLength: 0)
+                    if current { Image(systemName: "checkmark").foregroundStyle(.secondary) }
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(Text(label))
+                .accessibilityValue(current ? Text("Current") : Text(verbatim: ""))
             }
-            .padding(.horizontal, 8)
-            .padding(.vertical, 6)
-            .background(isSelected ? Color.accentColor.opacity(0.2) : .clear, in: .rect(cornerRadius: 8))
-            .contentShape(.rect)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(Text(label))
-            .accessibilityValue(current ? Text("Current") : Text(verbatim: ""))
-            .accessibilityAddTraits(isSelected ? .isSelected : [])
         }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 6)
+        .background(.tint.opacity(isSelected ? 0.2 : 0), in: .rect(cornerRadius: 8))
+        .contentShape(.rect)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }
 
@@ -199,16 +203,16 @@ extension CommandAction {
 /// One Item found: its Context's symbol, Title, Priority and Tags, and a line of the text it matched in.
 private struct CommandItemRow: View {
     let item: CommandItem
-    let isSelected: Bool
 
     var body: some View {
+        let title = item.title.isEmpty ? String(localized: "Untitled") : item.title
         HStack(alignment: .top, spacing: 10) {
             Image(systemName: item.context.appContext.symbol)
                 .frame(width: 22)
                 .foregroundStyle(.secondary)
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
-                    Text(item.title.isEmpty ? String(localized: "Untitled") : item.title).lineLimit(1)
+                    Text(title).lineLimit(1)
                     if item.priority > 0 && item.priority < 4 {
                         Image(systemName: "flag.fill")
                             .foregroundStyle(ListedTask.color(ofPriority: item.priority))
@@ -228,21 +232,17 @@ private struct CommandItemRow: View {
             }
             Spacer(minLength: 0)
         }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 6)
-        .background(isSelected ? Color.accentColor.opacity(0.2) : .clear, in: .rect(cornerRadius: 8))
-        .contentShape(.rect)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text("\(String(localized: item.context.kind)), \(item.title)"))
+        .accessibilityLabel(Text("\(String(localized: item.context.kind)), \(title)"))
         .accessibilityValue(Text(item.snippet))
-        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }
 
 /// The Command Menu over the window, or over the content it is attached to (a sheet): shown while
-/// `AppNavigation.isShowingCommandMenu`. A fresh menu each time it opens, so that it is empty.
-/// Also shows the confirmation of a Command that ran.
+/// `AppNavigation.isShowingCommandMenu`, unless `isCovered` by a sheet that shows it. A fresh menu
+/// each time it opens, so that it is empty. Also shows the confirmation of a Command that ran.
 private struct CommandMenuLayer: ViewModifier {
+    let isCovered: Bool
     @Environment(AppNavigation.self) private var navigation
     @Environment(Gallery.self) private var gallery
     @Environment(LibraryModel.self) private var library
@@ -273,7 +273,7 @@ private struct CommandMenuLayer: ViewModifier {
     func body(content: Content) -> some View {
         content
             .overlay {
-                if navigation.isShowingCommandMenu {
+                if navigation.isShowingCommandMenu && !isCovered {
                     CommandMenuView(
                         makeModel: CommandMenuModel(
                             tasks: tasks.store, notes: notes.store, bookmarks: bookmarks.store,
@@ -326,5 +326,8 @@ private enum Clipboard {
 
 extension View {
     /// Lets the Command Menu show over this view; for the window and for a sheet, which covers it.
-    func commandMenuLayer() -> some View { modifier(CommandMenuLayer()) }
+    /// `isCovered`: a sheet with its own layer is over this view, which then shows no menu.
+    func commandMenuLayer(isCovered: Bool = false) -> some View {
+        modifier(CommandMenuLayer(isCovered: isCovered))
+    }
 }

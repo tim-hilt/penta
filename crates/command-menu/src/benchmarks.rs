@@ -1,7 +1,8 @@
 //! Benchmark for a full query (`make bench`; procedure and results:
 //! docs/performance-benchmarks.md): every text matched, over 2,000 Tasks,
-//! 2,000 Notes and 500 Bookmarks with Articles, on disk. The bar is 100 ms: going over is reported, not a
-//! failure, and calls for an issue in `.scratch/`.
+//! 2,000 Notes and 500 Bookmarks with Articles, on disk. The bar is 100 ms:
+//! going over is reported, not a failure, and calls for an issue in
+//! `.scratch/`.
 
 use super::*;
 use std::fs;

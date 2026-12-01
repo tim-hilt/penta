@@ -77,6 +77,8 @@ final class TasksModel {
             }
         }
     }
+    /// Whether the New Task sheet or a Task's sheet is open over the list shown.
+    var isShowingSheet: Bool { isAddingTask || !editing.isEmpty }
     /// The Images the open sheets started with or added, until `releaseImages`.
     @ObservationIgnored private var imagesInPlay: Set<String> = []
     /// Whether the sheet can't be left or popped: the Task on top was last
