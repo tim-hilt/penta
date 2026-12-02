@@ -48,7 +48,7 @@ The **Command Menu** is one field, reachable from anywhere. It finds Items by th
 ### Look
 
 19. As a Mac, iPad or wide-screen web user, I want the Command Menu as a floating panel about 600 pt wide near the top of the window, over a lightly dimmed window, so that it feels like Spotlight and keeps my place visible.
-20. As an iPhone or phone-width web user, I want the Command Menu to slide down as a full-screen layer, with the field at the top and the results above the keyboard, so that it uses the small screen well.
+20. As an iPhone or phone-width web user, I want the Command Menu to slide down as a full-screen layer, with the results above the keyboard, so that it uses the small screen well. On iPhone the field floats at the bottom in a glass capsule with a round Close button, where the system puts its search bar; on the web it stays at the top.
 21. As a user, I want the Command Menu drawn in the current Theme, in light and Dark mode, so that it looks like the rest of the app.
 22. As a user, I want each result row to show its Context's symbol and its Title, so that I can tell a Note from a Task at a glance.
 23. As a user, I want a row that matched in its text to show a one-line snippet with the match highlighted, so that I see why it was found.
@@ -186,7 +186,7 @@ The **Command Menu** is one field, reachable from anywhere. It finds Items by th
 - **Bindings:** the Command Menu is exposed through UniFFI and the hand-written wasm bindings (ADR-0014), beside the existing surfaces.
 - **Apple:**
   - **Opening it:** a "Command Menu" item in the Go menu with ⌘K, the sidebar field on Mac and iPad, and the pull gesture on a Context's first screen on iPhone and iPad. The pull is a custom gesture at the scroll top with a haptic, not `.refreshable`.
-  - **Look:** a floating panel on Mac and iPad and a full-screen layer on iPhone.
+  - **Look:** a floating panel on Mac and iPad and a full-screen layer on iPhone, its field floating at the bottom. Not `.searchable`: the field must keep Quick Add's highlighted Shortcuts.
   - **Field:** the Quick Add field, reused.
   - **Removed:** the Notes, Bookmarks and Books list search fields, with ⌘F in those lists opening the Command Menu.
 - **Web:**

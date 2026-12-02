@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// The Command Menu as a floating panel over a dimmed window, or on an iPhone (compact width) a full-screen
-/// layer with the field and a Close button on top and the results above the keyboard: a Quick Add field
+/// layer with the field and a Close button floating at the bottom, as the system's search bar: a Quick Add field
 /// and the Commands and Items found as it is typed. Opens empty, with the field focused; Escape, a click
 /// outside the panel, Close or ⌘K close it, Return or a click on a row runs it, ⌘Return (in the Go menu) adds the text as a Task
 /// whatever is selected. It only draws and forwards; `CommandMenuModel`, `CommandRunner` and the core hold the rules.
@@ -50,16 +50,11 @@ struct CommandMenuView: View {
             } else {
                 palette.island.ignoresSafeArea()
             }
-            VStack(spacing: 0) {
-                field
-                if !model.rows.isEmpty {
-                    Divider()
-                    results
-                }
+            Group {
                 #if os(iOS)
-                    // Keeps the bar above the keyboard; the results, when there are some, fill the room themselves.
-                    if isFullScreen && model.rows.isEmpty { Spacer(minLength: 0) }
-                    TagChoiceBar()
+                    if isFullScreen { phoneLayout } else { panelLayout }
+                #else
+                    panelLayout
                 #endif
             }
             .frame(maxWidth: isFullScreen ? .infinity : 600)
@@ -99,6 +94,55 @@ struct CommandMenuView: View {
         }
     }
 
+    /// The field on top, the results below it.
+    private var panelLayout: some View {
+        VStack(spacing: 0) {
+            field.font(.title3).padding(12)
+            if !model.rows.isEmpty {
+                Divider()
+                results
+            }
+            #if os(iOS)
+                TagChoiceBar()
+            #endif
+        }
+    }
+
+    #if os(iOS)
+        /// The results fill the screen and scroll under the field, which floats above the keyboard in a
+        /// glass capsule with a round Close button, as the system's search bar does.
+        private var phoneLayout: some View {
+            Group {
+                if model.rows.isEmpty { Color.clear } else { results }
+            }
+            .scrollDismissesKeyboard(.interactively)
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                VStack(spacing: 0) {
+                    TagChoiceBar()
+                    GlassEffectContainer {
+                        HStack(spacing: 10) {
+                            field
+                                .padding(.horizontal, 16)
+                                .frame(minHeight: 48)
+                                .glassEffect(.regular.interactive(), in: .capsule)
+                            // The full-screen layer has no outside to tap. Not "Cancel": XCUITest takes the
+                            // modal menu for an alert and taps its Cancel button before each key a UI test types.
+                            Button(action: onClose) {
+                                Image(systemName: "xmark").font(.body.weight(.medium)).frame(width: 48, height: 48)
+                            }
+                            .buttonStyle(.plain)
+                            .glassEffect(.regular.interactive(), in: .circle)
+                            .accessibilityLabel("Close")
+                            .accessibilityIdentifier("command-menu-close")
+                        }
+                    }
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 8)
+                }
+            }
+        }
+    #endif
+
     private var field: some View {
         HStack(spacing: 8) {
             Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
@@ -106,17 +150,10 @@ struct CommandMenuView: View {
                 quickAdd: model.field, title: $model.title, revision: model.revision,
                 placeholder: "Search or run…", onShortcutsChange: model.fieldChanged, onSubmit: runSelected
             )
-            .font(.title3)
             // The editor takes all the height it is offered; the field is one line, wrapping as it must.
             .fixedSize(horizontal: false, vertical: true)
             .accessibilityIdentifier("command-menu-field")
-            #if os(iOS)
-                // The full-screen layer has no outside to tap. Not "Cancel": XCUITest takes the modal menu
-                // for an alert and taps its Cancel button before each key a UI test types.
-                if isFullScreen { Button("Close", action: onClose).accessibilityIdentifier("command-menu-close") }
-            #endif
         }
-        .padding(12)
     }
 
     private var results: some View {
