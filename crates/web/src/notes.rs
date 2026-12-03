@@ -148,20 +148,6 @@ impl NoteStore {
         self.notes.delete(id).map_err(error)
     }
 
-    /// Puts a Tag on the Note, unless it has it; a new Tag joins the Tags file.
-    #[wasm_bindgen(js_name = addTag)]
-    pub fn add_tag(&self, id: &str, tag: &str) -> Result<Note, JsError> {
-        self.notes.add_tag(id, tag).map(Into::into).map_err(error)
-    }
-
-    /// Takes a Tag off the Note; it stays known.
-    #[wasm_bindgen(js_name = removeTag)]
-    pub fn remove_tag(&self, id: &str, tag: &str) -> Result<Note, JsError> {
-        (self.notes.remove_tag(id, tag))
-            .map(Into::into)
-            .map_err(error)
-    }
-
     /// Sets the Note's Tags to exactly these, in one write; refuses an invalid
     /// Tag, saving nothing. New Tags join the Tags file.
     #[wasm_bindgen(js_name = setTags)]

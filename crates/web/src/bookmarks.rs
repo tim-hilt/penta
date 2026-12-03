@@ -487,22 +487,6 @@ impl BookmarkStore {
             .map_err(error)
     }
 
-    /// Puts a Tag on the Bookmark; a new Tag joins the Tags file.
-    #[wasm_bindgen(js_name = addTag)]
-    pub fn add_tag(&self, id: &str, tag: &str) -> Result<Bookmark, JsError> {
-        (self.bookmarks.add_tag(id, tag))
-            .map(Into::into)
-            .map_err(error)
-    }
-
-    /// Takes a Tag off the Bookmark.
-    #[wasm_bindgen(js_name = removeTag)]
-    pub fn remove_tag(&self, id: &str, tag: &str) -> Result<Bookmark, JsError> {
-        (self.bookmarks.remove_tag(id, tag))
-            .map(Into::into)
-            .map_err(error)
-    }
-
     /// Sets the Bookmark's Tags to exactly these, in one write; refuses an
     /// invalid Tag, saving nothing. New Tags join the Tags file.
     #[wasm_bindgen(js_name = setTags)]

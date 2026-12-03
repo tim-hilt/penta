@@ -13,7 +13,7 @@ The Tag-list rule (keep order, append new, validate all, report what was added) 
 
 **Blocked by:** None (can start immediately)
 
-**Status:** in-review
+**Status:** done
 
 - [x] Store tests (test first): set Tags removes, adds and keeps order in one write; no write when unchanged; an invalid Tag saves nothing; an empty Title keeps the saved one; Relevance counts only added Tags
 - [x] One test per platform: a Title with surrounding spaces is saved trimmed

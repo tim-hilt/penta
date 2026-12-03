@@ -308,16 +308,6 @@ impl BookmarkStore {
         Ok(self.0.rename(&id, &title)?)
     }
 
-    /// Puts a Tag on the Bookmark; fails for an invalid Tag.
-    pub fn add_tag(&self, id: String, tag: String) -> Result<Bookmark, BookmarksError> {
-        Ok(self.0.add_tag(&id, &tag)?)
-    }
-
-    /// Takes a Tag off the Bookmark; the Tag stays known.
-    pub fn remove_tag(&self, id: String, tag: String) -> Result<Bookmark, BookmarksError> {
-        Ok(self.0.remove_tag(&id, &tag)?)
-    }
-
     /// Sets the Bookmark's Tags to exactly these, in one write; refuses an
     /// invalid Tag, saving nothing. New Tags join the Tags file.
     pub fn set_tags(&self, id: String, tags: Vec<String>) -> Result<Bookmark, BookmarksError> {

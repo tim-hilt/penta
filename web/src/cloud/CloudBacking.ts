@@ -410,9 +410,11 @@ export class CloudBacking {
       );
       for (const folder of folders) {
         const latest = { done: 0, total: 0, seen: false };
+        const run = folder.takeRun()!;
+        const protocol = folder.takeProtocol()!;
         const result = await runSyncStep({
-          run: folder.takeRun()!,
-          protocol: folder.takeProtocol()!,
+          run,
+          protocol,
           files: this.filesOf(folder.local),
           state: this.stateOf(folder.state),
           incoming: this.incomingOf(folder.cloud),
@@ -429,6 +431,9 @@ export class CloudBacking {
                 progress: { done: finished + done, total: planned + total },
               });
           },
+        }).finally(() => {
+          run.free();
+          protocol.free();
         });
         if (!result) return;
         results.push(result);

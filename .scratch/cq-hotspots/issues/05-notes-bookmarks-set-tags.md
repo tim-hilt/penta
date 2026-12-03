@@ -7,7 +7,7 @@ Spec: .scratch/cq-hotspots/spec.md
 
 **Blocked by:** 03
 
-**Status:** in-review
+**Status:** done
 
 - [x] Store tests (test first) for each Context: removes, adds and keeps order in one write; no write when unchanged; an invalid Tag saves nothing
 - [x] The web Notes model no longer documents a half-applied Tags change

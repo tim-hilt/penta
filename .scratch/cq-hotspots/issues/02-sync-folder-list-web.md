@@ -7,7 +7,7 @@ Spec: .scratch/cq-hotspots/spec.md
 
 **Blocked by:** 01
 
-**Status:** in-review
+**Status:** done
 
 - [x] New web test: a Colors change reaches Bookmarks (prior art: `CloudBackingThemes.test.ts`)
 - [x] Every `CloudBacking*.test.ts` suite passes unchanged

@@ -1389,7 +1389,7 @@ impl DavExchange {
     }
 }
 
-/// The requests of one WebDAV server.
+/// The requests for one cloud folder of a WebDAV server.
 #[wasm_bindgen]
 pub struct WebDavProtocol(WebDav);
 
@@ -1488,7 +1488,7 @@ pub fn sync_folders(
 
 #[wasm_bindgen]
 impl WebDavProtocol {
-    /// Checks the server and makes its `pkm/Drawings` folder.
+    /// Checks the server and makes its `pkm/<folder>` folder.
     pub fn connect(&self) -> DavExchange {
         DavExchange::new(self.0.connect(), DavOutcome::connect)
     }

@@ -97,11 +97,6 @@ impl NoteStore {
         Ok(self.0.edit(&id, &title, &body)?)
     }
 
-    /// Puts the Tag on the Note, unless it has it; a new Tag joins the Tags file.
-    pub fn add_tag(&self, id: String, tag: String) -> Result<Note, NotesError> {
-        Ok(self.0.add_tag(&id, &tag)?)
-    }
-
     /// Sets the Note's Tags to exactly these, in one write; refuses an invalid
     /// Tag, saving nothing. New Tags join the Tags file.
     pub fn set_tags(&self, id: String, tags: Vec<String>) -> Result<Note, NotesError> {
@@ -111,11 +106,6 @@ impl NoteStore {
     /// Takes the Tag off every Note, for Delete a Tag.
     pub fn remove_tag_everywhere(&self, tag: String) -> Result<(), NotesError> {
         Ok(self.0.remove_tag_everywhere(&tag)?)
-    }
-
-    /// Takes the Tag off the Note; it stays known.
-    pub fn remove_tag(&self, id: String, tag: String) -> Result<Note, NotesError> {
-        Ok(self.0.remove_tag(&id, &tag)?)
     }
 
     pub fn delete(&self, id: String) -> Result<(), NotesError> {
@@ -180,7 +170,9 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("pkm-bindings-notes-{}", std::process::id()));
         let store = NoteStore::open(dir.join("Notes").to_string_lossy().into_owned()).unwrap();
         let note = store.create(vec!["work".into()]).unwrap();
-        store.add_tag(note.id.clone(), "home".into()).unwrap();
+        store
+            .set_tags(note.id.clone(), vec!["work".into(), "home".into()])
+            .unwrap();
         store
             .edit(note.id.clone(), "Title".into(), "- first\n".into())
             .unwrap();

@@ -46,9 +46,6 @@ final class Gallery {
         reload()
     }
 
-    /// The folder of the Drawings.
-    var drawingsDirectory: URL { store.directory }
-
     /// Where Sync remembers what it Synced: in Application Support, not in the
     /// Drawings folder. Nil for the temporary stores of tests, which never Sync.
     var syncStateDirectory: URL? {
