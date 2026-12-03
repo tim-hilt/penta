@@ -9,10 +9,12 @@ Stage shape (from the spec): `address(invalid) | working(progress?) | draft(Save
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** in-review
 
-- [ ] Unit tests (test first): invalid address; draft with Keep Article preset from the Article; existing Bookmark with and without a `found` handler; Add Article succeeding and failing
-- [ ] Impossible combinations (a draft and a saved Bookmark at once) can't be represented
+- [x] Unit tests (test first): invalid address; draft with Keep Article preset from the Article; existing Bookmark with and without a `found` handler; Add Article succeeding and failing
+- [x] Impossible combinations (a draft and a saved Bookmark at once) can't be represented
 - [ ] Checked by eye in the simulator: address, draft, existing and Add Article, also from the share extension
-- [ ] `BookmarksModelTests` pass
-- [ ] `make check` passes
+- [x] `BookmarksModelTests` pass
+- [x] `make check` passes
+
+Note: eye check in the simulator is still open (no screenshot mode shows the sheet). While adding an Article the stage is `working(progress:, adding: Bookmark)`, so the Bookmark stays on show as before.

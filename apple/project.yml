@@ -107,6 +107,7 @@ targets:
       - pkm/Bookmarks/BookmarksModel.swift
       - pkm/Bookmarks/PageDownloader.swift
       - pkm/Bookmarks/SaveSheet.swift
+      - pkm/Bookmarks/SaveStage.swift
       - pkm/Bookmarks/SharedPage.swift
       - pkm/Bookmarks/ShareHandoff.swift
       - pkm/Bookmarks/SVGRenderer.swift
