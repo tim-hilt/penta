@@ -55,4 +55,9 @@ import Testing
         #expect(AppContext.tasks.neighbour(-1) == nil)
         #expect(AppContext.books.neighbour(1) == nil)
     }
+
+    @Test func reduceMotionCrossFadesInsteadOfSliding() {
+        #expect(ContextSwipe.transition(reduceMotion: true) == .crossFade)
+        #expect(ContextSwipe.transition(reduceMotion: false) == .slide)
+    }
 }

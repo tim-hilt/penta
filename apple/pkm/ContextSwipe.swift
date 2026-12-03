@@ -32,6 +32,17 @@ enum ContextSwipe {
         return isFar || isFlick
     }
 
+    /// How the neighbouring Context comes in.
+    enum Transition: Equatable {
+        /// Both Contexts move side by side with the finger.
+        case slide
+        /// The neighbour fades in over the shown Context, which stays: no motion across the screen.
+        case crossFade
+    }
+
+    /// The transition for the system's Reduce Motion setting.
+    static func transition(reduceMotion: Bool) -> Transition { reduceMotion ? .crossFade : .slide }
+
     /// Whether a swipe that starts on a list's row in `context` switches: not in the Contexts whose rows
     /// have swipe actions, which a horizontal swipe reveals.
     static func startsOnRows(in context: AppContext) -> Bool {

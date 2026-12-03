@@ -80,7 +80,9 @@
         /// bar's selection moves with the transition, `AppNavigation.selected` only when it completes.
         func beginSwipe(step: Int) -> ContextSlide? {
             guard let next = navigation.selected.neighbour(step) else { return nil }
-            let slide = ContextSlide(step: step) { [unowned self] in swipeEnded(to: next, completed: $0) }
+            let slide = ContextSlide(
+                step: step, transition: ContextSwipe.transition(reduceMotion: UIAccessibility.isReduceMotionEnabled)
+            ) { [unowned self] in swipeEnded(to: next, completed: $0) }
             settling = slide
             // UIKit slides only with animations on, which UI tests turn off (`PkmApp`) until the swipe ends.
             animationsWereEnabled = UIView.areAnimationsEnabled
@@ -95,6 +97,8 @@
             guard completed else { return }
             navigation.selected = context
             UISelectionFeedbackGenerator().selectionChanged()
+            // Moves VoiceOver's focus to the new Context's first screen, which it reads out.
+            UIAccessibility.post(notification: .screenChanged, argument: selectedViewController?.view)
         }
 
         func tabBarController(

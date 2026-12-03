@@ -7,9 +7,11 @@ Spec: .scratch/context-swipe-transition/spec.md
 
 **Blocked by:** 04
 
-**Status:** ready-for-agent
+**Status:** in-review
 
-- [ ] Unit test: the transition chosen for Reduce Motion on/off (slide vs cross-fade), through the seam that reads the setting
+- [x] Unit test: the transition chosen for Reduce Motion on/off (slide vs cross-fade), through the seam that reads the setting
 - [ ] Checked by eye with Reduce Motion on: no sliding, the cross-fade tracks the drag, cancel restores fully
+  - Open: not done.
 - [ ] Checked with VoiceOver: the switch is announced and focus lands in the new Context
-- [ ] `make check` passes
+  - Open: not done.
+- [x] `make check` passes
