@@ -121,6 +121,10 @@ struct QuickAddField: View {
             .overlay(alignment: .topLeading) {
                 if text.characters.isEmpty {
                     Text(placeholder).foregroundStyle(.tertiary).allowsHitTesting(false)
+                        #if os(iOS)
+                            // The editor's own top inset, so the placeholder sits on the caret's line.
+                            .padding(.top, 8)
+                        #endif
                 }
             }
             .accessibilityRepresentation { shortcutElements }
