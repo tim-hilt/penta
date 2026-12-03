@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The Title of a Note: one line with Inline formatting, raw while focused and formatted
+/// The Title of a Note: one logical line (wrapping, never truncated) with Inline formatting, raw while focused and formatted
 /// otherwise, and ⌘B, ⌘I and ⌘E on the selection. Unlike a Task's Title it has no Quick Add. It is
 /// borderless and larger than the Body's headings, a heading of the page.
 struct TitleField: View {
@@ -12,17 +12,20 @@ struct TitleField: View {
     @State private var selection: TextSelection?
 
     var body: some View {
-        TextField("Title", text: $text, selection: $selection)
+        TextField("Title", text: $text, selection: $selection, axis: .vertical)
+            .lineLimit(1...)
             .textFieldStyle(.plain)
             .font(Self.font)
             .focused($isFocused)
             .foregroundStyle(isFocused ? .primary : Color.clear)
-            .overlay(alignment: .leading) {
+            .overlay(alignment: .topLeading) {
                 if !isFocused && !text.isEmpty {
-                    Text(AttributedString(title: text)).font(Self.font).allowsHitTesting(false)
+                    Text(AttributedString(title: text)).font(Self.font).multilineTextAlignment(.leading)
+                        .allowsHitTesting(false)
                 }
             }
             .focusedSceneValue(\.formatText, isFocused ? TextFormatter(field: field) { format($0) } : nil)
+            .onChange(of: text) { if text.contains("\n") { text = text.replacingOccurrences(of: "\n", with: "") } }
             .onAppear { isFocused = autofocus }
             .accessibilityIdentifier("note-title")
     }
