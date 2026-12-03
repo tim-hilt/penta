@@ -82,9 +82,6 @@ private struct NotesBrowser: View {
                     .accessibilityIdentifier("note-tag-filter")
                 }
             }
-            #if os(iOS)
-                SettingsToolbarItem()
-            #endif
         }
         .overlay {
             if model.notes.isEmpty {

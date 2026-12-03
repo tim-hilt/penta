@@ -143,20 +143,20 @@ import XCTest
         XCTAssertTrue(card.waitForNonExistence(timeout: 5), "the Drawing is gone")
     }
 
-    func testSettingsIsASheetFromAGearOnEveryFirstScreenOnPhonesAndPads() throws {
+    func testSettingsIsASheetFromTheGearOfTheFiltersListOnPhonesAndPads() throws {
         #if os(macOS)
             throw XCTSkip("a Mac has ⌘, and no gear")
         #endif
-        for name in ["Tasks", "Notes", "Drawings", "Bookmarks", "Books"] {
+        for name in ["Notes", "Drawings", "Bookmarks", "Books"] {
             openTab(name)
-            XCTAssertTrue(app.navigationBars.buttons["settings"].waitForExistence(timeout: 5), name)
-            XCTAssertFalse(app.navigationBars.buttons["BackButton"].exists, "\(name) has no Back")
+            XCTAssertTrue(app.navigationBars.element.waitForExistence(timeout: 5), name)
+            XCTAssertFalse(app.navigationBars.buttons["settings"].exists, "\(name) has no gear")
         }
-        openDrawings()
+        openTab("Tasks")
         app.navigationBars.buttons["settings"].tap()
         XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 5))
         app.buttons["close-settings"].tap()
-        XCTAssertTrue(app.buttons["new-drawing"].waitForExistence(timeout: 5), "back on the Gallery")
+        XCTAssertTrue(app.buttons["add-filter"].waitForExistence(timeout: 5), "back on the Filters list")
     }
 
     /// The Gallery and menu buttons are the system's navigation bar buttons.

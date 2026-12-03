@@ -58,9 +58,6 @@ struct BooksView: View {
         .pullDownOpensCommandMenu()
         .toolbar {
             ToolbarItem { SortMenu(sort: Bindable(library).sort) }
-            #if os(iOS)
-                SettingsToolbarItem()
-            #endif
         }
         .onKeyPress(phases: [.down, .repeat]) { press in
             guard let arrow = GridHighlight.Arrow(press.key) else { return .ignored }

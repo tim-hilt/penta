@@ -65,9 +65,6 @@ struct BookmarksView: View {
                     .accessibilityIdentifier("bookmark-tag-filter")
                 }
             }
-            #if os(iOS)
-                SettingsToolbarItem()
-            #endif
         }
         .addButton(
             "Add Bookmark", identifier: "add-bookmark", isCovered: isSaving || model.detailsID != nil

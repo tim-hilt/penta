@@ -36,12 +36,7 @@ struct FilterView: View {
                 isCovered: model.filterRequest != nil || model.isShowingSheet
             ) { model.isAddingTask = true }
             .navigationTitle(model.title(of: .filter(id)))
-            .toolbar {
-                ToolbarItem { SortMenu() }
-                #if os(iOS)
-                    SettingsToolbarItem()
-                #endif
-            }
+            .toolbar { ToolbarItem { SortMenu() } }
             #if os(iOS)
                 .navigationBarTitleDisplayMode(.inline)
             #endif

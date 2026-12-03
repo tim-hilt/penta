@@ -172,17 +172,6 @@ import XCTest
         XCTAssertFalse(app.navigationBars["Buy milk"].buttons["Find the oat milk"].exists)
     }
 
-    /// The trailing toolbar ends with Settings, after the Context's own Sort.
-    func testTheSettingsGearFollowsTheSortMenu() throws {
-        #if os(macOS)
-            throw XCTSkip("a Mac has ⌘, and no gear")
-        #endif
-        let sort = app.navigationBars.buttons["sort-menu"]
-        let gear = app.navigationBars.buttons["settings"]
-        XCTAssertTrue(sort.waitForExistence(timeout: 5))
-        XCTAssertLessThan(sort.frame.minX, gear.frame.minX)
-    }
-
     /// A Filter is pushed on the Filters list, and "‹ Filters" returns to it.
     func testAFilterIsPushedOnTheFiltersListAndBackLeavesIt() {
         app.navigationBars["All Tasks"].buttons["Filters"].tap()

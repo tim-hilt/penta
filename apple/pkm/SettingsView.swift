@@ -55,9 +55,8 @@ struct SettingsView: View {
 }
 
 #if os(iOS)
-    /// The Settings gear, last in the trailing toolbar of a Context's first screen on iPhone and
-    /// iPad: declare it last in that screen's toolbar, after the own controls. The Mac
-    /// has ⌘, instead. Pushed screens have their own toolbar, so they show none.
+    /// The Settings gear, last in the trailing toolbar of the Filters list on iPhone and
+    /// iPad. The Mac has ⌘, instead. Pushed screens have their own toolbar, so they show none.
     struct SettingsToolbarItem: ToolbarContent {
         @Environment(AppNavigation.self) private var navigation
 

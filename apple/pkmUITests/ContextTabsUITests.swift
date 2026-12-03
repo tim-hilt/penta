@@ -44,9 +44,11 @@ import XCTest
     func testAPushedScreenHasNoGearAndSettingsClosesBackToTheList() {
         XCTAssertFalse(app.navigationBars.buttons["settings"].isHittable, "a pushed screen has no gear")
         app.navigationBars.buttons["BackButton"].tap()
+        XCTAssertFalse(app.navigationBars.buttons["settings"].exists, "only the Filters list has the gear")
+        app.tabBars.buttons["Tasks"].tap()
         app.navigationBars.buttons["settings"].tap()
         app.buttons["close-settings"].tap()
-        XCTAssertTrue(app.buttons["add-note"].waitForExistence(timeout: 5), "back on the list")
+        XCTAssertTrue(app.buttons["add-filter"].waitForExistence(timeout: 5), "back on the Filters list")
     }
 }
 
