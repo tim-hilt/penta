@@ -486,27 +486,22 @@ impl TaskStore {
         self.tasks.commit().map_err(error)
     }
 
-    /// Marks a Task as Blocked by another Open Task; refused for itself, its
-    /// Parent, its Subtask and a loop.
-    #[wasm_bindgen(js_name = addBlocker)]
-    pub fn add_blocker(&self, id: &str, blocker: &str) -> Result<(), JsError> {
-        self.tasks.add_blocker(id, blocker).map(drop).map_err(error)
+    /// Makes a Task Blocked by exactly these Tasks, in one write. Refuses the
+    /// whole change if a new Blocker is the Task itself, its Parent, its
+    /// Subtask or makes a loop; Blockers that no longer exist are dropped.
+    #[wasm_bindgen(js_name = setBlockedBy)]
+    pub fn set_blocked_by(&self, id: &str, blockers: Vec<String>) -> Result<(), JsError> {
+        self.tasks
+            .set_blocked_by(id, &blockers)
+            .map(drop)
+            .map_err(error)
     }
 
     /// The Open Tasks of both lists a Task could be Blocked by: the ones
-    /// `addBlocker` accepts, minus its current Blockers.
+    /// `setBlockedBy` accepts, minus its current Blockers.
     #[wasm_bindgen(js_name = blockerCandidates)]
     pub fn blocker_candidates(&self, id: &str) -> Result<Vec<ListedTask>, JsError> {
         Ok(self.listed(self.tasks.blocker_candidates(id).map_err(error)?))
-    }
-
-    /// Removes a Blocked by from a Task.
-    #[wasm_bindgen(js_name = removeBlocker)]
-    pub fn remove_blocker(&self, id: &str, blocker: &str) -> Result<(), JsError> {
-        self.tasks
-            .remove_blocker(id, blocker)
-            .map(drop)
-            .map_err(error)
     }
 
     /// Sets a Task's Title, Description, Priority and Tags to exactly these,

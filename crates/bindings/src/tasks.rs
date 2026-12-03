@@ -480,21 +480,21 @@ impl TaskStore {
         Ok(self.listed(self.0.remove_tag(&id, &tag)?))
     }
 
-    /// Marks a Task as Blocked by another Open Task; refused for itself, its
-    /// Parent, its Subtask and a loop.
-    pub fn add_blocker(&self, id: String, blocker: String) -> Result<ListedTask, TasksError> {
-        Ok(self.listed(self.0.add_blocker(&id, &blocker)?))
+    /// Makes a Task Blocked by exactly these Tasks, in one write. Refuses the
+    /// whole change if a new Blocker is the Task itself, its Parent, its
+    /// Subtask or makes a loop; Blockers that no longer exist are dropped.
+    pub fn set_blocked_by(
+        &self,
+        id: String,
+        blockers: Vec<String>,
+    ) -> Result<ListedTask, TasksError> {
+        Ok(self.listed(self.0.set_blocked_by(&id, &blockers)?))
     }
 
     /// The Open Tasks of both lists a Task could be Blocked by: the ones
-    /// `add_blocker` accepts, minus its current Blockers.
+    /// `set_blocked_by` accepts, minus its current Blockers.
     pub fn blocker_candidates(&self, id: String) -> Result<Vec<ListedTask>, TasksError> {
         Ok(self.listed_rows(self.0.blocker_candidates(&id)?))
-    }
-
-    /// Removes a Blocked by from a Task.
-    pub fn remove_blocker(&self, id: String, blocker: String) -> Result<ListedTask, TasksError> {
-        Ok(self.listed(self.0.remove_blocker(&id, &blocker)?))
     }
 
     /// What a Tag field offers for the typed `query`, leaving out the Tags the

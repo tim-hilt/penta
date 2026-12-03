@@ -535,17 +535,11 @@ export class TasksModel {
   }
 
   /**
-   * Makes a Task Blocked by exactly the Tasks `ids` (adding and removing what
-   * differs). False if one is refused, which `blockerCandidates` never offers.
+   * Makes a Task Blocked by exactly the Tasks `ids`, in one write. False,
+   * saving nothing, if one is refused, which `blockerCandidates` never offers.
    */
   setBlockedBy(task: ListedTask, ids: string[]): boolean {
-    const current = this.current(task).blockedBy.map((b) => b.id);
-    if (current.length === ids.length && ids.every((id) => current.includes(id))) return true;
-    const { store } = this.files;
-    return this.apply(() => {
-      for (const id of current) if (!ids.includes(id)) store.removeBlocker(task.id, id);
-      for (const id of ids) if (!current.includes(id)) store.addBlocker(task.id, id);
-    });
+    return this.apply(() => this.files.store.setBlockedBy(task.id, ids));
   }
 
   /** The Open Tasks `task` could be Blocked by (see the store). */

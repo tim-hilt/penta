@@ -343,16 +343,12 @@ final class TasksModel {
         return self.task(id: task.id)
     }
 
-    /// Makes a Task Blocked by exactly the Tasks `ids` (adding and removing what
-    /// differs from what is saved now). False if one is refused, which `blockerCandidates` never offers.
+    /// Makes a Task Blocked by exactly the Tasks `ids`, in one write. False, saving nothing, if one is
+    /// refused, which `blockerCandidates` never offers.
     @discardableResult
     func setBlockedBy(_ task: ListedTask, to ids: [String]) -> Bool {
-        let current = self.current(task).blockedBy.map(\.id)
-        for id in current where !ids.contains(id) { _ = try? store.removeBlocker(id: task.id, blocker: id) }
-        defer { reload() }
-        for id in ids where !current.contains(id) {
-            guard (try? store.addBlocker(id: task.id, blocker: id)) != nil else { return false }
-        }
+        guard (try? store.setBlockedBy(id: task.id, blockers: ids)) != nil else { return false }
+        reload()
         return true
     }
 

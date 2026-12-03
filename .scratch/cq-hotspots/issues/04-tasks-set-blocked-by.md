@@ -7,9 +7,9 @@ Spec: .scratch/cq-hotspots/spec.md
 
 **Blocked by:** 03
 
-**Status:** ready-for-agent
+**Status:** in-review
 
-- [ ] Store tests (test first): set replaces in one write; one refused Blocker saves nothing; missing Tasks are dropped
-- [ ] Neither client model compares saved and wanted Blockers any more
-- [ ] `TasksModelTests`, `TasksModel.test.ts` and the Blocked by UI tests pass
-- [ ] `make check` passes
+- [x] Store tests (test first): set replaces in one write; one refused Blocker saves nothing; missing Tasks are dropped
+- [x] Neither client model compares saved and wanted Blockers any more
+- [x] `TasksModelTests`, `TasksModel.test.ts` and the Blocked by UI tests pass
+- [x] `make check` passes

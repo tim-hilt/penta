@@ -996,7 +996,7 @@ mod tests {
         let parent = add(&tasks, "parent", &["work"]);
         let blocker = add(&tasks, "blocker", &[]);
         let blocked = add(&tasks, "blocked", &["work"]);
-        tasks.add_blocker(&blocked, &blocker).unwrap();
+        tasks.set_blocked_by(&blocked, &[blocker]).unwrap();
         tasks
             .create_subtask(&parent, "sub", 4, &["work".to_owned()])
             .unwrap();

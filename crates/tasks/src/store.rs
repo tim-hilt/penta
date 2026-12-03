@@ -475,29 +475,33 @@ impl Tasks {
         })
     }
 
-    /// Marks the Open Task `id` as Blocked by the Open Task `blocker`; one it
-    /// is Blocked by already stays as it is. Fails with `NotFound` if either is
-    /// no Open Task, and with `BlockedByItself`, `BlockedByParent`,
-    /// `BlockedBySubtask` or `BlockedByLoop` (`blocker` is itself Blocked by
-    /// `id`, directly or through others) for a Blocked by that makes no sense.
-    pub fn add_blocker(&self, id: &str, blocker: &str) -> Result<Task, Error> {
+    /// Makes the Open Task `id` Blocked by exactly `blockers`, in that order,
+    /// in one write. Entries naming no Task any more are dropped. Fails with
+    /// `NotFound` if there is no such Task, and, saving nothing, with
+    /// `BlockedByItself`, `BlockedByParent`, `BlockedBySubtask` or
+    /// `BlockedByLoop` (a new Blocker is itself Blocked by `id`, directly or
+    /// through others) for a new Blocker that makes no sense. Blockers it has
+    /// already are not checked again.
+    pub fn set_blocked_by(&self, id: &str, blockers: &[String]) -> Result<Task, Error> {
         let nodes = self.load()?;
-        nodes.get(id).ok_or(io::ErrorKind::NotFound)?;
-        nodes.get(blocker).ok_or(io::ErrorKind::NotFound)?;
-        if let Some(refusal) = blocker_refusal(&nodes, id, blocker) {
-            return Err(refusal);
-        }
-        self.modify(id, |file| {
-            let mut blockers = blockers_of(file);
-            if !blockers.iter().any(|b| b == blocker) {
-                blockers.push(blocker.to_owned());
-                set_list(file, BLOCKED_BY, blockers);
+        let task = nodes.get(id).ok_or(io::ErrorKind::NotFound)?;
+        let mut wanted: Vec<String> = Vec::new();
+        for blocker in blockers {
+            if wanted.contains(blocker) {
+                continue;
             }
-        })
+            if !task.blocked_by.contains(blocker)
+                && let Some(refusal) = blocker_refusal(&nodes, id, blocker)
+            {
+                return Err(refusal);
+            }
+            wanted.push(blocker.clone());
+        }
+        self.modify(id, |file| set_list(file, BLOCKED_BY, wanted))
     }
 
     /// The Open Tasks, as rows, that the Open Task `id` could be
-    /// Blocked by: those `add_blocker` accepts, minus the ones it is Blocked by
+    /// Blocked by: those `set_blocked_by` accepts, minus the ones it is Blocked by
     /// already. Fails with `NotFound` if there is no such Task.
     pub fn blocker_candidates(&self, id: &str) -> Result<Vec<Row>, Error> {
         let nodes = self.load()?;
@@ -509,17 +513,6 @@ impl Tasks {
                 && blocker_refusal(&nodes, id, &candidate.id).is_none()
         });
         Ok(rows)
-    }
-
-    /// Removes `blocker` from what the Open Task `id` is Blocked by; one it
-    /// isn't Blocked by is ignored. Fails with `NotFound` if there is no such
-    /// Task.
-    pub fn remove_blocker(&self, id: &str, blocker: &str) -> Result<Task, Error> {
-        self.modify(id, |file| {
-            let mut blockers = blockers_of(file);
-            blockers.retain(|b| b != blocker);
-            set_list(file, BLOCKED_BY, blockers);
-        })
     }
 
     /// What a Tag field offers for the typed `query`, see `Tags::suggest`.
@@ -1889,7 +1882,7 @@ mod tests {
         let tasks = dir.store();
         let blocker = tasks.create("blocker", 4, &[]).unwrap();
         let waiting = tasks.create("waiting", 4, &[]).unwrap();
-        tasks.add_blocker(&waiting.id, &blocker.id).unwrap();
+        add_blocker(&tasks, &waiting.id, &blocker.id).unwrap();
         assert!(list_of(&tasks)[1].blocked);
         tasks.close(&blocker.id).unwrap();
         tasks.commit().unwrap();
@@ -2259,6 +2252,62 @@ mod tests {
         assert_eq!(rows, ["p", "next", "child", "grandchild", "last"]);
     }
 
+    /// Adds `blocker` to what `id` is Blocked by, via `set_blocked_by`.
+    fn add_blocker(tasks: &Tasks, id: &str, blocker: &str) -> Result<Task, Error> {
+        let blockers = tasks.load()?.get(id).map(|n| n.blocked_by.clone());
+        let mut blockers = blockers.unwrap_or_default();
+        blockers.push(blocker.to_owned());
+        tasks.set_blocked_by(id, &blockers)
+    }
+
+    #[test]
+    fn set_blocked_by_replaces_in_one_write_in_the_order_given() {
+        let dir = Scratch::new();
+        let tasks = dir.store();
+        let (a, b) = two_tasks(&tasks);
+        let c = tasks.create("c", 4, &[]).unwrap();
+        let d = tasks.create("d", 4, &[]).unwrap();
+        add_blocker(&tasks, &a.id, &b.id).unwrap();
+        let blockers = [d.id.clone(), c.id.clone(), d.id.clone()];
+        tasks.set_blocked_by(&a.id, &blockers).unwrap();
+        let ids = |t: Task| t.blocked_by.into_iter().map(|b| b.id).collect::<Vec<_>>();
+        assert_eq!(ids(listed(&tasks, &a.id)), [d.id.clone(), c.id.clone()]);
+        let before = file_of(&dir, &a);
+        tasks.set_blocked_by(&a.id, &blockers).unwrap(); // unchanged: no write
+        assert_eq!(file_of(&dir, &a), before);
+    }
+
+    #[test]
+    fn one_refused_blocker_saves_nothing() {
+        let dir = Scratch::new();
+        let tasks = dir.store();
+        let (a, b) = two_tasks(&tasks);
+        let c = tasks.create("c", 4, &[]).unwrap();
+        add_blocker(&tasks, &b.id, &a.id).unwrap();
+        let before = file_of(&dir, &a);
+        let blockers = [c.id.clone(), b.id.clone()]; // b is Blocked by a: a loop
+        assert!(matches!(
+            tasks.set_blocked_by(&a.id, &blockers),
+            Err(Error::BlockedByLoop)
+        ));
+        assert_eq!(file_of(&dir, &a), before);
+    }
+
+    #[test]
+    fn set_blocked_by_drops_missing_tasks() {
+        let dir = Scratch::new();
+        let tasks = dir.store();
+        let (a, b) = two_tasks(&tasks);
+        let blockers = ["aaaaaaaaaaaa".to_owned(), b.id.clone()];
+        tasks.set_blocked_by(&a.id, &blockers).unwrap();
+        assert!(file_of(&dir, &a).contains(&format!("blocked-by:\n  - {}\n", b.id)));
+        assert!(!file_of(&dir, &a).contains("aaaaaaaaaaaa"));
+        assert!(matches!(
+            tasks.set_blocked_by("aaaaaaaaaaaa", &[]),
+            Err(Error::Io(e)) if e.kind() == io::ErrorKind::NotFound
+        ));
+    }
+
     fn two_tasks(tasks: &Tasks) -> (Task, Task) {
         (
             tasks.create("a", 4, &[]).unwrap(),
@@ -2275,8 +2324,8 @@ mod tests {
         let dir = Scratch::new();
         let tasks = dir.store();
         let (a, b) = two_tasks(&tasks);
-        tasks.add_blocker(&a.id, &b.id).unwrap();
-        tasks.add_blocker(&a.id, &b.id).unwrap(); // twice keeps one
+        add_blocker(&tasks, &a.id, &b.id).unwrap();
+        add_blocker(&tasks, &a.id, &b.id).unwrap(); // twice keeps one
         assert!(file_of(&dir, &a).contains(&format!("blocked-by:\n  - {}\n", b.id)));
         let a = listed(&dir.store(), &a.id);
         assert!(a.blocked);
@@ -2291,13 +2340,12 @@ mod tests {
     }
 
     #[test]
-    fn removing_a_blocker_unblocks_and_drops_the_property() {
+    fn setting_no_blockers_unblocks_and_drops_the_property() {
         let dir = Scratch::new();
         let tasks = dir.store();
         let (a, b) = two_tasks(&tasks);
-        tasks.add_blocker(&a.id, &b.id).unwrap();
-        tasks.remove_blocker(&a.id, "zzzzzzzzzzzz").unwrap(); // not blocked by: ignored
-        tasks.remove_blocker(&a.id, &b.id).unwrap();
+        add_blocker(&tasks, &a.id, &b.id).unwrap();
+        tasks.set_blocked_by(&a.id, &[]).unwrap();
         assert!(!listed(&tasks, &a.id).blocked);
         assert!(!file_of(&dir, &a).contains("blocked-by"));
     }
@@ -2308,8 +2356,8 @@ mod tests {
         let tasks = dir.store();
         let (a, b) = two_tasks(&tasks);
         let c = tasks.create("c", 4, &[]).unwrap();
-        tasks.add_blocker(&a.id, &b.id).unwrap();
-        tasks.add_blocker(&a.id, &c.id).unwrap();
+        add_blocker(&tasks, &a.id, &b.id).unwrap();
+        add_blocker(&tasks, &a.id, &c.id).unwrap();
         tasks.close(&b.id).unwrap();
         assert!(listed(&tasks, &a.id).blocked);
         tasks.commit().unwrap();
@@ -2330,7 +2378,7 @@ mod tests {
         let dir = Scratch::new();
         let tasks = dir.store();
         let (a, b) = two_tasks(&tasks);
-        tasks.add_blocker(&a.id, &b.id).unwrap();
+        add_blocker(&tasks, &a.id, &b.id).unwrap();
         tasks.close(&a.id).unwrap();
         tasks.commit().unwrap();
         assert!(!dir.0.join(format!("{}.md", a.id)).exists());
@@ -2342,46 +2390,35 @@ mod tests {
         let tasks = dir.store();
         let (a, b) = two_tasks(&tasks);
         let sub = subtask(&tasks, &a, "sub");
-        tasks.add_blocker(&a.id, &b.id).unwrap();
+        add_blocker(&tasks, &a.id, &b.id).unwrap();
         let before = file_of(&dir, &a);
         assert!(matches!(
-            tasks.add_blocker(&a.id, &a.id),
+            add_blocker(&tasks, &a.id, &a.id),
             Err(Error::BlockedByItself)
         ));
         assert!(matches!(
-            tasks.add_blocker(&sub.id, &a.id),
+            add_blocker(&tasks, &sub.id, &a.id),
             Err(Error::BlockedByParent)
         ));
         assert!(matches!(
-            tasks.add_blocker(&a.id, &sub.id),
+            add_blocker(&tasks, &a.id, &sub.id),
             Err(Error::BlockedBySubtask)
         ));
         assert!(matches!(
-            tasks.add_blocker(&b.id, &a.id),
+            add_blocker(&tasks, &b.id, &a.id),
             Err(Error::BlockedByLoop)
         ));
         let c = tasks.create("c", 4, &[]).unwrap();
-        tasks.add_blocker(&b.id, &c.id).unwrap();
+        add_blocker(&tasks, &b.id, &c.id).unwrap();
         assert!(matches!(
-            tasks.add_blocker(&c.id, &a.id),
+            add_blocker(&tasks, &c.id, &a.id),
             Err(Error::BlockedByLoop)
         ));
         assert_eq!(file_of(&dir, &a), before);
     }
 
     #[test]
-    fn blocking_by_an_unknown_task_fails() {
-        let dir = Scratch::new();
-        let tasks = dir.store();
-        let (a, _) = two_tasks(&tasks);
-        assert!(matches!(
-            tasks.add_blocker(&a.id, "aaaaaaaaaaaa"),
-            Err(Error::Io(e)) if e.kind() == io::ErrorKind::NotFound
-        ));
-    }
-
-    #[test]
-    fn blocker_candidates_leave_out_what_add_blocker_refuses() {
+    fn blocker_candidates_leave_out_what_set_blocked_by_refuses() {
         let dir = Scratch::new();
         let tasks = dir.store();
         let a = tasks.create("a", 4, &[]).unwrap();
@@ -2393,9 +2430,9 @@ mod tests {
         let gone = tasks.create("gone", 4, &[]).unwrap();
         tasks.close(&gone.id).unwrap();
         tasks.commit().unwrap();
-        tasks.add_blocker(&b.id, &a.id).unwrap(); // direct loop for a
-        tasks.add_blocker(&c.id, &b.id).unwrap(); // longer loop for a
-        tasks.add_blocker(&a.id, &e.id).unwrap(); // current Blocker
+        add_blocker(&tasks, &b.id, &a.id).unwrap(); // direct loop for a
+        add_blocker(&tasks, &c.id, &b.id).unwrap(); // longer loop for a
+        add_blocker(&tasks, &a.id, &e.id).unwrap(); // current Blocker
         let titles = |id: &str| -> Vec<String> {
             let rows = tasks.blocker_candidates(id).unwrap();
             rows.into_iter().map(|r| r.task.title).collect()
@@ -2444,9 +2481,9 @@ mod tests {
         assert_eq!(listed.len(), 3);
         assert!(listed.iter().all(|t| t.blocked));
         let d = tasks.create("d", 4, &[]).unwrap();
-        tasks.add_blocker(&d.id, "aaaaaaaaaaaa").unwrap();
+        add_blocker(&tasks, &d.id, "aaaaaaaaaaaa").unwrap();
         assert!(matches!(
-            tasks.add_blocker("bbbbbbbbbbbb", &d.id),
+            add_blocker(&tasks, "bbbbbbbbbbbb", &d.id),
             Err(Error::BlockedByLoop)
         ));
     }
