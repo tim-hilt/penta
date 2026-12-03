@@ -384,7 +384,7 @@ private struct ClosedToast: View {
         .frame(minHeight: AddButtonMetrics.size)
         .glassEffect(.regular, in: .rect(cornerRadius: 12))
         .padding(.horizontal)
-        .padding(.bottom, addButtonIsExpanded ? 4 : 0)
+        .padding(.bottom, addButtonIsExpanded ? 12 : 2)  // ~20pt to the "+" or tab bar in both
         .transition(.move(edge: .bottom).combined(with: .opacity))
     }
 }
