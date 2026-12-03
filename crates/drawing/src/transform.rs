@@ -412,36 +412,23 @@ impl TransformGesture {
             return false;
         };
         let (width, height) = (bounds.width(), bounds.height());
-        if width == 0.0 || height == 0.0 {
-            return false;
-        }
         let handle = resize.handle;
-        let (anchor, factor) = if resize.from_centre {
-            (bounds.centre(), 2.0)
-        } else {
-            (anchor_of(handle, bounds), 1.0)
+        // Excalidraw's many differs from its one on purpose: keeping the
+        // ratio from a side, the pointer's reach on the other axis counts too.
+        let Some(new_box) = resized_box(
+            bounds,
+            handle,
+            at,
+            resize.from_centre,
+            resize.keep_ratio,
+            SideRatio::FartherReach,
+        ) else {
+            return false;
         };
-        let (flip_x, flip_y) = flips_of(handle, at, anchor);
-        let (reach_x, reach_y) = (
-            (at.0 - anchor.0).abs() * factor,
-            (at.1 - anchor.1).abs() * factor,
-        );
+        let (anchor, flip_x, flip_y) = (new_box.anchor, new_box.flip_x, new_box.flip_y);
+        let (next_width, next_height) = (new_box.width, new_box.height);
         let across = handle.is_east() || handle.is_west();
         let down = handle.is_north() || handle.is_south();
-        // Without the ratio kept, an axis the handle is not on keeps its
-        // size; with it, both take the scale of the pointer's farther reach.
-        let (next_width, next_height) = if resize.keep_ratio {
-            let scale = (reach_x / width).max(reach_y / height);
-            (width * scale, height * scale)
-        } else {
-            (
-                if across { reach_x } else { width },
-                if down { reach_y } else { height },
-            )
-        };
-        if next_width == 0.0 || next_height == 0.0 {
-            return false;
-        }
         let scale_x = if across { next_width / width } else { 1.0 };
         let scale_y = if down { next_height / height } else { 1.0 };
         let scale = if handle.is_corner() {
@@ -590,57 +577,37 @@ fn resize_single(
     // The box the Element is drawn in: for a freedraw stroke that of its
     // points, which may reach left of or above its first one.
     let bounds = Frame::of(&orig);
-    let (x, y) = unturned(at, bounds.centre(), orig.angle());
-    let mut next_width = if handle.is_east() {
-        x - bounds.min.0
-    } else if handle.is_west() {
-        bounds.max.0 - x
-    } else {
-        orig.width()
+    // Excalidraw's one differs from its many on purpose: keeping the ratio
+    // from a side, only the dragged side counts.
+    let Some(new_box) = resized_box(
+        bounds,
+        handle,
+        unturned(at, bounds.centre(), orig.angle()),
+        resize.from_centre,
+        resize.keep_ratio,
+        SideRatio::DraggedSide,
+    ) else {
+        return false;
     };
-    let mut next_height = if handle.is_south() {
-        y - bounds.min.1
-    } else if handle.is_north() {
-        bounds.max.1 - y
-    } else {
-        orig.height()
-    };
-    if resize.from_centre {
-        next_width = 2.0 * next_width - orig.width();
-        next_height = 2.0 * next_height - orig.height();
-    }
-    // Keeping the ratio of the sides: from a corner both sides take the
-    // scale of the longer one; from a side the other side follows the one
-    // that is dragged.
-    if resize.keep_ratio {
-        let width_ratio = next_width.abs() / orig.width();
-        let height_ratio = next_height.abs() / orig.height();
-        if handle.is_corner() {
-            let ratio = width_ratio.max(height_ratio);
-            next_width = orig.width() * ratio * next_width.signum();
-            next_height = orig.height() * ratio * next_height.signum();
-        } else {
-            next_height *= width_ratio;
-            next_width *= height_ratio;
-        }
-    }
+    // Crossing the opposite edge mirrors the Element: the signs are kept for
+    // the geometry below, while the least size and the label's font use
+    // sizes as they are.
+    let (flip_x, flip_y) = (new_box.flip_x, new_box.flip_y);
+    let (mut next_width, mut next_height) = (new_box.width, new_box.height);
     if orig.kind() == ElementType::Text {
         return resize_text(
             scene,
             entropy,
             &orig,
-            (next_width, next_height),
+            (
+                next_width * flip_sign(flip_x),
+                next_height * flip_sign(flip_y),
+            ),
             resize,
             measurer,
         );
     }
 
-    // The least size and the label's font use sizes as they are; the signs
-    // are kept for the geometry below, where crossing the opposite edge
-    // mirrors the Element.
-    let (flip_x, flip_y) = (next_width < 0.0, next_height < 0.0);
-    next_width = next_width.abs();
-    next_height = next_height.abs();
     // Only the handles in the middle of the top and bottom sides leave the
     // width, which a label's lines wrap to, as it is (`handleBindTextResize`).
     let rewrap = resize.keep_ratio || !matches!(handle, Handle::N | Handle::S);
@@ -676,9 +643,6 @@ fn resize_single(
     }
     let signed_width = next_width * flip_sign(flip_x);
     let signed_height = next_height * flip_sign(flip_y);
-    if signed_width == 0.0 || signed_height == 0.0 {
-        return false;
-    }
     // A line or arrow alone has no handles (see `TransformBox::of`), so of
     // the Elements made of points only a freedraw stroke resizes alone: its
     // points keep their least coordinates, and so its first point is where
@@ -837,6 +801,87 @@ fn normalized(angle: f64) -> f64 {
 /// `-1` for a mirrored axis, `1` otherwise.
 fn flip_sign(flip: bool) -> f64 {
     if flip { -1.0 } else { 1.0 }
+}
+
+/// How a side handle that keeps the ratio of the sides scales the box.
+#[derive(Debug, Clone, Copy)]
+enum SideRatio {
+    /// By the dragged side alone.
+    DraggedSide,
+    /// By the pointer's farther reach, on either axis, as a corner does.
+    FartherReach,
+}
+
+/// The box a resize works out from the pointer.
+#[derive(Debug, PartialEq)]
+struct NewBox {
+    /// The new size, never negative.
+    width: f64,
+    height: f64,
+    /// The point that stays: the opposite corner or side, or the middle.
+    anchor: Point,
+    /// Whether the pointer crossed the anchor, mirroring the box on that axis.
+    flip_x: bool,
+    flip_y: bool,
+}
+
+/// The new box when `handle` of `bounds` is dragged to `at` (in the frame of
+/// the box, unturned): the sides the handle is on follow the pointer from the
+/// anchor, or from the middle with `from_centre`; with `keep_ratio` both
+/// sides take one scale. Nothing if the box would collapse. Resizing one
+/// Element and many share it; each decides what the new box does to its
+/// Elements.
+fn resized_box(
+    bounds: Frame,
+    handle: Handle,
+    at: Point,
+    from_centre: bool,
+    keep_ratio: bool,
+    side_ratio: SideRatio,
+) -> Option<NewBox> {
+    let (width, height) = (bounds.width(), bounds.height());
+    if width == 0.0 || height == 0.0 {
+        return None;
+    }
+    let (anchor, factor) = if from_centre {
+        (bounds.centre(), 2.0)
+    } else {
+        (anchor_of(handle, bounds), 1.0)
+    };
+    let (flip_x, flip_y) = flips_of(handle, at, anchor);
+    let reach_x = (at.0 - anchor.0).abs() * factor;
+    let reach_y = (at.1 - anchor.1).abs() * factor;
+    let across = handle.is_east() || handle.is_west();
+    let down = handle.is_north() || handle.is_south();
+    let (next_width, next_height) = if keep_ratio {
+        let scale = match side_ratio {
+            SideRatio::DraggedSide if !handle.is_corner() => {
+                if across {
+                    reach_x / width
+                } else {
+                    reach_y / height
+                }
+            }
+            _ => (reach_x / width).max(reach_y / height),
+        };
+        (width * scale, height * scale)
+    } else {
+        // An axis the handle is not on keeps its size.
+        (
+            if across { reach_x } else { width },
+            if down { reach_y } else { height },
+        )
+    };
+    if next_width == 0.0 || next_height == 0.0 {
+        return None;
+    }
+    Some(NewBox {
+        width: next_width,
+        height: next_height,
+        anchor,
+        flip_x,
+        flip_y,
+    })
 }
 
 /// The part of the box of `bounds` that stays where it is when `handle` is
@@ -1799,5 +1844,221 @@ mod tests {
         editor.redo();
         nearly(&editor, "a", "angle", std::f64::consts::FRAC_PI_2);
         assert!(!editor.can_redo());
+    }
+
+    // --- The shared "new box" rule ---------------------------------------
+
+    mod new_box {
+        use super::super::{SideRatio, resized_box};
+        use crate::frame::Frame;
+        use crate::transform_handles::Handle;
+
+        /// The box (100, 100) to (200, 150): 100 x 50.
+        const BOX: Frame = Frame {
+            min: (100.0, 100.0),
+            max: (200.0, 150.0),
+        };
+
+        fn resized(
+            handle: Handle,
+            at: (f64, f64),
+            centre: bool,
+            ratio: bool,
+            side: SideRatio,
+        ) -> Option<[f64; 4]> {
+            resized_box(BOX, handle, at, centre, ratio, side)
+                .map(|b| [b.width, b.height, b.anchor.0, b.anchor.1])
+        }
+
+        fn free(handle: Handle, at: (f64, f64)) -> Option<[f64; 4]> {
+            resized(handle, at, false, false, SideRatio::DraggedSide)
+        }
+
+        #[test]
+        fn a_corner_follows_the_pointer_from_the_opposite_corner() {
+            assert_eq!(
+                free(Handle::SE, (220.0, 180.0)),
+                Some([120.0, 80.0, 100.0, 100.0])
+            );
+            assert_eq!(
+                free(Handle::NW, (80.0, 70.0)),
+                Some([120.0, 80.0, 200.0, 150.0])
+            );
+            assert_eq!(
+                free(Handle::NE, (220.0, 70.0)),
+                Some([120.0, 80.0, 100.0, 150.0])
+            );
+            assert_eq!(
+                free(Handle::SW, (80.0, 180.0)),
+                Some([120.0, 80.0, 200.0, 100.0])
+            );
+        }
+
+        #[test]
+        fn a_side_resizes_one_axis_and_leaves_the_other() {
+            assert_eq!(
+                free(Handle::E, (230.0, 999.0)),
+                Some([130.0, 50.0, 100.0, 125.0])
+            );
+            assert_eq!(
+                free(Handle::W, (70.0, 999.0)),
+                Some([130.0, 50.0, 200.0, 125.0])
+            );
+            assert_eq!(
+                free(Handle::S, (999.0, 190.0)),
+                Some([100.0, 90.0, 150.0, 100.0])
+            );
+            assert_eq!(
+                free(Handle::N, (999.0, 60.0)),
+                Some([100.0, 90.0, 150.0, 150.0])
+            );
+        }
+
+        #[test]
+        fn from_the_centre_the_box_grows_to_both_sides() {
+            let got = resized(
+                Handle::SE,
+                (220.0, 180.0),
+                true,
+                false,
+                SideRatio::DraggedSide,
+            );
+            assert_eq!(got, Some([140.0, 110.0, 150.0, 125.0]));
+            let got = resized(Handle::E, (230.0, 0.0), true, false, SideRatio::DraggedSide);
+            assert_eq!(got, Some([160.0, 50.0, 150.0, 125.0]));
+        }
+
+        #[test]
+        fn keeping_the_ratio_a_corner_takes_the_longer_scale() {
+            let got = resized(
+                Handle::SE,
+                (300.0, 160.0),
+                false,
+                true,
+                SideRatio::DraggedSide,
+            );
+            assert_eq!(got, Some([200.0, 100.0, 100.0, 100.0]));
+            let got = resized(
+                Handle::SE,
+                (150.0, 250.0),
+                false,
+                true,
+                SideRatio::DraggedSide,
+            );
+            assert_eq!(got, Some([300.0, 150.0, 100.0, 100.0]));
+        }
+
+        #[test]
+        fn keeping_the_ratio_a_side_scales_the_other_axis_with_it() {
+            let got = resized(
+                Handle::E,
+                (300.0, 100.0),
+                false,
+                true,
+                SideRatio::DraggedSide,
+            );
+            assert_eq!(got, Some([200.0, 100.0, 100.0, 125.0]));
+            let got = resized(Handle::S, (0.0, 200.0), false, true, SideRatio::DraggedSide);
+            assert_eq!(got, Some([200.0, 100.0, 150.0, 100.0]));
+        }
+
+        #[test]
+        fn a_side_may_take_the_pointers_reach_on_the_other_axis_too() {
+            // Pointer 25 below the anchor's middle line: 25 / 50 < 2.
+            let got = resized(
+                Handle::E,
+                (300.0, 150.0),
+                false,
+                true,
+                SideRatio::FartherReach,
+            );
+            assert_eq!(got, Some([200.0, 100.0, 100.0, 125.0]));
+            // Farther in y: scale 150 / 50 = 3.
+            let got = resized(
+                Handle::E,
+                (150.0, 275.0),
+                false,
+                true,
+                SideRatio::FartherReach,
+            );
+            assert_eq!(got, Some([300.0, 150.0, 100.0, 125.0]));
+        }
+
+        #[test]
+        fn past_the_anchor_the_box_flips() {
+            let b = resized_box(
+                BOX,
+                Handle::SE,
+                (60.0, 80.0),
+                false,
+                false,
+                SideRatio::DraggedSide,
+            )
+            .unwrap();
+            assert_eq!(
+                (b.width, b.height, b.flip_x, b.flip_y),
+                (40.0, 20.0, true, true)
+            );
+            let b = resized_box(
+                BOX,
+                Handle::E,
+                (60.0, 80.0),
+                false,
+                false,
+                SideRatio::DraggedSide,
+            )
+            .unwrap();
+            assert_eq!(
+                (b.width, b.height, b.flip_x, b.flip_y),
+                (40.0, 50.0, true, false)
+            );
+            let b = resized_box(
+                BOX,
+                Handle::N,
+                (0.0, 170.0),
+                false,
+                false,
+                SideRatio::DraggedSide,
+            )
+            .unwrap();
+            assert_eq!(
+                (b.width, b.height, b.flip_x, b.flip_y),
+                (100.0, 20.0, false, true)
+            );
+            let b = resized_box(
+                BOX,
+                Handle::NW,
+                (210.0, 120.0),
+                false,
+                false,
+                SideRatio::DraggedSide,
+            )
+            .unwrap();
+            assert_eq!(
+                (b.width, b.height, b.flip_x, b.flip_y),
+                (10.0, 30.0, true, false)
+            );
+        }
+
+        #[test]
+        fn a_box_that_would_collapse_is_nothing() {
+            assert_eq!(free(Handle::E, (100.0, 0.0)), None);
+            assert_eq!(free(Handle::SE, (200.0, 100.0)), None);
+            let empty = Frame {
+                min: (0.0, 0.0),
+                max: (0.0, 10.0),
+            };
+            assert!(
+                resized_box(
+                    empty,
+                    Handle::S,
+                    (0.0, 20.0),
+                    false,
+                    false,
+                    SideRatio::DraggedSide
+                )
+                .is_none()
+            );
+        }
     }
 }

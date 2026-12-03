@@ -7,9 +7,9 @@ Spec: .scratch/cq-hotspots/spec.md
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** in-review
 
-- [ ] Tests for the rule first: each handle, from-centre, keep-ratio, flipping past the anchor, a collapsing box
-- [ ] The transform module's existing resize tests pass unchanged
-- [ ] `cq functions` shows both resize functions with clearly lower cognitive complexity than today (49 and 31)
-- [ ] `make check` passes
+- [x] Tests for the rule first: each handle, from-centre, keep-ratio, flipping past the anchor, a collapsing box
+- [x] The transform module's existing resize tests pass unchanged
+- [x] `cq functions` shows both resize functions with clearly lower cognitive complexity than today (49 and 31)
+- [x] `make check` passes
