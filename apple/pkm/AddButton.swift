@@ -46,14 +46,17 @@ struct AddButton: Equatable {
         screens[context]?.last?.button
     }
 
-    /// `screen` is in front of the Context's screens appeared before it, with `button` (none while
-    /// covered). Reporting again updates it where it stands.
+    /// `screen` has appeared, in front of its Context's other screens, with `button` (none while covered).
     func report(_ button: AddButton?, from screen: UUID, in context: AppContext) {
-        if let index = screens[context]?.firstIndex(where: { $0.id == screen }) {
-            screens[context]?[index].button = button
-        } else {
-            screens[context, default: []].append(Screen(id: screen, button: button))
-        }
+        withdraw(screen, from: context)
+        screens[context, default: []].append(Screen(id: screen, button: button))
+    }
+
+    /// `screen`'s "+" is now `button`; the screen keeps its place. Nothing for a screen not shown, as
+    /// one with a screen pushed over it.
+    func update(_ button: AddButton?, from screen: UUID, in context: AppContext) {
+        guard let index = screens[context]?.firstIndex(where: { $0.id == screen }) else { return }
+        screens[context]?[index].button = button
     }
 
     /// `screen` is gone or covered by a pushed one; the one below shows again.
@@ -75,8 +78,8 @@ extension EnvironmentValues {
 extension View {
     /// A screen's "+" action, also on the "n" key, where the thumb or pointer expects it:
     /// - iOS with a bottom tab bar (compact width): the tab bar's bottom accessory, set by
-    ///   `addButtonAccessory()`. It sits above the tab bar and, while that is minimised, beside it
-    ///   at the same height.
+    ///   `addButtonAccessory(_:)` (on an iPhone by `ContextTabs`). It sits above the tab bar and, while
+    ///   that is minimised, beside it at the same height.
     /// - iOS with the tab bar on top: a floating Liquid Glass button in the lower right, as a
     ///   bottom inset so that the scrolling content clears it.
     /// - Mac: a toolbar button.
@@ -126,15 +129,11 @@ extension View {
         /// stay in the hierarchy, but disappear.
         @State private var screen = UUID()
 
-        private func report() {
-            if let context { buttons.report(button, from: screen, in: context) }
-        }
-
         func body(content: Content) -> some View {
             if sizeClass == .compact {
                 content
-                    .onAppear { report() }
-                    .onChange(of: button) { report() }
+                    .onAppear { if let context { buttons.report(button, from: screen, in: context) } }
+                    .onChange(of: button) { if let context { buttons.update(button, from: screen, in: context) } }
                     .onDisappear { if let context { buttons.withdraw(screen, from: context) } }
             } else {
                 content.safeAreaInset(edge: .bottom, alignment: .trailing, spacing: 0) {

@@ -144,7 +144,7 @@ extension AppContext {
         func gestureRecognizer(_: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
             isOnRow = Self.isOnRow(touch.view)
             // First screens only, no Item open; the tab bar's own touches are not swipes.
-            return tabs.navigation.canSwitchContext && tabs.isOnFirstScreen(tabs.navigation.selected)
+            return tabs.navigation.canSwitchContext && tabs.showsFirstScreen
                 && !(touch.view?.isDescendant(of: tabs.tabBar) ?? false)
         }
 

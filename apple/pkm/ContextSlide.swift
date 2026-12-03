@@ -81,6 +81,7 @@
                 let toController = context.viewController(forKey: .to)
             else {
                 context.completeTransition(false)
+                onEnd(false)
                 return nil
             }
             let container = context.containerView

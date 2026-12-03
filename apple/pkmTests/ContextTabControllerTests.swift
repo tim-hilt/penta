@@ -58,14 +58,24 @@
             #expect(controller.beginSwipe(step: -1) == nil)
         }
 
-        @Test func tappingTheSelectedTabAgainAsksForItsFirstScreen() {
+        @Test func tappingTheSelectedTabAgainPopsItToItsFirstScreen() {
             let (controller, _, _) = make(selected: .notes)
-            var asked: [AppContext] = []
-            controller.showFirstScreen = { asked.append($0) }
-            let vcs = controller.viewControllers!
-            #expect(controller.tabBarController(controller, shouldSelect: vcs[1]))
-            #expect(controller.tabBarController(controller, shouldSelect: vcs[0]))
-            #expect(asked == [.notes])
+            var paths: [AppContext: [String]] = [.tasks: ["filter"], .notes: ["note"]]
+            controller.pushedPath = { context in
+                Binding(get: { paths[context] ?? [] }, set: { paths[context] = $0 })
+            }
+            #expect(!controller.showsFirstScreen)
+            let tabs = controller.viewControllers!
+            #expect(controller.tabBarController(controller, shouldSelect: tabs[1]))
+            #expect(controller.tabBarController(controller, shouldSelect: tabs[0]))
+            #expect(paths == [.tasks: ["filter"], .notes: []], "only the selected one")
+            #expect(controller.showsFirstScreen)
+        }
+
+        @Test func noTabIsTappedWhileASwipeSettles() {
+            let (controller, _, _) = make()
+            #expect(controller.beginSwipe(step: 1) != nil)
+            #expect(!controller.tabBarController(controller, shouldSelect: controller.viewControllers![2]))
         }
 
         @Test func theAccessoryIsThereWhileTheSelectedContextHasAPlus() async {

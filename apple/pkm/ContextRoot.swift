@@ -17,18 +17,22 @@ struct ContextRoot: View {
             .environment(\.addButtonContext, context)
     }
 
-    /// What is pushed over the Context's first screen: Tasks and, where the editor doesn't fit
-    /// beside the list, Notes push by path, Bookmarks too, the others push nothing.
+    /// What is pushed over the Context's first screen; nothing for Notes where the editor fits beside the list.
     private var path: Binding<[String]> {
-        switch context {
-        case .tasks:
-            return Binding(get: { tasks.openFilterPath }, set: { tasks.openFilterPath = $0 })
-        case .notes where NotesLayout.pushes(sizeClass):
-            return Binding(get: { notes.pushedPath }, set: { notes.pushedPath = $0 })
-        case .bookmarks:
-            return Binding(get: { bookmarks.pushedPath }, set: { bookmarks.pushedPath = $0 })
-        default:
-            return .constant([])
+        context == .notes && !NotesLayout.pushes(sizeClass)
+            ? .constant([]) : context.pushedPath(tasks: tasks, notes: notes, bookmarks: bookmarks)
+    }
+}
+
+extension AppContext {
+    /// What is pushed over the Context's first screen, as its model keeps it: a Filter over Tasks' Filters
+    /// list, a Note over Notes', a Bookmark's Reader over Bookmarks'; Drawings and Books push nothing.
+    @MainActor func pushedPath(tasks: TasksModel, notes: NotesModel, bookmarks: BookmarksModel) -> Binding<[String]> {
+        switch self {
+        case .tasks: Binding(get: { tasks.openFilterPath }, set: { tasks.openFilterPath = $0 })
+        case .notes: Binding(get: { notes.pushedPath }, set: { notes.pushedPath = $0 })
+        case .bookmarks: Binding(get: { bookmarks.pushedPath }, set: { bookmarks.pushedPath = $0 })
+        case .drawings, .books: .constant([])
         }
     }
 }

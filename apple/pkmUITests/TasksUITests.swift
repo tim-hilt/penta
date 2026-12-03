@@ -217,6 +217,14 @@ import XCTest
         XCTAssertTrue(app.staticTexts["Call"].waitForExistence(timeout: 5))
     }
 
+    /// The sheet hides the "+" of the Filters list under the Filter too, which stays below when it closes.
+    func testTheNewTaskPlusComesBackAfterItsSheet() {
+        app.buttons["add-task"].tap()
+        XCTAssertTrue(app.navigationBars["New Task"].waitForExistence(timeout: 5))
+        app.navigationBars["New Task"].buttons["Cancel"].tap()
+        XCTAssertTrue(app.buttons["add-task"].waitForExistence(timeout: 5), "not the Filters list's")
+    }
+
     func testATaskGetsTheTagsPickedAboveTheKeyboardAndItsShortcutTags() {
         app.buttons["add-task"].tap()
         XCTAssertTrue(app.keys["C"].waitForExistence(timeout: 5))

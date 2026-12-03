@@ -7,7 +7,7 @@ Spec: .scratch/context-swipe-transition/spec.md
 
 **Blocked by:** None (can start immediately)
 
-**Status:** in-review
+**Status:** done
 
 - [x] Prototype runs on the iPhone simulator (iOS 26 or later)
 - [x] Answer recorded: custom transition honoured yes/no, interruptible yes/no, accessory and minimise intact yes/no, any Liquid Glass glitches seen

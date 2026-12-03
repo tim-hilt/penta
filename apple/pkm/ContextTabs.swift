@@ -9,11 +9,8 @@
     /// scroll position. The tab bar's selection and `AppNavigation.selected` follow each other; a Context
     /// Swipe (`ContextSwipeGesture`) slides the neighbouring tab in with the finger.
     @MainActor final class ContextTabController: UITabBarController, UITabBarControllerDelegate {
-        /// Asked, when the selected tab is tapped again, to show that Context's first screen.
-        var showFirstScreen: (AppContext) -> Void = { _ in }
-
-        /// Asked whether a Context shows its first screen, the only one a Context Swipe starts on.
-        var isOnFirstScreen: (AppContext) -> Bool = { _ in true }
+        /// What is pushed over a Context's first screen (`AppContext.pushedPath`).
+        var pushedPath: (AppContext) -> Binding<[String]> = { _ in .constant([]) }
 
         let navigation: AppNavigation
         /// The Context Swipe in flight, from the request of its transition to the end of its settling.
@@ -22,12 +19,18 @@
         private var animationsWereEnabled = true
         private let addButtons: AddButtons
         private var hosts: [UIHostingController<AnyView>] = []
+        /// The Theme's text colour the tab items show while unselected; none without a Theme.
+        private var itemColor: UIColor?
 
         init(navigation: AppNavigation, addButtons: AddButtons) {
             self.navigation = navigation
             self.addButtons = addButtons
             super.init(nibName: nil, bundle: nil)
-            hosts = AppContext.allCases.map { _ in UIHostingController(rootView: AnyView(EmptyView())) }
+            hosts = AppContext.allCases.map { context in
+                let host = UIHostingController(rootView: AnyView(EmptyView()))
+                host.tabBarItem = context.tabBarItem(unselected: nil)
+                return host
+            }
             setViewControllers(hosts, animated: false)
             delegate = self
             swipe = ContextSwipeGesture(tabs: self)
@@ -55,12 +58,19 @@
             let color =
                 palette.isThemed
                 ? palette.textColors.text.resolvedColor(with: UITraitCollection(userInterfaceStyle: style)) : nil
-            for (context, host) in zip(AppContext.allCases, hosts) {
-                host.rootView = makeRoot(context)
-                host.tabBarItem = context.tabBarItem(unselected: color)
+            for (context, host) in zip(AppContext.allCases, hosts) { host.rootView = makeRoot(context) }
+            // New items only for a new colour: each update would otherwise redraw the tab bar.
+            if color != itemColor {
+                itemColor = color
+                for (context, host) in zip(AppContext.allCases, hosts) {
+                    host.tabBarItem = context.tabBarItem(unselected: color)
+                }
             }
             tabBar.tintColor = palette.isThemed ? UIColor(palette.accent) : nil
         }
+
+        /// Whether the selected Context shows its first screen, the only one a Context Swipe starts on.
+        var showsFirstScreen: Bool { pushedPath(navigation.selected).wrappedValue.isEmpty }
 
         // MARK: Selection
 
@@ -72,8 +82,21 @@
         func tabBarController(_ tabBarController: UITabBarController, shouldSelect viewController: UIViewController)
             -> Bool
         {
-            if viewController === selectedViewController { showFirstScreen(navigation.selected) }
+            // A switch now would cut the settling Context Swipe's transition short.
+            guard settling == nil else { return false }
+            if viewController === selectedViewController { returnToTop() }
             return true
+        }
+
+        /// What a tap on the selected tab does in every app: back to the first screen or, there, up to its top.
+        private func returnToTop() {
+            let path = pushedPath(navigation.selected)
+            guard path.wrappedValue.isEmpty else {
+                path.wrappedValue = []
+                return
+            }
+            guard let list = selectedViewController?.view.mainScrollView else { return }
+            list.setContentOffset(CGPoint(x: list.contentOffset.x, y: -list.adjustedContentInset.top), animated: true)
         }
 
         /// Starts a Context Swipe `step` Contexts on (1 next, -1 previous); `nil` past the ends. The tab
@@ -82,7 +105,7 @@
             guard let next = navigation.selected.neighbour(step) else { return nil }
             let slide = ContextSlide(
                 step: step, transition: ContextSwipe.transition(reduceMotion: UIAccessibility.isReduceMotionEnabled)
-            ) { [unowned self] in swipeEnded(to: next, completed: $0) }
+            ) { [weak self] in self?.swipeEnded(to: next, completed: $0) }
             settling = slide
             // UIKit slides only with animations on, which UI tests turn off (`PkmApp`) until the swipe ends.
             animationsWereEnabled = UIView.areAnimationsEnabled
@@ -130,6 +153,22 @@
                 Task { @MainActor [weak self] in self?.observe(read, apply: apply) }
             }
             apply(value)
+        }
+    }
+
+    extension UIView {
+        /// The screen's list or grid in this view: the outermost scroll view at least half as high, not
+        /// one in a bar.
+        fileprivate var mainScrollView: UIScrollView? {
+            var level = [self]
+            while !level.isEmpty {
+                let found = level.lazy.compactMap { $0 as? UIScrollView }.first {
+                    $0.bounds.height >= self.bounds.height / 2
+                }
+                if let found { return found }
+                level = level.flatMap(\.subviews)
+            }
+            return nil
         }
     }
 
@@ -185,8 +224,9 @@
         let navigation: AppNavigation
         let addButtons: AddButtons
         let makeRoot: (AppContext) -> AnyView
-        let showFirstScreen: (AppContext) -> Void
-        let isOnFirstScreen: (AppContext) -> Bool
+        @Environment(TasksModel.self) private var tasks
+        @Environment(NotesModel.self) private var notes
+        @Environment(BookmarksModel.self) private var bookmarks
         @Environment(\.palette) private var palette
         @Environment(\.colorScheme) private var colorScheme
 
@@ -195,8 +235,9 @@
         }
 
         func updateUIViewController(_ controller: ContextTabController, context: Context) {
-            controller.showFirstScreen = showFirstScreen
-            controller.isOnFirstScreen = isOnFirstScreen
+            controller.pushedPath = { [tasks, notes, bookmarks] in
+                $0.pushedPath(tasks: tasks, notes: notes, bookmarks: bookmarks)
+            }
             controller.update(makeRoot: makeRoot, palette: palette, style: colorScheme == .dark ? .dark : .light)
         }
     }

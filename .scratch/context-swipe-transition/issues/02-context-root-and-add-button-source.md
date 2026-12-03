@@ -7,7 +7,7 @@ Spec: .scratch/context-swipe-transition/spec.md
 
 **Blocked by:** None (can start immediately)
 
-**Status:** in-review
+**Status:** done
 
 - [x] Unit tests (test first): the "+" shown is the selected Context's; changing selection changes it; a covered screen reports none; a pushed screen's "+" wins over its first screen's as today
 - [x] The "+" preference path is removed; the iPhone accessory and the iPad floating "+" behave as before

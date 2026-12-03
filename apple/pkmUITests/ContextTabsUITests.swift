@@ -57,10 +57,10 @@ import XCTest
 @MainActor final class ContextSwipeUITests: XCTestCase {
     private var app: XCUIApplication!
 
-    private func launch(_ argument: String, waitingFor element: (XCUIApplication) -> XCUIElement) throws {
+    private func launch(_ arguments: String..., waitingFor element: (XCUIApplication) -> XCUIElement) throws {
         continueAfterFailure = false
         app = XCUIApplication()
-        app.launchArguments = [argument]
+        app.launchArguments = arguments
         app.launch()
         XCTAssertTrue(element(app).waitForExistence(timeout: 10))
         try XCTSkipUnless(app.windows.firstMatch.horizontalSizeClass == .compact, "the swipe is a phone's")
@@ -83,16 +83,58 @@ import XCTest
         XCTAssertTrue(app.buttons["add-filter"].waitForExistence(timeout: 5), "back to Tasks")
     }
 
-    func testAContextKeepsItsScrollPositionAcrossTabSwitches() throws {
-        try launch("-UITestingOpenNotes") { $0.staticTexts["Reading list"] }
+    /// Opens Notes with enough of them to scroll and scrolls down: the titles of the top row before
+    /// and of a row in sight after.
+    private func scrollNotes() throws -> (top: String, seen: String) {
+        try launch("-UITestingOpenNotes", "-UITestingManyNotes") { $0.collectionViews["notes-browser"] }
+        let rows = app.collectionViews["notes-browser"].cells
+        let top = rows.firstMatch.staticTexts.firstMatch.label
         let window = app.windows.firstMatch
         let point = { (y: Double) in window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: y)) }
-        point(0.8).press(forDuration: 0.05, thenDragTo: point(0.3), withVelocity: .slow, thenHoldForDuration: 0)
-        app.tabBars.buttons["Drawings"].tap()
+        // Above the "+", below the title.
+        point(0.7).press(forDuration: 0.05, thenDragTo: point(0.15), withVelocity: .slow, thenHoldForDuration: 1)
+        XCTAssertFalse(app.staticTexts[top].isHittable, "the top row scrolled away")
+        // Not the first in sight, which may sit under the title.
+        return (top, rows.element(boundBy: 2).staticTexts.firstMatch.label)
+    }
+
+    /// Taps the tab `name`, after a first tap that brings back the tab bar a scroll down minimised.
+    private func tapTab(_ name: String) {
+        let minimised = app.tabBars.buttons.matching(NSPredicate(format: "value == 'Collapsed'")).firstMatch
+        if minimised.exists { minimised.tap() }
+        app.tabBars.buttons[name].tap()
+    }
+
+    /// Checks that Notes is in front, scrolled as `scrollNotes` left it.
+    private func assertNotesStillScrolled(_ rows: (top: String, seen: String)) {
+        XCTAssertTrue(app.buttons["add-note"].waitForExistence(timeout: 5), "the \"+\" of Notes in front")
+        XCTAssertTrue(app.staticTexts[rows.seen].isHittable, "the row seen before is still there")
+        XCTAssertFalse(app.staticTexts[rows.top].isHittable, "and the top row still scrolled away")
+    }
+
+    func testAContextKeepsItsScrollPositionAcrossTabSwitches() throws {
+        let rows = try scrollNotes()
+        tapTab("Drawings")
         XCTAssertTrue(app.buttons["new-drawing"].waitForExistence(timeout: 5))
         app.tabBars.buttons["Notes"].tap()
-        XCTAssertTrue(app.buttons["add-note"].waitForExistence(timeout: 5), "the \"+\" of Notes in front")
-        XCTAssertTrue(app.staticTexts["Reading list"].isHittable, "the row seen before is still there")
+        assertNotesStillScrolled(rows)
+    }
+
+    func testAScrolledListIsStillScrolledAfterSwipingAwayAndBack() throws {
+        let rows = try scrollNotes()
+        let window = app.windows.firstMatch
+        // On the title, as the rows fill the rest and a swipe on a row is the row's.
+        swipe(on: window, y: 0.1, from: 0.8, to: 0.2)
+        XCTAssertTrue(app.buttons["new-drawing"].waitForExistence(timeout: 5))
+        swipe(on: window, y: 0.75, from: 0.2, to: 0.8)
+        assertNotesStillScrolled(rows)
+    }
+
+    func testTappingTheSelectedTabOnTheFirstScreenScrollsToTheTop() throws {
+        let rows = try scrollNotes()
+        tapTab("Notes")
+        expectation(for: NSPredicate(format: "isHittable == true"), evaluatedWith: app.staticTexts[rows.top])
+        waitForExpectations(timeout: 5)
     }
 
     func testAShortSlowDragStays() throws {
@@ -112,18 +154,6 @@ import XCTest
         swipe(on: window, y: 0.75, from: 0.8, to: 0.2)
         XCTAssertTrue(
             app.descendants(matching: .any)["bookmarks-list"].waitForExistence(timeout: 5), "and on to Bookmarks")
-    }
-
-    func testAScrolledListIsStillScrolledAfterSwipingAwayAndBack() throws {
-        try launch("-UITestingOpenNotes") { $0.staticTexts["Reading list"] }
-        let window = app.windows.firstMatch
-        let point = { (y: Double) in window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: y)) }
-        point(0.8).press(forDuration: 0.05, thenDragTo: point(0.3), withVelocity: .slow, thenHoldForDuration: 0)
-        swipe(on: window, y: 0.75, from: 0.8, to: 0.2)
-        XCTAssertTrue(app.buttons["new-drawing"].waitForExistence(timeout: 5))
-        swipe(on: window, y: 0.75, from: 0.2, to: 0.8)
-        XCTAssertTrue(app.buttons["add-note"].waitForExistence(timeout: 5), "the \"+\" of Notes in front")
-        XCTAssertTrue(app.staticTexts["Reading list"].isHittable, "the row seen before is still there")
     }
 
     func testSwipingOnARowShowsItsActions() throws {

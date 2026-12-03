@@ -21,9 +21,9 @@ import Testing
         let buttons = AddButtons()
         let screen = UUID()
         buttons.report(button("task"), from: screen, in: .tasks)
-        buttons.report(nil, from: screen, in: .tasks)
+        buttons.update(nil, from: screen, in: .tasks)
         #expect(buttons.button(for: .tasks) == nil)
-        buttons.report(button("task"), from: screen, in: .tasks)
+        buttons.update(button("task"), from: screen, in: .tasks)
         #expect(buttons.button(for: .tasks)?.identifier == "task")
     }
 
@@ -33,11 +33,29 @@ import Testing
         let pushed = UUID()
         buttons.report(button("filters"), from: first, in: .tasks)
         buttons.report(button("task"), from: pushed, in: .tasks)
-        // The first screen reports again, as when its button changes: still below.
-        buttons.report(button("filters"), from: first, in: .tasks)
+        // The first screen's button changes: still below.
+        buttons.update(button("filters"), from: first, in: .tasks)
         #expect(buttons.button(for: .tasks)?.identifier == "task")
         buttons.withdraw(pushed, from: .tasks)
         #expect(buttons.button(for: .tasks)?.identifier == "filters")
+    }
+
+    @Test func aCoveredScreenThatChangesItsButtonStaysBelow() {
+        let buttons = AddButtons()
+        let first = UUID()
+        let pushed = UUID()
+        buttons.report(button("add-filter"), from: first, in: .tasks)
+        buttons.withdraw(first, from: .tasks)
+        buttons.report(button("add-task"), from: pushed, in: .tasks)
+        // A sheet over the pushed screen covers both, then closes.
+        buttons.update(nil, from: first, in: .tasks)
+        buttons.update(nil, from: pushed, in: .tasks)
+        buttons.update(button("add-filter"), from: first, in: .tasks)
+        buttons.update(button("add-task"), from: pushed, in: .tasks)
+        #expect(buttons.button(for: .tasks)?.identifier == "add-task")
+        buttons.withdraw(pushed, from: .tasks)
+        buttons.report(button("add-filter"), from: first, in: .tasks)
+        #expect(buttons.button(for: .tasks)?.identifier == "add-filter", "popped back to the first")
     }
 
     @Test func aPushedScreenWithoutOneLeavesNoneOverTheFirst() {

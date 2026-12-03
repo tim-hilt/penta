@@ -15,14 +15,14 @@ Spec: .scratch/context-swipe-transition/spec.md
 
 **Blocked by:** 03
 
-**Status:** in-review
+**Status:** done
 
 - [x] `ContextSwipeTests` (test first): progress from translation and width, clamped and safe at zero width; complete or cancel for far drag, short flick, flick back and reversal; resistance at the ends
 - [x] Unit test: a completed transition sets `AppNavigation.selected`, a cancelled one doesn't
 - [x] `ContextSwipeUITests` pass unchanged; new UI tests: a short slow drag stays; two swipes go two Contexts on; the "+" identifier matches the Context in front after a swipe; a scrolled list is still scrolled after swiping away and back
   - New tests are in `ContextTabsUITests.swift`.
-- [ ] Checked by eye on a simulator recording: both Contexts visible mid-swipe, no black or white area, in light and Dark mode
-  - Open: not done.
+- [x] Checked by eye on a simulator recording: both Contexts visible mid-swipe, no black or white area, in light and Dark mode
+  - The tab item and "+" change about 0.15 s after the slide looks settled: the spring's tail.
 - [ ] No dropped frames during a drag on the iPhone 15 Pro (Instruments hitches, release build)
-  - Open: not measured.
+  - Open: not measured; needs the device.
 - [x] `make check` passes

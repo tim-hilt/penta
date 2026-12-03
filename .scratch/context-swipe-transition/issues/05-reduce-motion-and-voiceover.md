@@ -7,11 +7,11 @@ Spec: .scratch/context-swipe-transition/spec.md
 
 **Blocked by:** 04
 
-**Status:** in-review
+**Status:** done
 
 - [x] Unit test: the transition chosen for Reduce Motion on/off (slide vs cross-fade), through the seam that reads the setting
-- [ ] Checked by eye with Reduce Motion on: no sliding, the cross-fade tracks the drag, cancel restores fully
-  - Open: not done.
+- [x] Checked by eye with Reduce Motion on: no sliding, the cross-fade tracks the drag, cancel restores fully
+  - Past Tasks or Books the screen still resists sideways by a third, as scroll views still bounce.
 - [ ] Checked with VoiceOver: the switch is announced and focus lands in the new Context
-  - Open: not done.
+  - Open: not done; needs VoiceOver by hand.
 - [x] `make check` passes

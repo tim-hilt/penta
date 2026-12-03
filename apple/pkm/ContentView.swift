@@ -164,31 +164,10 @@ extension ContentView {
                             .environment(readerSettings).environment(gallery).environment(addButtons)
                             .environment(\.palette, palette)
                             .addButtonPlacement(from: addButtons))
-                },
-                showFirstScreen: showFirstScreen(of:), isOnFirstScreen: isOnFirstScreen(_:)
+                }
             )
             .ignoresSafeArea()
             .filterRequests()
-        }
-
-        /// Pops `context` to its first screen, as a tap on its selected tab does.
-        private func showFirstScreen(of context: AppContext) {
-            switch context {
-            case .tasks: tasks.openFilterPath = []
-            case .notes: notes.pushedPath = []
-            case .bookmarks: bookmarks.pushedPath = []
-            case .drawings, .books: break
-            }
-        }
-
-        /// Whether nothing is pushed over `context`'s first screen.
-        private func isOnFirstScreen(_ context: AppContext) -> Bool {
-            switch context {
-            case .tasks: tasks.openFilterPath.isEmpty
-            case .notes: notes.pushedPath.isEmpty
-            case .bookmarks: bookmarks.pushedPath.isEmpty
-            case .drawings, .books: true
-            }
         }
 
         /// The tabs of an iPad: a tab bar or a sidebar.
