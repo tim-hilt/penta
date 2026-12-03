@@ -7,9 +7,9 @@ Spec: .scratch/cq-hotspots/spec.md
 
 **Blocked by:** 02, 04, 05, 06
 
-**Status:** ready-for-agent
+**Status:** in-review
 
-- [ ] The wasm `.d.ts` declares the same public names before and after (only ordering may differ)
-- [ ] The two binding crates' module names match one to one
-- [ ] `make web-test` and `make web-test-browser` pass
-- [ ] `make check` passes
+- [x] The wasm `.d.ts` declares the same public names before and after (only ordering may differ)
+- [x] The two binding crates' module names match one to one
+- [x] `make web-test` and `make web-test-browser` pass
+- [x] `make check` passes
