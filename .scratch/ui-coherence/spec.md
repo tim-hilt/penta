@@ -33,7 +33,7 @@ Smaller issues:
 **Settings** opens as a sheet from a gear button. The gear is the last item in the toolbar of every Context's first screen (iPhone and iPad). The Mac keeps ⌘,.
 
 **One look for every Context:**
-- Every Context's first screen has a large title.
+- Every Context's first screen has a large title, in one row with the toolbar (`.inlineLarge`).
 - The trailing toolbar has the same order everywhere: the Context's own controls (Tag filter, Sort), then Search, then Settings last. A slot is left out when a Context doesn't have it.
 - Every list in a Context is plain.
 - Tags are shown the same way everywhere, as pills in their Tag Color.
@@ -89,7 +89,7 @@ Smaller issues:
 
 ### One look for every Context
 
-23. As a user, I want every Context's first screen to have a large title, so that I always know where I am.
+23. As a user, I want every Context's first screen to have a large title in one row with the toolbar, so that I always know where I am and the content starts high.
 24. As a user, I want pushed screens and sheets to have inline titles, so that the hierarchy is visible from the title alone.
 25. As a user, I want the trailing toolbar ordered as the Context's own controls, then Search, then Settings last, so that every control is where I expect it in every Context.
 26. As a user, I want a Context without some control to simply leave out its slot, so that no control is a placeholder.

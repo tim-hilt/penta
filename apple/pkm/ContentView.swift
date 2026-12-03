@@ -92,12 +92,13 @@ struct ContentView: View {
 }
 
 extension View {
-    /// The Context's name as the large title of its first screen; pushed screens set their own inline.
-    fileprivate func largeTitle(_ context: AppContext) -> some View {
+    /// A Context's first screen shows its title large, in one row with the toolbar so the content
+    /// starts higher; pushed screens set their own inline.
+    fileprivate func firstScreenTitle() -> some View {
         #if os(iOS)
-            navigationTitle(Text(context.title)).navigationBarTitleDisplayMode(.large)
+            toolbarTitleDisplayMode(.inlineLarge)
         #else
-            navigationTitle(Text(context.title))
+            self
         #endif
     }
 }
@@ -244,16 +245,17 @@ extension ContentView {
 
     @ViewBuilder private func root(of context: AppContext) -> some View {
         // Drawings and Books have no swipe actions on their items: a swipe switches from anywhere there.
-        rootView(of: context).swipeSwitchesContext(onRows: context == .drawings || context == .books).themed()
+        rootView(of: context).firstScreenTitle()
+            .swipeSwitchesContext(onRows: context == .drawings || context == .books).themed()
     }
 
     @ViewBuilder private func rootView(of context: AppContext) -> some View {
         switch context {
-        case .drawings: GalleryView(gallery: gallery).largeTitle(context)
+        case .drawings: GalleryView(gallery: gallery).navigationTitle(Text(context.title))
         case .tasks: TasksView()
-        case .books: BooksView().largeTitle(context)
-        case .notes: NotesView().largeTitle(context)
-        case .bookmarks: BookmarksView().largeTitle(context)
+        case .books: BooksView().navigationTitle(Text(context.title))
+        case .notes: NotesView().navigationTitle(Text(context.title))
+        case .bookmarks: BookmarksView().navigationTitle(Text(context.title))
         }
     }
 
