@@ -180,4 +180,17 @@ describe("the Highlight Colors", () => {
     const palette = await tablet.bookmarks.highlightColors();
     expect(palette.colors.map((c) => c.rgb)).toContain(32896);
   });
+
+  it("tell the Bookmarks when they changed on another Device", async () => {
+    const browser = await device();
+    const tablet = await device();
+    await browser.storage.write(
+      "Colors/colors.json",
+      bytes(JSON.stringify({ custom_colors: { "0000000000001-a": 32896 }, default_color: null })),
+    );
+    await settle();
+    await sync(tablet);
+
+    expect(tablet.changed).toBe(1);
+  });
 });

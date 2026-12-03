@@ -1393,121 +1393,101 @@ impl DavExchange {
 #[wasm_bindgen]
 pub struct WebDavProtocol(WebDav);
 
+/// One Sync folder, from `syncFolders`, in the order a step Syncs them.
+#[wasm_bindgen]
+pub struct SyncFolder {
+    cloud: &'static str,
+    local: &'static str,
+    state: &'static str,
+    tells: &'static [pkm_cloud::folders::Context],
+    protocol: Option<WebDavProtocol>,
+    run: Option<SyncRun>,
+}
+
+#[wasm_bindgen]
+impl SyncFolder {
+    /// The `pkm/<name>` folder on the server. Folders may share one.
+    #[wasm_bindgen(getter)]
+    pub fn cloud(&self) -> String {
+        self.cloud.to_owned()
+    }
+
+    /// Where its files sit, relative to the local root.
+    #[wasm_bindgen(getter)]
+    pub fn local(&self) -> String {
+        self.local.to_owned()
+    }
+
+    /// The name of what Sync remembers of it.
+    #[wasm_bindgen(getter)]
+    pub fn state(&self) -> String {
+        self.state.to_owned()
+    }
+
+    /// The Contexts that hear about its changes: `drawings`, `books`,
+    /// `bookmarks`, `tasks`, `notes` or `themes`.
+    #[wasm_bindgen(getter)]
+    pub fn tells(&self) -> Vec<String> {
+        self.tells
+            .iter()
+            .map(|c| context_name(*c).to_owned())
+            .collect()
+    }
+
+    /// Its requests. Hands them over once; free them when done.
+    #[wasm_bindgen(js_name = takeProtocol)]
+    pub fn take_protocol(&mut self) -> Option<WebDavProtocol> {
+        self.protocol.take()
+    }
+
+    /// Its Sync step. Hands it over once; free it when done.
+    #[wasm_bindgen(js_name = takeRun)]
+    pub fn take_run(&mut self) -> Option<SyncRun> {
+        self.run.take()
+    }
+}
+
+fn context_name(context: pkm_cloud::folders::Context) -> &'static str {
+    use pkm_cloud::folders::Context as C;
+    match context {
+        C::Drawings => "drawings",
+        C::Books => "books",
+        C::Bookmarks => "bookmarks",
+        C::Tasks => "tasks",
+        C::Notes => "notes",
+        C::Themes => "themes",
+    }
+}
+
+/// Every Sync folder of a server, in the order a step Syncs them, each with
+/// its requests and a step starting at `nowMs` (milliseconds since the epoch).
+/// Throws `notHttps` for a URL that is not https. Free them when done.
+#[wasm_bindgen(js_name = syncFolders)]
+pub fn sync_folders(
+    url: &str,
+    username: &str,
+    password: &str,
+    now_ms: f64,
+) -> Result<Vec<SyncFolder>, JsError> {
+    pkm_cloud::folders::FOLDERS
+        .iter()
+        .map(|folder| {
+            let protocol = WebDav::new(url, username, password, folder.cloud)
+                .map_err(|_| JsError::new("notHttps"))?;
+            Ok(SyncFolder {
+                cloud: folder.cloud,
+                local: folder.local,
+                state: folder.state,
+                tells: folder.tells,
+                protocol: Some(WebDavProtocol(protocol)),
+                run: Some(SyncRun::with_merge(now_ms, (folder.merge)())),
+            })
+        })
+        .collect()
+}
+
 #[wasm_bindgen]
 impl WebDavProtocol {
-    /// The requests for the folder of Drawings. Throws `notHttps` for a URL
-    /// that is not https.
-    #[wasm_bindgen(constructor)]
-    pub fn new(url: &str, username: &str, password: &str) -> Result<WebDavProtocol, JsError> {
-        WebDav::new(url, username, password, Drawings::FOLDER)
-            .map(Self)
-            .map_err(|_| JsError::new("notHttps"))
-    }
-
-    /// The requests for the folder of Books. Throws `notHttps` for a URL that
-    /// is not https.
-    #[wasm_bindgen(js_name = newForBooks)]
-    pub fn new_for_books(
-        url: &str,
-        username: &str,
-        password: &str,
-    ) -> Result<WebDavProtocol, JsError> {
-        WebDav::new(url, username, password, Books::FOLDER)
-            .map(Self)
-            .map_err(|_| JsError::new("notHttps"))
-    }
-
-    /// The requests for the folder of Tasks. Throws
-    /// `notHttps` for a URL that is not https.
-    #[wasm_bindgen(js_name = newForTasks)]
-    pub fn new_for_tasks(
-        url: &str,
-        username: &str,
-        password: &str,
-    ) -> Result<WebDavProtocol, JsError> {
-        WebDav::new(url, username, password, Tasks::FOLDER)
-            .map(Self)
-            .map_err(|_| JsError::new("notHttps"))
-    }
-
-    /// The requests for the folder of Notes. Throws `notHttps` for a URL that
-    /// is not https.
-    #[wasm_bindgen(js_name = newForNotes)]
-    pub fn new_for_notes(
-        url: &str,
-        username: &str,
-        password: &str,
-    ) -> Result<WebDavProtocol, JsError> {
-        WebDav::new(url, username, password, NoteFiles::FOLDER)
-            .map(Self)
-            .map_err(|_| JsError::new("notHttps"))
-    }
-
-    /// The requests for the folder of Bookmarks (their images and state files
-    /// too). Throws `notHttps` for a URL that is not https.
-    #[wasm_bindgen(js_name = newForBookmarks)]
-    pub fn new_for_bookmarks(
-        url: &str,
-        username: &str,
-        password: &str,
-    ) -> Result<WebDavProtocol, JsError> {
-        WebDav::new(url, username, password, Bookmarks::FOLDER)
-            .map(Self)
-            .map_err(|_| JsError::new("notHttps"))
-    }
-
-    /// The requests for the folder of the Tags file. Throws `notHttps` for a URL
-    /// that is not https.
-    #[wasm_bindgen(js_name = newForTags)]
-    pub fn new_for_tags(
-        url: &str,
-        username: &str,
-        password: &str,
-    ) -> Result<WebDavProtocol, JsError> {
-        WebDav::new(url, username, password, TagsFile::FOLDER)
-            .map(Self)
-            .map_err(|_| JsError::new("notHttps"))
-    }
-
-    /// The requests for the folder of the Highlight Colors file. Throws `notHttps`
-    /// for a URL that is not https.
-    #[wasm_bindgen(js_name = newForColors)]
-    pub fn new_for_colors(
-        url: &str,
-        username: &str,
-        password: &str,
-    ) -> Result<WebDavProtocol, JsError> {
-        WebDav::new(url, username, password, ColorsFile::FOLDER)
-            .map(Self)
-            .map_err(|_| JsError::new("notHttps"))
-    }
-
-    /// The requests for the folder of the Filters. Throws `notHttps` for a URL
-    /// that is not https.
-    #[wasm_bindgen(js_name = newForFilters)]
-    pub fn new_for_filters(
-        url: &str,
-        username: &str,
-        password: &str,
-    ) -> Result<WebDavProtocol, JsError> {
-        WebDav::new(url, username, password, Filters::FOLDER)
-            .map(Self)
-            .map_err(|_| JsError::new("notHttps"))
-    }
-
-    /// The requests for the folder of the Custom Themes. Throws `notHttps` for a
-    /// URL that is not https.
-    #[wasm_bindgen(js_name = newForThemes)]
-    pub fn new_for_themes(
-        url: &str,
-        username: &str,
-        password: &str,
-    ) -> Result<WebDavProtocol, JsError> {
-        WebDav::new(url, username, password, Themes::FOLDER)
-            .map(Self)
-            .map_err(|_| JsError::new("notHttps"))
-    }
-
     /// Checks the server and makes its `pkm/Drawings` folder.
     pub fn connect(&self) -> DavExchange {
         DavExchange::new(self.0.connect(), DavOutcome::connect)
@@ -1546,11 +1526,7 @@ impl WebDavProtocol {
 // ---- The Sync step and its schedule (ADR-0016) ----
 
 use pkm_cloud::step::{LocalFile, Marks, Synced};
-use pkm_cloud::{
-    Blob, BookStates, BookmarkStates, Bookmarks, Books, ColorsFile, Drawings, Filters, Next,
-    Notes as NoteFiles, Request, Response, Schedule, Status, StepOutcome, SyncStep, TagsFile,
-    Tasks, Themes, Timing,
-};
+use pkm_cloud::{Blob, Next, Request, Response, Schedule, Status, StepOutcome, SyncStep, Timing};
 use std::time::Duration;
 
 /// What a Sync step asks the client to do; `kind` says which request it is
@@ -1706,75 +1682,6 @@ pub struct SyncRun {
 
 #[wasm_bindgen]
 impl SyncRun {
-    /// `nowMs`: milliseconds since the epoch.
-    #[wasm_bindgen(constructor)]
-    pub fn new(now_ms: f64) -> SyncRun {
-        SyncRun::with_merge(now_ms, Arc::new(Drawings))
-    }
-
-    /// A step over the Book Files: transferred, never merged.
-    #[wasm_bindgen(js_name = newForBooks)]
-    pub fn new_for_books(now_ms: f64) -> SyncRun {
-        SyncRun::with_merge(now_ms, Arc::new(Books))
-    }
-
-    /// A step over the Books' state files, merged by the Books merge hook.
-    #[wasm_bindgen(js_name = newForBookStates)]
-    pub fn new_for_book_states(now_ms: f64) -> SyncRun {
-        SyncRun::with_merge(now_ms, Arc::new(BookStates))
-    }
-
-    /// A step over the Task files, merged field by field (ADR-0021).
-    #[wasm_bindgen(js_name = newForTasks)]
-    pub fn new_for_tasks(now_ms: f64) -> SyncRun {
-        SyncRun::with_merge(now_ms, Arc::new(Tasks))
-    }
-
-    /// A step over the Note files, merged field by field, the Body by line (ADR-0032).
-    #[wasm_bindgen(js_name = newForNotes)]
-    pub fn new_for_notes(now_ms: f64) -> SyncRun {
-        SyncRun::with_merge(now_ms, Arc::new(NoteFiles))
-    }
-
-    /// A step over the Bookmark files and their images, merged per field
-    /// (Bookmarks ADR-0002).
-    #[wasm_bindgen(js_name = newForBookmarks)]
-    pub fn new_for_bookmarks(now_ms: f64) -> SyncRun {
-        SyncRun::with_merge(now_ms, Arc::new(Bookmarks))
-    }
-
-    /// A step over the Bookmarks' state files, merged per Highlight and Comment.
-    #[wasm_bindgen(js_name = newForBookmarkStates)]
-    pub fn new_for_bookmark_states(now_ms: f64) -> SyncRun {
-        SyncRun::with_merge(now_ms, Arc::new(BookmarkStates))
-    }
-
-    /// A step over the Tags file, merged per Tag (ADR-0023).
-    #[wasm_bindgen(js_name = newForTags)]
-    pub fn new_for_tags(now_ms: f64) -> SyncRun {
-        SyncRun::with_merge(now_ms, Arc::new(TagsFile))
-    }
-
-    /// A step over the Highlight Colors file, merged per color (ADR-0034).
-    #[wasm_bindgen(js_name = newForColors)]
-    pub fn new_for_colors(now_ms: f64) -> SyncRun {
-        SyncRun::with_merge(now_ms, Arc::new(ColorsFile))
-    }
-
-    /// A step over the Filter files, merged field by field, their order per
-    /// Task (ADR-0024).
-    #[wasm_bindgen(js_name = newForFilters)]
-    pub fn new_for_filters(now_ms: f64) -> SyncRun {
-        SyncRun::with_merge(now_ms, Arc::new(Filters))
-    }
-
-    /// A step over the Custom Theme files, the latest whole Theme winning
-    /// (ADR-0038).
-    #[wasm_bindgen(js_name = newForThemes)]
-    pub fn new_for_themes(now_ms: f64) -> SyncRun {
-        SyncRun::with_merge(now_ms, Arc::new(Themes))
-    }
-
     pub fn start(&mut self) -> Option<SyncRequest> {
         self.advance(None)
     }

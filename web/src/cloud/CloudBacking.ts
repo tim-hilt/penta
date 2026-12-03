@@ -1,8 +1,8 @@
-import type { SyncSchedule } from "../../generated/pkm_web.js";
+import type { SyncFolder, SyncSchedule } from "../../generated/pkm_web.js";
 import type { Core } from "../core/Core";
 import type { DrawingStore } from "../drawings/gallery/DrawingStore";
 import type { FileStorage } from "../storage/FileStorage";
-import { FileFolder } from "./FileFolder";
+import { FileFolder, type SyncFolder as SyncFolderFiles } from "./FileFolder";
 import { type StepResult, type SyncStatus, runSyncStep } from "./SyncRunner";
 import { SyncState } from "./SyncState";
 import { type StoredContext, type TabMessage, type Tabs, browserTabs } from "./Tabs";
@@ -67,6 +67,9 @@ export function statusText({ status, progress }: SyncReport, provider: string): 
   }
 }
 
+const isStored = (context: string): context is StoredContext =>
+  context === "tasks" || context === "notes" || context === "bookmarks" || context === "themes";
+
 /** What is kept in the site's storage: all of it needed to resume. */
 interface Credentials {
   url: string;
@@ -101,27 +104,10 @@ export class CloudBacking {
     bookmarks: new Set(),
     themes: new Set(),
   };
-  private readonly state: SyncState;
-  private readonly books: FileFolder;
-  private readonly bookStates: FileFolder;
-  private readonly booksState: SyncState;
-  private readonly bookStateStates: SyncState;
-  private readonly bookmarks: FileFolder;
-  private readonly bookmarkStates: FileFolder;
-  private readonly bookmarksState: SyncState;
-  private readonly bookmarkStateStates: SyncState;
-  private readonly tasks: FileFolder;
-  private readonly tasksState: SyncState;
-  private readonly notes: FileFolder;
-  private readonly notesState: SyncState;
-  private readonly tags: FileFolder;
-  private readonly tagsState: SyncState;
-  private readonly colors: FileFolder;
-  private readonly colorsState: SyncState;
-  private readonly filters: FileFolder;
-  private readonly filtersState: SyncState;
-  private readonly themes: FileFolder;
-  private readonly themesState: SyncState;
+  /** What Sync reads and writes of a Sync folder's files, by local path; the Drawings folder's are the Drawing store. */
+  private readonly files = new Map<string, SyncFolderFiles>();
+  /** What Sync remembers, by state name. */
+  private readonly states = new Map<string, SyncState>();
   private report: SyncReport = {};
   private readonly reportListeners = new Set<(report: SyncReport) => void>();
   private visible = true;
@@ -131,15 +117,8 @@ export class CloudBacking {
   private timer: ReturnType<typeof setTimeout> | undefined;
   /** The step under way. */
   private step: Promise<void> | undefined;
-  private readonly incoming = { known: false };
-  private readonly booksIncoming = { known: false };
-  private readonly bookmarksIncoming = { known: false };
-  private readonly tasksIncoming = { known: false };
-  private readonly notesIncoming = { known: false };
-  private readonly tagsIncoming = { known: false };
-  private readonly colorsIncoming = { known: false };
-  private readonly filtersIncoming = { known: false };
-  private readonly themesIncoming = { known: false };
+  /** Whether the folder for uploads is known to be there, by cloud folder: Sync folders that share one share it. */
+  private readonly incoming = new Map<string, { known: boolean }>();
 
   private constructor(
     private readonly core: Core,
@@ -148,27 +127,6 @@ export class CloudBacking {
     private readonly drawings: DrawingStore,
     private readonly tabs: Tabs,
   ) {
-    this.state = new SyncState(storage, "Drawings");
-    this.books = new FileFolder(storage, "Books");
-    this.bookStates = new FileFolder(storage, "Books/.state");
-    this.booksState = new SyncState(storage, "Books");
-    this.bookStateStates = new SyncState(storage, "BooksState");
-    this.bookmarks = new FileFolder(storage, "Bookmarks");
-    this.bookmarkStates = new FileFolder(storage, "Bookmarks/.state");
-    this.bookmarksState = new SyncState(storage, "Bookmarks");
-    this.bookmarkStateStates = new SyncState(storage, "BookmarksState");
-    this.tasks = new FileFolder(storage, "Tasks");
-    this.tasksState = new SyncState(storage, "Tasks");
-    this.notes = new FileFolder(storage, "Notes");
-    this.notesState = new SyncState(storage, "Notes");
-    this.tags = new FileFolder(storage, "Tags");
-    this.tagsState = new SyncState(storage, "Tags");
-    this.colors = new FileFolder(storage, "Colors");
-    this.colorsState = new SyncState(storage, "Colors");
-    this.filters = new FileFolder(storage, "Filters");
-    this.filtersState = new SyncState(storage, "Filters");
-    this.themes = new FileFolder(storage, "Themes");
-    this.themesState = new SyncState(storage, "Themes");
     tabs.listen((message) => void this.heard(message));
   }
 
@@ -191,55 +149,29 @@ export class CloudBacking {
     return data && JSON.parse(new TextDecoder().decode(data));
   }
 
-  /** Throws `ConnectFailed` unless the server takes `credentials` and has (or now has) its `pkm/Drawings`, `pkm/Books`, `pkm/Bookmarks`, `pkm/Tasks`, `pkm/Notes`, `pkm/Tags`, `pkm/Colors`, `pkm/Filters` and `pkm/Themes` folders. */
+  /** Throws `ConnectFailed` unless the server takes `credentials` and has (or now has) the `pkm` folder of every Sync folder. */
   private async check({ url, username, password }: Credentials): Promise<void> {
-    let drawings;
-    let books;
-    let bookmarks;
-    let tasks;
-    let notes;
-    let tags;
-    let colors;
-    let filters;
-    let themes;
+    let folders: SyncFolder[];
     try {
-      drawings = this.core.webDav(url, username, password);
-      books = this.core.webDavForBooks(url, username, password);
-      bookmarks = this.core.webDavForBookmarks(url, username, password);
-      tasks = this.core.webDavForTasks(url, username, password);
-      notes = this.core.webDavForNotes(url, username, password);
-      tags = this.core.webDavForTags(url, username, password);
-      colors = this.core.webDavForColors(url, username, password);
-      filters = this.core.webDavForFilters(url, username, password);
-      themes = this.core.webDavForThemes(url, username, password);
+      folders = this.core.syncFolders(url, username, password, Date.now());
     } catch {
       throw new ConnectFailed("notHttps");
     }
     try {
-      for (const protocol of [
-        drawings,
-        books,
-        bookmarks,
-        tasks,
-        notes,
-        tags,
-        colors,
-        filters,
-        themes,
-      ]) {
-        const result = await runExchange(protocol.connect(), this.send);
-        if (result.error) throw new ConnectFailed(result.error as ConnectReason);
+      const checked = new Set<string>();
+      for (const folder of folders) {
+        if (checked.has(folder.cloud)) continue;
+        checked.add(folder.cloud);
+        const protocol = folder.takeProtocol()!;
+        try {
+          const result = await runExchange(protocol.connect(), this.send);
+          if (result.error) throw new ConnectFailed(result.error as ConnectReason);
+        } finally {
+          protocol.free();
+        }
       }
     } finally {
-      drawings.free();
-      books.free();
-      bookmarks.free();
-      tasks.free();
-      notes.free();
-      tags.free();
-      colors.free();
-      filters.free();
-      themes.free();
+      for (const folder of folders) folder.free();
     }
   }
 
@@ -418,18 +350,7 @@ export class CloudBacking {
 
   /** What was known of the server's folders is of the old connection. */
   private forgetIncoming(): void {
-    for (const incoming of [
-      this.incoming,
-      this.booksIncoming,
-      this.bookmarksIncoming,
-      this.tasksIncoming,
-      this.notesIncoming,
-      this.tagsIncoming,
-      this.colorsIncoming,
-      this.filtersIncoming,
-      this.themesIncoming,
-    ])
-      incoming.known = false;
+    this.incoming.clear();
   }
 
   private startLoop(): void {
@@ -473,155 +394,28 @@ export class CloudBacking {
     // Another tab may have Disconnected or Connected elsewhere while this one waited for the lock.
     const saved = await this.saved();
     if (!saved || saved.url !== credentials.url || saved.password !== credentials.password) return;
-    const drawingsProtocol = this.core.webDav(
-      credentials.url,
-      credentials.username,
-      credentials.password,
-    );
-    const booksProtocol = this.core.webDavForBooks(
-      credentials.url,
-      credentials.username,
-      credentials.password,
-    );
-    const bookmarksProtocol = this.core.webDavForBookmarks(
-      credentials.url,
-      credentials.username,
-      credentials.password,
-    );
-    const tasksProtocol = this.core.webDavForTasks(
-      credentials.url,
-      credentials.username,
-      credentials.password,
-    );
-    const notesProtocol = this.core.webDavForNotes(
-      credentials.url,
-      credentials.username,
-      credentials.password,
-    );
-    const tagsProtocol = this.core.webDavForTags(
-      credentials.url,
-      credentials.username,
-      credentials.password,
-    );
-    const colorsProtocol = this.core.webDavForColors(
-      credentials.url,
-      credentials.username,
-      credentials.password,
-    );
-    const filtersProtocol = this.core.webDavForFilters(
-      credentials.url,
-      credentials.username,
-      credentials.password,
-    );
-    const themesProtocol = this.core.webDavForThemes(
-      credentials.url,
-      credentials.username,
-      credentials.password,
-    );
-    const now = Date.now();
-    // One step per folder, in order, all against the same server: Drawings,
-    // the Book Files, then their state, which the core's Books merge merges,
-    // the Bookmark files and their state, the Task files, the Note files, the Tags file, the Highlight Colors file, the Filters and the Custom Themes.
-    const plans = [
-      {
-        run: this.core.syncRun(now),
-        protocol: drawingsProtocol,
-        files: this.drawings,
-        state: this.state,
-        incoming: this.incoming,
-        reports: "drawings" as const,
-      },
-      {
-        run: this.core.syncRunForBooks(now),
-        protocol: booksProtocol,
-        files: this.books,
-        state: this.booksState,
-        incoming: this.booksIncoming,
-        reports: undefined,
-      },
-      {
-        run: this.core.syncRunForBookStates(now),
-        protocol: booksProtocol,
-        files: this.bookStates,
-        state: this.bookStateStates,
-        incoming: this.booksIncoming,
-        reports: undefined,
-      },
-      {
-        run: this.core.syncRunForBookmarks(now),
-        protocol: bookmarksProtocol,
-        files: this.bookmarks,
-        state: this.bookmarksState,
-        incoming: this.bookmarksIncoming,
-        reports: "bookmarks" as const,
-      },
-      {
-        run: this.core.syncRunForBookmarkStates(now),
-        protocol: bookmarksProtocol,
-        files: this.bookmarkStates,
-        state: this.bookmarkStateStates,
-        incoming: this.bookmarksIncoming,
-        reports: "bookmarks" as const,
-      },
-      {
-        run: this.core.syncRunForTasks(now),
-        protocol: tasksProtocol,
-        files: this.tasks,
-        state: this.tasksState,
-        incoming: this.tasksIncoming,
-        reports: "tasks" as const,
-      },
-      {
-        run: this.core.syncRunForNotes(now),
-        protocol: notesProtocol,
-        files: this.notes,
-        state: this.notesState,
-        incoming: this.notesIncoming,
-        reports: "notes" as const,
-      },
-      {
-        run: this.core.syncRunForTags(now),
-        protocol: tagsProtocol,
-        files: this.tags,
-        state: this.tagsState,
-        incoming: this.tagsIncoming,
-        reports: "tasks" as const,
-      },
-      {
-        run: this.core.syncRunForColors(now),
-        protocol: colorsProtocol,
-        files: this.colors,
-        state: this.colorsState,
-        incoming: this.colorsIncoming,
-        reports: undefined,
-      },
-      {
-        run: this.core.syncRunForFilters(now),
-        protocol: filtersProtocol,
-        files: this.filters,
-        state: this.filtersState,
-        incoming: this.filtersIncoming,
-        reports: "tasks" as const,
-      },
-      {
-        run: this.core.syncRunForThemes(now),
-        protocol: themesProtocol,
-        files: this.themes,
-        state: this.themesState,
-        incoming: this.themesIncoming,
-        reports: "themes" as const,
-      },
-    ];
     const results: StepResult[] = [];
     const changed: string[] = [];
     const contexts = new Set<StoredContext>();
     let finished = 0;
     let planned = 0;
+    let folders: SyncFolder[] = [];
     try {
-      for (const { reports, ...plan } of plans) {
+      // One step per folder, in the core's order, all against the same server.
+      folders = this.core.syncFolders(
+        credentials.url,
+        credentials.username,
+        credentials.password,
+        Date.now(),
+      );
+      for (const folder of folders) {
         const latest = { done: 0, total: 0, seen: false };
         const result = await runSyncStep({
-          ...plan,
+          run: folder.takeRun()!,
+          protocol: folder.takeProtocol()!,
+          files: this.filesOf(folder.local),
+          state: this.stateOf(folder.state),
+          incoming: this.incomingOf(folder.cloud),
           send: this.send,
           cancelled: () => this.schedule !== schedule,
           onProgress: (done, total) => {
@@ -638,8 +432,9 @@ export class CloudBacking {
         });
         if (!result) return;
         results.push(result);
-        if (reports === "drawings") changed.push(...result.changed);
-        if (reports && reports !== "drawings" && result.changed.length > 0) contexts.add(reports);
+        if (folder.tells.includes("drawings")) changed.push(...result.changed);
+        if (result.changed.length > 0)
+          for (const context of folder.tells) if (isStored(context)) contexts.add(context);
         if (latest.seen) {
           finished += latest.done;
           planned += latest.total;
@@ -656,16 +451,7 @@ export class CloudBacking {
         status: "offline",
       });
     } finally {
-      for (const { run } of plans) run.free();
-      drawingsProtocol.free();
-      booksProtocol.free();
-      bookmarksProtocol.free();
-      tasksProtocol.free();
-      notesProtocol.free();
-      tagsProtocol.free();
-      colorsProtocol.free();
-      filtersProtocol.free();
-      themesProtocol.free();
+      for (const folder of folders) folder.free();
     }
     if (this.schedule !== schedule) return;
     const status: SyncStatus = results.some((r) => r.accessLost)
@@ -687,6 +473,27 @@ export class CloudBacking {
       this.tell(changed, [...contexts]);
       this.tabs.post({ kind: "changed", names: changed, contexts: [...contexts] });
     }
+  }
+
+  private filesOf(local: string): SyncFolderFiles {
+    let files = this.files.get(local);
+    if (!files) {
+      files = local === "Drawings" ? this.drawings : new FileFolder(this.storage, local);
+      this.files.set(local, files);
+    }
+    return files;
+  }
+
+  private stateOf(name: string): SyncState {
+    let state = this.states.get(name);
+    if (!state) this.states.set(name, (state = new SyncState(this.storage, name)));
+    return state;
+  }
+
+  private incomingOf(cloud: string): { known: boolean } {
+    let incoming = this.incoming.get(cloud);
+    if (!incoming) this.incoming.set(cloud, (incoming = { known: false }));
+    return incoming;
   }
 
   /** Tells the listeners what a step, here or in another tab, changed. */

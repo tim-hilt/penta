@@ -7,9 +7,9 @@ Spec: .scratch/cq-hotspots/spec.md
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** in-review
 
-- [ ] New web test: a Colors change reaches Bookmarks (prior art: `CloudBackingThemes.test.ts`)
-- [ ] Every `CloudBacking*.test.ts` suite passes unchanged
-- [ ] The Core interface and Cloud Backing have no per-Context Sync methods or fields left
-- [ ] `make check` passes
+- [x] New web test: a Colors change reaches Bookmarks (prior art: `CloudBackingThemes.test.ts`)
+- [x] Every `CloudBacking*.test.ts` suite passes unchanged
+- [x] The Core interface and Cloud Backing have no per-Context Sync methods or fields left
+- [x] `make check` passes

@@ -57,9 +57,9 @@ import init, {
   newItemId,
   type InitInput,
   ViewportState,
-  SyncRun,
+  SyncFolder,
   SyncSchedule,
-  WebDavProtocol,
+  syncFolders,
 } from "../../generated/pkm_web.js";
 import { type TextMeasurer } from "../drawings/text/Excalifont";
 import {
@@ -316,46 +316,13 @@ export interface Core {
    * where it has none or the same as an older Item.
    */
   claimItemIds(oldestFirst: string[]): string[];
-  /** The WebDAV protocol for a server's Drawings folder; throws if the URL is not https. Free it when done. */
-  webDav(url: string, username: string, password: string): WebDavProtocol;
-  /** The WebDAV protocol for the server's Books folder; throws if the URL is not https. Free it when done. */
-  webDavForBooks(url: string, username: string, password: string): WebDavProtocol;
-  /** The WebDAV protocol for the server's Bookmarks folder; throws if the URL is not https. Free it when done. */
-  webDavForBookmarks(url: string, username: string, password: string): WebDavProtocol;
-  /** The WebDAV protocol for the server's Tasks folder; throws if the URL is not https. Free it when done. */
-  webDavForTasks(url: string, username: string, password: string): WebDavProtocol;
-  /** The WebDAV protocol for the server's Notes folder; throws if the URL is not https. Free it when done. */
-  webDavForNotes(url: string, username: string, password: string): WebDavProtocol;
-  /** The WebDAV protocol for the server's Tags folder; throws if the URL is not https. Free it when done. */
-  webDavForTags(url: string, username: string, password: string): WebDavProtocol;
-  /** The WebDAV protocol for the server's Colors folder; throws if the URL is not https. Free it when done. */
-  webDavForColors(url: string, username: string, password: string): WebDavProtocol;
-  /** The WebDAV protocol for the server's Filters folder; throws if the URL is not https. Free it when done. */
-  webDavForFilters(url: string, username: string, password: string): WebDavProtocol;
-  /** The WebDAV protocol for the server's Themes folder; throws if the URL is not https. Free it when done. */
-  webDavForThemes(url: string, username: string, password: string): WebDavProtocol;
-  /** A Sync step over the Drawings, starting at `nowMs` (milliseconds since the epoch). Free it when done. */
-  syncRun(nowMs: number): SyncRun;
-  /** A Sync step over the Book Files, which are transferred but never merged. Free it when done. */
-  syncRunForBooks(nowMs: number): SyncRun;
-  /** A Sync step over the Books' state files, merged by the Books merge hook. Free it when done. */
-  syncRunForBookStates(nowMs: number): SyncRun;
-  /** A Sync step over the Bookmark files and their images, merged per field. Free it when done. */
-  syncRunForBookmarks(nowMs: number): SyncRun;
-  /** A Sync step over the Bookmarks' state files, merged per Highlight and Comment. Free it when done. */
-  syncRunForBookmarkStates(nowMs: number): SyncRun;
-  /** A Sync step over the Task files, merged field by field. Free it when done. */
-  syncRunForTasks(nowMs: number): SyncRun;
-  /** A Sync step over the Note files, merged field by field, the Body by line. Free it when done. */
-  syncRunForNotes(nowMs: number): SyncRun;
-  /** A Sync step over the Tags file, merged per Tag. Free it when done. */
-  syncRunForTags(nowMs: number): SyncRun;
-  /** A Sync step over the Highlight Colors file, merged per color. Free it when done. */
-  syncRunForColors(nowMs: number): SyncRun;
-  /** A Sync step over the Filter files, merged field by field and their order per Task. Free it when done. */
-  syncRunForFilters(nowMs: number): SyncRun;
-  /** A Sync step over the Custom Theme files, the latest whole Theme winning. Free it when done. */
-  syncRunForThemes(nowMs: number): SyncRun;
+  /**
+   * Every Sync folder of the server, in the order a step Syncs them, each with
+   * its protocol and a step starting at `nowMs` (milliseconds since the epoch).
+   * Throws if the URL is not https. Free the folders, and what they hand
+   * over, when done.
+   */
+  syncFolders(url: string, username: string, password: string, nowMs: number): SyncFolder[];
   /** When Sync steps run, in front with a step due at `now` (milliseconds on any clock). Free it when done. */
   syncSchedule(now: number): SyncSchedule;
 }
@@ -382,33 +349,7 @@ export async function loadCore(
     drawingWithItemId: (bytes, itemId) => drawingWithItemId(bytes, itemId),
     newItemId: () => newItemId(),
     claimItemIds: (oldestFirst) => claimItemIds(oldestFirst),
-    webDav: (url, username, password) => new WebDavProtocol(url, username, password),
-    webDavForBooks: (url, username, password) =>
-      WebDavProtocol.newForBooks(url, username, password),
-    webDavForTasks: (url, username, password) =>
-      WebDavProtocol.newForTasks(url, username, password),
-    webDavForBookmarks: (url, username, password) =>
-      WebDavProtocol.newForBookmarks(url, username, password),
-    webDavForNotes: (url, username, password) =>
-      WebDavProtocol.newForNotes(url, username, password),
-    webDavForTags: (url, username, password) => WebDavProtocol.newForTags(url, username, password),
-    webDavForColors: (url, username, password) =>
-      WebDavProtocol.newForColors(url, username, password),
-    webDavForFilters: (url, username, password) =>
-      WebDavProtocol.newForFilters(url, username, password),
-    webDavForThemes: (url, username, password) =>
-      WebDavProtocol.newForThemes(url, username, password),
-    syncRun: (nowMs) => new SyncRun(nowMs),
-    syncRunForBooks: (nowMs) => SyncRun.newForBooks(nowMs),
-    syncRunForBookStates: (nowMs) => SyncRun.newForBookStates(nowMs),
-    syncRunForTasks: (nowMs) => SyncRun.newForTasks(nowMs),
-    syncRunForBookmarks: (nowMs) => SyncRun.newForBookmarks(nowMs),
-    syncRunForBookmarkStates: (nowMs) => SyncRun.newForBookmarkStates(nowMs),
-    syncRunForNotes: (nowMs) => SyncRun.newForNotes(nowMs),
-    syncRunForTags: (nowMs) => SyncRun.newForTags(nowMs),
-    syncRunForColors: (nowMs) => SyncRun.newForColors(nowMs),
-    syncRunForFilters: (nowMs) => SyncRun.newForFilters(nowMs),
-    syncRunForThemes: (nowMs) => SyncRun.newForThemes(nowMs),
+    syncFolders: (url, username, password, nowMs) => syncFolders(url, username, password, nowMs),
     syncSchedule: (now) => new SyncSchedule(now),
   };
 }
