@@ -41,6 +41,50 @@ export interface CanvasHandlers {
 }
 
 /**
+ * What the setup steps share. Steps show what the editor did with `reach`,
+ * add the chrome's `update`s to `updaters` (run by `reach`) and add whatever
+ * they hold that must be let go of to `releases`.
+ */
+interface CanvasContext {
+  root: HTMLElement;
+  editor: Editor;
+  font: Excalifont;
+  handlers: CanvasHandlers;
+  canvas: HTMLCanvasElement;
+  gpuContext: GPUCanvasContext;
+  renderer: CanvasRenderer;
+  sync: SceneSync;
+  dimensions: DimensionsDisplay;
+  dimensionLabels: DimensionLabels;
+  textView: TextEditorOverlay;
+  /** The last pointer position on the Canvas; none while it is off it. */
+  pointer: { x: number; y: number } | undefined;
+  /** Set when stopped: what finishes later is dropped. */
+  gone: boolean;
+  isDark: () => boolean;
+  /** Shows whatever the editor did with an input or command; `typed` if text was typed. */
+  reach: (typed?: boolean) => void;
+  updaters: (() => void)[];
+  releases: (() => void)[];
+}
+
+/** The chrome the later steps place, feed input to or size. */
+interface Chrome {
+  elements: HTMLElement[];
+  toolbar: Toolbar;
+  properties: PropertiesPanel;
+  phone: PhoneChrome;
+  clipboard: CanvasClipboard;
+  exportDialog: ExportDialog;
+  images: ImageSink;
+}
+
+/** Where images from the file picker, a drop or a paste go: prepared asynchronously, inserted once ready. */
+interface ImageSink {
+  images(sources: Uint8Array[], at?: { x: number; y: number }): void;
+}
+
+/**
  * Puts a canvas that fills `root` and the chrome over it, draws `editor`'s
  * Scene on the canvas and forwards the input on it to the editor, as the Swift
  * `CanvasMetalView` does: after every input or command the Scene (if its
@@ -55,68 +99,159 @@ export function showCanvas(
   font: Excalifont,
   handlers: CanvasHandlers,
 ): { stop: () => void; refresh: () => void } {
+  const ctx = setUpRenderer(root, device, editor, font, handlers);
+  setUpTextView(ctx);
+  const chrome = setUpChrome(ctx);
+  setUpInput(ctx, chrome);
+  root.replaceChildren(ctx.canvas, ctx.dimensionLabels.element, ...chrome.elements);
+  setUpSync(ctx, chrome);
+
+  const stop = () => {
+    for (const release of ctx.releases) release();
+    ctx.gone = true;
+    ctx.renderer.dispose();
+    ctx.sync.dispose();
+    ctx.dimensions.dispose();
+    ctx.gpuContext.unconfigure();
+    root.replaceChildren();
+  };
+  return { stop, refresh: () => ctx.reach() };
+}
+
+/** The canvas, its renderer (drawing on demand), and what shows the Scene on it. */
+function setUpRenderer(
+  root: HTMLElement,
+  device: GPUDevice,
+  editor: Editor,
+  font: Excalifont,
+  handlers: CanvasHandlers,
+): CanvasContext {
   const canvas = document.createElement("canvas");
-  const context = canvas.getContext("webgpu")!;
+  const gpuContext = canvas.getContext("webgpu")!;
   const format = navigator.gpu.getPreferredCanvasFormat();
-  context.configure({ device, format, alphaMode: "opaque" });
+  gpuContext.configure({ device, format, alphaMode: "opaque" });
 
   const renderer = new CanvasRenderer(device, format, font);
   renderer.files = editor;
   const isDark = () => handlers.appearance.isDark;
   editor.setDarkMode(isDark());
   renderer.isDark = isDark();
+
+  const sync = new SceneSync(editor, renderer);
+  sync.showScene();
+  const dimensionLabels = new DimensionLabels();
+  const ctx: CanvasContext = {
+    root,
+    editor,
+    font,
+    handlers,
+    canvas,
+    gpuContext,
+    renderer,
+    sync,
+    dimensions: new DimensionsDisplay(editor, renderer, dimensionLabels),
+    dimensionLabels,
+    textView: new TextEditorOverlay(),
+    pointer: undefined,
+    gone: false,
+    isDark,
+    reach: (typed = false) => {
+      // Panning moves the Text view too: shown once more.
+      if (syncTextView(ctx, typed)) syncTextView(ctx, false);
+      sync.sync();
+      ctx.dimensions.sync();
+      handlers.edited();
+      for (const update of ctx.updaters) update();
+      // What a press would do may change with any input or command (a Tool,
+      // the space bar, a drag).
+      if (ctx.pointer) canvas.style.cursor = cssCursor(editor.cursor(ctx.pointer.x, ctx.pointer.y));
+    },
+    updaters: [],
+    releases: [],
+  };
+
   // On demand: one frame per request, however many changes asked for it.
   let scheduled = false;
-  let gone = false;
   renderer.onNeedsDisplay = () => {
     if (scheduled) return;
     scheduled = true;
     requestAnimationFrame(() => {
       scheduled = false;
-      if (gone) return;
-      renderer.renderFrame(context.getCurrentTexture(), window.devicePixelRatio);
+      if (ctx.gone) return;
+      renderer.renderFrame(gpuContext.getCurrentTexture(), window.devicePixelRatio);
     });
   };
+  return ctx;
+}
 
-  const textView = new TextEditorOverlay();
+/**
+ * Shows the Text view where the core says, or takes it away if no text is
+ * edited; like the viewport it follows panning and zooming. Moves a text
+ * the on-screen keyboard covers to the middle of the room above it and, if
+ * `followCaret` (it was typed in), pans a caret out of view just into it, as
+ * Excalidraw does. Both only pan the viewport (and do not pan back
+ * afterwards). Returns whether it panned.
+ */
+function syncTextView(ctx: CanvasContext, followCaret: boolean): boolean {
+  const { editor, textView, canvas } = ctx;
+  const shown = editor.textEditor();
+  if (!shown) {
+    textView.hide();
+    return false;
+  }
+  textView.show(shown, ctx.root);
+  const visual = window.visualViewport;
+  const caret = textView.caret(shown, ctx.font);
+  if (!visual || !caret) return false;
+  const bounds = canvas.getBoundingClientRect();
+  const keyboard = keyboardCovering(bounds, visual, document.documentElement.clientHeight);
+  const top = Math.max(0, visual.offsetTop - bounds.y);
+  const room = { x: 0, y: top, width: bounds.width, height: bounds.height - top };
+  const panned =
+    textAboveKeyboard(keyboard, top, shown, caret, editor.viewport()) ??
+    (followCaret ? caretInView(room, caret, editor.viewport()) : undefined);
+  if (!panned) return false;
+  editor.setViewport(panned);
+  return true;
+}
+
+/** What typing in the Text view and leaving it do to the editor. */
+function setUpTextView(ctx: CanvasContext): void {
+  const { editor, textView } = ctx;
   textView.onChange = (text) => {
     editor.setEditingText(text);
-    didReachEditor(true);
+    ctx.reach(true);
   };
   textView.onEnd = () => {
     editor.commitText();
-    didReachEditor();
+    ctx.reach();
   };
+  ctx.releases.push(() => textView.hide());
+}
 
-  const sync = new SceneSync(editor, renderer);
-  sync.showScene();
-  const dimensionLabels = new DimensionLabels();
-  const dimensions = new DimensionsDisplay(editor, renderer, dimensionLabels);
-
-  let pointer: { x: number; y: number } | undefined;
-  const zoomControls = new ZoomControls(editor, () => didReachEditor());
-  const zoomMenu = new ZoomMenu(editor, () => didReachEditor());
-  const undoRedo = new UndoRedoControls(editor, () => didReachEditor());
-  /** Images from the file picker, a drop or a paste; they are prepared asynchronously and inserted once ready. */
-  const images = {
-    images: (sources: Uint8Array[], at?: { x: number; y: number }) =>
+/** The toolbars, panels and menus, each feeding the editor and updated by `reach`. */
+function setUpChrome(ctx: CanvasContext): Chrome {
+  const { editor, handlers, textView, isDark } = ctx;
+  const reach = () => ctx.reach();
+  const zoomControls = new ZoomControls(editor, reach);
+  const zoomMenu = new ZoomMenu(editor, reach);
+  const undoRedo = new UndoRedoControls(editor, reach);
+  const images: ImageSink = {
+    images: (sources, at) =>
       void insertImages(editor, sources, at).then((inserted) => {
-        if (inserted && !gone) didReachEditor();
+        if (inserted && !ctx.gone) ctx.reach();
       }),
   };
-  const clipboard = new CanvasClipboard(editor, navigator.clipboard, {
-    ...images,
-    changed: () => didReachEditor(),
-  });
+  const clipboard = new CanvasClipboard(editor, navigator.clipboard, { ...images, changed: reach });
   const insertFromPicker = () => void pickImages(images);
   const penMode = {
     detected: () => handlers.settings.pencilDetected(),
     on: () => handlers.settings.pencilOnlyDrawing(editor),
     set: (on: boolean) => handlers.settings.setPencilOnlyDrawing(editor, on),
   };
-  const toolbar = new Toolbar(editor, () => didReachEditor(), insertFromPicker, penMode);
-  const properties = new PropertiesPanel(editor, () => didReachEditor(), isDark);
-  const phone = new PhoneChrome(editor, () => didReachEditor(), isDark, insertFromPicker, penMode);
+  const toolbar = new Toolbar(editor, reach, insertFromPicker, penMode);
+  const properties = new PropertiesPanel(editor, reach, isDark);
+  const phone = new PhoneChrome(editor, reach, isDark, insertFromPicker, penMode);
   // The properties' chrome leaves the focus in the Text view, as the native
   // app's does: a property picked while typing styles the text being edited,
   // which stays open (the core's rule), where the Text view's blur would
@@ -134,24 +269,39 @@ export function showCanvas(
     pencilOnlyDrawing: () => handlers.settings.pencilOnlyDrawing(editor),
     setPencilOnlyDrawing: (on) => {
       handlers.settings.setPencilOnlyDrawing(editor, on);
-      didReachEditor();
+      reach();
     },
     showDimensions: () => handlers.settings.showDimensions(editor),
     setShowDimensions: (on) => {
       handlers.settings.setShowDimensions(editor, on);
-      didReachEditor();
+      reach();
     },
     canSetUnit: () => editor.canSetUnit(),
     canResetUnit: () => editor.unit() !== 1,
     askUnit: () => {
       askUnit(editor);
-      didReachEditor();
+      reach();
     },
     resetUnit: () => {
       editor.resetUnit();
-      didReachEditor();
+      reach();
     },
   });
+  ctx.updaters.push(
+    () => zoomControls.update(),
+    () => zoomMenu.update(),
+    () => undoRedo.update(),
+    () => toolbar.update(),
+    () => properties.update(),
+    () => phone.update(),
+    () => mainMenu.update(),
+  );
+  ctx.releases.push(
+    () => mainMenu.dispose(),
+    () => zoomMenu.dispose(),
+    () => exportDialog.element.close(),
+  );
+
   // The phone's zoom menu shares the main menu's island, to its left.
   const topRight = document.createElement("div");
   topRight.className = "top-right";
@@ -166,54 +316,16 @@ export function showCanvas(
   const bottomLeft = document.createElement("div");
   bottomLeft.className = "bottom-left";
   bottomLeft.append(zoomControls.element, undoRedo.element);
-  /**
-   * Shows the Text view where the core says, or takes it away if no text is
-   * edited; like the viewport it follows panning and zooming. Moves a text
-   * the on-screen keyboard covers to the middle of the room above it and, if
-   * `followCaret` (it was typed in), pans a caret out of view just into it, as
-   * Excalidraw does. Both only pan the viewport (and do not pan back
-   * afterwards). Returns whether it panned.
-   */
-  const syncTextView = (followCaret: boolean): boolean => {
-    const shown = editor.textEditor();
-    if (!shown) {
-      textView.hide();
-      return false;
-    }
-    textView.show(shown, root);
-    const visual = window.visualViewport;
-    const caret = textView.caret(shown, font);
-    if (!visual || !caret) return false;
-    const bounds = canvas.getBoundingClientRect();
-    const keyboard = keyboardCovering(bounds, visual, document.documentElement.clientHeight);
-    const top = Math.max(0, visual.offsetTop - bounds.y);
-    const room = { x: 0, y: top, width: bounds.width, height: bounds.height - top };
-    const panned =
-      textAboveKeyboard(keyboard, top, shown, caret, editor.viewport()) ??
-      (followCaret ? caretInView(room, caret, editor.viewport()) : undefined);
-    if (!panned) return false;
-    editor.setViewport(panned);
-    return true;
-  };
-  /** Shows whatever the editor did with an input or command; `typed` if text was typed. */
-  const didReachEditor = (typed = false) => {
-    // Panning moves the Text view too: shown once more.
-    if (syncTextView(typed)) syncTextView(false);
-    sync.sync();
-    dimensions.sync();
-    handlers.edited();
-    zoomControls.update();
-    zoomMenu.update();
-    undoRedo.update();
-    toolbar.update();
-    properties.update();
-    phone.update();
-    mainMenu.update();
-    // What a press would do may change with any input or command (a Tool,
-    // the space bar, a drag).
-    if (pointer) canvas.style.cursor = cssCursor(editor.cursor(pointer.x, pointer.y));
-  };
+  const elements = [back, toolbar.element, properties.element, phone.element, topRight, bottomLeft];
+  return { elements, toolbar, properties, phone, clipboard, exportDialog, images };
+}
+
+/** Pointer, keyboard, context menu, image drops and the clipboard, forwarded to the editor. */
+function setUpInput(ctx: CanvasContext, chrome: Chrome): void {
+  const { editor, handlers, canvas, sync, dimensions } = ctx;
+  const { clipboard } = chrome;
   const contextMenu = new ContextMenu();
+  chrome.elements.push(contextMenu.element, chrome.exportDialog.element);
   /** The entries, each showing what it did to the editor. */
   const wrapped = (entries: MenuEntry[]): MenuEntry[] =>
     entries.map((entry) => ({
@@ -223,7 +335,7 @@ export function showCanvas(
         entry.run &&
         (() => {
           const done = entry.run!();
-          didReachEditor();
+          ctx.reach();
           return done;
         }),
     }));
@@ -231,11 +343,11 @@ export function showCanvas(
     <A extends unknown[]>(forward: (...args: A) => void) =>
     (...args: A) => {
       forward(...args);
-      didReachEditor();
+      ctx.reach();
     };
   const input = new CanvasInput(canvas, {
     pointer: send((e) => {
-      pointer = { x: e.x, y: e.y };
+      ctx.pointer = { x: e.x, y: e.y };
       editor.pointer(e);
     }),
     scroll: send((e) => editor.scroll(e)),
@@ -244,16 +356,16 @@ export function showCanvas(
     shortcut: ({ key, modifiers }) => {
       const file = fileCommandOf({ key, modifiers });
       if (file === FileCommand.SaveAs) void handlers.export.saveAs();
-      else if (file === FileCommand.Export) void exportDialog.open();
+      else if (file === FileCommand.Export) void chrome.exportDialog.open();
       if (file !== undefined) return true;
       const handled = editor.pressKey(key, modifiers);
-      if (handled) didReachEditor();
+      if (handled) ctx.reach();
       return handled;
     },
     contextMenu: (x, y, kind) => {
       // Selecting what is pressed is the core's: the chrome shows it.
       const entries = openContextMenu(editor, clipboard, { x, y }, kind);
-      didReachEditor();
+      ctx.reach();
       if (!entries) return;
       const bounds = canvas.getBoundingClientRect();
       contextMenu.show(wrapped(entries), bounds.left + x, bounds.top + y);
@@ -261,7 +373,7 @@ export function showCanvas(
     // Only the Canvas (a highlight, the next point of a line) and the
     // cursor follow a hover: the chrome has nothing to show for it.
     hover: (x, y, kind, modifiers) => {
-      pointer = { x, y };
+      ctx.pointer = { x, y };
       editor.hover(x, y, kind, modifiers);
       sync.sync();
       dimensions.sync();
@@ -269,16 +381,28 @@ export function showCanvas(
     },
     // Off the Canvas, a paste from the keyboard lands in the middle of the view.
     endHover: () => {
-      pointer = undefined;
+      ctx.pointer = undefined;
       editor.endHover();
       sync.sync();
       dimensions.sync();
     },
   });
+  const imageInput = new ImageInput(canvas, chrome.images);
+  ctx.releases.push(
+    () => input.dispose(),
+    () => imageInput.dispose(),
+    clipboard.listen(document, () => ctx.pointer),
+    () => contextMenu.hide(),
+  );
+}
 
-  const imageInput = new ImageInput(canvas, images);
-  const stopClipboard = clipboard.listen(document, () => pointer);
-
+/**
+ * Keeps what is shown right as the canvas is resized, the pixel ratio, the
+ * on-screen keyboard or the appearance change; then shows it once.
+ */
+function setUpSync(ctx: CanvasContext, chrome: Chrome): void {
+  const { editor, canvas, renderer, sync } = ctx;
+  const { toolbar, properties, phone } = chrome;
   // With its first size the Drawing shows its content, even if it was left
   // (or made elsewhere) with none in view.
   let hasRevealedContent = false;
@@ -294,34 +418,22 @@ export function showCanvas(
     renderer.paperColor = editor.canvasColor();
     properties.place(canvas.clientWidth, canvas.clientHeight, toolbar.element.offsetWidth);
     phone.place(canvas.clientWidth);
-    didReachEditor();
+    ctx.reach();
     renderer.onNeedsDisplay?.();
   };
-  root.replaceChildren(
-    canvas,
-    dimensionLabels.element,
-    back,
-    toolbar.element,
-    properties.element,
-    phone.element,
-    topRight,
-    bottomLeft,
-    contextMenu.element,
-    exportDialog.element,
-  );
   // The keyboard coming up or going shrinks or grows the visual viewport.
   const visual = window.visualViewport;
   const keyboardChanged = () => {
-    if (syncTextView(false)) didReachEditor();
+    if (syncTextView(ctx, false)) ctx.reach();
   };
   visual?.addEventListener("resize", keyboardChanged);
   // Dark mode is display only: the Scene, Selection, Text view and history stay
   // as they are; what is shown is made again in the new colours.
-  const stopFollowingAppearance = handlers.appearance.subscribe(() => {
-    editor.setDarkMode(isDark());
-    renderer.isDark = isDark();
+  const stopFollowingAppearance = ctx.handlers.appearance.subscribe(() => {
+    editor.setDarkMode(ctx.isDark());
+    renderer.isDark = ctx.isDark();
     sync.showScene();
-    didReachEditor();
+    ctx.reach();
   });
   const resizing = new ResizeObserver(resize);
   resizing.observe(canvas);
@@ -338,27 +450,11 @@ export function showCanvas(
     stopWatchingPixelRatio = () => query.removeEventListener("change", changed);
   };
   watchPixelRatio();
+  ctx.releases.push(
+    stopFollowingAppearance,
+    () => visual?.removeEventListener("resize", keyboardChanged),
+    () => resizing.disconnect(),
+    () => stopWatchingPixelRatio(),
+  );
   resize();
-
-  const stop = () => {
-    stopFollowingAppearance();
-    input.dispose();
-    imageInput.dispose();
-    stopClipboard();
-    mainMenu.dispose();
-    zoomMenu.dispose();
-    exportDialog.element.close();
-    contextMenu.hide();
-    visual?.removeEventListener("resize", keyboardChanged);
-    textView.hide();
-    resizing.disconnect();
-    stopWatchingPixelRatio();
-    gone = true;
-    renderer.dispose();
-    sync.dispose();
-    dimensions.dispose();
-    context.unconfigure();
-    root.replaceChildren();
-  };
-  return { stop, refresh: didReachEditor };
 }
