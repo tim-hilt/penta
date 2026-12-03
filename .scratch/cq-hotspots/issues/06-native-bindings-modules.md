@@ -7,9 +7,9 @@ Spec: .scratch/cq-hotspots/spec.md
 
 **Blocked by:** 01, 04, 05
 
-**Status:** ready-for-agent
+**Status:** in-review
 
-- [ ] The generated Swift bindings declare the same public names before and after (only ordering may differ)
-- [ ] The root module holds no cloud or Drawing code
-- [ ] `CoreBindingsTests` and the full `make test` pass
-- [ ] `make check` passes
+- [x] The generated Swift bindings declare the same public names before and after (only ordering may differ)
+- [x] The root module holds no cloud or Drawing code
+- [x] `CoreBindingsTests` and the full `make test` pass
+- [x] `make check` passes
