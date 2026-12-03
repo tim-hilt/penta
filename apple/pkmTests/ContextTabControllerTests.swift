@@ -41,6 +41,23 @@
             #expect(controller.selectedIndex == 0, "and again")
         }
 
+        @Test func aCompletedSwipeSelectsItsContext() {
+            let (controller, navigation, _) = make()
+            controller.swipeEnded(to: .notes, completed: true)
+            #expect(navigation.selected == .notes)
+        }
+
+        @Test func aCancelledSwipeLeavesTheSelection() {
+            let (controller, navigation, _) = make()
+            controller.swipeEnded(to: .notes, completed: false)
+            #expect(navigation.selected == .tasks)
+        }
+
+        @Test func noSwipeStartsPastTheEnds() {
+            let (controller, _, _) = make()
+            #expect(controller.beginSwipe(step: -1) == nil)
+        }
+
         @Test func tappingTheSelectedTabAgainAsksForItsFirstScreen() {
             let (controller, _, _) = make(selected: .notes)
             var asked: [AppContext] = []

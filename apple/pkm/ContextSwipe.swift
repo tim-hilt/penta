@@ -1,4 +1,4 @@
-import SwiftUI
+import CoreGraphics
 
 /// A horizontal swipe on a Context's first screen that switches to the neighbouring Context, as the
 /// tabs are ordered: to the left for the next, to the right for the previous; none past the ends.
@@ -12,20 +12,30 @@ enum ContextSwipe {
         abs(velocity.width) > 2 * abs(velocity.height)
     }
 
-    /// The step through the Contexts of a swipe let go at `translation` and `velocity`, if it switches:
-    /// 1 to the next, -1 to the previous.
-    static func step(translation: CGSize, velocity: CGSize) -> Int? {
-        guard abs(translation.width) > abs(translation.height) else { return nil }
-        let isFar = abs(translation.width) >= distance && velocity.width * translation.width >= 0
-        let isFlick = abs(velocity.width) >= speed && velocity.width * translation.width > 0
-        guard isFar || isFlick else { return nil }
-        return translation.width < 0 ? 1 : -1
+    /// How far the shown screen moves with a finger dragged `translation` sideways where there is no
+    /// neighbour: a third of the way.
+    static func resisted(_ translation: CGFloat) -> CGFloat { translation / 3 }
+
+    /// How far the switch has come, 0...1, when the finger has dragged `translation` towards the
+    /// neighbour (negative: back past where it started) across a screen `width` wide.
+    static func progress(translation: CGFloat, width: CGFloat) -> CGFloat {
+        guard width > 0 else { return 0 }
+        return min(max(translation / width, 0), 1)
     }
 
-    /// How far the shown screen moves with a finger dragged `translation` sideways: with it towards a
-    /// neighbour, a third of the way where there is none.
-    static func offset(following translation: CGFloat, hasNeighbour: Bool) -> CGFloat {
-        hasNeighbour ? translation : translation / 3
+    /// Whether a swipe let go completes the switch rather than cancels it, given the drag `translation`
+    /// and the finger's `velocity`, both towards the neighbour (negative: back): far enough, or a flick
+    /// on, and never one back against the drag.
+    static func completes(translation: CGFloat, velocity: CGFloat) -> Bool {
+        let isFar = translation >= distance && velocity >= 0
+        let isFlick = velocity >= speed && translation > 0
+        return isFar || isFlick
+    }
+
+    /// Whether a swipe that starts on a list's row in `context` switches: not in the Contexts whose rows
+    /// have swipe actions, which a horizontal swipe reveals.
+    static func startsOnRows(in context: AppContext) -> Bool {
+        context == .drawings || context == .books
     }
 }
 
@@ -38,159 +48,112 @@ extension AppContext {
     }
 }
 
-extension View {
-    /// Swiping left or right on this view, a Context's first screen, switches Contexts (iPhone only).
-    /// A swipe that starts on a list's row is the row's own unless `onRows`.
-    func swipeSwitchesContext(onRows: Bool = false) -> some View {
-        #if os(iOS)
-            modifier(SwipeSwitchesContext(onRows: onRows))
-        #else
-            self
-        #endif
-    }
-}
-
 #if os(iOS)
-    /// How far the shown Context is moved sideways by a swipe; its tab's stack moves by it, the tab bar stays.
-    @MainActor @Observable final class ContextPager {
-        var offset: CGFloat = 0
-    }
+    import UIKit
 
-    extension View {
-        /// Moves this tab's content sideways with a swipe between Contexts.
-        func paged(by pager: ContextPager) -> some View {
-            offset(x: pager.offset)
-        }
-    }
-
-    private struct SwipeSwitchesContext: ViewModifier {
-        let onRows: Bool
-        @Environment(AppNavigation.self) private var navigation
-        @Environment(ContextPager.self) private var pager
-        @Environment(\.horizontalSizeClass) private var sizeClass
-        @State private var switches = 0
-
-        func body(content: Content) -> some View {
-            content
-                .gesture(SwipeRecognizer(isEnabled: sizeClass == .compact, onRows: onRows, onChange: follow))
-                .sensoryFeedback(.selection, trigger: switches)
+    /// The pan on the tab bar controller's view that drives a Context Swipe: it starts a `ContextSlide` to the
+    /// neighbour (or catches one still settling), follows the finger, and lets go at its speed. Where there
+    /// is no neighbour the shown Context resists and springs back. It holds scrolling back meanwhile and
+    /// leaves rows' swipe actions alone.
+    @MainActor final class ContextSwipeGesture: NSObject, UIGestureRecognizerDelegate {
+        private enum Drag {
+            /// `base`: how far the slide had come when caught, as a distance.
+            case slide(ContextSlide, base: CGFloat)
+            case resisting(UIView)
         }
 
-        /// The Context a swipe of `translation` leads to, if any.
-        private func neighbour(towards translation: CGFloat) -> AppContext? {
-            guard navigation.canSwitchContext, translation != 0 else { return nil }
-            return navigation.selected.neighbour(translation < 0 ? 1 : -1)
+        private unowned let tabs: ContextTabController
+        private var drag: Drag?
+        /// Whether the touch went down on a list's row.
+        private var isOnRow = false
+
+        init(tabs: ContextTabController) {
+            self.tabs = tabs
+            super.init()
+            let pan = UIPanGestureRecognizer(target: self, action: #selector(handle))
+            pan.delegate = self
+            tabs.view.addGestureRecognizer(pan)
         }
 
-        private func follow(_ swipe: SwipeRecognizer.Swipe) {
-            switch swipe {
-            case .moved(let translation):
-                pager.offset = ContextSwipe.offset(
-                    following: translation, hasNeighbour: neighbour(towards: translation) != nil)
-            case .ended(let translation, let velocity, let width):
-                guard let step = ContextSwipe.step(translation: translation, velocity: velocity),
-                    let next = neighbour(towards: -CGFloat(step))
-                else {
-                    withAnimation(.snappy) { pager.offset = 0 }
-                    return
-                }
-                turn(to: next, step: CGFloat(step), width: width)
-            case .cancelled:
-                withAnimation(.snappy) { pager.offset = 0 }
-            }
-        }
-
-        /// Slides the screen out on the side swiped to, then the next one in from the other side.
-        private func turn(to next: AppContext, step: CGFloat, width: CGFloat) {
-            let out = 0.12
-            withAnimation(.easeIn(duration: out)) { pager.offset = -step * width }
-            switches += 1
-            // Not an animation's completion: SwiftUI leaves some uncalled.
-            Task { [pager, navigation] in
-                try? await Task.sleep(for: .seconds(out))
-                navigation.selected = next
-                pager.offset = step * width
-                // After the next tab is shown at the side, so that it slides in from there.
-                await Task.yield()
-                withAnimation(.snappy(duration: 0.25)) { pager.offset = 0 }
-            }
-        }
-    }
-
-    /// A pan that takes only horizontal moves, holding the scrolling back meanwhile, and leaves rows'
-    /// swipe actions alone.
-    private struct SwipeRecognizer: UIGestureRecognizerRepresentable {
-        enum Swipe {
-            case moved(CGFloat)
-            case ended(translation: CGSize, velocity: CGSize, width: CGFloat)
-            case cancelled
-        }
-
-        let isEnabled: Bool
-        let onRows: Bool
-        let onChange: (Swipe) -> Void
-
-        func makeCoordinator(converter: CoordinateSpaceConverter) -> Coordinator { Coordinator() }
-
-        func makeUIGestureRecognizer(context: Context) -> UIPanGestureRecognizer {
-            let pan = UIPanGestureRecognizer()
-            pan.delegate = context.coordinator
-            return pan
-        }
-
-        func updateUIGestureRecognizer(_ pan: UIPanGestureRecognizer, context: Context) {
-            pan.isEnabled = isEnabled
-            context.coordinator.onRows = onRows
-        }
-
-        func handleUIGestureRecognizerAction(_ pan: UIPanGestureRecognizer, context: Context) {
-            let window = pan.view?.window
-            let translation = pan.translation(in: window)
+        @objc private func handle(_ pan: UIPanGestureRecognizer) {
+            let translation = pan.translation(in: tabs.view).x
+            let velocity = pan.velocity(in: tabs.view).x
             switch pan.state {
-            case .began, .changed:
-                onChange(.moved(translation.x))
-            case .ended:
-                let velocity = pan.velocity(in: window)
-                onChange(
-                    .ended(
-                        translation: CGSize(width: translation.x, height: translation.y),
-                        velocity: CGSize(width: velocity.x, height: velocity.y),
-                        width: window?.bounds.width ?? 400))
-            case .cancelled, .failed:
-                onChange(.cancelled)
-            default:
-                break
+            case .began: begin(towards: velocity)
+            case .changed: follow(translation)
+            case .ended: release(translation, velocity)
+            case .cancelled, .failed: release(translation, 0, cancelled: true)
+            default: break
             }
         }
 
-        final class Coordinator: NSObject, UIGestureRecognizerDelegate {
-            var onRows = false
-            /// Whether the touch went down on a list's row.
-            private var isOnRow = false
-
-            func gestureRecognizer(_: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
-                isOnRow = Self.isOnRow(touch.view)
-                return true
+        private func begin(towards velocity: CGFloat) {
+            if let slide = tabs.settling {
+                drag = .slide(slide, base: slide.grab() * slide.width)
+            } else if let slide = tabs.beginSwipe(step: velocity < 0 ? 1 : -1) {
+                drag = .slide(slide, base: 0)
+            } else if let view = tabs.selectedViewController?.view {
+                drag = .resisting(view)
             }
+        }
 
-            func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
-                guard let pan = recognizer as? UIPanGestureRecognizer, onRows || !isOnRow else { return false }
-                let velocity = pan.velocity(in: pan.view)
-                return ContextSwipe.starts(velocity: CGSize(width: velocity.x, height: velocity.y))
-            }
+        /// How far the finger has gone towards the slide's neighbour.
+        private func distance(_ translation: CGFloat, _ slide: ContextSlide, _ base: CGFloat) -> CGFloat {
+            base - CGFloat(slide.step) * translation
+        }
 
-            /// A scroll waits for the swipe to fail, so that the screen doesn't also scroll while it slides.
-            func gestureRecognizer(
-                _: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer
-            ) -> Bool {
-                (other.view as? UIScrollView)?.panGestureRecognizer === other
+        private func follow(_ translation: CGFloat) {
+            switch drag {
+            case .slide(let slide, let base):
+                slide.progress = ContextSwipe.progress(
+                    translation: distance(translation, slide, base), width: slide.width)
+            case .resisting(let view):
+                view.transform = CGAffineTransform(translationX: ContextSwipe.resisted(translation), y: 0)
+            case nil: break
             }
+        }
 
-            /// Whether `view` is in a list's row, whose swipe actions a horizontal swipe reveals.
-            private static func isOnRow(_ view: UIView?) -> Bool {
-                guard let view else { return false }
-                return sequence(first: view, next: \.superview).contains { $0 is UICollectionViewCell }
+        private func release(_ translation: CGFloat, _ velocity: CGFloat, cancelled: Bool = false) {
+            defer { drag = nil }
+            switch drag {
+            case .slide(let slide, let base):
+                let towards = -CGFloat(slide.step) * velocity
+                slide.finish(
+                    completes: !cancelled
+                        && ContextSwipe.completes(translation: distance(translation, slide, base), velocity: towards),
+                    velocity: towards)
+            case .resisting(let view):
+                UIView.animate(springDuration: 0.4, bounce: 0.2) { view.transform = .identity }
+            case nil: break
             }
+        }
+
+        // MARK: Rules
+
+        func gestureRecognizer(_: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+            isOnRow = Self.isOnRow(touch.view)
+            // First screens only, no Item open; the tab bar's own touches are not swipes.
+            return tabs.navigation.canSwitchContext && tabs.isOnFirstScreen(tabs.navigation.selected)
+                && !(touch.view?.isDescendant(of: tabs.tabBar) ?? false)
+        }
+
+        func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
+            guard let pan = recognizer as? UIPanGestureRecognizer,
+                ContextSwipe.startsOnRows(in: tabs.navigation.selected) || !isOnRow
+            else { return false }
+            let velocity = pan.velocity(in: pan.view)
+            return ContextSwipe.starts(velocity: CGSize(width: velocity.x, height: velocity.y))
+        }
+
+        /// A scroll waits for the swipe to fail, so that the screen doesn't also scroll while it slides.
+        func gestureRecognizer(_: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool {
+            (other.view as? UIScrollView)?.panGestureRecognizer === other
+        }
+
+        /// Whether `view` is in a list's row, whose swipe actions a horizontal swipe reveals.
+        private static func isOnRow(_ view: UIView?) -> Bool {
+            guard let view else { return false }
+            return sequence(first: view, next: \.superview).contains { $0 is UICollectionViewCell }
         }
     }
 #endif

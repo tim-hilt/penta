@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// A Context's whole tab content, for any host: its stack of pushed screens on the Context's path,
-/// the first screen with its title, the Context swipe and the Theme. It reports its "+" as the
+/// the first screen with its title and the Theme. It reports its "+" as the
 /// Context's (`AddButtons`).
 struct ContextRoot: View {
     let context: AppContext
@@ -10,19 +10,11 @@ struct ContextRoot: View {
     @Environment(NotesModel.self) private var notes
     @Environment(BookmarksModel.self) private var bookmarks
     @Environment(\.horizontalSizeClass) private var sizeClass
-    #if os(iOS)
-        @Environment(ContextPager.self) private var pager
-    #endif
 
     var body: some View {
         // On the stack, not the first screen: the pushed screens report their "+" for this Context too.
-        let stack = NavigationStack(path: path) { ContextFirstScreen(context: context, gallery: gallery) }
+        NavigationStack(path: path) { ContextFirstScreen(context: context, gallery: gallery) }
             .environment(\.addButtonContext, context)
-        #if os(iOS)
-            stack.paged(by: pager)
-        #else
-            stack
-        #endif
     }
 
     /// What is pushed over the Context's first screen: Tasks and, where the editor doesn't fit
@@ -48,9 +40,7 @@ struct ContextFirstScreen: View {
     let gallery: Gallery
 
     var body: some View {
-        // Drawings and Books have no swipe actions on their items: a swipe switches from anywhere there.
-        screen.firstScreenTitle()
-            .swipeSwitchesContext(onRows: context == .drawings || context == .books).themed()
+        screen.firstScreenTitle().themed()
     }
 
     @ViewBuilder private var screen: some View {

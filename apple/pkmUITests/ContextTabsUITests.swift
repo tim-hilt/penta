@@ -95,6 +95,37 @@ import XCTest
         XCTAssertTrue(app.staticTexts["Reading list"].isHittable, "the row seen before is still there")
     }
 
+    func testAShortSlowDragStays() throws {
+        try launch("-UITestingOpenNotes") { $0.staticTexts["Reading list"] }
+        let window = app.windows.firstMatch
+        let point = { (x: Double) in window.coordinate(withNormalizedOffset: CGVector(dx: x, dy: 0.75)) }
+        point(0.5).press(forDuration: 0.05, thenDragTo: point(0.4), withVelocity: .slow, thenHoldForDuration: 0)
+        XCTAssertTrue(app.buttons["add-note"].waitForExistence(timeout: 5), "still on Notes")
+        XCTAssertFalse(app.buttons["new-drawing"].exists)
+    }
+
+    func testTwoSwipesInARowGoTwoContextsOn() throws {
+        try launch("-UITestingOpenNotes") { $0.staticTexts["Reading list"] }
+        let window = app.windows.firstMatch
+        swipe(on: window, y: 0.75, from: 0.8, to: 0.2)
+        XCTAssertTrue(app.buttons["new-drawing"].waitForExistence(timeout: 5), "on to Drawings")
+        swipe(on: window, y: 0.75, from: 0.8, to: 0.2)
+        XCTAssertTrue(
+            app.descendants(matching: .any)["bookmarks-list"].waitForExistence(timeout: 5), "and on to Bookmarks")
+    }
+
+    func testAScrolledListIsStillScrolledAfterSwipingAwayAndBack() throws {
+        try launch("-UITestingOpenNotes") { $0.staticTexts["Reading list"] }
+        let window = app.windows.firstMatch
+        let point = { (y: Double) in window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: y)) }
+        point(0.8).press(forDuration: 0.05, thenDragTo: point(0.3), withVelocity: .slow, thenHoldForDuration: 0)
+        swipe(on: window, y: 0.75, from: 0.8, to: 0.2)
+        XCTAssertTrue(app.buttons["new-drawing"].waitForExistence(timeout: 5))
+        swipe(on: window, y: 0.75, from: 0.2, to: 0.8)
+        XCTAssertTrue(app.buttons["add-note"].waitForExistence(timeout: 5), "the \"+\" of Notes in front")
+        XCTAssertTrue(app.staticTexts["Reading list"].isHittable, "the row seen before is still there")
+    }
+
     func testSwipingOnARowShowsItsActions() throws {
         try launch("-UITestingOpenNotes") { $0.staticTexts["Reading list"] }
         swipe(on: app.staticTexts["Reading list"], from: 0.9, to: -0.5)

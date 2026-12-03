@@ -4,34 +4,34 @@ import Testing
 @testable import pkm
 
 @Suite struct ContextSwipeTests {
-    @Test func aSwipeToTheLeftGoesToTheNextContext() {
-        #expect(ContextSwipe.step(translation: CGSize(width: -120, height: 10), velocity: .zero) == 1)
+    @Test func progressFollowsTheFingerAcrossTheWidth() {
+        #expect(ContextSwipe.progress(translation: 100, width: 400) == 0.25)
     }
 
-    @Test func aSwipeToTheRightGoesToThePreviousContext() {
-        #expect(ContextSwipe.step(translation: CGSize(width: 120, height: -10), velocity: .zero) == -1)
+    @Test func progressIsClampedAndSafeAtZeroWidth() {
+        #expect(ContextSwipe.progress(translation: -50, width: 400) == 0, "back past the start")
+        #expect(ContextSwipe.progress(translation: 900, width: 400) == 1)
+        #expect(ContextSwipe.progress(translation: 100, width: 0) == 0)
     }
 
-    @Test func aShortSlowDragGoesNowhere() {
-        #expect(
-            ContextSwipe.step(translation: CGSize(width: -30, height: 0), velocity: CGSize(width: -100, height: 0))
-                == nil)
+    @Test func aFarDragCompletes() {
+        #expect(ContextSwipe.completes(translation: 120, velocity: 0))
     }
 
-    @Test func aShortFlickGoesOn() {
-        #expect(
-            ContextSwipe.step(translation: CGSize(width: -30, height: 0), velocity: CGSize(width: -900, height: 0)) == 1
-        )
+    @Test func aShortSlowDragCancels() {
+        #expect(!ContextSwipe.completes(translation: 30, velocity: 100))
     }
 
-    @Test func aFlickBackAgainstTheDragGoesNowhere() {
-        #expect(
-            ContextSwipe.step(translation: CGSize(width: -120, height: 0), velocity: CGSize(width: 900, height: 0))
-                == nil)
+    @Test func aShortFlickCompletes() {
+        #expect(ContextSwipe.completes(translation: 30, velocity: 900))
     }
 
-    @Test func aMostlyVerticalDragGoesNowhere() {
-        #expect(ContextSwipe.step(translation: CGSize(width: -120, height: 150), velocity: .zero) == nil)
+    @Test func aFlickBackAgainstTheDragCancels() {
+        #expect(!ContextSwipe.completes(translation: 120, velocity: -900))
+    }
+
+    @Test func reversingToTheStartCancelsEvenWithAFlickOn() {
+        #expect(!ContextSwipe.completes(translation: -20, velocity: 900))
     }
 
     @Test func onlyAMostlyHorizontalMoveStartsTheSwipe() {
@@ -39,12 +39,14 @@ import Testing
         #expect(!ContextSwipe.starts(velocity: CGSize(width: -300, height: 250)))
     }
 
-    @Test func theScreenFollowsTheFingerTowardsANeighbour() {
-        #expect(ContextSwipe.offset(following: -120, hasNeighbour: true) == -120)
+    @Test func theScreenResistsPastTheEndsAThirdOfTheWay() {
+        #expect(ContextSwipe.resisted(120) == 40)
     }
 
-    @Test func theScreenResistsWhereNoNeighbourIs() {
-        #expect(ContextSwipe.offset(following: 120, hasNeighbour: false) == 40)
+    @Test func rowsKeepTheirSwipeActionsExceptInTheGalleries() {
+        #expect(!ContextSwipe.startsOnRows(in: .notes))
+        #expect(ContextSwipe.startsOnRows(in: .drawings))
+        #expect(ContextSwipe.startsOnRows(in: .books))
     }
 
     @Test func theNeighboursFollowTheTabsAndStopAtTheEnds() {

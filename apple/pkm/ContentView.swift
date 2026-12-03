@@ -7,7 +7,6 @@ import SwiftUI
 struct ContentView: View {
     @State private var gallery = Gallery.forLaunch()
     #if os(iOS)
-        @State private var pager = ContextPager()
         @State private var addButtons = AddButtons()
     #endif
     @Environment(AppNavigation.self) private var navigation
@@ -163,10 +162,10 @@ extension ContentView {
                             .environment(navigation).environment(library).environment(cloud).environment(tasks)
                             .environment(notes).environment(bookmarks).environment(themes)
                             .environment(readerSettings).environment(gallery).environment(addButtons)
-                            .environment(pager).environment(\.palette, palette)
+                            .environment(\.palette, palette)
                             .addButtonPlacement(from: addButtons))
                 },
-                showFirstScreen: showFirstScreen(of:)
+                showFirstScreen: showFirstScreen(of:), isOnFirstScreen: isOnFirstScreen(_:)
             )
             .ignoresSafeArea()
             .filterRequests()
@@ -179,6 +178,16 @@ extension ContentView {
             case .notes: notes.pushedPath = []
             case .bookmarks: bookmarks.pushedPath = []
             case .drawings, .books: break
+            }
+        }
+
+        /// Whether nothing is pushed over `context`'s first screen.
+        private func isOnFirstScreen(_ context: AppContext) -> Bool {
+            switch context {
+            case .tasks: tasks.openFilterPath.isEmpty
+            case .notes: notes.pushedPath.isEmpty
+            case .bookmarks: bookmarks.pushedPath.isEmpty
+            case .drawings, .books: true
             }
         }
 
@@ -241,7 +250,6 @@ extension ContentView {
             .filterRequests()
             .tabBarMinimizeBehavior(.onScrollDown)
             .addButtonAccessory(addButtons)
-            .environment(pager)
         }
 
         /// The Context's tab label; unselected under a Theme, its symbol in the Theme's text colour.
