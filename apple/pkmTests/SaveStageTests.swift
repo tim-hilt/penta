@@ -16,7 +16,7 @@ import Testing
     }
 
     @Test func anInvalidAddressStaysOnTheAddress() {
-        let next = SaveStage.working(progress: nil).after(.invalid, reportsExisting: false)
+        let next = SaveStage.after(.invalid, reportsExisting: false)
         #expect(next == .stage(.address(invalid: true)))
     }
 
@@ -24,18 +24,18 @@ import Testing
         let article = Self.draft(readsLikeArticle: true)
         let plain = Self.draft(readsLikeArticle: false)
         #expect(
-            SaveStage.working(progress: nil).after(.draft(article), reportsExisting: false) == .stage(.draft(article)))
+            SaveStage.after(.draft(article), reportsExisting: false) == .stage(.draft(article)))
         #expect(article.keepsArticleAtFirst)
         #expect(!plain.keepsArticleAtFirst)
     }
 
     @Test func anExistingBookmarkIsShownWhenNobodyIsToldOfIt() {
-        let next = SaveStage.working(progress: nil).after(.existing(Self.bookmark), reportsExisting: false)
+        let next = SaveStage.after(.existing(Self.bookmark), reportsExisting: false)
         #expect(next == .stage(.saved(Self.bookmark, addingFailed: false)))
     }
 
     @Test func anExistingBookmarkIsHandedOverWhenSomeoneIsToldOfIt() {
-        let next = SaveStage.working(progress: nil).after(.existing(Self.bookmark), reportsExisting: true)
+        let next = SaveStage.after(.existing(Self.bookmark), reportsExisting: true)
         #expect(next == .found(Self.bookmark))
     }
 
@@ -55,9 +55,17 @@ import Testing
         #expect(working.afterAddingArticle(succeeded: false) == .saved(Self.bookmark, addingFailed: true))
     }
 
-    @Test func onlyWorkingReportsItAndItsProgress() {
+    @Test func onlyWorkingIsWorking() {
         #expect(SaveStage.working(progress: 0.5).isWorking)
         #expect(!SaveStage.address(invalid: false).isWorking)
         #expect(!SaveStage.saved(Self.bookmark, addingFailed: false).isWorking)
+    }
+
+    @Test func theAddressIsSettledOnceItsPageIsKnown() {
+        #expect(!SaveStage.address(invalid: true).isPastAddress)
+        #expect(!SaveStage.working(progress: 0.5).isPastAddress)
+        #expect(SaveStage.working(progress: nil, adding: Self.bookmark).isPastAddress)
+        #expect(SaveStage.draft(Self.draft(readsLikeArticle: false)).isPastAddress)
+        #expect(SaveStage.saved(Self.bookmark, addingFailed: false).isPastAddress)
     }
 }

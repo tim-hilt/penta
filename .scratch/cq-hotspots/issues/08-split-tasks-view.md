@@ -7,7 +7,7 @@ Spec: .scratch/cq-hotspots/spec.md
 
 **Blocked by:** 04 (it changes the Blocked by section)
 
-**Status:** in-review
+**Status:** done
 
 - [x] No file holds more than one of the three concerns
 - [x] `TasksUITests` pass

@@ -45,6 +45,10 @@ struct FilterView: View {
     }
 }
 
+/// The Tasks of the list shown (`model.tasks`) as rows with their actions, and the toast of the
+/// pending Closes; a Task Closed or Reverted animates out or in. A row dragged onto another of its
+/// Group becomes its Subtask, between two it moves there, and below the rows or on a heading to the
+/// end of its Group (`RowDrop`).
 /// Not a `List`: there, a drag only reorders and never reaches a row's drop target.
 private struct TaskListView: View {
     @Environment(TasksModel.self) private var model

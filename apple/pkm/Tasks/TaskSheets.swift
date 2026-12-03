@@ -24,9 +24,6 @@ private struct TaskSheets: ViewModifier {
     }
 }
 
-/// The Tasks of the list shown (`model.tasks`) as rows with their actions, and the toast of the
-/// pending Closes; a Task Closed or Reverted animates out or in. A row dragged onto another of its Group becomes its Subtask, between two it
-
 /// Asks for a Title and a Description; the Task is added. The sheet stays open after each
 /// Add, cleared and focused for the next Task; Cancel or swiping down ends it. On iOS a bar
 /// above the keyboard picks the Priority and Tags, showing what the Task will get, Shortcuts included.

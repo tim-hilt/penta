@@ -9,7 +9,7 @@ Stage shape (from the spec): `address(invalid) | working(progress?) | draft(Save
 
 **Blocked by:** None (can start immediately)
 
-**Status:** in-review
+**Status:** ready-for-human
 
 - [x] Unit tests (test first): invalid address; draft with Keep Article preset from the Article; existing Bookmark with and without a `found` handler; Add Article succeeding and failing
 - [x] Impossible combinations (a draft and a saved Bookmark at once) can't be represented
@@ -18,3 +18,7 @@ Stage shape (from the spec): `address(invalid) | working(progress?) | draft(Save
 - [x] `make check` passes
 
 Note: eye check in the simulator is still open (no screenshot mode shows the sheet). While adding an Article the stage is `working(progress:, adding: Bookmark)`, so the Bookmark stays on show as before.
+
+## Comments
+
+Review: fixed a regression where Done turned into a disabled Next while adding an Article; `SaveStage.after` is now static (it ignored `self`). Only the eye check is left, for a human.

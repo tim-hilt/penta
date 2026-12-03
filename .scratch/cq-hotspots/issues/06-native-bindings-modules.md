@@ -7,7 +7,7 @@ Spec: .scratch/cq-hotspots/spec.md
 
 **Blocked by:** 01, 04, 05
 
-**Status:** in-review
+**Status:** done
 
 - [x] The generated Swift bindings declare the same public names before and after (only ordering may differ)
 - [x] The root module holds no cloud or Drawing code

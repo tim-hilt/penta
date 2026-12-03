@@ -7,8 +7,12 @@ Spec: .scratch/cq-hotspots/spec.md
 
 **Blocked by:** None (can start immediately)
 
-**Status:** in-review
+**Status:** done
 
 - [x] `cq functions --by nesting` no longer lists either above 4
 - [x] The Tag Picker tests and the Tasks and Bookmarks UI tests pass
 - [x] `make check` passes
+
+## Comments
+
+Review: `TagPicker.body` still nested 5 (its toolbar); the toolbar moved into `leaveButton`.

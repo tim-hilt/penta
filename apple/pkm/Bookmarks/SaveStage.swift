@@ -32,8 +32,9 @@ enum SaveStage: Equatable {
         }
     }
 
-    /// The stage once `prepared` came back. With `reportsExisting` an existing Bookmark is handed over instead of shown.
-    func after(_ prepared: Prepared, reportsExisting: Bool) -> Next {
+    /// The stage once `prepared` came back. With `reportsExisting` an existing Bookmark is handed
+    /// over instead of shown.
+    static func after(_ prepared: Prepared, reportsExisting: Bool) -> Next {
         switch prepared {
         case .invalid: .stage(.address(invalid: true))
         case .existing(let bookmark):

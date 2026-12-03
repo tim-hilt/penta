@@ -43,7 +43,8 @@ struct SaveSheet<TagsField: View>: View {
                             model.save(draft, title: title, tags: tags, keepsArticle: keepsArticle)
                             close()
                         }
-                    case .saved: Button("Done", action: close)
+                    // Also while adding an Article to a Bookmark Saved already.
+                    case .saved, .working(_, _?): Button("Done", action: close)
                     case .address, .working:
                         Button("Next") { Task { await prepare() } }
                             .disabled(stage.isWorking || address.trimmingCharacters(in: .whitespaces).isEmpty)
@@ -111,10 +112,9 @@ struct SaveSheet<TagsField: View>: View {
 
     private func prepare() async {
         guard !stage.isWorking else { return }
-        let before = stage
         stage = .working(progress: nil)
         let prepared = await model.prepare(address, html: page?.html, progress: { stage = .working(progress: $0) })
-        switch before.after(prepared, reportsExisting: found != nil) {
+        switch SaveStage.after(prepared, reportsExisting: found != nil) {
         case .stage(let next):
             if case .draft(let ready) = next {
                 title = ready.details.title

@@ -7,7 +7,7 @@ Spec: .scratch/cq-hotspots/spec.md
 
 **Blocked by:** 02, 04, 05, 06
 
-**Status:** in-review
+**Status:** done
 
 - [x] The wasm `.d.ts` declares the same public names before and after (only ordering may differ)
 - [x] The two binding crates' module names match one to one

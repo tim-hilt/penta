@@ -73,6 +73,14 @@ struct TagPicker: View {
         .themedRows()
     }
 
+    /// Done hands back the checked Tags; in single-toggle mode only Cancel leaves.
+    @ToolbarContentBuilder private var leaveButton: some ToolbarContent {
+        switch picking {
+        case .many(let done): ToolbarItem(placement: .confirmationAction) { Button("Done") { done(selected) } }
+        case .one: ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+        }
+    }
+
     var body: some View {
         NavigationStack {
             List {
@@ -107,18 +115,7 @@ struct TagPicker: View {
                 refusedText = allowed != text
                 if refusedText { query = allowed }
             }
-            .toolbar {
-                switch picking {
-                case .many(let done):
-                    ToolbarItem(placement: .confirmationAction) {
-                        Button("Done") { done(selected) }
-                    }
-                case .one:
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button("Cancel") { dismiss() }
-                    }
-                }
-            }
+            .toolbar { leaveButton }
         }
         .themed()
         #if os(macOS)

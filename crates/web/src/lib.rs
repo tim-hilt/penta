@@ -3,8 +3,8 @@
 //! them); a change that surface gets and the web app needs is made here too.
 //!
 //! One module per concern, as in the bindings. This root holds what the modules
-//! share: the enum-mirroring macro, the text measurer port and the start hook.
-//! Wasm is single-threaded, so unlike in the bindings the editor needs no lock.
+//! share: the enum-mirroring macro, the text measurer port, Item IDs and the
+//! start hook.
 
 use pkm_base::item_id::ItemId;
 use pkm_base::random::Entropy;
@@ -90,6 +90,7 @@ pub fn claim_item_ids(oldest_first: Vec<String>) -> Vec<String> {
         .collect()
 }
 
+// Declared after `mirror_enum!`: a `macro_rules!` is only in scope below it.
 mod bookmarks;
 mod cloud;
 mod command_menu;

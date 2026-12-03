@@ -1,7 +1,7 @@
 //! UniFFI surface of the core (ADR-0007). Foreign clients see exactly what is
 //! exported here, one module per concern; the logic itself lives in the
-//! `pkm-*` crates. This root holds what the modules share: errors and the
-//! text measurer port.
+//! `pkm-*` crates. This root holds what the modules share: errors, the text
+//! measurer port and Item IDs.
 
 mod bookmarks;
 mod books;

@@ -1,5 +1,6 @@
 //! The Drawing surface of the wasm exports, mirroring `crates/bindings/src/drawing.rs`:
-//! the Editor, Geometry, their value types and the Drawing helpers.
+//! the Editor, Geometry, their value types and the Drawing helpers. Wasm is
+//! single-threaded, so unlike in the bindings the Editor needs no lock.
 
 use pkm_base::item_id::ItemId;
 use std::cell::RefCell;
