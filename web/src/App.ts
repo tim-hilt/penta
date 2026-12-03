@@ -39,11 +39,16 @@ import { TasksModel } from "./tasks/TasksModel";
 import { TasksSidebar } from "./tasks/TasksSidebar";
 import { TasksView } from "./tasks/TasksView";
 
+type Pane = ReturnType<Shell["pane"]>;
+
 /**
  * The app: the shell with its five Contexts; the Tasks and Bookmarks in their panes, and in
  * Drawings the Gallery, from which a Drawing is opened into the Canvas, and
  * back. Drawings are kept saved as they change (autosave), and when the page
  * goes to the background.
+ *
+ * Start is a list of named steps: Cloud Backing, the look, one per Context, the Command Menu,
+ * the Drawings pane and routing. A new Context touches its own step, the Command Menu and routing.
  */
 export async function startApp(
   root: HTMLElement,
@@ -55,8 +60,81 @@ export async function startApp(
   const store = new DrawingStore(storage, core, requestPersistenceOnFirstCall(navigator.storage));
   const thumbnails = new Thumbnails(store, new ThumbnailRenderer(device, core, font));
   const gallery = await Gallery.start(store, core, thumbnails);
+  const cloud = await startCloudBacking(core, storage, store, gallery);
+  const look = await startLook(storage, cloud);
 
-  // Cloud Backing Syncs while the tab is shown and online; the Gallery lists again what a step changed.
+  const navigation = new Navigation(browserHistory(window), localStorage);
+  const taskFiles = await TaskFiles.open(storage);
+  const tasks = new TasksModel(taskFiles);
+  const shell = new Shell(
+    navigation,
+    new SettingsView(navigation, look.appearance, look.themeSetting, cloud, tasks),
+  );
+  root.replaceChildren(shell.element);
+  const recent = new RecentItems(localStorage);
+
+  const { tasksView, sidebar } = startTasks(shell, navigation, tasks, cloud);
+  const { noteFiles, notes } = await startNotes(storage, shell, tasks, cloud, recent);
+  const { bookmarkFiles, bookmarks } = await startBookmarks(
+    storage,
+    shell,
+    navigation,
+    tasks,
+    cloud,
+  );
+  tasks.onTagDeleted = (tag) => {
+    notes.removeTagEverywhere(tag);
+    bookmarks.removeTagEverywhere(tag);
+  };
+
+  startCommandMenu({
+    shell,
+    navigation,
+    gallery,
+    look,
+    recent,
+    tasks,
+    tasksView,
+    notes,
+    bookmarks,
+    stores: () => ({
+      tasks: taskFiles.store,
+      notes: noteFiles.store,
+      bookmarks: bookmarkFiles.store,
+    }),
+  });
+  const showDrawings = startDrawings(
+    shell.pane("drawings"),
+    device,
+    font,
+    shell,
+    navigation,
+    gallery,
+    look,
+    cloud,
+  );
+  followAddresses({ shell, navigation, sidebar, tasks, bookmarks, gallery, recent });
+  showDrawings();
+
+  // The page may be gone before the delay of an autosave is over.
+  // So may a pending Close of a Task, which is committed too.
+  const background = () => {
+    void gallery.open?.saveNow();
+    tasks.commit();
+  };
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "hidden") background();
+  });
+  addEventListener("pagehide", background);
+}
+
+/** Cloud Backing Syncs while the tab is shown and online; the Gallery lists again what a step changed. */
+async function startCloudBacking(
+  core: Core,
+  storage: FileStorage,
+  store: DrawingStore,
+  gallery: Gallery,
+): Promise<CloudBacking> {
   const cloud = await CloudBacking.open(core, storage, (url, init) => fetch(url, init), store);
   cloud.setVisible(document.visibilityState === "visible");
   cloud.setOnline(navigator.onLine);
@@ -70,6 +148,19 @@ export async function startApp(
   );
   addEventListener("online", () => cloud.setOnline(true));
   addEventListener("offline", () => cloud.setOnline(false));
+  return cloud;
+}
+
+/** What the user chose to see: Drawing settings, light/dark, and the Themes (the Custom ones Sync). */
+interface Look {
+  settings: DrawingSettings;
+  appearance: Appearance;
+  themes: ThemeStore;
+  themeSetting: ThemeSetting;
+  showChromeColors: () => void;
+}
+
+async function startLook(storage: FileStorage, cloud: CloudBacking): Promise<Look> {
   const settings = new DrawingSettings(localStorage);
   const appearance = new Appearance(localStorage, matchMedia("(prefers-color-scheme: dark)"));
   // The Custom Themes Sync; which Theme is chosen stays on this Device.
@@ -81,15 +172,10 @@ export async function startApp(
     applyChromeColors(document.documentElement, appearance.isDark, themeSetting.theme);
   themeSetting.subscribe(showChromeColors);
   showChromeColors();
+  return { settings, appearance, themes, themeSetting, showChromeColors };
+}
 
-  const navigation = new Navigation(browserHistory(window), localStorage);
-  const taskFiles = await TaskFiles.open(storage);
-  const tasks = new TasksModel(taskFiles);
-  const shell = new Shell(
-    navigation,
-    new SettingsView(navigation, appearance, themeSetting, cloud, tasks),
-  );
-  root.replaceChildren(shell.element);
+function startTasks(shell: Shell, navigation: Navigation, tasks: TasksModel, cloud: CloudBacking) {
   tasks.onSaved = () => cloud.tasksSaved();
   cloud.onTasksChanged(() => void tasks.syncDidChange());
   const tasksView = new TasksView(tasks, {
@@ -106,22 +192,40 @@ export async function startApp(
     sidebar.update();
     if (!tasks.editing) navigation.showList(tasks.list);
   };
+  return { tasksView, sidebar };
+}
+
+async function startNotes(
+  storage: FileStorage,
+  shell: Shell,
+  tasks: TasksModel,
+  cloud: CloudBacking,
+  recent: RecentItems,
+) {
   const noteFiles = await NoteFiles.open(storage);
   const notes = new NotesModel(noteFiles, () => tasks.allTags);
   noteFiles.onSaved = () => cloud.notesSaved();
   noteFiles.onTagsSaved = () => void tasks.syncDidChange();
   cloud.onNotesChanged(() => void notes.syncDidChange());
+  // Every Item opened, from wherever, is listed by the Command Menu's empty field.
+  notes.onOpened = (id) => recent.record({ context: "notes", id });
   shell.pane("notes").append(new NotesView(notes).element);
+  return { noteFiles, notes };
+}
+
+async function startBookmarks(
+  storage: FileStorage,
+  shell: Shell,
+  navigation: Navigation,
+  tasks: TasksModel,
+  cloud: CloudBacking,
+) {
   const bookmarkFiles = await BookmarkFiles.open(storage);
   const bookmarks = new BookmarksModel(bookmarkFiles, new PageDownloader(), () => tasks.allTags);
   bookmarkFiles.onSaved = () => cloud.bookmarksSaved();
   cloud.onBookmarksChanged(() => void bookmarks.syncDidChange());
-  // The Tags file is shared: Tags a Bookmark added are known to the Tasks, and a Tag Deleted there leaves the Bookmarks.
+  // The Tags file is shared: Tags a Bookmark added are known to the Tasks.
   bookmarkFiles.onTagsSaved = () => void tasks.syncDidChange();
-  tasks.onTagDeleted = (tag) => {
-    notes.removeTagEverywhere(tag);
-    bookmarks.removeTagEverywhere(tag);
-  };
   const bookmarksView = new BookmarksView(bookmarks, {
     openDetails: (id) => navigation.openItem(id),
     closeDetails: () => navigation.closeItem(),
@@ -133,20 +237,30 @@ export async function startApp(
     navigation.select("bookmarks");
     bookmarksView.save(page);
   });
-  const pane = shell.pane("drawings");
+  return { bookmarkFiles, bookmarks };
+}
 
-  // ⌘K / Ctrl-K: find any Item and run any Command; opening an Item goes the way a link to it does.
-  // Every Item opened, from wherever, is listed by its empty field.
-  const recent = new RecentItems(localStorage);
-  notes.onOpened = (id) => recent.record({ context: "notes", id });
+interface CommandMenuParts {
+  shell: Shell;
+  navigation: Navigation;
+  gallery: Gallery;
+  look: Look;
+  recent: RecentItems;
+  tasks: TasksModel;
+  tasksView: TasksView;
+  notes: NotesModel;
+  bookmarks: BookmarksModel;
+  stores: ConstructorParameters<typeof CommandMenuModel>[0]["stores"];
+}
+
+/** ⌘K / Ctrl-K: find any Item and run any Command; opening an Item goes the way a link to it does. */
+function startCommandMenu(p: CommandMenuParts): void {
+  const { navigation, gallery, look, tasks, notes, bookmarks } = p;
+  const { themes, themeSetting, appearance } = look;
   const confirmation = new Confirmation();
   const commandMenu = new CommandMenuModel(
     {
-      stores: () => ({
-        tasks: taskFiles.store,
-        notes: noteFiles.store,
-        bookmarks: bookmarkFiles.store,
-      }),
+      stores: p.stores,
       drawings: () =>
         gallery.drawings.map((d) => ({
           id: d.id,
@@ -160,7 +274,7 @@ export async function startApp(
         appearance: appearance.choice,
       }),
       clipboard: readClipboardIfAllowed,
-      recent: () => recent.items(),
+      recent: () => p.recent.items(),
     },
     {
       openItem: (context, id, match) => {
@@ -171,7 +285,7 @@ export async function startApp(
       addTask: ({ title, priority, tags }) => tasks.add(title, { priority, tags }),
       openNewTaskSheet: () => {
         navigation.select("tasks");
-        tasksView.openNewTask();
+        p.tasksView.openNewTask();
       },
       newNote: (title) => {
         navigation.select("notes");
@@ -193,16 +307,16 @@ export async function startApp(
       goTo: (context) => navigation.select(context),
       openSettings: () => navigation.openSettings(),
       openFilter: (id) => navigation.selectList({ kind: "filter", id }),
-      previewLook: (look) => {
-        themeSetting.preview(look?.kind === "theme" ? (themes.find(look.id) ?? null) : null);
-        appearance.preview(look?.kind === "appearance" ? look.choice : null);
+      previewLook: (preview) => {
+        themeSetting.preview(preview?.kind === "theme" ? (themes.find(preview.id) ?? null) : null);
+        appearance.preview(preview?.kind === "appearance" ? preview.choice : null);
       },
-      keepLook: (look) => {
+      keepLook: (kept) => {
         themeSetting.preview(null);
         appearance.preview(null);
-        if (look.kind === "appearance") appearance.choice = look.choice;
+        if (kept.kind === "appearance") appearance.choice = kept.choice;
         else {
-          const theme = themes.find(look.id);
+          const theme = themes.find(kept.id);
           if (theme) themeSetting.theme = theme;
         }
       },
@@ -210,8 +324,24 @@ export async function startApp(
     },
   );
   new CommandMenuView(commandMenu, tasks);
-  shell.openCommandMenu = () => commandMenu.open();
+  p.shell.openCommandMenu = () => commandMenu.open();
+}
 
+/**
+ * The Drawings pane: the Gallery, or the Canvas of the open Drawing. Returns the function that
+ * shows what the Gallery says is open; it runs again on every Gallery change.
+ */
+function startDrawings(
+  pane: Pane,
+  device: GPUDevice,
+  font: Excalifont,
+  shell: Shell,
+  navigation: Navigation,
+  gallery: Gallery,
+  look: Look,
+  cloud: CloudBacking,
+): () => void {
+  const { settings, appearance, showChromeColors } = look;
   let canvas: { drawing: OpenDrawing; stop: () => void } | undefined;
   let galleryView: GalleryView | undefined;
 
@@ -258,54 +388,60 @@ export async function startApp(
     galleryView?.appearanceChanged();
   });
   gallery.onChange = show;
-  // The address decides what is open: no Item (or another Context) is the Gallery, the
-  // Tasks list and the Bookmarks list, and an Item ID the Device does not have is dropped from the address.
-  const followAddress = () => {
-    shell.update();
-    sidebar.update();
-    const { selected, item } = navigation;
-    const task = selected === "tasks" ? item : undefined;
-    const drawing = selected === "drawings" ? item : undefined;
-    const bookmark = selected === "bookmarks" ? item : undefined;
-    bookmarks.openLinked(bookmark);
-    // A Bookmark the Device does not have is dropped from the address.
-    if (bookmark !== undefined && !bookmarks.bookmark(bookmark)) return navigation.closeItem();
-    // The Title on top is empty: the address is put back, whatever the browser went to.
-    const held = selected === "tasks" && tasks.isLeavingBlocked ? tasks.editing?.id : undefined;
-    if (held !== undefined && held !== task) return navigation.openItem(held);
-    if (selected === "tasks" && task === undefined && !navigation.settings) {
-      // The address names the list; one that names none (or a Filter that is gone) gets the list shown.
-      const named = navigation.list;
-      const known = named?.kind === "filters" || tasks.filters.some((f) => f.id === named?.id);
-      if (named && known) tasks.list = named;
-      else navigation.settleList(tasks.list);
-    }
-    tasks.openLinked(task);
-    if (task !== undefined && !tasks.editing) return navigation.closeItem();
-    if (drawing === undefined) void gallery.close();
-    else if (gallery.openId === drawing) return;
-    else if (gallery.drawings.some((entry) => entry.id === drawing))
-      void gallery.openDrawing(drawing);
-    else navigation.closeItem();
-  };
-  // What the address opens, once it is settled (an Item that is not there is closed by then).
+  return show;
+}
+
+interface Routes {
+  shell: Shell;
+  navigation: Navigation;
+  sidebar: TasksSidebar;
+  tasks: TasksModel;
+  bookmarks: BookmarksModel;
+  gallery: Gallery;
+  recent: RecentItems;
+}
+
+/** Routing: what the address opens, once it is settled (an Item that is not there is closed by then). */
+function followAddresses(r: Routes): void {
+  const { navigation, recent } = r;
   const follow = () => {
-    followAddress();
+    followAddress(r);
     const { selected, item } = navigation;
     if (item !== undefined && selected !== "books") recent.record({ context: selected, id: item });
   };
   navigation.onChange = follow;
   follow();
-  show();
+}
 
-  // The page may be gone before the delay of an autosave is over.
-  // So may a pending Close of a Task, which is committed too.
-  const background = () => {
-    void gallery.open?.saveNow();
-    tasks.commit();
-  };
-  document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "hidden") background();
-  });
-  addEventListener("pagehide", background);
+/**
+ * The address decides what is open: no Item (or another Context) is the Gallery, the
+ * Tasks list and the Bookmarks list, and an Item ID the Device does not have is dropped from the address.
+ */
+function followAddress({ shell, navigation, sidebar, tasks, bookmarks, gallery }: Routes): void {
+  shell.update();
+  sidebar.update();
+  const { selected, item } = navigation;
+  const task = selected === "tasks" ? item : undefined;
+  const drawing = selected === "drawings" ? item : undefined;
+  const bookmark = selected === "bookmarks" ? item : undefined;
+  bookmarks.openLinked(bookmark);
+  // A Bookmark the Device does not have is dropped from the address.
+  if (bookmark !== undefined && !bookmarks.bookmark(bookmark)) return navigation.closeItem();
+  // The Title on top is empty: the address is put back, whatever the browser went to.
+  const held = selected === "tasks" && tasks.isLeavingBlocked ? tasks.editing?.id : undefined;
+  if (held !== undefined && held !== task) return navigation.openItem(held);
+  if (selected === "tasks" && task === undefined && !navigation.settings) {
+    // The address names the list; one that names none (or a Filter that is gone) gets the list shown.
+    const named = navigation.list;
+    const known = named?.kind === "filters" || tasks.filters.some((f) => f.id === named?.id);
+    if (named && known) tasks.list = named;
+    else navigation.settleList(tasks.list);
+  }
+  tasks.openLinked(task);
+  if (task !== undefined && !tasks.editing) return navigation.closeItem();
+  if (drawing === undefined) void gallery.close();
+  else if (gallery.openId === drawing) return;
+  else if (gallery.drawings.some((entry) => entry.id === drawing))
+    void gallery.openDrawing(drawing);
+  else navigation.closeItem();
 }

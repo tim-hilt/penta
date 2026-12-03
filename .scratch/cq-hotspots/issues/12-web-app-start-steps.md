@@ -7,8 +7,8 @@ Spec: .scratch/cq-hotspots/spec.md
 
 **Blocked by:** 02 (it rewires Cloud Backing)
 
-**Status:** ready-for-agent
+**Status:** in-review
 
-- [ ] No step function is longer than about 80 lines; following an address is its own function
-- [ ] `make web-test` and `make web-test-browser` pass
-- [ ] `make check` passes
+- [x] No step function is longer than about 80 lines; following an address is its own function
+- [x] `make web-test` and `make web-test-browser` pass
+- [x] `make check` passes
