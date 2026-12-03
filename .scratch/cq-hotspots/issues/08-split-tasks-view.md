@@ -7,9 +7,9 @@ Spec: .scratch/cq-hotspots/spec.md
 
 **Blocked by:** 04 (it changes the Blocked by section)
 
-**Status:** ready-for-agent
+**Status:** in-review
 
-- [ ] No file holds more than one of the three concerns
-- [ ] `TasksUITests` pass
-- [ ] `make screenshot SCREEN=tasks` and `SCREEN=task` look as before on mac, iPad and iPhone
-- [ ] `make check` passes
+- [x] No file holds more than one of the three concerns
+- [x] `TasksUITests` pass
+- [x] `make screenshot SCREEN=tasks` and `SCREEN=task` look as before on mac, iPad and iPhone
+- [x] `make check` passes
