@@ -160,6 +160,27 @@ impl Notes {
         Ok(note_of(&file, &id))
     }
 
+    /// Sets the Tags of the Note `id` to exactly `tags`, in one write: kept
+    /// ones stay in place, new ones follow in the order given and join the
+    /// Tags file, the others are removed (and stay known). Setting what is
+    /// set already writes nothing. `InvalidInput` for any invalid Tag, saving
+    /// nothing; `NotFound` if there is no such Note.
+    pub fn set_tags(&self, id: &str, tags: &[String]) -> io::Result<Note> {
+        if !tag::all_valid(tags) {
+            return Err(io::ErrorKind::InvalidInput.into());
+        }
+        let (id, path, mut file) = self.find(id)?;
+        let saved = tags_of(&file);
+        let set = tag::set_exactly(&saved, tags);
+        if set != saved {
+            let added: Vec<String> = set.iter().filter(|t| !saved.contains(t)).cloned().collect();
+            set_tags(&mut file, set);
+            self.touch(&path, &mut file)?;
+            self.tags.put_on(added)?;
+        }
+        Ok(note_of(&file, &id))
+    }
+
     /// Takes `tag` off every Note, for the app's Delete a Tag, which also
     /// forgets the Tag itself. Repeating it after an interruption finishes the job.
     pub fn remove_tag_everywhere(&self, tag: &str) -> io::Result<()> {
@@ -456,6 +477,46 @@ mod tests {
         assert_eq!(notes.remove_tag(&id, "work").unwrap().tags, ["home"]);
         notes.remove_tag(&id, "home").unwrap();
         assert!(!scratch.text(&id).contains("tags"));
+    }
+
+    #[test]
+    fn setting_tags_removes_adds_and_keeps_order_in_one_write() {
+        let scratch = Scratch::new();
+        let notes = scratch.store();
+        let id = notes.create(&tags(&["a", "b", "c"])).unwrap().id;
+        let note = notes.set_tags(&id, &tags(&["new/d", "c", "a"])).unwrap();
+        assert_eq!(note.tags, ["a", "c", "new/d"]);
+        assert!(
+            scratch
+                .text(&id)
+                .contains("tags:\n  - a\n  - c\n  - new/d\n")
+        );
+        assert!(tags_file(&scratch).contains("\"new/d\"") && tags_file(&scratch).contains("\"b\""));
+        assert!(notes.set_tags(&id, &[]).unwrap().tags.is_empty());
+        assert!(!scratch.text(&id).contains("tags"));
+    }
+
+    #[test]
+    fn setting_the_tags_it_has_writes_nothing_and_an_invalid_one_saves_nothing() {
+        let scratch = Scratch::new();
+        let notes = scratch.store();
+        let id = notes.create(&tags(&["a"])).unwrap().id;
+        let old = "2020-01-01T00:00:00Z";
+        let text = scratch.text(&id);
+        let now = text.lines().find(|l| l.starts_with("updated: ")).unwrap();
+        scratch.write(
+            &format!("{id}.md"),
+            &text.replace(now, &format!("updated: {old}")),
+        );
+        let before = scratch.text(&id);
+        notes.set_tags(&id, &tags(&["a"])).unwrap();
+        assert_eq!(scratch.text(&id), before);
+        let refused = notes.set_tags(&id, &tags(&["b", "Not A Tag"])).unwrap_err();
+        assert_eq!(refused.kind(), io::ErrorKind::InvalidInput);
+        assert_eq!(scratch.text(&id), before);
+        assert!(!tags_file(&scratch).contains("\"b\""));
+        let missing = notes.set_tags("aaaaaaaaaaaa", &[]).unwrap_err();
+        assert_eq!(missing.kind(), io::ErrorKind::NotFound);
     }
 
     #[test]

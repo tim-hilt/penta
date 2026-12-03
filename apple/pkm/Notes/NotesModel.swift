@@ -125,12 +125,9 @@ final class NotesModel {
     /// Tells the views of the list of the saves of a typing burst, once it pauses.
     @ObservationIgnored private var listChange: Task<Void, Never>?
 
-    /// Gives the Note exactly `tags`: those it lacks are added in order, the others removed. Tags
-    /// the app didn't know become known to the core's Tags file.
+    /// Gives the Note exactly `tags`, in one write; an invalid Tag saves nothing.
     func setTags(_ tags: [String], of id: String) {
-        guard let current = note(id: id)?.tags else { return }
-        for tag in current where !tags.contains(tag) { _ = try? store.removeTag(id: id, tag: tag) }
-        for tag in tags where !current.contains(tag) { _ = try? store.addTag(id: id, tag: tag) }
+        _ = try? store.setTags(id: id, tags: tags)
         filesChanged()
     }
 

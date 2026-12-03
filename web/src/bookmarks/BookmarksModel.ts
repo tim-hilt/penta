@@ -284,15 +284,10 @@ export class BookmarksModel {
     this.changed();
   }
 
-  /** Gives the Bookmark exactly `tags`: those it lacks are added in order, the others removed. Tags unknown become known. */
+  /** Gives the Bookmark exactly `tags`, in one write; an invalid Tag saves nothing. */
   async setTags(id: string, tags: string[]): Promise<void> {
-    const current = this.bookmark(id)?.tags ?? [];
     await this.files.refreshTags();
-    for (const tag of current.filter((tag) => !tags.includes(tag))) {
-      this.store.removeTag(id, tag).free();
-    }
-    for (const tag of tags.filter((tag) => !current.includes(tag)))
-      this.store.addTag(id, tag).free();
+    this.store.setTags(id, tags).free();
     this.changed();
   }
 

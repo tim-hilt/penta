@@ -7,9 +7,9 @@ Spec: .scratch/cq-hotspots/spec.md
 
 **Blocked by:** 03
 
-**Status:** ready-for-agent
+**Status:** in-review
 
-- [ ] Store tests (test first) for each Context: removes, adds and keeps order in one write; no write when unchanged; an invalid Tag saves nothing
-- [ ] The web Notes model no longer documents a half-applied Tags change
-- [ ] `NotesModelTests`, `BookmarksModelTests`, `NotesModel.test.ts`, `BookmarksModel.test.ts` and the Notes and Bookmarks UI tests pass
-- [ ] `make check` passes
+- [x] Store tests (test first) for each Context: removes, adds and keeps order in one write; no write when unchanged; an invalid Tag saves nothing
+- [x] The web Notes model no longer documents a half-applied Tags change
+- [x] `NotesModelTests`, `BookmarksModelTests`, `NotesModel.test.ts`, `BookmarksModel.test.ts` and the Notes and Bookmarks UI tests pass
+- [x] `make check` passes

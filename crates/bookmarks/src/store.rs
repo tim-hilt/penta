@@ -354,6 +354,28 @@ impl Bookmarks {
         })
     }
 
+    /// Sets the Tags of the Bookmark `id` to exactly `tags`, in one write: kept
+    /// ones stay in place, new ones follow in the order given and join the
+    /// Tags file, the others are removed (and stay known). Setting what is
+    /// set already writes nothing. `InvalidInput` for any invalid Tag, saving
+    /// nothing; `NotFound` if there is no such Bookmark.
+    pub fn set_tags(&self, id: &str, tags: &[String]) -> io::Result<Bookmark> {
+        if !tag::all_valid(tags) {
+            return Err(io::ErrorKind::InvalidInput.into());
+        }
+        let mut added = Vec::new();
+        let bookmark = self.modify(id, |file| {
+            let saved = tags_of(file);
+            let set = tag::set_exactly(&saved, tags);
+            if set != saved {
+                added = set.iter().filter(|t| !saved.contains(t)).cloned().collect();
+                set_tags(file, set);
+            }
+        })?;
+        self.tags.put_on(added)?;
+        Ok(bookmark)
+    }
+
     /// Takes `tag` off every Bookmark, for the app's Delete a Tag, which also
     /// forgets the Tag itself. Repeating it after an interruption finishes the job.
     pub fn remove_tag_everywhere(&self, tag: &str) -> io::Result<()> {
@@ -1558,6 +1580,47 @@ mod tests {
             store.add_tag(&b.id, "Not A Tag").unwrap_err().kind(),
             io::ErrorKind::InvalidInput
         );
+    }
+
+    #[test]
+    fn setting_tags_removes_adds_and_keeps_order_in_one_write() {
+        let scratch = Scratch::new();
+        let store = scratch.store();
+        let b = plain(&store, "https://a.test/1");
+        for tag in ["a", "b", "c"] {
+            store.add_tag(&b.id, tag).unwrap();
+        }
+        let set = ["new/d", "c", "a"].map(String::from);
+        assert_eq!(
+            store.set_tags(&b.id, &set).unwrap().tags,
+            ["a", "c", "new/d"]
+        );
+        let text = fs::read_to_string(scratch.0.join(format!("{}.md", b.id))).unwrap();
+        assert!(text.contains("tags:\n  - a\n  - c\n  - new/d\n"));
+        assert!(tags_file(&scratch).contains("\"new/d\"") && tags_file(&scratch).contains("\"b\""));
+        assert!(store.set_tags(&b.id, &[]).unwrap().tags.is_empty());
+    }
+
+    #[test]
+    fn setting_the_tags_it_has_writes_nothing_and_an_invalid_one_saves_nothing() {
+        let scratch = Scratch::new();
+        let store = scratch.store();
+        let b = plain(&store, "https://a.test/1");
+        store.add_tag(&b.id, "a").unwrap();
+        let path = scratch.0.join(format!("{}.md", b.id));
+        let text = fs::read_to_string(&path).unwrap();
+        let now = text.lines().find(|l| l.starts_with("updated: ")).unwrap();
+        let old = text.replace(now, "updated: 2020-01-01T00:00:00Z");
+        fs::write(&path, &old).unwrap();
+        store.set_tags(&b.id, &["a".to_owned()]).unwrap();
+        assert_eq!(fs::read_to_string(&path).unwrap(), old);
+        let bad = ["b", "Not A Tag"].map(String::from);
+        let refused = store.set_tags(&b.id, &bad).unwrap_err();
+        assert_eq!(refused.kind(), io::ErrorKind::InvalidInput);
+        assert_eq!(fs::read_to_string(&path).unwrap(), old);
+        assert!(!tags_file(&scratch).contains("\"b\""));
+        let missing = store.set_tags("aaaaaaaaaaaa", &[]).unwrap_err();
+        assert_eq!(missing.kind(), io::ErrorKind::NotFound);
     }
 
     #[test]

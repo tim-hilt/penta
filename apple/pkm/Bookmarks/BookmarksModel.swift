@@ -205,12 +205,9 @@ final class BookmarksModel {
         reload()
     }
 
-    /// Gives the Bookmark exactly `tags`: those it lacks are added in order, the others removed. Tags
-    /// the app didn't know become known.
+    /// Gives the Bookmark exactly `tags`, in one write; an invalid Tag saves nothing.
     func setTags(_ tags: [String], of id: String) {
-        guard let current = try? store.read(id: id).tags else { return }
-        for tag in current where !tags.contains(tag) { _ = try? store.removeTag(id: id, tag: tag) }
-        for tag in tags where !current.contains(tag) { _ = try? store.addTag(id: id, tag: tag) }
+        _ = try? store.setTags(id: id, tags: tags)
         reload()
     }
 

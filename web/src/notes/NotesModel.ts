@@ -154,19 +154,13 @@ export class NotesModel {
     this.changed();
   }
 
-  /** Gives the Note exactly `tags`: those it lacks are added in order, the others removed. Tags unknown become known. */
+  /** Gives the Note exactly `tags`, in one write; an invalid Tag saves nothing. */
   async setTags(id: string, tags: string[]): Promise<void> {
-    const current = this.note(id)?.tags ?? [];
     await this.files.refreshTags();
     try {
-      for (const tag of current.filter((tag) => !tags.includes(tag))) {
-        this.store.removeTag(id, tag).free();
-      }
-      for (const tag of tags.filter((tag) => !current.includes(tag))) {
-        this.store.addTag(id, tag).free();
-      }
+      this.store.setTags(id, tags).free();
     } catch {
-      // The Note is gone, or a Tag is invalid: what was changed is kept.
+      // The Note is gone, or a Tag is invalid: nothing was changed.
     }
     this.changed();
   }

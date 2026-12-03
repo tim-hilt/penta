@@ -102,6 +102,12 @@ impl NoteStore {
         Ok(self.0.add_tag(&id, &tag)?)
     }
 
+    /// Sets the Note's Tags to exactly these, in one write; refuses an invalid
+    /// Tag, saving nothing. New Tags join the Tags file.
+    pub fn set_tags(&self, id: String, tags: Vec<String>) -> Result<Note, NotesError> {
+        Ok(self.0.set_tags(&id, &tags)?)
+    }
+
     /// Takes the Tag off every Note, for Delete a Tag.
     pub fn remove_tag_everywhere(&self, tag: String) -> Result<(), NotesError> {
         Ok(self.0.remove_tag_everywhere(&tag)?)

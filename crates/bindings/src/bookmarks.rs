@@ -318,6 +318,12 @@ impl BookmarkStore {
         Ok(self.0.remove_tag(&id, &tag)?)
     }
 
+    /// Sets the Bookmark's Tags to exactly these, in one write; refuses an
+    /// invalid Tag, saving nothing. New Tags join the Tags file.
+    pub fn set_tags(&self, id: String, tags: Vec<String>) -> Result<Bookmark, BookmarksError> {
+        Ok(self.0.set_tags(&id, &tags)?)
+    }
+
     /// Takes a Tag off every Bookmark, for Delete a Tag.
     pub fn remove_tag_everywhere(&self, tag: String) -> Result<(), BookmarksError> {
         Ok(self.0.remove_tag_everywhere(&tag)?)

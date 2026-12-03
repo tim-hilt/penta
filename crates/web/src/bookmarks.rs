@@ -503,6 +503,15 @@ impl BookmarkStore {
             .map_err(error)
     }
 
+    /// Sets the Bookmark's Tags to exactly these, in one write; refuses an
+    /// invalid Tag, saving nothing. New Tags join the Tags file.
+    #[wasm_bindgen(js_name = setTags)]
+    pub fn set_tags(&self, id: &str, tags: Vec<String>) -> Result<Bookmark, JsError> {
+        (self.bookmarks.set_tags(id, &tags))
+            .map(Into::into)
+            .map_err(error)
+    }
+
     /// Takes a Tag off every Bookmark, for Delete a Tag.
     #[wasm_bindgen(js_name = removeTagEverywhere)]
     pub fn remove_tag_everywhere(&self, tag: &str) -> Result<(), JsError> {
