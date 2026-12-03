@@ -6,14 +6,31 @@ extension TasksModel {
     /// The Tasks folder in the app's Documents, which Files and Finder show.
     static let documentsFolder = URL.documentsDirectory.appending(path: "Tasks", directoryHint: .isDirectory)
 
+    /// What a `-UITesting…` Tasks launch argument sets up. Setups of all given arguments combine.
+    /// A new scenario is one row in `launchSetups`.
+    private struct LaunchSetup {
+        // Every setup adds sample Tasks and the Filters All Tasks (shown), Active and Backlog.
+        /// Filters enough to fill the Filters list on an iPhone.
+        var moreFilters = false
+        /// The Filters list is shown, where a Device starts; otherwise a Filter is.
+        var showsFilters = false
+        /// "Projects", Grouped by `@home` and `@backlog` (which its Query leaves empty), is the Filter shown.
+        var groupedFilter = false
+        /// The sheet of "Buy milk" is open.
+        var opensSheet = false
+    }
+
+    private static let launchSetups: [String: LaunchSetup] = [
+        "-UITestingOpenTasks": LaunchSetup(),
+        "-UITestingOpenTaskSheet": LaunchSetup(opensSheet: true),
+        "-UITestingOpenFilters": LaunchSetup(moreFilters: true, showsFilters: true),
+        "-UITestingOpenFilter": LaunchSetup(moreFilters: true),
+        "-UITestingOpenGroupedFilter": LaunchSetup(groupedFilter: true),
+    ]
+
     /// The Tasks for this launch: the Tasks folder. For UI tests and screenshots
-    /// (`-UITesting…`) it is empty and temporary, with sample Tasks and the
-    /// Filters All Tasks (shown), Active and Backlog when
-    /// launched with `-UITestingOpenTasks`, the sheet of "Buy milk" open with
-    /// `-UITestingOpenTaskSheet`, and also a Filter, with the Filters list shown with
-    /// `-UITestingOpenFilters` and the Filter itself with `-UITestingOpenFilter`. With
-    /// `-UITestingOpenGroupedFilter` the Filter shown is "Projects", Grouped by `@home` and `@backlog`
-    /// (which its Query leaves empty).
+    /// (`-UITesting…`) it is empty and temporary, plus what the arguments in
+    /// `launchSetups` ask for.
     @MainActor
     static func forLaunch() -> TasksModel {
         let arguments = ProcessInfo.processInfo.arguments
@@ -21,68 +38,67 @@ extension TasksModel {
             return TasksModel(store: openOrTemporary(documentsFolder), defaults: .standard)
         }
         let store = openOrTemporary(temporaryFolder())
-        let opensSheet = arguments.contains("-UITestingOpenTaskSheet")
-        let opensFilters = arguments.contains("-UITestingOpenFilters")
-        let opensFilter = arguments.contains("-UITestingOpenFilter")
-        let opensGrouped = arguments.contains("-UITestingOpenGroupedFilter")
-        if opensSheet || opensFilters || opensFilter || opensGrouped || arguments.contains("-UITestingOpenTasks") {
-            for (title, query) in [("All Tasks", "*"), ("Active", "!@backlog"), ("Backlog", "@backlog")] {
-                _ = try? store.createFilter(title: title, query: query, groupBy: "")
-            }
-            let samples = [
-                (
-                    "Buy milk",
-                    """
-                    Two litres of oat milk, and a loaf of bread if the bakery is still open.
-
-                    ## Shops
-                    - The **corner** [bakery](https://example.com), for *bread*
-                    - `Aldi` for the milk
-                    1. Bakery
-                    1. Aldi
-                    > Closes at six
-                    ```
-                    list = ["milk", "bread"]
-                    ```
-                    """, UInt8(1), ["home", "shopping"]
-                ),
-                ("Book the dentist", "", 2, ["health"]),
-                ("Reply to Anna's email", "About the trip", 3, []),
-            ]
-            for (title, var description, priority, tags) in samples {
-                if title == "Buy milk", let reference = (try? store.addImage(bytes: sampleImage())) {
-                    description += "\n![](\(reference))\nThe shopping list"
-                }
-                if let task = try? store.create(title: title, priority: 4, tags: []) {
-                    _ = try? store.edit(
-                        id: task.id, title: title, description: description, priority: priority, tags: tags)
-                    if title == "Buy milk" {
-                        _ = try? store.createSubtask(parent: task.id, title: "Find the oat milk", priority: 4, tags: [])
-                    }
-                }
-            }
-            _ = try? store.create(title: "Learn Rust", priority: 4, tags: ["backlog"])
-            _ = try? store.create(title: "Try *italic*, **bold** and `code`", priority: 4, tags: ["backlog"])
-            if opensFilters || opensFilter {
-                // Filters enough to fill the Filters list on an iPhone.
-                for (title, query) in [
-                    ("Home and health", "@home | @health"), ("Shopping", "@shopping"), ("Work", "@work"),
-                    ("Errands", "@errands"), ("Someday", "@someday"),
-                ] {
-                    _ = try? store.createFilter(title: title, query: query, groupBy: "")
-                }
-            }
-        }
+        let setups = arguments.compactMap { launchSetups[$0] }
+        if !setups.isEmpty { addSamples(to: store, moreFilters: setups.contains { $0.moreFilters }) }
         var grouped: Filter?
-        if opensGrouped {
+        if setups.contains(where: { $0.groupedFilter }) {
             grouped = try? store.createFilter(title: "Projects", query: "!@backlog", groupBy: "@home @backlog")
         }
         let model = TasksModel(store: store)
-        // The Filters list is where a Device starts; the samples open on All Tasks.
-        if !opensFilters, let first = model.filters.first { model.list = .filter(first.id) }
+        if !setups.contains(where: { $0.showsFilters }), let first = model.filters.first {
+            model.list = .filter(first.id)
+        }
         if let grouped { model.list = .filter(grouped.id) }
-        if opensSheet, let task = model.tasks.first { model.startEditing(task) }
+        if setups.contains(where: { $0.opensSheet }), let task = model.tasks.first { model.startEditing(task) }
         return model
+    }
+
+    private static func addSamples(to store: TaskStore, moreFilters: Bool) {
+        for (title, query) in [("All Tasks", "*"), ("Active", "!@backlog"), ("Backlog", "@backlog")] {
+            _ = try? store.createFilter(title: title, query: query, groupBy: "")
+        }
+        let samples = [
+            (
+                "Buy milk",
+                """
+                Two litres of oat milk, and a loaf of bread if the bakery is still open.
+
+                ## Shops
+                - The **corner** [bakery](https://example.com), for *bread*
+                - `Aldi` for the milk
+                1. Bakery
+                1. Aldi
+                > Closes at six
+                ```
+                list = ["milk", "bread"]
+                ```
+                """, UInt8(1), ["home", "shopping"]
+            ),
+            ("Book the dentist", "", 2, ["health"]),
+            ("Reply to Anna's email", "About the trip", 3, []),
+        ]
+        for (title, var description, priority, tags) in samples {
+            if title == "Buy milk", let reference = (try? store.addImage(bytes: sampleImage())) {
+                description += "\n![](\(reference))\nThe shopping list"
+            }
+            if let task = try? store.create(title: title, priority: 4, tags: []) {
+                _ = try? store.edit(
+                    id: task.id, title: title, description: description, priority: priority, tags: tags)
+                if title == "Buy milk" {
+                    _ = try? store.createSubtask(parent: task.id, title: "Find the oat milk", priority: 4, tags: [])
+                }
+            }
+        }
+        _ = try? store.create(title: "Learn Rust", priority: 4, tags: ["backlog"])
+        _ = try? store.create(title: "Try *italic*, **bold** and `code`", priority: 4, tags: ["backlog"])
+        if moreFilters {
+            for (title, query) in [
+                ("Home and health", "@home | @health"), ("Shopping", "@shopping"), ("Work", "@work"),
+                ("Errands", "@errands"), ("Someday", "@someday"),
+            ] {
+                _ = try? store.createFilter(title: title, query: query, groupBy: "")
+            }
+        }
     }
 
     /// A PNG of a gradient, for a sample Description's Image.

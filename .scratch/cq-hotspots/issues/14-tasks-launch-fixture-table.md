@@ -7,8 +7,8 @@ Spec: .scratch/cq-hotspots/spec.md
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** in-review
 
-- [ ] Every `-UITesting…` Tasks argument used today opens the same state as before
-- [ ] `TasksUITests` pass; `make screenshot SCREEN=tasks` and `SCREEN=task` look as before
-- [ ] `make check` passes
+- [x] Every `-UITesting…` Tasks argument used today opens the same state as before
+- [x] `TasksUITests` pass; `make screenshot SCREEN=tasks` and `SCREEN=task` look as before
+- [x] `make check` passes
