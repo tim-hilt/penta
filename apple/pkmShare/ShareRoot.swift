@@ -76,29 +76,34 @@ struct ShareTagsField: View {
 
     private var canCreate: Bool { isValidTag(tag: query) && !names.contains(query) }
 
+    private var createButton: some View {
+        Button("Create Tag '\(query)'") {
+            tags.append(query)
+            query = ""
+        }
+    }
+
+    private func row(_ tag: String) -> some View {
+        let isSelected = tags.contains(tag)
+        return Button {
+            if let index = tags.firstIndex(of: tag) { tags.remove(at: index) } else { tags.append(tag) }
+        } label: {
+            HStack {
+                Text(tag)
+                Spacer()
+                Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+            }
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+    }
+
     private var picker: some View {
         NavigationStack {
             List {
-                if canCreate {
-                    Button("Create Tag '\(query)'") {
-                        tags.append(query)
-                        query = ""
-                    }
-                }
-                ForEach(names, id: \.self) { tag in
-                    Button {
-                        if let index = tags.firstIndex(of: tag) { tags.remove(at: index) } else { tags.append(tag) }
-                    } label: {
-                        HStack {
-                            Text(tag)
-                            Spacer()
-                            Image(systemName: tags.contains(tag) ? "checkmark.circle.fill" : "circle")
-                        }
-                        .contentShape(.rect)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityAddTraits(tags.contains(tag) ? .isSelected : [])
-                }
+                if canCreate { createButton }
+                ForEach(names, id: \.self) { row($0) }
             }
             .navigationTitle("Tags")
             #if os(iOS)

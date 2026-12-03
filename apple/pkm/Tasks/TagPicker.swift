@@ -46,6 +46,33 @@ struct TagPicker: View {
         if let index = selected.firstIndex(of: tag) { selected.remove(at: index) } else { selected.append(tag) }
     }
 
+    private var createButton: some View {
+        Button("Create Tag '\(query)'") {
+            if case .one(let toggle) = picking { return toggle(query) }
+            created.append(query)
+            selected.append(query)
+            query = ""
+        }
+    }
+
+    private func row(_ tag: String) -> some View {
+        let isSelected = selected.contains(tag)
+        return Button {
+            toggle(tag)
+        } label: {
+            HStack {
+                Text(tag).foregroundStyle(model.tagEntry(tag).style(default: .primary))
+                Spacer()
+                Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                    .foregroundStyle(isSelected ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+            }
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .themedRows()
+    }
+
     var body: some View {
         NavigationStack {
             List {
@@ -54,31 +81,8 @@ struct TagPicker: View {
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
-                if canCreate {
-                    Button("Create Tag '\(query)'") {
-                        if case .one(let toggle) = picking { return toggle(query) }
-                        created.append(query)
-                        selected.append(query)
-                        query = ""
-                    }
-                }
-                ForEach(names, id: \.self) { tag in
-                    Button {
-                        toggle(tag)
-                    } label: {
-                        HStack {
-                            Text(tag).foregroundStyle(model.tagEntry(tag).style(default: .primary))
-                            Spacer()
-                            Image(systemName: selected.contains(tag) ? "checkmark.circle.fill" : "circle")
-                                .foregroundStyle(
-                                    selected.contains(tag) ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
-                        }
-                        .contentShape(.rect)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityAddTraits(selected.contains(tag) ? .isSelected : [])
-                    .themedRows()
-                }
+                if canCreate { createButton }
+                ForEach(names, id: \.self) { row($0) }
             }
             .navigationTitle("Tags")
             #if os(iOS)

@@ -7,8 +7,8 @@ Spec: .scratch/cq-hotspots/spec.md
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** in-review
 
-- [ ] `cq functions --by nesting` no longer lists either above 4
-- [ ] The Tag Picker tests and the Tasks and Bookmarks UI tests pass
-- [ ] `make check` passes
+- [x] `cq functions --by nesting` no longer lists either above 4
+- [x] The Tag Picker tests and the Tasks and Bookmarks UI tests pass
+- [x] `make check` passes
