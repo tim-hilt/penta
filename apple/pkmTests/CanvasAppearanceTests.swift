@@ -13,7 +13,6 @@ import Testing
         canvas.editor = editor
 
         #expect(editor.darkMode())
-        #expect(renderer.isDark)
         #expect(renderer.paperColor == 0x1212_12ff, "white as excalidraw.com's dark theme shows it")
     }
 

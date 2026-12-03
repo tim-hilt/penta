@@ -1085,7 +1085,7 @@ mod tests {
         let geometry = editor.geometry();
 
         assert_eq!(geometry.image_count(), 1);
-        assert_eq!(geometry.image_stride(), 76);
+        assert_eq!(geometry.image_stride(), 84);
         assert_eq!(geometry.file_id_byte_count(), 2);
         // SAFETY: the addresses come from `geometry`, which is alive and
         // whose buffers hold at least the counts reported above.

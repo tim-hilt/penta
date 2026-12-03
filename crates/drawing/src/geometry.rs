@@ -35,6 +35,10 @@
 //! * [`Geometry::file_ids`]: the file ids of all images back to back, as
 //!   UTF-8. The bytes of the file itself come from the editor, by id.
 //!
+//! The placeholder an image shows while the client has no pixels for its file
+//! is described by [`PartKind::Placeholder`] parts in the same buffers, in the
+//! image's own frame, see [`Image::placeholder_start`].
+//!
 //! Records are `#[repr(C)]` with only 4-byte fields, so clients can mirror
 //! them without padding surprises. Numbers are in the host's byte order.
 
@@ -48,6 +52,11 @@ pub enum PartKind {
     /// subpath ends with an implicit line back to its [`Verb::Move`]. Which
     /// points count as enclosed is decided by the part's [`FillRule`].
     Fill = 1,
+    /// A fill like [`PartKind::Fill`] (non-zero rule) that belongs to an
+    /// [`Image`]: its placeholder. Its path is in the image's own frame and it
+    /// is not drawn in z-order with the other parts: clients skip it there and
+    /// draw it, transformed like the image, in place of the image's pixels.
+    Placeholder = 2,
 }
 
 /// Which points of the plane a [`PartKind::Fill`] covers when its path
@@ -309,6 +318,21 @@ pub struct Image {
     /// Radius in Scene units of the box's rounded corners; `0` for sharp ones.
     /// The picture is cut off outside the rounded box.
     pub corner_radius: f32,
+    /// Index of the image's first [`PartKind::Placeholder`] part in
+    /// [`Geometry::parts`]; its `placeholder_count` parts follow each other.
+    /// Their paths are in the box's own frame (origin at its top left corner,
+    /// unturned, unmirrored): a client draws them with the same turn and
+    /// mirroring as the image, in place of its pixels, while it has none.
+    /// Colours are display colours (ADR-0010). In order the parts are:
+    ///
+    /// * the box, in the background colour (always);
+    /// * the picture icon, then the two parts of the crossed-out icon (only
+    ///   if the box has room for an icon).
+    ///
+    /// A client shows the crossed-out icon if the `status` is
+    /// [`ImageStatus::Error`] or it can't decode the file, else the picture.
+    pub placeholder_start: u32,
+    pub placeholder_count: u32,
 }
 
 /// Flipped in the version of an Element drawn faded, so that it can never be
@@ -480,6 +504,7 @@ impl Geometry {
         self.images.extend(other.images.iter().map(|image| Image {
             part_index: image.part_index + parts,
             file_id_start: image.file_id_start + file_ids,
+            placeholder_start: image.placeholder_start + parts,
             ..*image
         }));
         self.file_ids.push_str(&other.file_ids);
@@ -608,15 +633,39 @@ impl Geometry {
 
     /// Appends an image of file `file_id` (empty if it has none), drawn
     /// after the parts added so far. The record's `part_index`,
-    /// `file_id_start` and `file_id_len` are filled in here; pass `0`.
+    /// `file_id_start`, `file_id_len` and the placeholder fields are filled
+    /// in here; pass `0`. Its placeholder parts follow with
+    /// [`Geometry::placeholder_fill`].
     pub fn image(&mut self, file_id: &str, image: Image) {
         self.images.push(Image {
             part_index: index(self.parts.len()),
             file_id_start: index(self.file_ids.len()),
             file_id_len: index(file_id.len()),
+            placeholder_start: index(self.parts.len()),
+            placeholder_count: 0,
             ..image
         });
         self.file_ids.push_str(file_id);
+    }
+
+    /// Appends an empty [`PartKind::Placeholder`] part in `color` to the
+    /// image added last, with its element, version and opacity, and returns
+    /// the writer that fills it with ops.
+    pub(crate) fn placeholder_fill(&mut self, color: u32) -> PartWriter<'_> {
+        let (element, version, opacity) = {
+            let image = self
+                .images
+                .last_mut()
+                .expect("an image to give a placeholder");
+            image.placeholder_count += 1;
+            (image.element, image.version, image.opacity)
+        };
+        self.begin(Part {
+            kind: PartKind::Placeholder as u32,
+            color,
+            opacity,
+            ..self.empty_part(element, version)
+        })
     }
 
     pub fn images(&self) -> &[Image] {

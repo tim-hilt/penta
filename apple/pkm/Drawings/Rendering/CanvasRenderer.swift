@@ -88,17 +88,6 @@ final class CanvasRenderer: NSObject, MTKViewDelegate {
         didSet { if paperColor != oldValue { onNeedsDisplay?() } }
     }
 
-    /// Whether the Canvas is dark: image placeholders have their dark colours
-    /// then. The Scene's own colours come from the core already transformed.
-    var isDark = false {
-        didSet {
-            guard isDark != oldValue else { return }
-            cache.removeAll()
-            drawsAreStale = true
-            onNeedsDisplay?()
-        }
-    }
-
     private let queue: any MTLCommandQueue
     private let pipeline: any MTLRenderPipelineState
     /// The fill shaders: into the stencil buffer only, and onto the colour target.
@@ -629,20 +618,23 @@ final class CanvasRenderer: NSObject, MTKViewDelegate {
         if !id.isEmpty, let texture = textures.texture(forFile: id, from: files) {
             return [.image(ImageDraw(texture: texture, uniforms: ImageUniforms(image)))]
         }
+        // The box, then the picture icon or, for a file that failed, the crossed-out one.
         let failed = image.imageStatus == .error || textures.isUndecodable(id)
-        return ImagePlaceholder.fills(width: image.width, height: image.height, failed: failed, dark: isDark).compactMap
-        { fill in
-            // The placeholder is made in the box's frame; the image's
-            // placement takes it into the Scene.
-            var coords = fill.path.coords
+        let box = Int(image.placeholderStart)
+        let icon = image.placeholderCount > 1 ? (failed ? [box + 2, box + 3] : [box + 1]) : []
+        return ([box] + icon).compactMap { index in
+            let part = buffers.parts[index]
+            // The placeholder is in the box's frame; the image's placement
+            // takes it into the Scene.
+            var coords = Array(buffers.operands(of: part))
             for index in stride(from: 0, to: coords.count, by: 2) {
                 let point = image.scenePoint(SIMD2(coords[index], coords[index + 1]))
                 (coords[index], coords[index + 1]) = (point.x, point.y)
             }
-            guard let mesh = FillMesh.mesh(verbs: fill.path.verbs, coords: coords, tolerance: tolerance)
+            guard
+                let mesh = FillMesh.mesh(verbs: Array(buffers.verbs(of: part)), coords: coords, tolerance: tolerance)
             else { return nil }
-            return fillDraw(mesh, color: premultipliedColor(fill.color, opacity: image.opacity), rule: .nonZero)
-                .map(Draw.fill)
+            return fillDraw(mesh, color: premultipliedColor(of: part), rule: .nonZero).map(Draw.fill)
         }
     }
 

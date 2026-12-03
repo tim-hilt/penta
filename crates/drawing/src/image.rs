@@ -2,15 +2,18 @@
 //! pinned commit), as geometry: which file, where, cropped how.
 //!
 //! The core only describes the image. Decoding the file is the client's job
-//! (ADR-0003, ADR-0008), and so is the placeholder it shows while it has no
-//! pixels for the file.
+//! (ADR-0003, ADR-0008). The placeholder it shows while it has no pixels for
+//! the file is described here too, as paths (`placeholder`); whether pixels
+//! exist stays the client's knowledge.
 
 use crate::geometry::{Geometry, Image};
+use crate::placeholder;
 use crate::scene::Element;
 use crate::shape::corner_radius;
 
 /// Adds the image `element` to `geometry`.
-pub(crate) fn draw(element: &Element, geometry: &mut Geometry) {
+/// Its placeholder is in the dark colours if `dark`.
+pub(crate) fn draw(element: &Element, dark: bool, geometry: &mut Geometry) {
     let (scale_x, scale_y) = element.image_scale();
     let (u0, v0, u1, v1) = element.image_crop().unwrap_or((0.0, 0.0, 1.0, 1.0));
     let (width, height) = (element.width(), element.height());
@@ -40,8 +43,11 @@ pub(crate) fn draw(element: &Element, geometry: &mut Geometry) {
             u1: u1 as f32,
             v1: v1 as f32,
             corner_radius: corner_radius as f32,
+            placeholder_start: 0,
+            placeholder_count: 0,
         },
     );
+    placeholder::draw(geometry, width as f32, height as f32, dark);
 }
 
 #[cfg(test)]
@@ -52,7 +58,7 @@ mod tests {
 
     use crate::test_support as common;
 
-    use crate::{Editor, Geometry, Image, ImageStatus, PartKind};
+    use crate::{Editor, Geometry, Image, ImageStatus, Part, PartKind, Verb};
     use common::editor_with_element;
     use pkm_base::json::parse;
 
@@ -64,13 +70,24 @@ mod tests {
         geometry.images()[0]
     }
 
+    /// The parts drawn in z-order: all but the placeholders.
+    fn z_order_parts(geometry: &Geometry) -> Vec<Part> {
+        let all = geometry.parts().iter();
+        all.filter(|p| p.kind != PartKind::Placeholder as u32)
+            .copied()
+            .collect()
+    }
+
     // --- What is drawn ----------------------------------------------------------
 
     #[test]
     fn an_image_is_described_by_file_and_placement_not_by_paths() {
         let geometry = editor_with_element(PHOTO).geometry();
 
-        assert!(geometry.parts().is_empty(), "no box around an image");
+        assert!(
+            z_order_parts(&geometry).is_empty(),
+            "no box around an image"
+        );
         let image = only_image(&geometry);
         assert_eq!(geometry.image_file_id(&image), "f1");
         assert_eq!(image.status, ImageStatus::Saved as u32);
@@ -213,25 +230,191 @@ mod tests {
         let geometry = editor.geometry();
 
         let image = only_image(&geometry);
-        let before = geometry.parts()[..image.part_index as usize].iter();
-        let after = geometry.parts()[image.part_index as usize..].iter();
-        assert!(before.len() > 0 && after.len() > 0);
+        let at = image.part_index as usize;
+        let before = &geometry.parts()[..at];
+        let after: Vec<Part> = z_order_parts(&geometry)[at..].to_vec();
+        assert!(!before.is_empty() && !after.is_empty());
         assert!(
             before
-                .chain(after)
+                .iter()
+                .chain(&after)
                 .all(|p| p.kind == PartKind::Stroke as u32)
         );
-        assert!(
-            geometry.parts()[..image.part_index as usize]
-                .iter()
-                .all(|p| p.element == 0)
-        );
-        assert!(
-            geometry.parts()[image.part_index as usize..]
-                .iter()
-                .all(|p| p.element == 2)
-        );
+        assert!(before.iter().all(|p| p.element == 0));
+        assert!(after.iter().all(|p| p.element == 2));
         assert_eq!(image.element, 1);
+    }
+
+    // --- Placeholder -------------------------------------------------------------
+
+    /// The placeholder parts of the only image, with their points.
+    fn placeholder(editor: &Editor) -> Vec<(Part, Vec<(f32, f32)>)> {
+        let geometry = editor.geometry();
+        let image = only_image(&geometry);
+        let (start, count) = (
+            image.placeholder_start as usize,
+            image.placeholder_count as usize,
+        );
+        geometry.parts()[start..start + count]
+            .iter()
+            .map(|part| {
+                assert_eq!(part.kind, PartKind::Placeholder as u32);
+                assert_eq!((part.element, part.version), (image.element, image.version));
+                let at = part.coord_start as usize;
+                let verbs =
+                    &geometry.verbs()[part.verb_start as usize..][..part.verb_count as usize];
+                let n: usize = verbs
+                    .iter()
+                    .map(|&v| Verb::from_byte(v).unwrap().coord_count())
+                    .sum();
+                let points = geometry.coords()[at..at + n]
+                    .chunks(2)
+                    .map(|c| (c[0], c[1]))
+                    .collect();
+                (*part, points)
+            })
+            .collect()
+    }
+
+    fn photo_of_size(width: u32, height: u32, extra: &str) -> Editor {
+        editor_with_element(&format!(
+            r#""id":"i","type":"image","width":{width},"height":{height},"fileId":"f1"{extra}"#
+        ))
+    }
+
+    /// Smallest and largest of `points` along an axis, as `(min, max)`.
+    fn extent(points: &[(f32, f32)], axis: impl Fn(&(f32, f32)) -> f32) -> (f32, f32) {
+        let values: Vec<f32> = points.iter().map(axis).collect();
+        (
+            values.iter().copied().fold(f32::MAX, f32::min),
+            values.iter().copied().fold(f32::MIN, f32::max),
+        )
+    }
+
+    #[test]
+    fn the_placeholder_is_a_grey_box_in_the_images_own_frame_with_the_images_opacity() {
+        let parts = placeholder(&photo_of_size(
+            100,
+            60,
+            r#","x":40,"y":9,"angle":1,"opacity":50"#,
+        ));
+
+        let (box_part, box_points) = &parts[0];
+        assert_eq!(box_part.color, 0xe7e7_e7ff);
+        assert_eq!(box_part.opacity, 0.5);
+        assert_eq!(box_part.fill_rule, 0);
+        assert_eq!(
+            box_points,
+            &[(0.0, 0.0), (100.0, 0.0), (100.0, 60.0), (0.0, 60.0)]
+        );
+    }
+
+    #[test]
+    fn the_icons_follow_the_box_in_grey_a_picture_then_the_crossed_out_one() {
+        let parts = placeholder(&photo_of_size(100, 60, ""));
+
+        assert_eq!(parts.len(), 1 + 1 + 2);
+        assert!(parts[1..].iter().all(|(p, _)| p.color == 0x8888_88ff));
+    }
+
+    #[test]
+    fn the_picture_icon_is_centred_with_40_percent_of_the_shorter_side() {
+        let parts = placeholder(&photo_of_size(200, 100, ""));
+
+        // The artwork spans its 512 box, less 64 above and below: 40 wide, 35 tall.
+        let (x0, x1) = extent(&parts[1].1, |p| p.0);
+        let (y0, y1) = extent(&parts[1].1, |p| p.1);
+        assert!(
+            (x0 - 80.0).abs() < 1e-3 && (x1 - 120.0).abs() < 1e-3,
+            "{x0} {x1}"
+        );
+        assert!((y0 - (30.0 + 64.0 / 512.0 * 40.0)).abs() < 1e-3, "{y0}");
+        assert!((y1 - (70.0 - 64.0 / 512.0 * 40.0)).abs() < 1e-3, "{y1}");
+    }
+
+    #[test]
+    fn the_icon_is_never_larger_than_100_scene_units() {
+        let parts = placeholder(&photo_of_size(1000, 1000, ""));
+
+        let (x0, x1) = extent(&parts[1].1, |p| p.0);
+        assert!((x1 - x0 - 100.0).abs() < 1e-3, "{}", x1 - x0);
+    }
+
+    #[test]
+    fn the_crossed_out_icon_is_a_picture_and_a_ban_sign_inside_the_same_square() {
+        let parts = placeholder(&photo_of_size(200, 100, r#","status":"error""#));
+
+        // 40 wide at (80, 30): the 668 unit artwork's picture ends at 124.825 + 512 * 0.81709.
+        let square = |points: &[(f32, f32)]| {
+            let (x0, x1) = extent(points, |p| p.0);
+            let (y0, y1) = extent(points, |p| p.1);
+            (x0, y0, x1, y1)
+        };
+        let scale = 40.0 / 668.0;
+        let picture = square(&parts[2].1);
+        assert!(
+            (picture.0 - (80.0 + 124.825 * scale)).abs() < 1e-3,
+            "{picture:?}"
+        );
+        assert!(
+            (picture.2 - (80.0 + (124.825 + 512.0 * 0.81709) * scale)).abs() < 1e-2,
+            "{picture:?}"
+        );
+        let ban = square(&parts[3].1);
+        assert!(
+            (ban.0 - (80.0 + (506.822 + 8.0 * 0.30366) * scale)).abs() < 1e-3,
+            "{ban:?}"
+        );
+        assert!(
+            (ban.3 - (30.0 + (60.065 + 504.0 * 0.30366) * scale)).abs() < 1e-3,
+            "{ban:?}"
+        );
+    }
+
+    #[test]
+    fn an_empty_box_has_no_icon() {
+        for (width, height) in [(100, 0), (0, 100)] {
+            let parts = placeholder(&photo_of_size(width, height, ""));
+            assert_eq!(parts.len(), 1, "{width}x{height}");
+        }
+    }
+
+    #[test]
+    fn the_placeholder_is_in_excalidraws_dark_greys_in_dark_mode() {
+        let mut editor = photo_of_size(100, 60, "");
+        editor.set_dark_mode(true);
+
+        let parts = placeholder(&editor);
+
+        assert_eq!(parts[0].0.color, 0x2e2e_2eff);
+        assert_eq!(parts[1].0.color, 0x8888_88ff);
+    }
+
+    #[test]
+    fn placeholder_parts_stay_with_their_image_among_other_elements() {
+        let mut editor = Editor::new();
+        editor
+            .load(
+                br#"{"type":"excalidraw","version":2,"elements":[
+            {"id":"i","type":"image","width":10,"height":10,"fileId":"f1"},
+            {"id":"j","type":"image","width":10,"height":10,"fileId":"f2"}]}"#,
+            )
+            .unwrap();
+        let geometry = editor.geometry();
+
+        let [first, second] = geometry.images() else {
+            panic!("two images")
+        };
+        assert_eq!(first.placeholder_start, 0);
+        assert_eq!(second.placeholder_start, first.placeholder_count);
+        let owner = |image: &Image| {
+            geometry.parts()[image.placeholder_start as usize..][..image.placeholder_count as usize]
+                .iter()
+                .map(|p| p.element)
+                .collect::<Vec<_>>()
+        };
+        assert!(owner(first).iter().all(|&e| e == first.element));
+        assert!(owner(second).iter().all(|&e| e == second.element));
     }
 
     // --- Files ------------------------------------------------------------------

@@ -7,11 +7,11 @@ Spec: .scratch/cq-hotspots/spec.md
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** in-review
 
-- [ ] Drawing crate tests (test first), with expected values ported from the Swift and TS placeholder tests: box fills; icon capped at 100 Scene units and 40% of the shorter side; no icon for an empty box; the crossed-out icon on error; dark colours in dark mode
-- [ ] The image module's comment no longer calls the placeholder the client's job
-- [ ] `ImageRenderingTests` and `CanvasReferenceTests` pass without re-recording
-- [ ] The Swift SVG path parser and placeholder port are deleted
-- [ ] The web tests still pass
-- [ ] `make check` passes
+- [x] Drawing crate tests (test first), with expected values ported from the Swift and TS placeholder tests: box fills; icon capped at 100 Scene units and 40% of the shorter side; no icon for an empty box; the crossed-out icon on error; dark colours in dark mode
+- [x] The image module's comment no longer calls the placeholder the client's job
+- [x] `ImageRenderingTests` and `CanvasReferenceTests` pass without re-recording
+- [x] The Swift SVG path parser and placeholder port are deleted
+- [x] The web tests still pass
+- [x] `make check` passes

@@ -55,7 +55,6 @@ final class CanvasMetalView: MTKView {
     private func showScene() {
         guard let editor else { return }
         editor.setDarkMode(on: isDark)
-        renderer?.isDark = isDark
         renderer?.setGeometry(editor.geometry())
         renderer?.paperColor = editor.canvasColor()
     }

@@ -141,12 +141,13 @@ import Testing
         let scene = scene(TestScenes.image("i", 50, 50, (100, 100), file: "gone"))
         let renderer = try OffscreenRender.makeRenderer()
         renderer.files = scene.editor
-        renderer.isDark = true
-        renderer.setGeometry(scene.geometry)
+        scene.editor.setDarkMode(on: true)
+        renderer.setGeometry(scene.editor.geometry())
         let frame = OffscreenRender.draw(with: renderer, size: 200)
 
         #expect(frame.rgb(52, 52) == [0x2e, 0x2e, 0x2e])
-        renderer.isDark = false
+        scene.editor.setDarkMode(on: false)
+        renderer.setGeometry(scene.editor.geometry())
         #expect(OffscreenRender.draw(with: renderer, size: 200).rgb(52, 52) == placeholderGrey, "and back")
     }
 

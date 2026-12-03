@@ -1,3 +1,5 @@
+import Foundation
+
 /// Swift view of the core's geometry output (ADR-0007). The format is
 /// documented in the core's `geometry` module; this file mirrors it.
 
@@ -9,6 +11,9 @@ struct GeometryPart {
     /// The area enclosed by the path, whose subpaths are implicitly closed;
     /// `fillRule` says what counts as enclosed.
     static let fillKind: UInt32 = 1
+    /// A fill (non-zero rule) in an image's own frame: part of its
+    /// placeholder, which `elementsInZOrder` skips. See `GeometryImage`.
+    static let placeholderKind: UInt32 = 2
 
     /// Core-assigned Element handle; with `version` the cache key.
     var element: UInt32
@@ -122,6 +127,13 @@ struct GeometryImage {
     var v1: Float
     /// Radius of the box's rounded corners in Scene units; 0 for sharp ones.
     var cornerRadius: Float
+    /// The image's placeholder: `placeholderCount` parts from `placeholderStart`
+    /// in `GeometryBuffers.parts`, with `GeometryPart.placeholderKind`, in the
+    /// box's own frame (see `scenePoint`) and display colours. The first is
+    /// the box; if there are more, it has room for an icon and they are the
+    /// picture icon, then the two parts of the crossed-out icon.
+    var placeholderStart: UInt32
+    var placeholderCount: UInt32
 
     var imageStatus: GeometryImageStatus { GeometryImageStatus(rawValue: status) ?? .pending }
 }
@@ -200,6 +212,24 @@ struct GeometryBuffers {
     func coords(of part: GeometryPart) -> UnsafeBufferPointer<Float> {
         UnsafeBufferPointer(rebasing: coords[Int(part.coordStart)...])
     }
+
+    /// The operands of `part` alone.
+    func operands(of part: GeometryPart) -> ArraySlice<Float> {
+        let count = verbs(of: part).reduce(0) { $0 + (GeometryVerb(rawValue: $1) == .cubic ? 6 : 2) }
+        return ArraySlice(coords[Int(part.coordStart)..<Int(part.coordStart) + count])
+    }
+}
+
+extension GeometryImage {
+    /// Where the point `local` of the image's box (origin at its top-left
+    /// corner) lies in the Scene: mirrored and turned about the box's centre
+    /// as the record says.
+    func scenePoint(_ local: SIMD2<Float>) -> SIMD2<Float> {
+        let centre = SIMD2(width, height) / 2
+        let offset = (local - centre) * SIMD2(scaleX, scaleY)
+        let (sin, cos) = (sinf(angle), cosf(angle))
+        return SIMD2(x, y) + centre + SIMD2(offset.x * cos - offset.y * sin, offset.x * sin + offset.y * cos)
+    }
 }
 
 /// What one Element contributes to the geometry. An Element is drawn by a
@@ -223,30 +253,39 @@ extension GeometryBuffers {
     /// Every Element's share of the buffers, in z-order (bottom first).
     func elementsInZOrder() -> some Sequence<ElementGeometry> {
         sequence(state: (part: 0, line: 0, image: 0)) { next -> ElementGeometry? in
-            let (part, line, image) = next
-            // Lines and images come before the part their `partIndex` names.
-            // Lines and images due at the same part belong to Elements
-            // without parts between them; the lower handle is lower in z-order.
-            let lineDue = line < textLines.count && Int(textLines[line].partIndex) <= part
-            let imageDue = image < images.count && Int(images[image].partIndex) <= part
-            if imageDue && (!lineDue || images[image].element < textLines[line].element) {
-                next.image += 1
-                let current = images[image]
-                return ElementGeometry(element: current.element, version: current.version, content: .image(image))
+            while true {
+                let (part, line, image) = next
+                // Lines and images come before the part their `partIndex` names.
+                // Lines and images due at the same part belong to Elements
+                // without parts between them; the lower handle is lower in z-order.
+                let lineDue = line < textLines.count && Int(textLines[line].partIndex) <= part
+                let imageDue = image < images.count && Int(images[image].partIndex) <= part
+                if imageDue && (!lineDue || images[image].element < textLines[line].element) {
+                    next.image += 1
+                    let current = images[image]
+                    return ElementGeometry(element: current.element, version: current.version, content: .image(image))
+                }
+                if lineDue {
+                    let first = textLines[line]
+                    var end = line + 1
+                    while end < textLines.count, textLines[end].element == first.element { end += 1 }
+                    next.line = end
+                    return ElementGeometry(
+                        element: first.element, version: first.version, content: .textLines(line..<end))
+                }
+                guard part < parts.count else { return nil }
+                let first = parts[part]
+                // The placeholder parts of an image come by its record: skip them,
+                // then look again, as lines and images may be due past them.
+                if first.kind == GeometryPart.placeholderKind {
+                    next.part += 1
+                    continue
+                }
+                var end = part + 1
+                while end < parts.count, parts[end].element == first.element { end += 1 }
+                next.part = end
+                return ElementGeometry(element: first.element, version: first.version, content: .parts(part..<end))
             }
-            if lineDue {
-                let first = textLines[line]
-                var end = line + 1
-                while end < textLines.count, textLines[end].element == first.element { end += 1 }
-                next.line = end
-                return ElementGeometry(element: first.element, version: first.version, content: .textLines(line..<end))
-            }
-            guard part < parts.count else { return nil }
-            let first = parts[part]
-            var end = part + 1
-            while end < parts.count, parts[end].element == first.element { end += 1 }
-            next.part = end
-            return ElementGeometry(element: first.element, version: first.version, content: .parts(part..<end))
         }
     }
 }

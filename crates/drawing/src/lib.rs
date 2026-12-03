@@ -43,6 +43,7 @@ mod overlay;
 mod path;
 mod pencil_double_tap;
 mod pencil_only;
+mod placeholder;
 mod properties;
 mod restore;
 mod rough;

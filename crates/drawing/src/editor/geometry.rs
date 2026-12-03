@@ -212,7 +212,7 @@ impl Editor {
                 }
                 ElementType::Image => cache.get(handle, element.version(), |_| {
                     let mut drawn = Geometry::new();
-                    image::draw(&element, &mut drawn);
+                    image::draw(&element, dark, &mut drawn);
                     drawn
                 }),
                 ElementType::Arrow if element.has_bound_text() => {

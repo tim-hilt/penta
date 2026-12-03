@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dashOf, elementsInZOrder, fileIdOf, holeOf } from "./GeometryBuffers";
+import { dashOf, elementsInZOrder, fileIdOf, holeOf, placeholderKind } from "./GeometryBuffers";
 import { handBuiltBuffers, handBuiltBuffersWithText } from "./HandBuiltGeometry";
 
 describe("elementsInZOrder", () => {
@@ -64,6 +64,20 @@ describe("elementsInZOrder with images", () => {
       [{ element: 10, partIndex: 0 }],
     );
     expect([...elementsInZOrder(buffers)].map((e) => e.content)).toEqual(["images", "textLines"]);
+  });
+
+  it("leaves out the placeholder parts of an image, which are drawn by its record", () => {
+    const buffers = handBuiltBuffersWithText(
+      [
+        { element: 0, verbs: [], coords: [] },
+        { element: 20, kind: placeholderKind, verbs: [], coords: [] },
+        { element: 20, kind: placeholderKind, verbs: [], coords: [] },
+        { element: 1, verbs: [], coords: [] },
+      ],
+      [],
+      [{ element: 20, partIndex: 1, placeholderStart: 1, placeholderCount: 2 }],
+    );
+    expect([...elementsInZOrder(buffers)].map((e) => e.element)).toEqual([0, 20, 1]);
   });
 
   it("reads the file id of an image", () => {

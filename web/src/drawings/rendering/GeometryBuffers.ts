@@ -100,6 +100,13 @@ export interface GeometryImage {
   v1: number;
   /** Radius of the box's rounded corners in Scene units; 0 for sharp ones. */
   cornerRadius: number;
+  /**
+   * The image's placeholder: `placeholderCount` parts from `placeholderStart`
+   * in `GeometryBuffers.parts`, of kind `placeholderKind`, in the box's own
+   * frame. Not read yet: the renderer still makes its own placeholder.
+   */
+  placeholderStart: number;
+  placeholderCount: number;
 }
 
 /** How far an image's file is known to have got, as in the core's `ImageStatus`. */
@@ -127,6 +134,8 @@ export function makeImage(fields: Partial<GeometryImage>): GeometryImage {
     u1: 1,
     v1: 1,
     cornerRadius: 0,
+    placeholderStart: 0,
+    placeholderCount: 0,
     ...fields,
   };
 }
@@ -138,6 +147,8 @@ export const GeometryTextAlign = { left: 0, center: 1, right: 2 } as const;
 export const strokeKind = 0;
 /** The area enclosed by the path, whose subpaths are implicitly closed. */
 export const fillKind = 1;
+/** A fill in an image's own frame: part of its placeholder, which `elementsInZOrder` skips. */
+export const placeholderKind = 2;
 
 /** The hole as min x, min y, max x, max y; empty (nothing is inside) if there is none. */
 export function holeOf(part: GeometryPart): [number, number, number, number] {
@@ -263,7 +274,7 @@ export interface GeometrySource {
 /** Sizes in bytes of the core's records; `readGeometry` checks them against the core's. */
 export const partStride = 64;
 export const textLineStride = 52;
-export const imageStride = 76;
+export const imageStride = 84;
 
 /** What `readGeometry` needs of the wasm `Geometry` object. */
 export interface WasmGeometry {
@@ -417,6 +428,8 @@ export function readGeometry<R>(
         u1: floats[o + 16],
         v1: floats[o + 17],
         cornerRadius: floats[o + 18],
+        placeholderStart: words[o + 19],
+        placeholderCount: words[o + 20],
       };
     },
   };
@@ -482,6 +495,12 @@ export function* elementsInZOrder(buffers: GeometryBuffers): Generator<ElementGe
       line = end;
     } else if (part < parts.length) {
       const first = parts.at(part);
+      if (first.kind === placeholderKind) {
+        // The placeholder parts of an image come by its record: skip them, then
+        // look again, as lines and images may be due past them.
+        part++;
+        continue;
+      }
       let end = part + 1;
       while (end < parts.length && parts.at(end).element === first.element) end++;
       yield { element: first.element, version: first.version, content: "parts", start: part, end };

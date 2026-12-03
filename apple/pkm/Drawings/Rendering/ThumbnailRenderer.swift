@@ -10,7 +10,6 @@ struct ThumbnailScene: Sendable {
     let viewport: Viewport
     /// The Canvas colour of the appearance, as `0xRRGGBBAA`.
     let paperColor: UInt32
-    let isDark: Bool
 
     /// Nil if `drawing` (a `.excalidraw` file's bytes) is not a valid Drawing.
     /// With `dark`, the Scene is shown as the dark Canvas shows it (ADR-0010).
@@ -30,7 +29,6 @@ struct ThumbnailScene: Sendable {
         self.geometry = editor.geometry()
         self.viewport = viewport
         self.paperColor = editor.canvasColor()
-        self.isDark = dark
     }
 }
 
@@ -66,7 +64,6 @@ final class ThumbnailRenderer {
 
     func render(_ scene: ThumbnailScene) -> RenderedImage? {
         renderer.files = scene.editor
-        renderer.isDark = scene.isDark
         renderer.paperColor = scene.paperColor
         renderer.setGeometry(scene.geometry)
         renderer.viewport = scene.viewport
