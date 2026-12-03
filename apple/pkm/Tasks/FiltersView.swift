@@ -21,9 +21,10 @@ struct FiltersList: View {
                     NavigationLink(value: filter.id) { FilterRow(filter: filter) }
                         .themedRows()
                         .swipeActions(edge: .trailing) {
-                            Button("Delete", systemImage: "trash", role: .destructive) { model.confirmDeleting(filter) }
-                                .tint(.red)
-                            Button("Edit", systemImage: "pencil") { model.edit(filter) }.accentSwipeAction()
+                            SwipeAction("Delete", systemImage: "trash", role: .destructive) {
+                                model.confirmDeleting(filter)
+                            }
+                            SwipeAction("Edit", systemImage: "pencil") { model.edit(filter) }
                         }
                         .contextMenu { FilterMenu(filter: filter) }
                 }

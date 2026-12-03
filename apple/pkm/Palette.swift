@@ -115,20 +115,6 @@ private struct AppliesTheme: ViewModifier {
     }
 }
 
-extension View {
-    /// A swipe action in the accent: the glyph in the page's colour, as `themed()`'s text colour
-    /// would make it the accent's own.
-    func accentSwipeAction() -> some View { modifier(AccentSwipeAction()) }
-}
-
-private struct AccentSwipeAction: ViewModifier {
-    @Environment(\.palette) private var palette
-
-    func body(content: Content) -> some View {
-        content.tint(palette.accent).foregroundStyle(palette.isThemed ? palette.page : .white)
-    }
-}
-
 private struct ThemedRows: ViewModifier {
     @Environment(\.palette) private var palette
 

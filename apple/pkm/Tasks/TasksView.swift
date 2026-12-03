@@ -478,16 +478,11 @@ private struct TaskQuickActions: ViewModifier {
     func body(content: Content) -> some View {
         content
             .swipeActions(edge: .trailing) {
-                Button("Reject", systemImage: "xmark.circle", role: .destructive) {
-                    model.close(task, as: .rejected)
-                }
-                .tint(.red)
-                .accessibilityLabel("Reject")
+                SwipeAction("Reject", systemImage: "xmark", role: .destructive) { model.close(task, as: .rejected) }
             }
             #if os(iOS)
                 .swipeActions(edge: .leading, allowsFullSwipe: true) {
-                    Button("Tags", systemImage: "tag") { isPickingTags = true }.accentSwipeAction()
-                    .accessibilityLabel("Tags")
+                    SwipeAction("Tags", systemImage: "tag") { isPickingTags = true }
                 }
             #endif
             .contextMenu {
@@ -907,12 +902,12 @@ private struct BlockedBySection: View {
                 NavigationLink(value: blocker.id) { Text(AttributedString(title: blocker.title)) }
                     .disabled(!canOpen)
                     .swipeActions(edge: .trailing) {
-                        Button("Remove", role: .destructive) {
+                        SwipeAction("Remove", systemImage: "minus", role: .destructive) {
                             blockedBy.removeAll { $0.id == blocker.id }
                             save()
                         }
-                        .tint(.red)
                     }
+                    .swipeActionRow()
             }
             if !candidates.isEmpty {
                 Menu("Add Blocker") {

@@ -15,7 +15,7 @@ struct ManageTagsView: View {
         List {
             if !tasks.allTags.isEmpty {
                 Section {
-                    ForEach(tasks.allTags, id: \.name) { tag in row(tag).themedRows() }
+                    ForEach(tasks.allTags, id: \.name) { tag in row(tag).themedRows().swipeActionRow() }
                 } header: {
                     LabeledContent("Tag", value: "Relevance").font(.subheadline)
                 }
@@ -74,7 +74,7 @@ struct ManageTagsView: View {
                 .disabled(tag.relevance == 0)
         }
         .swipeActions(edge: .trailing) {
-            Button("Delete", systemImage: "trash", role: .destructive) { deletion.ask(for: tag.name) }.tint(.red)
+            SwipeAction("Delete", systemImage: "trash", role: .destructive) { deletion.ask(for: tag.name) }
         }
         .contextMenu {
             Button("Change Color…", systemImage: "pencil") { editing = tag.name }
