@@ -519,6 +519,13 @@ import Testing
         #expect(try openModel().tasks.map(\.title) == ["Keep"])
     }
 
+    @Test func aTitleWithSurroundingSpacesIsSavedTrimmed() throws {
+        let model = try openModel()
+        model.add(title: "t")
+        #expect(model.edit(model.tasks[0], title: "  Spaced  ", description: "", priority: 4, tags: []))
+        #expect(try openModel().tasks.map(\.title) == ["Spaced"])
+    }
+
     @Test func anEditKeepsTheLastSavedTitleEvenFromAStaleTask() throws {
         let model = try openModel()
         model.add(title: "Old")

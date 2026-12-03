@@ -1618,7 +1618,9 @@ mod tests {
         let x = add_priority(&tasks, "x", 1, &[]);
         tasks.add_tag(&x, "work").unwrap();
         assert_eq!(shown(&tasks, &f), ["b", "e", "x", "d", "a", "c", "f"]);
-        tasks.edit(&ids[2], "c", "", 1, &[]).unwrap();
+        tasks
+            .edit(&ids[2], "c", "", 1, &["work".to_owned()])
+            .unwrap();
         assert_eq!(shown(&tasks, &f), ["b", "c", "e", "x", "d", "a", "f"]);
     }
 

@@ -278,26 +278,20 @@ final class TasksModel {
     private func describe(_ task: ListedTask, _ description: String) {
         guard !description.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
         _ = try? store.edit(
-            id: task.id, title: task.title, description: description, priority: task.priority, addTags: [])
+            id: task.id, title: task.title, description: description, priority: task.priority,
+            tags: task.tags.map(\.name))
     }
 
-    /// Saves a Task's Title, Description, Priority and Tags (adding and removing
-    /// what differs from what is saved now, not from `task`, which may be stale).
-    /// An empty Title keeps the last saved one and saves the rest. False, saving
+    /// Saves a Task's Title, Description, Priority and Tags exactly as given, in one write. The
+    /// store trims the Title, and an empty one keeps the saved Title and saves the rest. False, saving
     /// nothing, if a Tag is invalid. The store writes only what differs, so saving twice is quiet.
     @discardableResult
     func edit(_ task: ListedTask, title: String, description: String, priority: UInt8, tags: [String]) -> Bool {
-        guard tags.allSatisfy(isValidTag) else { return false }
-        let saved = current(task)
-        let isEmpty = title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-        if task.id == editing.last { isLeavingBlocked = isEmpty }
-        let title = isEmpty ? saved.title : title
-        let added = tags.filter { tag in !saved.tags.contains { $0.name == tag } }
         guard
-            (try? store.edit(
-                id: task.id, title: title, description: description, priority: priority, addTags: added)) != nil
+            (try? store.edit(id: task.id, title: title, description: description, priority: priority, tags: tags))
+                != nil
         else { return false }
-        for tag in saved.tags.map(\.name) where !tags.contains(tag) { _ = try? store.removeTag(id: task.id, tag: tag) }
+        if task.id == editing.last { isLeavingBlocked = title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
         reload()
         return true
     }
@@ -309,7 +303,8 @@ final class TasksModel {
         let saved = current(task)
         guard saved.priority != priority else { return }
         _ = try? store.edit(
-            id: saved.id, title: saved.title, description: saved.description, priority: priority, addTags: [])
+            id: saved.id, title: saved.title, description: saved.description, priority: priority,
+            tags: saved.tags.map(\.name))
         reload()
     }
 
@@ -320,13 +315,13 @@ final class TasksModel {
     func toggleTag(_ task: ListedTask, _ tag: String) -> Bool {
         guard isValidTag(tag: tag) else { return false }
         let saved = current(task)
-        let has = saved.tags.contains { $0.name == tag }
+        let names = saved.tags.map(\.name)
         let done =
-            has
+            names.contains(tag)
             ? (try? store.removeTag(id: saved.id, tag: tag)) != nil
             : (try? store.edit(
                 id: saved.id, title: saved.title, description: saved.description, priority: saved.priority,
-                addTags: [tag])) != nil
+                tags: names + [tag])) != nil
         reload()
         return done
     }

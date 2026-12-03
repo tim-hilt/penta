@@ -13,10 +13,10 @@ The Tag-list rule (keep order, append new, validate all, report what was added) 
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** in-review
 
-- [ ] Store tests (test first): set Tags removes, adds and keeps order in one write; no write when unchanged; an invalid Tag saves nothing; an empty Title keeps the saved one; Relevance counts only added Tags
-- [ ] One test per platform: a Title with surrounding spaces is saved trimmed
-- [ ] Neither client model compares saved and wanted Tags any more
-- [ ] `TasksModelTests`, `TasksModel.test.ts` and `TasksUITests` pass
-- [ ] `make check` passes
+- [x] Store tests (test first): set Tags removes, adds and keeps order in one write; no write when unchanged; an invalid Tag saves nothing; an empty Title keeps the saved one; Relevance counts only added Tags
+- [x] One test per platform: a Title with surrounding spaces is saved trimmed
+- [x] Neither client model compares saved and wanted Tags any more
+- [x] `TasksModelTests`, `TasksModel.test.ts` and `TasksUITests` pass
+- [x] `make check` passes

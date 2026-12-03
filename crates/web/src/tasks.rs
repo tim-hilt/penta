@@ -509,18 +509,19 @@ impl TaskStore {
             .map_err(error)
     }
 
-    /// Sets a Task's Title, Description and Priority and adds Tags in one
-    /// write, refusing an empty Title or an invalid Tag.
+    /// Sets a Task's Title, Description, Priority and Tags to exactly these,
+    /// in one write; an empty Title keeps the saved one. Refuses an invalid
+    /// Tag, saving nothing.
     pub fn edit(
         &self,
         id: &str,
         title: &str,
         description: &str,
         priority: u8,
-        add_tags: Vec<String>,
+        tags: Vec<String>,
     ) -> Result<(), JsError> {
         self.tasks
-            .edit(id, title, description, priority, &add_tags)
+            .edit(id, title, description, priority, &tags)
             .map(drop)
             .map_err(error)
     }

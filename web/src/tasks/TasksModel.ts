@@ -308,37 +308,23 @@ export class TasksModel {
     const { store } = this.files;
     const { description, priority = 4, tags = [] } = extras;
     const create = () => store.create(title, priority, tags);
-    if (!this.change(() => this.describe(create(), title, priority, description))) return false;
+    if (!this.change(() => this.describe(create(), title, priority, tags, description)))
+      return false;
     this.reload();
     this.onChange();
     return true;
   }
 
   /**
-   * Saves a Task's Title, Description, Priority and Tags (adding and removing
-   * what differs from what is saved, however old `task` is). An empty Title
-   * keeps the saved one and the rest is saved; an edit that changes nothing writes nothing. False, saving nothing, if a Tag is invalid.
+   * Saves a Task's Title, Description, Priority and Tags exactly as given, in
+   * one write. The store trims the Title; an empty one keeps the saved one and
+   * the rest is saved. An edit that changes nothing writes nothing. False,
+   * saving nothing, if a Tag is invalid.
    */
   edit(task: ListedTask, { title, description, priority, tags }: TaskEdit): boolean {
     if (!tags.every(isValidTag)) return false;
     if (task.id === this.stack.at(-1)) this.titleMissing = title.trim() === "";
-    const { store } = this.files;
-    const saved = this.current(task);
-    const newTitle = title.trim() === "" ? saved.title : title.trim();
-    const tagsSame = saved.tags.length === tags.length && tags.every((t) => saved.tags.includes(t));
-    // Nothing differs: no write, which would bump `updated` and wake Sync.
-    if (
-      tagsSame &&
-      newTitle === saved.title &&
-      description.trim() === saved.description &&
-      priority === saved.priority
-    )
-      return true;
-    return this.apply(() => {
-      const added = tags.filter((t) => !saved.tags.includes(t));
-      store.edit(task.id, newTitle, description, priority, added);
-      for (const tag of saved.tags) if (!tags.includes(tag)) store.removeTag(task.id, tag);
-    });
+    return this.apply(() => this.files.store.edit(task.id, title, description, priority, tags));
   }
 
   /**
@@ -349,7 +335,9 @@ export class TasksModel {
   setPriority(task: ListedTask, priority: number): void {
     const saved = this.current(task);
     if (saved.priority === priority) return;
-    this.apply(() => this.files.store.edit(saved.id, saved.title, saved.description, priority, []));
+    this.apply(() =>
+      this.files.store.edit(saved.id, saved.title, saved.description, priority, saved.tags),
+    );
   }
 
   /**
@@ -363,7 +351,8 @@ export class TasksModel {
     const { store } = this.files;
     return this.apply(() => {
       if (saved.tags.includes(tag)) store.removeTag(saved.id, tag);
-      else store.edit(saved.id, saved.title, saved.description, saved.priority, [tag]);
+      else
+        store.edit(saved.id, saved.title, saved.description, saved.priority, [...saved.tags, tag]);
     });
   }
 
@@ -395,7 +384,9 @@ export class TasksModel {
   addSubtask(title: string, parent: ListedTask, extras: NewTask = {}): boolean {
     const { description, priority = 4, tags = [] } = extras;
     const create = () => this.files.store.createSubtask(parent.id, title, priority, tags);
-    return this.apply(() => this.describe(create(), title, priority, description));
+    // A Subtask starts with its Parent's Tags too.
+    const all = [...this.current(parent).tags, ...tags];
+    return this.apply(() => this.describe(create(), title, priority, all, description));
   }
 
   /** Keeps a PNG, JPEG, GIF or WebP beside the Tasks; its reference, or `undefined` for any other format. */
@@ -421,9 +412,15 @@ export class TasksModel {
     return this.files.readImage(reference);
   }
 
-  /** Gives the Task `id`, just created with `title` and `priority`, its Description, if any. */
-  private describe(id: string, title: string, priority: number, description = ""): void {
-    if (description.trim() !== "") this.files.store.edit(id, title, description, priority, []);
+  /** Gives the Task `id`, just created with `title`, `priority` and `tags`, its Description, if any. */
+  private describe(
+    id: string,
+    title: string,
+    priority: number,
+    tags: string[],
+    description = "",
+  ): void {
+    if (description.trim() !== "") this.files.store.edit(id, title, description, priority, tags);
   }
 
   /**

@@ -146,6 +146,12 @@ describe("the Tasks list", () => {
     });
   });
 
+  it("saves a Title with surrounding spaces trimmed", () => {
+    model.add("t");
+    model.edit(first(), { title: "  Spaced  ", description: "", priority: 4, tags: [] });
+    expect(first().title).toBe("Spaced");
+  });
+
   it("starts Quick Add from a saved Title with the Shortcut-like parts Ignored", () => {
     model.add("Call p1 @home");
     const quickAdd = TaskQuickAdd.fromTitle(first().title);

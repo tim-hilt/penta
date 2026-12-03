@@ -22,9 +22,48 @@ pub fn strip_forbidden(text: &str) -> String {
     text.chars().filter(|&c| is_allowed(c)).collect()
 }
 
+/// Whether every one of `tags` is valid; the check before `set_exactly`.
+pub fn all_valid(tags: &[String]) -> bool {
+    tags.iter().all(|t| is_valid(t))
+}
+
+/// The Tags of an Item whose `current` Tags are set to exactly `wanted` (all
+/// valid, see `all_valid`): the ones still wanted stay in place, the new ones
+/// follow in the order given, each once.
+pub fn set_exactly(current: &[String], wanted: &[String]) -> Vec<String> {
+    let mut tags: Vec<String> = current
+        .iter()
+        .filter(|t| wanted.contains(t))
+        .cloned()
+        .collect();
+    for tag in wanted {
+        if !tags.contains(tag) {
+            tags.push(tag.clone());
+        }
+    }
+    tags
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn names(tags: &[&str]) -> Vec<String> {
+        tags.iter().map(|t| (*t).to_owned()).collect()
+    }
+
+    #[test]
+    fn setting_tags_removes_keeps_in_place_and_appends_new_in_order() {
+        let set = set_exactly(&names(&["a", "b", "c"]), &names(&["z", "c", "a", "y", "z"]));
+        assert_eq!(set, ["a", "c", "z", "y"]);
+        assert!(set_exactly(&names(&["a"]), &[]).is_empty());
+    }
+
+    #[test]
+    fn all_valid_refuses_one_bad_tag() {
+        assert!(all_valid(&names(&["a", "b/c"])));
+        assert!(!all_valid(&names(&["a", "B"])));
+    }
 
     #[test]
     fn valid_tags_use_only_lowercase_digits_dash_and_slash() {

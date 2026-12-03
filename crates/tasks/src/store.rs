@@ -279,10 +279,13 @@ impl Tasks {
         }
     }
 
-    /// Sets the Title (as in `create`), Description and Priority of the Open
-    /// Task `id`, adds `add_tags` (never removing any; new ones join the Tags
-    /// file) and bumps `updated`, all in one write. A Priority outside 1 to 4
-    /// is clamped. Every other property, known or not, stays as it was. Fails
+    /// Sets the Title, Description, Priority and Tags of the Open Task `id` to
+    /// exactly the values given, and bumps `updated`, all in one write; one
+    /// that changes nothing writes nothing. The Title is trimmed and kept to
+    /// one line (as in `create`); an empty one keeps the saved Title. A
+    /// Priority outside 1 to 4 is clamped. Tags not in `tags` are removed, kept
+    /// ones stay in place and new ones follow in the order given and join the
+    /// Tags file. Every other property, known or not, stays as it was. Fails
     /// with `NotFound` if there is no such Task, or `InvalidTag` for any
     /// invalid Tag, before saving anything.
     pub fn edit(
@@ -291,28 +294,25 @@ impl Tasks {
         title: &str,
         description: &str,
         priority: u8,
-        add_tags: &[String],
+        tags: &[String],
     ) -> Result<Task, Error> {
-        let title = checked_title(title)?;
-        let priority = priority.clamp(1, 4);
-        let description = description.trim();
-        if !add_tags.iter().all(|t| tag::is_valid(t)) {
+        if !tag::all_valid(tags) {
             return Err(Error::InvalidTag);
         }
+        let title = checked_title(title).ok();
+        let priority = priority.clamp(1, 4);
+        let description = description.trim();
         self.modify(id, |file| {
-            file.set_scalar("title", &title);
-            file.set_scalar("priority", priority.to_string());
-            let mut tags = tags_of(file);
-            let before = tags.len();
-            for tag in add_tags {
-                if !tags.contains(tag) {
-                    tags.push(tag.clone());
-                }
+            if let Some(title) = &title {
+                file.set_scalar("title", title);
             }
-            // Rewritten only when one was added: `tags_of` drops invalid Tags
+            file.set_scalar("priority", priority.to_string());
+            let saved = tags_of(file);
+            let set = tag::set_exactly(&saved, tags);
+            // Rewritten only when they differ: `tags_of` drops invalid Tags
             // other tools wrote, which an edit of the Title must not remove.
-            if tags.len() != before {
-                set_list(file, TAGS, tags);
+            if set != saved {
+                set_list(file, TAGS, set);
             }
             file.body = if description.is_empty() {
                 String::new()
@@ -1444,15 +1444,21 @@ mod tests {
     }
 
     #[test]
-    fn editing_adds_tags_in_one_write_and_keeps_the_others() {
+    fn editing_sets_tags_exactly_in_one_write() {
         let dir = Scratch::new();
         let tasks = dir.store();
-        let task = tagged(&tasks, &["a"]);
-        let add = ["a".to_owned(), "new/b".to_owned()];
-        let edited = tasks.edit(&task.id, "n", "", 2, &add).unwrap();
+        let task = tagged(&tasks, &["a", "b", "c"]);
+        let set = tag_names(&["new/d", "c", "a"]);
+        let edited = tasks.edit(&task.id, "n", "", 2, &set).unwrap();
         assert_eq!((edited.title.as_str(), edited.priority), ("n", 2));
-        assert_eq!(edited.tags, ["a", "new/b"]);
-        assert!(known(&tasks, "new").contains(&"new/b".to_owned()));
+        assert_eq!(edited.tags, ["a", "c", "new/d"]);
+        assert!(known(&tasks, "new").contains(&"new/d".to_owned()));
+        assert_eq!(known(&tasks, "b"), ["b"]); // removed, still known
+        let file = fs::read_to_string(dir.0.join(format!("{}.md", task.id))).unwrap();
+        assert_eq!(
+            Document::parse(&file).unwrap().list(TAGS).unwrap(),
+            ["a", "c", "new/d"]
+        );
     }
 
     #[test]
@@ -1469,14 +1475,18 @@ mod tests {
     }
 
     #[test]
-    fn editing_refuses_an_empty_title_and_changes_nothing() {
+    fn editing_to_an_empty_title_keeps_the_saved_one_and_saves_the_rest() {
         let dir = Scratch::new();
         let (tasks, task) = edit_fixture(&dir);
-        assert!(matches!(
-            tasks.edit(&task.id, "  ", "x", 1, &[]),
-            Err(Error::EmptyTitle)
-        ));
-        assert_eq!(list_of(&tasks), [task]);
+        let edited = tasks.edit(&task.id, "  ", "x", 1, &[]).unwrap();
+        assert_eq!(
+            (
+                edited.title.as_str(),
+                edited.description.as_str(),
+                edited.priority
+            ),
+            ("Buy milk", "x", 1)
+        );
     }
 
     #[test]
@@ -1548,7 +1558,9 @@ mod tests {
         fs::write(&path, file.render()).unwrap();
         let before = fs::read_to_string(&path).unwrap();
 
-        tasks.edit(&task.id, " t ", "body ", 2, &[]).unwrap();
+        tasks
+            .edit(&task.id, " t ", "body ", 2, &tag_names(&["home"]))
+            .unwrap();
         tasks.add_tag(&task.id, "home").unwrap();
         tasks.remove_tag(&task.id, "away").unwrap();
 
@@ -1635,7 +1647,11 @@ mod tests {
         let dir = Scratch::new();
         let tasks = dir.store();
         let task = tagged(&tasks, &["a"]);
-        assert_eq!(tasks.edit(&task.id, "n", "d", 2, &[]).unwrap().tags, ["a"]);
+        let kept = tag_names(&["a"]);
+        assert_eq!(
+            tasks.edit(&task.id, "n", "d", 2, &kept).unwrap().tags,
+            ["a"]
+        );
         let task = tasks.add_tag(&task.id, "b").unwrap();
         assert_eq!((task.title.as_str(), task.priority), ("n", 2));
     }
@@ -1658,7 +1674,7 @@ mod tests {
         let task = tagged(&tasks, &["a", "b"]);
         tasks.add_tag(&task.id, "a").unwrap(); // carried already
         tasks
-            .edit(&task.id, "t", "", 4, &tag_names(&["a", "c"]))
+            .edit(&task.id, "t", "", 4, &tag_names(&["a", "b", "c"]))
             .unwrap();
         tasks.remove_tag(&task.id, "a").unwrap();
         tasks.add_tag(&task.id, "a").unwrap();
@@ -1713,7 +1729,9 @@ mod tests {
         )
         .unwrap();
         assert!(known(&tasks, "").is_empty()); // not read yet
-        tasks.edit(&task.id, "new", "", 4, &[]).unwrap();
+        tasks
+            .edit(&task.id, "new", "", 4, &tag_names(&["hand"]))
+            .unwrap();
         assert_eq!(known(&tasks, ""), ["hand"]);
     }
 

@@ -456,20 +456,18 @@ impl TaskStore {
         Ok(self.listed(self.0.create_subtask(&parent, &title, priority, &tags)?))
     }
 
-    /// Sets a Task's Title, Description and Priority and adds Tags in one
-    /// write, refusing an empty Title or an invalid Tag.
+    /// Sets a Task's Title, Description, Priority and Tags to exactly these,
+    /// in one write; an empty Title keeps the saved one. Refuses an invalid
+    /// Tag, saving nothing.
     pub fn edit(
         &self,
         id: String,
         title: String,
         description: String,
         priority: u8,
-        add_tags: Vec<String>,
+        tags: Vec<String>,
     ) -> Result<ListedTask, TasksError> {
-        Ok(self.listed(
-            self.0
-                .edit(&id, &title, &description, priority, &add_tags)?,
-        ))
+        Ok(self.listed(self.0.edit(&id, &title, &description, priority, &tags)?))
     }
 
     /// Adds a Tag to a Task, refusing an invalid one.
