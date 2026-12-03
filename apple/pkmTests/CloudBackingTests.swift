@@ -229,20 +229,39 @@ import Testing
         #expect(ConnectError.WrongFolder.message.contains("turn it on in Settings"))
     }
 
+    /// The Highlight Colors show in the Books and the Bookmarks (ADR-0034).
+    @Test func aChangedHighlightColorsFileTellsTheBooksAndTheBookmarks() async throws {
+        let root = try fakeICloudRoot()
+        defer { try? FileManager.default.removeItem(at: root.deletingLastPathComponent()) }
+        try await model().connectICloudDrive(granted: root)
+        let colors = root.appending(path: "pkm/Colors")
+        try FileManager.default.createDirectory(at: colors, withIntermediateDirectories: true)
+        try Data(#"{"custom_colors":{},"default_color":"Green"}"#.utf8).write(to: colors.appending(path: "colors.json"))
+        let told = Told()
+        let cloud = model()
+        cloud.startSyncing(
+            root: FileManager.default.temporaryDirectory.appending(path: UUID().uuidString),
+            stateDirectory: FileManager.default.temporaryDirectory.appending(path: UUID().uuidString),
+            onChanged: { context, _ in told.add(context) })
+
+        for _ in 0..<100 where !(told.contexts.contains(.books) && told.contexts.contains(.bookmarks)) {
+            try await Task.sleep(for: .milliseconds(100))
+        }
+
+        #expect(told.contexts.contains(.books))
+        #expect(told.contexts.contains(.bookmarks))
+        cloud.disconnect()
+    }
+
     @Test func aLostGrantShowsAccessLostAndGrantingAgainResumes() async throws {
         let root = try fakeICloudRoot()
         try await model().connectICloudDrive(granted: root)
         try FileManager.default.removeItem(at: root.deletingLastPathComponent())
         let cloud = model()
         cloud.startSyncing(
-            drawings: FileManager.default.temporaryDirectory.appending(path: UUID().uuidString),
-            books: FileManager.default.temporaryDirectory.appending(path: UUID().uuidString),
-            bookmarks: FileManager.default.temporaryDirectory.appending(path: UUID().uuidString),
-            tasks: FileManager.default.temporaryDirectory.appending(path: UUID().uuidString),
-            notes: FileManager.default.temporaryDirectory.appending(path: UUID().uuidString),
+            root: FileManager.default.temporaryDirectory.appending(path: UUID().uuidString),
             stateDirectory: FileManager.default.temporaryDirectory.appending(path: UUID().uuidString),
-            onChanged: { _ in }, onBooksChanged: { _ in }, onBookmarksChanged: { _ in },
-            onTasksChanged: { _ in }, onNotesChanged: { _ in })
+            onChanged: { _, _ in })
 
         #expect(cloud.status == .accessLost)
         #expect(cloud.hasProblem)
@@ -337,14 +356,9 @@ import Testing
         let state = try rememberingSyncState()
         let cloud = model()
         cloud.startSyncing(
-            drawings: FileManager.default.temporaryDirectory.appending(path: UUID().uuidString),
-            books: FileManager.default.temporaryDirectory.appending(path: UUID().uuidString),
-            bookmarks: FileManager.default.temporaryDirectory.appending(path: UUID().uuidString),
-            tasks: FileManager.default.temporaryDirectory.appending(path: UUID().uuidString),
-            notes: FileManager.default.temporaryDirectory.appending(path: UUID().uuidString),
+            root: FileManager.default.temporaryDirectory.appending(path: UUID().uuidString),
             stateDirectory: state.directory,
-            onChanged: { _ in }, onBooksChanged: { _ in }, onBookmarksChanged: { _ in },
-            onTasksChanged: { _ in }, onNotesChanged: { _ in })
+            onChanged: { _, _ in })
 
         try await cloud.connect(url: "https://dav.example.com", username: "me", password: "pw")
 
@@ -357,14 +371,9 @@ import Testing
         let state = try rememberingSyncState()
         let cloud = model()
         cloud.startSyncing(
-            drawings: FileManager.default.temporaryDirectory.appending(path: UUID().uuidString),
-            books: FileManager.default.temporaryDirectory.appending(path: UUID().uuidString),
-            bookmarks: FileManager.default.temporaryDirectory.appending(path: UUID().uuidString),
-            tasks: FileManager.default.temporaryDirectory.appending(path: UUID().uuidString),
-            notes: FileManager.default.temporaryDirectory.appending(path: UUID().uuidString),
+            root: FileManager.default.temporaryDirectory.appending(path: UUID().uuidString),
             stateDirectory: state.directory,
-            onChanged: { _ in }, onBooksChanged: { _ in }, onBookmarksChanged: { _ in },
-            onTasksChanged: { _ in }, onNotesChanged: { _ in })
+            onChanged: { _, _ in })
 
         try await cloud.reconnect(password: "new")
 
@@ -379,4 +388,12 @@ import Testing
         #expect(cloud.statusText == "Not synced yet")
         #expect(!cloud.hasProblem)
     }
+}
+
+/// The Contexts Sync told, collected from the main actor.
+private final class Told: @unchecked Sendable {
+    private let lock = NSLock()
+    private var told: [SyncContext] = []
+    var contexts: [SyncContext] { lock.withLock { told } }
+    func add(_ context: SyncContext) { lock.withLock { told.append(context) } }
 }

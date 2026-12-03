@@ -5,6 +5,7 @@
 //! a blocking network sits behind the `native` feature (on by default); without
 //! it the crate builds for `wasm32-unknown-unknown` (ADR-0016).
 
+pub mod folders;
 #[cfg(feature = "native")]
 pub mod gdrive;
 #[cfg(feature = "native")]

@@ -15,11 +15,10 @@ use std::sync::{Arc, Mutex, MutexGuard};
 
 use pkm_base::item_id::ItemId;
 use pkm_base::random::Entropy;
+use pkm_cloud::folders;
 use pkm_cloud::{
-    BookStates, BookmarkStates, Bookmarks, Books, ColorsFile, ConnectError, DirStorage, Drawings,
-    Filters, GoogleDriveStorage, Notes as NoteFiles, Observer, OneDriveStorage, Progress, Status,
-    Storage, SyncFolder, SyncLoop, SyncState, TagsFile, Tasks as TaskFiles, Themes, Timing,
-    WebDavStorage,
+    ConnectError, DirStorage, GoogleDriveStorage, Observer, OneDriveStorage, Progress, Status,
+    Storage, SyncFolder, SyncLoop, SyncState, Timing, WebDavStorage,
 };
 use pkm_drawing::scene::{FillPattern, LineStyle};
 use pkm_drawing::{
@@ -53,15 +52,10 @@ pub enum ConnectError {
 /// server, so call it off the main thread. Keeps nothing: the client keeps the credentials.
 #[uniffi::export]
 pub fn connect_webdav(url: String, username: String, password: String) -> Result<(), ConnectError> {
-    WebDavStorage::connect(&url, &username, &password, Drawings::FOLDER)?;
-    WebDavStorage::connect(&url, &username, &password, Books::FOLDER)?;
-    WebDavStorage::connect(&url, &username, &password, Bookmarks::FOLDER)?;
-    WebDavStorage::connect(&url, &username, &password, TaskFiles::FOLDER)?;
-    WebDavStorage::connect(&url, &username, &password, NoteFiles::FOLDER)?;
-    WebDavStorage::connect(&url, &username, &password, TagsFile::FOLDER)?;
-    WebDavStorage::connect(&url, &username, &password, ColorsFile::FOLDER)?;
-    WebDavStorage::connect(&url, &username, &password, Filters::FOLDER)?;
-    WebDavStorage::connect(&url, &username, &password, Themes::FOLDER).map(drop)
+    for folder in folders::cloud_folders() {
+        WebDavStorage::connect(&url, &username, &password, folder)?;
+    }
+    Ok(())
 }
 
 /// Connects to iCloud Drive through `granted_directory`, the folder the user
@@ -258,35 +252,13 @@ fn icloud_storage(
 /// Hears what Sync did to the Context folders.
 #[uniffi::export(with_foreign)]
 pub trait SyncObserver: Send + Sync {
-    /// Sync wrote or deleted the files of these Drawings (names without
-    /// `.excalidraw`; a rename is the old name and the new one). Called on a
+    /// Sync wrote or deleted files that `context` shows: its list should read
+    /// again. `names` are the Items' (without extension for Drawings, Tasks,
+    /// Notes and Themes; with it for Books and Bookmarks, except the
+    /// Bookmarks' ids, which stand for the Bookmark itself; a rename is the old
+    /// name and the new one). A change can tell several Contexts. Called on a
     /// thread of the Sync loop, not the main thread.
-    fn changed(&self, names: Vec<String>);
-
-    /// Sync wrote or deleted these Book Files or their state (names with
-    /// their extension; a rename is the old name and the new one). The Books
-    /// Gallery should list again. Also on the Sync loop's thread.
-    fn books_changed(&self, names: Vec<String>);
-
-    /// Sync wrote or deleted these Bookmarks, their images or their state (names
-    /// with their extension, except the Bookmarks' ids, which stand for the
-    /// Bookmark itself). The Bookmarks list should read again. Also on the
-    /// Sync loop's thread.
-    fn bookmarks_changed(&self, names: Vec<String>);
-
-    /// Sync wrote or deleted these Task files (names
-    /// without `.md`; a rename is the old name and the new one).
-    /// The Tasks list should read again. Also on the Sync loop's thread.
-    fn tasks_changed(&self, names: Vec<String>);
-
-    /// Sync wrote or deleted these Note files (names without `.md`). The
-    /// Notes lists should read again. Also on the Sync loop's thread.
-    fn notes_changed(&self, names: Vec<String>);
-
-    /// Sync wrote or deleted these Custom Theme files (names without
-    /// `.json`). The Custom Themes should be read again. Also on the Sync
-    /// loop's thread.
-    fn themes_changed(&self, names: Vec<String>);
+    fn changed(&self, context: SyncContext, names: Vec<String>);
 
     /// Items are being transferred: `done` of `total`. `total` is 0 once
     /// the step is over. Also on the Sync loop's thread.
@@ -294,6 +266,31 @@ pub trait SyncObserver: Send + Sync {
 
     /// The status changed.
     fn status(&self, status: SyncStatus);
+}
+
+/// A list the client refreshes when Sync changes files.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum SyncContext {
+    Drawings,
+    Books,
+    Bookmarks,
+    Tasks,
+    Notes,
+    Themes,
+}
+
+impl From<folders::Context> for SyncContext {
+    fn from(context: folders::Context) -> Self {
+        use folders::Context as C;
+        match context {
+            C::Drawings => Self::Drawings,
+            C::Books => Self::Books,
+            C::Bookmarks => Self::Bookmarks,
+            C::Tasks => Self::Tasks,
+            C::Notes => Self::Notes,
+            C::Themes => Self::Themes,
+        }
+    }
 }
 
 /// What Cloud Backing is doing.
@@ -325,20 +322,8 @@ struct ForeignObserver(Arc<dyn SyncObserver>);
 
 impl Observer for ForeignObserver {
     fn changed(&self, folder: &str, names: Vec<String>) {
-        if folder == Drawings::FOLDER {
-            self.0.changed(names);
-        } else if folder == Books::FOLDER || folder == ColorsFile::FOLDER {
-            // The Highlight Colors show in the Books.
-            self.0.books_changed(names);
-        } else if folder == Bookmarks::FOLDER {
-            self.0.bookmarks_changed(names);
-        } else if folder == NoteFiles::FOLDER {
-            self.0.notes_changed(names);
-        } else if folder == Themes::FOLDER {
-            self.0.themes_changed(names);
-        } else if [TaskFiles::FOLDER, TagsFile::FOLDER, Filters::FOLDER].contains(&folder) {
-            // The Tags and Filters show in the Tasks.
-            self.0.tasks_changed(names);
+        for &context in folders::tells(folder) {
+            self.0.changed(context.into(), names.clone());
         }
     }
     fn progress(&self, progress: Option<Progress>) {
@@ -370,11 +355,9 @@ impl fmt::Display for SyncStartError {
 /// The folders Sync works in on this Device.
 #[derive(Debug, uniffi::Record)]
 pub struct SyncDirectories {
-    pub drawings: String,
-    pub books: String,
-    pub bookmarks: String,
-    pub tasks: String,
-    pub notes: String,
+    /// Holds the Context folders (`Drawings`, `Books`, `Tasks`, ...), which
+    /// Sync creates if missing.
+    pub root: String,
     /// What Sync remembers: outside the Context folders, never Synced itself.
     pub state: String,
 }
@@ -401,8 +384,7 @@ impl CloudSync {
         directories: SyncDirectories,
         observer: Arc<dyn SyncObserver>,
     ) -> Result<Arc<Self>, SyncStartError> {
-        let storages =
-            ContextStorages::open(|folder| webdav_storage(&url, &username, &password, folder))?;
+        let storages = open_storages(|folder| webdav_storage(&url, &username, &password, folder))?;
         Self::start_contexts(directories, storages, observer)
     }
 
@@ -416,9 +398,8 @@ impl CloudSync {
         directories: SyncDirectories,
         observer: Arc<dyn SyncObserver>,
     ) -> Result<Arc<Self>, SyncStartError> {
-        let storages = ContextStorages::open(|context| {
-            Ok(icloud_storage(&folder, context, downloader.clone())?)
-        })?;
+        let storages =
+            open_storages(|context| Ok(icloud_storage(&folder, context, downloader.clone())?))?;
         Self::start_contexts(directories, storages, observer)
     }
 
@@ -433,7 +414,7 @@ impl CloudSync {
         directories: SyncDirectories,
         observer: Arc<dyn SyncObserver>,
     ) -> Result<Arc<Self>, SyncStartError> {
-        let storages = ContextStorages::open(|folder| {
+        let storages = open_storages(|folder| {
             Ok(google_drive_storage(
                 &client_id,
                 &refresh_token,
@@ -455,7 +436,7 @@ impl CloudSync {
         directories: SyncDirectories,
         observer: Arc<dyn SyncObserver>,
     ) -> Result<Arc<Self>, SyncStartError> {
-        let storages = ContextStorages::open(|folder| {
+        let storages = open_storages(|folder| {
             Ok(one_drive_storage(
                 &client_id,
                 &refresh_token,
@@ -497,7 +478,7 @@ impl CloudSync {
         refresh_token: String,
         tokens: Arc<dyn TokenObserver>,
     ) {
-        let Ok(storages) = ContextStorages::open(|folder| {
+        let Ok(storages) = open_storages(|folder| {
             Ok::<_, Infallible>(one_drive_storage(
                 &client_id,
                 &refresh_token,
@@ -505,7 +486,7 @@ impl CloudSync {
                 tokens.clone(),
             ))
         });
-        self.sync_loop.reconnect(storages.per_folder().into());
+        self.sync_loop.reconnect(storages);
     }
 
     /// Like `reconnect_one_drive`, for Google Drive.
@@ -515,7 +496,7 @@ impl CloudSync {
         refresh_token: String,
         tokens: Arc<dyn TokenObserver>,
     ) {
-        let Ok(storages) = ContextStorages::open(|folder| {
+        let Ok(storages) = open_storages(|folder| {
             Ok::<_, Infallible>(google_drive_storage(
                 &client_id,
                 &refresh_token,
@@ -523,7 +504,7 @@ impl CloudSync {
                 tokens.clone(),
             ))
         });
-        self.sync_loop.reconnect(storages.per_folder().into());
+        self.sync_loop.reconnect(storages);
     }
 
     /// Like `reconnect_one_drive`, for WebDAV.
@@ -533,9 +514,8 @@ impl CloudSync {
         username: String,
         password: String,
     ) -> Result<(), SyncStartError> {
-        let storages =
-            ContextStorages::open(|folder| webdav_storage(&url, &username, &password, folder))?;
-        self.sync_loop.reconnect(storages.per_folder().into());
+        let storages = open_storages(|folder| webdav_storage(&url, &username, &password, folder))?;
+        self.sync_loop.reconnect(storages);
         Ok(())
     }
 }
@@ -552,215 +532,54 @@ fn webdav_storage(
     Ok(Arc::new(storage))
 }
 
-/// The cloud folder of each Context, one `pkm/<Context>` on the Cloud Provider.
-struct ContextStorages {
-    drawings: Arc<dyn Storage>,
-    books: Arc<dyn Storage>,
-    bookmarks: Arc<dyn Storage>,
-    tasks: Arc<dyn Storage>,
-    notes: Arc<dyn Storage>,
-    tags: Arc<dyn Storage>,
-    colors: Arc<dyn Storage>,
-    filters: Arc<dyn Storage>,
-    themes: Arc<dyn Storage>,
-}
-
-impl ContextStorages {
-    /// Each cloud folder, as `open` opens the one named.
-    fn open<E>(open: impl Fn(&str) -> Result<Arc<dyn Storage>, E>) -> Result<Self, E> {
-        Ok(Self {
-            drawings: open(Drawings::FOLDER)?,
-            books: open(Books::FOLDER)?,
-            bookmarks: open(Bookmarks::FOLDER)?,
-            tasks: open(TaskFiles::FOLDER)?,
-            notes: open(NoteFiles::FOLDER)?,
-            tags: open(TagsFile::FOLDER)?,
-            colors: open(ColorsFile::FOLDER)?,
-            filters: open(Filters::FOLDER)?,
-            themes: open(Themes::FOLDER)?,
+/// The storage of each Sync folder, in `FOLDERS` order: the one list both
+/// starting and Reconnecting take them from. `open` opens the cloud folder
+/// named; folders that share one share its storage.
+fn open_storages<E>(
+    open: impl Fn(&str) -> Result<Arc<dyn Storage>, E>,
+) -> Result<Vec<Arc<dyn Storage>>, E> {
+    let mut opened: Vec<(&str, Arc<dyn Storage>)> = Vec::new();
+    for folder in &folders::FOLDERS {
+        if !opened.iter().any(|(cloud, _)| *cloud == folder.cloud) {
+            opened.push((folder.cloud, open(folder.cloud)?));
+        }
+    }
+    Ok(folders::FOLDERS
+        .iter()
+        .filter_map(|folder| {
+            let (_, storage) = opened.iter().find(|(cloud, _)| *cloud == folder.cloud)?;
+            Some(Arc::clone(storage))
         })
-    }
-
-    /// The cloud folder of each Sync folder, in `start_contexts`' order: the
-    /// one list both starting and Reconnecting take them from.
-    fn per_folder(self) -> [Arc<dyn Storage>; 11] {
-        let Self {
-            drawings,
-            books,
-            bookmarks,
-            tasks,
-            notes,
-            tags,
-            colors,
-            filters,
-            themes,
-        } = self;
-        [
-            drawings,
-            books.clone(),
-            books,
-            bookmarks.clone(),
-            bookmarks,
-            tasks,
-            notes,
-            tags,
-            colors,
-            filters,
-            themes,
-        ]
-    }
+        .collect())
 }
 
 impl CloudSync {
-    /// Syncs the Context folders: Drawings, both halves of Books and of
-    /// Bookmarks (the Files and their hidden state), the Task files, the Note files, the Tags file in `Tags/`, the
-    /// Highlight Colors file in `Colors/`, the Custom Themes in `Themes/` and the Filters in `Filters/` beside the Tasks folder, each
-    /// with its state in a folder of its own in `state_directory` and its
-    /// cloud folder.
+    /// Syncs every folder of `folders::FOLDERS`, each with its state in a folder
+    /// of its own in the state root and its cloud folder.
     fn start_contexts(
         directories: SyncDirectories,
-        storages: ContextStorages,
+        storages: Vec<Arc<dyn Storage>>,
         observer: Arc<dyn SyncObserver>,
     ) -> Result<Arc<Self>, SyncStartError> {
-        let state_root = Path::new(&directories.state);
-        let drawings_state = SyncState::open(state_root.join(Drawings::FOLDER))
-            .map_err(|_| SyncStartError::StateUnavailable)?;
-        let books_state = SyncState::open(state_root.join(Books::FOLDER))
-            .map_err(|_| SyncStartError::StateUnavailable)?;
-        let book_states_state = SyncState::open(state_root.join("BooksState"))
-            .map_err(|_| SyncStartError::StateUnavailable)?;
-        let bookmarks_state = SyncState::open(state_root.join(Bookmarks::FOLDER))
-            .map_err(|_| SyncStartError::StateUnavailable)?;
-        let bookmark_states_state = SyncState::open(state_root.join("BookmarksState"))
-            .map_err(|_| SyncStartError::StateUnavailable)?;
-        let tasks_state = SyncState::open(state_root.join(TaskFiles::FOLDER))
-            .map_err(|_| SyncStartError::StateUnavailable)?;
-        let notes_state = SyncState::open(state_root.join(NoteFiles::FOLDER))
-            .map_err(|_| SyncStartError::StateUnavailable)?;
-        let tags_state = SyncState::open(state_root.join(TagsFile::FOLDER))
-            .map_err(|_| SyncStartError::StateUnavailable)?;
-        let colors_state = SyncState::open(state_root.join(ColorsFile::FOLDER))
-            .map_err(|_| SyncStartError::StateUnavailable)?;
-        let filters_state = SyncState::open(state_root.join(Filters::FOLDER))
-            .map_err(|_| SyncStartError::StateUnavailable)?;
-        let themes_state = SyncState::open(state_root.join(Themes::FOLDER))
-            .map_err(|_| SyncStartError::StateUnavailable)?;
-        let books = Path::new(&directories.books);
-        let bookmarks = Path::new(&directories.bookmarks);
-        let tasks = Path::new(&directories.tasks);
-        let beside = tasks.parent().unwrap_or(tasks);
-        let (tags, colors, filters, themes) = (
-            beside.join(TagsFile::FOLDER),
-            beside.join(ColorsFile::FOLDER),
-            beside.join(Filters::FOLDER),
-            beside.join(Themes::FOLDER),
-        );
-        let hidden = [
-            books.join(".state"),
-            bookmarks.join(".state"),
-            tags.clone(),
-            colors.clone(),
-            filters.clone(),
-            themes.clone(),
-        ];
-        let [
-            drawings_storage,
-            books_storage,
-            book_states_storage,
-            bookmarks_storage,
-            bookmark_states_storage,
-            tasks_storage,
-            notes_storage,
-            tags_storage,
-            colors_storage,
-            filters_storage,
-            themes_storage,
-        ] = storages.per_folder();
-        for hidden in hidden {
-            std::fs::create_dir_all(hidden).map_err(|_| SyncStartError::StateUnavailable)?;
-        }
-        let folders = vec![
-            SyncFolder {
-                name: Drawings::FOLDER.into(),
-                dir: directories.drawings.into(),
-                state: drawings_state,
-                storage: drawings_storage,
-                merge: Arc::new(Drawings),
-            },
-            SyncFolder {
-                name: Books::FOLDER.into(),
-                dir: books.to_path_buf(),
-                state: books_state,
-                storage: books_storage,
-                merge: Arc::new(Books),
-            },
-            SyncFolder {
-                name: Books::FOLDER.into(),
-                dir: books.join(".state"),
-                state: book_states_state,
-                storage: book_states_storage,
-                merge: Arc::new(BookStates),
-            },
-            // The files first, so that a state seldom arrives before its Bookmark.
-            SyncFolder {
-                name: Bookmarks::FOLDER.into(),
-                dir: bookmarks.to_path_buf(),
-                state: bookmarks_state,
-                storage: bookmarks_storage,
-                merge: Arc::new(Bookmarks),
-            },
-            SyncFolder {
-                name: Bookmarks::FOLDER.into(),
-                dir: bookmarks.join(".state"),
-                state: bookmark_states_state,
-                storage: bookmark_states_storage,
-                merge: Arc::new(BookmarkStates),
-            },
-            SyncFolder {
-                name: TaskFiles::FOLDER.into(),
-                dir: tasks.to_path_buf(),
-                state: tasks_state,
-                storage: tasks_storage,
-                merge: Arc::new(TaskFiles),
-            },
-            SyncFolder {
-                name: NoteFiles::FOLDER.into(),
-                dir: directories.notes.into(),
-                state: notes_state,
-                storage: notes_storage,
-                merge: Arc::new(NoteFiles),
-            },
-            SyncFolder {
-                name: TagsFile::FOLDER.into(),
-                dir: tags,
-                state: tags_state,
-                storage: tags_storage,
-                merge: Arc::new(TagsFile),
-            },
-            SyncFolder {
-                name: ColorsFile::FOLDER.into(),
-                dir: colors,
-                state: colors_state,
-                storage: colors_storage,
-                merge: Arc::new(ColorsFile),
-            },
-            SyncFolder {
-                name: Filters::FOLDER.into(),
-                dir: filters,
-                state: filters_state,
-                storage: filters_storage,
-                merge: Arc::new(Filters),
-            },
-            SyncFolder {
-                name: Themes::FOLDER.into(),
-                dir: themes,
-                state: themes_state,
-                storage: themes_storage,
-                merge: Arc::new(Themes),
-            },
-        ];
+        let (root, state_root) = (Path::new(&directories.root), Path::new(&directories.state));
+        let sync_folders = folders::FOLDERS
+            .iter()
+            .zip(storages)
+            .map(|(folder, storage)| {
+                let dir = root.join(folder.local);
+                std::fs::create_dir_all(&dir).map_err(|_| SyncStartError::StateUnavailable)?;
+                Ok(SyncFolder {
+                    name: folder.cloud.into(),
+                    dir,
+                    state: SyncState::open(state_root.join(folder.state))
+                        .map_err(|_| SyncStartError::StateUnavailable)?,
+                    storage,
+                    merge: (folder.merge)(),
+                })
+            })
+            .collect::<Result<Vec<_>, SyncStartError>>()?;
         let sync_loop = SyncLoop::start(
-            folders,
+            sync_folders,
             Timing::default(),
             Arc::new(ForeignObserver(observer)),
         );

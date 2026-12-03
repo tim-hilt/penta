@@ -101,54 +101,20 @@ struct SyncProgress: Equatable {
 /// Hears from the core's Sync loop, on a thread of its own, what it does, and
 /// hands that on to the main actor.
 private final class SyncEvents: SyncObserver, @unchecked Sendable {
-    private let onChanged: @MainActor @Sendable ([String]) -> Void
-    private let onBooksChanged: @MainActor @Sendable ([String]) -> Void
-    private let onBookmarksChanged: @MainActor @Sendable ([String]) -> Void
-    private let onTasksChanged: @MainActor @Sendable ([String]) -> Void
-    private let onNotesChanged: @MainActor @Sendable ([String]) -> Void
-    private let onThemesChanged: @MainActor @Sendable ([String]) -> Void
+    private let onChanged: @MainActor @Sendable (SyncContext, [String]) -> Void
     private let onProgress: @MainActor @Sendable (SyncProgress?) -> Void
     private let onStatus: @MainActor @Sendable (SyncStatus) -> Void
 
     init(
-        onChanged: @escaping @MainActor @Sendable ([String]) -> Void,
-        onBooksChanged: @escaping @MainActor @Sendable ([String]) -> Void,
-        onBookmarksChanged: @escaping @MainActor @Sendable ([String]) -> Void,
-        onTasksChanged: @escaping @MainActor @Sendable ([String]) -> Void,
-        onNotesChanged: @escaping @MainActor @Sendable ([String]) -> Void,
-        onThemesChanged: @escaping @MainActor @Sendable ([String]) -> Void,
+        onChanged: @escaping @MainActor @Sendable (SyncContext, [String]) -> Void,
         onProgress: @escaping @MainActor @Sendable (SyncProgress?) -> Void,
         onStatus: @escaping @MainActor @Sendable (SyncStatus) -> Void
     ) {
-        (self.onChanged, self.onBooksChanged, self.onBookmarksChanged) =
-            (onChanged, onBooksChanged, onBookmarksChanged)
-        (self.onTasksChanged, self.onNotesChanged, self.onThemesChanged) =
-            (onTasksChanged, onNotesChanged, onThemesChanged)
-        (self.onProgress, self.onStatus) = (onProgress, onStatus)
+        (self.onChanged, self.onProgress, self.onStatus) = (onChanged, onProgress, onStatus)
     }
 
-    func changed(names: [String]) {
-        Task { @MainActor [onChanged] in onChanged(names) }
-    }
-
-    func booksChanged(names: [String]) {
-        Task { @MainActor [onBooksChanged] in onBooksChanged(names) }
-    }
-
-    func bookmarksChanged(names: [String]) {
-        Task { @MainActor [onBookmarksChanged] in onBookmarksChanged(names) }
-    }
-
-    func tasksChanged(names: [String]) {
-        Task { @MainActor [onTasksChanged] in onTasksChanged(names) }
-    }
-
-    func notesChanged(names: [String]) {
-        Task { @MainActor [onNotesChanged] in onNotesChanged(names) }
-    }
-
-    func themesChanged(names: [String]) {
-        Task { @MainActor [onThemesChanged] in onThemesChanged(names) }
+    func changed(context: SyncContext, names: [String]) {
+        Task { @MainActor [onChanged] in onChanged(context, names) }
     }
 
     func progress(done: UInt32, total: UInt32) {
@@ -223,28 +189,16 @@ final class CloudBackingModel {
     @ObservationIgnored private let checkWebDAV: @Sendable (String, String, String) throws -> Void
     @ObservationIgnored private let showSignInPage: @MainActor (URL, String) async throws -> URL
 
-    /// Where Drawings are Synced, once the Gallery says so (`startSyncing`).
+    /// Where the Context folders are Synced, once the Gallery says so (`startSyncing`).
     private struct SyncTarget {
-        let drawings: URL
-        let books: URL
-        let bookmarks: URL
-        let tasks: URL
-        let notes: URL
+        /// Holds the Context folders (Drawings, Books, ...).
+        let root: URL
         /// What was Synced, outside the Context folders; never Synced itself.
         let stateDirectory: URL
-        let onChanged: @MainActor @Sendable ([String]) -> Void
-        let onBooksChanged: @MainActor @Sendable ([String]) -> Void
-        let onBookmarksChanged: @MainActor @Sendable ([String]) -> Void
-        let onTasksChanged: @MainActor @Sendable ([String]) -> Void
-        let onNotesChanged: @MainActor @Sendable ([String]) -> Void
-        let onThemesChanged: @MainActor @Sendable ([String]) -> Void
+        let onChanged: @MainActor @Sendable (SyncContext, [String]) -> Void
 
         var directories: SyncDirectories {
-            SyncDirectories(
-                drawings: drawings.path(percentEncoded: false), books: books.path(percentEncoded: false),
-                bookmarks: bookmarks.path(percentEncoded: false),
-                tasks: tasks.path(percentEncoded: false), notes: notes.path(percentEncoded: false),
-                state: stateDirectory.path(percentEncoded: false))
+            SyncDirectories(root: root.path(percentEncoded: false), state: stateDirectory.path(percentEncoded: false))
         }
     }
     @ObservationIgnored private var target: SyncTarget?
@@ -401,24 +355,14 @@ final class CloudBackingModel {
             save: { credentials.save(account) })
     }
 
-    /// Syncs the Drawings in `drawings`, the Books in `books`, the Bookmarks in `bookmarks`, the Tasks in
-    /// `tasks` and the Notes in `notes` while Connected, calling `onChanged`, `onBooksChanged`,
-    /// `onBookmarksChanged`, `onTasksChanged`, `onNotesChanged` and `onThemesChanged` (on the main actor) with the names of what Sync wrote or deleted here. `stateDirectory`
-    /// holds what Sync remembers: not in the Context folders.
+    /// Syncs the Context folders in `root` while Connected, calling `onChanged`
+    /// (on the main actor) with the Context and the names of what Sync wrote or
+    /// deleted here. `stateDirectory` holds what Sync remembers: not in the Context folders.
     func startSyncing(
-        drawings: URL, books: URL, bookmarks: URL, tasks: URL, notes: URL, stateDirectory: URL,
-        onChanged: @escaping @MainActor @Sendable ([String]) -> Void,
-        onBooksChanged: @escaping @MainActor @Sendable ([String]) -> Void,
-        onBookmarksChanged: @escaping @MainActor @Sendable ([String]) -> Void,
-        onTasksChanged: @escaping @MainActor @Sendable ([String]) -> Void,
-        onNotesChanged: @escaping @MainActor @Sendable ([String]) -> Void,
-        onThemesChanged: @escaping @MainActor @Sendable ([String]) -> Void = { _ in }
+        root: URL, stateDirectory: URL,
+        onChanged: @escaping @MainActor @Sendable (SyncContext, [String]) -> Void
     ) {
-        target = SyncTarget(
-            drawings: drawings, books: books, bookmarks: bookmarks, tasks: tasks, notes: notes,
-            stateDirectory: stateDirectory, onChanged: onChanged, onBooksChanged: onBooksChanged,
-            onBookmarksChanged: onBookmarksChanged, onTasksChanged: onTasksChanged, onNotesChanged: onNotesChanged,
-            onThemesChanged: onThemesChanged)
+        target = SyncTarget(root: root, stateDirectory: stateDirectory, onChanged: onChanged)
         network = NetworkMonitor { [weak self] online in self?.networkChanged(online: online) }
         restartSync()
     }
@@ -471,11 +415,6 @@ final class CloudBackingModel {
     private func observer(for target: SyncTarget) -> SyncEvents {
         SyncEvents(
             onChanged: target.onChanged,
-            onBooksChanged: target.onBooksChanged,
-            onBookmarksChanged: target.onBookmarksChanged,
-            onTasksChanged: target.onTasksChanged,
-            onNotesChanged: target.onNotesChanged,
-            onThemesChanged: target.onThemesChanged,
             onProgress: { [weak self] in self?.progress = $0 },
             onStatus: { [weak self] in self?.apply(status: $0) })
     }

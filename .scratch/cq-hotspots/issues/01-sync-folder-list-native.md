@@ -7,10 +7,10 @@ Spec: .scratch/cq-hotspots/spec.md
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** in-review
 
-- [ ] Cloud crate test (test first): every Sync folder known today is listed in today's order; state names are unique except where folders share a cloud folder on purpose; every cloud folder is in the Connect check
-- [ ] Today's state folder names are kept, so the first Sync after the change neither downloads nor uploads everything
-- [ ] New Apple test: a changed Highlight Colors file tells both Books and Bookmarks
-- [ ] `CloudBackingTests` pass unchanged; the rclone Sync tests pass
-- [ ] `make check` passes
+- [x] Cloud crate test (test first): every Sync folder known today is listed in today's order; state names are unique except where folders share a cloud folder on purpose; every cloud folder is in the Connect check
+- [x] Today's state folder names are kept, so the first Sync after the change neither downloads nor uploads everything
+- [x] New Apple test: a changed Highlight Colors file tells both Books and Bookmarks
+- [x] `CloudBackingTests` pass unchanged; the rclone Sync tests pass
+- [x] `make check` passes

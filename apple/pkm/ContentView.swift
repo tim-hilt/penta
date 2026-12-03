@@ -245,19 +245,17 @@ extension ContentView {
     private func attachCloudBacking() {
         guard let stateDirectory = gallery.syncStateDirectory else { return }
         gallery.onLocalChange = { [cloud] in cloud.drawingsChanged() }
-        cloud.startSyncing(
-            drawings: gallery.drawingsDirectory,
-            books: LibraryModel.documentsFolder,
-            bookmarks: BookmarksModel.documentsFolder,
-            tasks: TasksModel.documentsFolder,
-            notes: NotesModel.documentsFolder,
-            stateDirectory: stateDirectory,
-            onChanged: { [gallery] names in gallery.syncDidChange(names) },
-            onBooksChanged: { [library] _ in library.syncDidChange() },
-            onBookmarksChanged: { [bookmarks] _ in bookmarks.syncDidChange() },
-            onTasksChanged: { [tasks] _ in tasks.syncDidChange() },
-            onNotesChanged: { [notes] _ in notes.syncDidChange() },
-            onThemesChanged: { [themes] _ in themes.reload() })
+        cloud.startSyncing(root: .documentsDirectory, stateDirectory: stateDirectory) {
+            [gallery, library, bookmarks, tasks, notes, themes] context, names in
+            switch context {
+            case .drawings: gallery.syncDidChange(names)
+            case .books: library.syncDidChange()
+            case .bookmarks: bookmarks.syncDidChange()
+            case .tasks: tasks.syncDidChange()
+            case .notes: notes.syncDidChange()
+            case .themes: themes.reload()
+            }
+        }
     }
 }
 
