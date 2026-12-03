@@ -16,6 +16,7 @@ struct ContentView: View {
     @Environment(TasksModel.self) private var tasks
     @Environment(NotesModel.self) private var notes
     @Environment(ThemeStore.self) private var themes
+    @Environment(ReaderSettings.self) private var readerSettings
     @Environment(BookmarksModel.self) private var bookmarks
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.scenePhase) private var scenePhase
@@ -147,7 +148,42 @@ extension ContentView {
             ContextRoot(context: .tasks, gallery: gallery)
         }
 
-        private var tabs: some View {
+        @ViewBuilder private var tabs: some View {
+            if UIDevice.current.userInterfaceIdiom == .phone { phoneTabs } else { adaptiveTabs }
+        }
+
+        /// An iPhone's tabs, in the app's own tab bar controller: what the `TabView` gets from SwiftUI's
+        /// environment, its hosting controllers get here.
+        private var phoneTabs: some View {
+            ContextTabs(
+                navigation: navigation, addButtons: addButtons,
+                makeRoot: { context in
+                    AnyView(
+                        ContextRoot(context: context, gallery: gallery)
+                            .environment(navigation).environment(library).environment(cloud).environment(tasks)
+                            .environment(notes).environment(bookmarks).environment(themes)
+                            .environment(readerSettings).environment(gallery).environment(addButtons)
+                            .environment(pager).environment(\.palette, palette)
+                            .addButtonPlacement(from: addButtons))
+                },
+                showFirstScreen: showFirstScreen(of:)
+            )
+            .ignoresSafeArea()
+            .filterRequests()
+        }
+
+        /// Pops `context` to its first screen, as a tap on its selected tab does.
+        private func showFirstScreen(of context: AppContext) {
+            switch context {
+            case .tasks: tasks.openFilterPath = []
+            case .notes: notes.pushedPath = []
+            case .bookmarks: bookmarks.pushedPath = []
+            case .drawings, .books: break
+            }
+        }
+
+        /// The tabs of an iPad: a tab bar or a sidebar.
+        private var adaptiveTabs: some View {
             let isStacked = sizeClass == .compact
             let selection = destination
             return TabView(selection: selection) {

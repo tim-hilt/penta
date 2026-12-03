@@ -83,6 +83,18 @@ import XCTest
         XCTAssertTrue(app.buttons["add-filter"].waitForExistence(timeout: 5), "back to Tasks")
     }
 
+    func testAContextKeepsItsScrollPositionAcrossTabSwitches() throws {
+        try launch("-UITestingOpenNotes") { $0.staticTexts["Reading list"] }
+        let window = app.windows.firstMatch
+        let point = { (y: Double) in window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: y)) }
+        point(0.8).press(forDuration: 0.05, thenDragTo: point(0.3), withVelocity: .slow, thenHoldForDuration: 0)
+        app.tabBars.buttons["Drawings"].tap()
+        XCTAssertTrue(app.buttons["new-drawing"].waitForExistence(timeout: 5))
+        app.tabBars.buttons["Notes"].tap()
+        XCTAssertTrue(app.buttons["add-note"].waitForExistence(timeout: 5), "the \"+\" of Notes in front")
+        XCTAssertTrue(app.staticTexts["Reading list"].isHittable, "the row seen before is still there")
+    }
+
     func testSwipingOnARowShowsItsActions() throws {
         try launch("-UITestingOpenNotes") { $0.staticTexts["Reading list"] }
         swipe(on: app.staticTexts["Reading list"], from: 0.9, to: -0.5)

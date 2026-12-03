@@ -1,0 +1,154 @@
+#if os(iOS)
+    import Observation
+    import SwiftUI
+    import UIKit
+
+    /// The five Contexts as the tabs of an iPhone, in a tab bar controller the app owns rather than
+    /// SwiftUI's `TabView`, which draws only the selected tab (ADR-0039). Each tab is one hosting
+    /// controller, its view loaded on first show and kept, so a Context keeps its pushed screens and
+    /// scroll position. The tab bar's selection and `AppNavigation.selected` follow each other.
+    @MainActor final class ContextTabController: UITabBarController, UITabBarControllerDelegate {
+        /// Asked, when the selected tab is tapped again, to show that Context's first screen.
+        var showFirstScreen: (AppContext) -> Void = { _ in }
+
+        private let navigation: AppNavigation
+        private let addButtons: AddButtons
+        private var hosts: [UIHostingController<AnyView>] = []
+
+        init(navigation: AppNavigation, addButtons: AddButtons) {
+            self.navigation = navigation
+            self.addButtons = addButtons
+            super.init(nibName: nil, bundle: nil)
+            hosts = AppContext.allCases.map { _ in UIHostingController(rootView: AnyView(EmptyView())) }
+            setViewControllers(hosts, animated: false)
+            delegate = self
+            tabBarMinimizeBehavior = .onScrollDown
+            selectedIndex = index(of: navigation.selected)
+            observe {
+                navigation.selected
+            } apply: { [unowned self] in
+                show($0)
+            }
+            observe {
+                addButtons.button(for: navigation.selected) != nil
+            } apply: { [unowned self] in
+                setBottomAccessory(
+                    $0 ? UITabAccessory(contentView: AccessoryView(addButtons, navigation)) : nil, animated: true)
+            }
+        }
+
+        @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
+
+        /// Gives every tab the root `makeRoot` builds for its Context, and the tab bar the Theme's
+        /// look: unselected labels and symbols in its text colour, its accent as the tint. Called again
+        /// when any of it changes.
+        func update(makeRoot: (AppContext) -> AnyView, palette: Palette, style: UIUserInterfaceStyle) {
+            let color =
+                palette.isThemed
+                ? palette.textColors.text.resolvedColor(with: UITraitCollection(userInterfaceStyle: style)) : nil
+            for (context, host) in zip(AppContext.allCases, hosts) {
+                host.rootView = makeRoot(context)
+                host.tabBarItem = context.tabBarItem(unselected: color)
+            }
+            tabBar.tintColor = palette.isThemed ? UIColor(palette.accent) : nil
+        }
+
+        // MARK: Selection
+
+        func tabBarController(_ tabBarController: UITabBarController, didSelect viewController: UIViewController) {
+            guard let index = viewControllers?.firstIndex(of: viewController) else { return }
+            navigation.selected = AppContext.allCases[index]
+        }
+
+        func tabBarController(_ tabBarController: UITabBarController, shouldSelect viewController: UIViewController)
+            -> Bool
+        {
+            if viewController === selectedViewController { showFirstScreen(navigation.selected) }
+            return true
+        }
+
+        /// Selects the tab of `context` at once, as links, the Command Menu and the restore ask.
+        private func show(_ context: AppContext) {
+            let target = index(of: context)
+            guard selectedIndex != target else { return }
+            UIView.performWithoutAnimation { selectedIndex = target }
+        }
+
+        private func index(of context: AppContext) -> Int { AppContext.allCases.firstIndex(of: context)! }
+
+        /// Calls `apply` with what `read` gives now and after every change of it.
+        private func observe<T>(_ read: @escaping @MainActor () -> T, apply: @escaping @MainActor (T) -> Void) {
+            let value = withObservationTracking(read) {
+                Task { @MainActor [weak self] in self?.observe(read, apply: apply) }
+            }
+            apply(value)
+        }
+    }
+
+    extension AppContext {
+        /// The Context's tab: its title and symbol, the symbol in `unselected`, if any, while the tab is
+        /// not selected, as the tab bar of iOS 26 draws it in its own colour otherwise.
+        fileprivate func tabBarItem(unselected color: UIColor?) -> UITabBarItem {
+            let symbolImage = UIImage(systemName: symbol)
+            let item = UITabBarItem(
+                title: String(localized: title), image: color.flatMap(tabIcon) ?? symbolImage,
+                selectedImage: color == nil ? nil : UIImage(systemName: "\(symbol).fill") ?? symbolImage)
+            item.setTitleTextAttributes(color.map { [.foregroundColor: $0] }, for: .normal)
+            item.accessibilityIdentifier = rawValue
+            return item
+        }
+    }
+
+    /// The accessory's "+" of the selected Context, which also learns whether the accessory is expanded
+    /// (above the tab bar) or inline (beside the minimised one).
+    private final class AccessoryView: UIView {
+        init(_ buttons: AddButtons, _ navigation: AppNavigation) {
+            super.init(frame: .zero)
+            let content = UIHostingConfiguration { AccessoryContent(buttons: buttons, navigation: navigation) }
+                .margins(.all, 0).makeContentView()
+            content.translatesAutoresizingMaskIntoConstraints = false
+            addSubview(content)
+            NSLayoutConstraint.activate([
+                content.leadingAnchor.constraint(equalTo: leadingAnchor),
+                content.trailingAnchor.constraint(equalTo: trailingAnchor),
+                content.topAnchor.constraint(equalTo: topAnchor),
+                content.bottomAnchor.constraint(equalTo: bottomAnchor),
+            ])
+            registerForTraitChanges([UITraitTabAccessoryEnvironment.self]) { (view: AccessoryView, _) in
+                buttons.isExpanded = view.traitCollection.tabAccessoryEnvironment != .inline
+            }
+        }
+
+        @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
+    }
+
+    private struct AccessoryContent: View {
+        let buttons: AddButtons
+        let navigation: AppNavigation
+
+        var body: some View {
+            if let button = buttons.button(for: navigation.selected) { AccessoryButton(button: button) }
+        }
+    }
+
+    /// The five Contexts as an iPhone's tabs. `makeRoot` builds a Context's whole content with the
+    /// environment it needs, as hosting controllers don't inherit SwiftUI's.
+    struct ContextTabs: UIViewControllerRepresentable {
+        let navigation: AppNavigation
+        let addButtons: AddButtons
+        let makeRoot: (AppContext) -> AnyView
+        let showFirstScreen: (AppContext) -> Void
+        @Environment(\.palette) private var palette
+        @Environment(\.colorScheme) private var colorScheme
+
+        func makeUIViewController(context: Context) -> ContextTabController {
+            ContextTabController(navigation: navigation, addButtons: addButtons)
+        }
+
+        func updateUIViewController(_ controller: ContextTabController, context: Context) {
+            controller.showFirstScreen = showFirstScreen
+            controller.update(makeRoot: makeRoot, palette: palette, style: colorScheme == .dark ? .dark : .light)
+        }
+    }
+
+#endif

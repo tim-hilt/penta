@@ -40,7 +40,7 @@ enum AppContext: String, CaseIterable, Identifiable {
         /// `label` with its symbol drawn in `color`, if any: the tab bar of iOS 26 draws unselected
         /// symbols in its own colour, whatever the tint or appearance asks for.
         @ViewBuilder func label(color: UIColor?) -> some View {
-            if let color, let icon = Self.tabIcon("\(symbol).fill", color) ?? Self.tabIcon(symbol, color) {
+            if let color, let icon = tabIcon(color) {
                 Label {
                     Text(title)
                 } icon: {
@@ -52,11 +52,11 @@ enum AppContext: String, CaseIterable, Identifiable {
         }
 
         /// The symbol in `color`, as a bitmap: the tab bar redraws a symbol image its own way.
-        private static func tabIcon(_ name: String, _ color: UIColor) -> UIImage? {
+        func tabIcon(_ color: UIColor) -> UIImage? {
             let size = UIImage.SymbolConfiguration(pointSize: 22)
-            guard let symbol = UIImage(systemName: name, withConfiguration: size)?.withTintColor(color) else {
-                return nil
-            }
+            let image = [("\(symbol).fill"), symbol].lazy
+                .compactMap { UIImage(systemName: $0, withConfiguration: size) }.first
+            guard let symbol = image?.withTintColor(color) else { return nil }
             return UIGraphicsImageRenderer(size: symbol.size).image { _ in symbol.draw(at: .zero) }
                 .withRenderingMode(.alwaysOriginal)
         }

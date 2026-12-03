@@ -38,6 +38,9 @@ struct AddButton: Equatable {
 
     private var screens: [AppContext: [Screen]] = [:]
 
+    /// Whether the accessory showing the "+" is expanded, above the tab bar, not inline beside the minimised one.
+    var isExpanded = false
+
     /// The "+" of `context`'s front screen; none if that has none or is covered.
     func button(for context: AppContext) -> AddButton? {
         screens[context]?.last?.button
@@ -105,6 +108,12 @@ extension View {
         func addButtonAccessory(_ buttons: AddButtons) -> some View {
             modifier(AddButtonAccessory(buttons: buttons))
         }
+
+        /// Gives the screens in this view `addButtonIsExpanded` as `buttons` know it; for views the
+        /// accessory's `TabView` doesn't contain.
+        func addButtonPlacement(from buttons: AddButtons) -> some View {
+            modifier(PlacementFromButtons(buttons: buttons))
+        }
     }
 
     /// Reports `button` to the bottom tab bar's `AddButtons`, or floats it where the tab bar is on top.
@@ -152,36 +161,54 @@ extension View {
     private struct AddButtonAccessory: ViewModifier {
         let buttons: AddButtons
         @Environment(AppNavigation.self) private var navigation
-        @State private var isExpanded = false
 
         private var button: AddButton? { buttons.button(for: navigation.selected) }
 
         func body(content: Content) -> some View {
             content
                 .environment(buttons)
-                .environment(\.addButtonIsExpanded, isExpanded)
+                .addButtonPlacement(from: buttons)
                 .tabViewBottomAccessory(isEnabled: button != nil) {
-                    if let button {
-                        AccessoryButton(button: button, isExpanded: $isExpanded)
-                            .fontWeight(.semibold)
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
-                            .contentShape(Rectangle())
-                            .keyboardShortcut("n", modifiers: [])
-                            .accessibilityIdentifier(button.identifier)
-                    }
+                    if let button { AccessoryButton(button: button).reportsPlacement(to: buttons) }
                 }
         }
     }
 
-    /// The accessory's button, which reports whether the accessory is expanded.
-    private struct AccessoryButton: View {
+    private struct PlacementFromButtons: ViewModifier {
+        let buttons: AddButtons
+
+        func body(content: Content) -> some View {
+            content.environment(\.addButtonIsExpanded, buttons.isExpanded)
+        }
+    }
+
+    /// The accessory's "+".
+    struct AccessoryButton: View {
         let button: AddButton
-        @Binding var isExpanded: Bool
-        @Environment(\.tabViewBottomAccessoryPlacement) private var placement
 
         var body: some View {
             Button(button.title, systemImage: "plus", action: button.action)
-                .onChange(of: placement, initial: true) { isExpanded = placement == .expanded }
+                .fontWeight(.semibold)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .contentShape(Rectangle())
+                .keyboardShortcut("n", modifiers: [])
+                .accessibilityIdentifier(button.identifier)
+        }
+    }
+
+    extension View {
+        /// Tells `buttons` whether the `TabView`'s accessory this is in is expanded.
+        fileprivate func reportsPlacement(to buttons: AddButtons) -> some View {
+            modifier(ReportsPlacement(buttons: buttons))
+        }
+    }
+
+    private struct ReportsPlacement: ViewModifier {
+        let buttons: AddButtons
+        @Environment(\.tabViewBottomAccessoryPlacement) private var placement
+
+        func body(content: Content) -> some View {
+            content.onChange(of: placement, initial: true) { buttons.isExpanded = placement == .expanded }
         }
     }
 #endif

@@ -14,13 +14,15 @@ The selection is kept in sync with `AppNavigation.selected` both ways. Today's S
 
 **Blocked by:** 01 (answer: custom transition honoured), 02
 
-**Status:** ready-for-agent
+**Status:** in-review
 
-- [ ] Unit tests (test first): a tab tap sets `AppNavigation.selected`; an outside change (link, Command Menu, restore) selects the tab without animation
-- [ ] Each Context keeps its pushed screens and scroll position across switches (UI test: scroll Notes, switch away and back by tab, the row seen before is still hittable)
-- [ ] The "+" identifier matches the Context in front after a tab tap (UI test)
+- [x] Unit tests (test first): a tab tap sets `AppNavigation.selected`; an outside change (link, Command Menu, restore) selects the tab without animation
+- [x] Each Context keeps its pushed screens and scroll position across switches (UI test: scroll Notes, switch away and back by tab, the row seen before is still hittable)
+- [x] The "+" identifier matches the Context in front after a tab tap (UI test)
 - [ ] Full `make test-ui` passes on iPhone, including `ContextTabsUITests` and `ContextSwipeUITests` unchanged; iPad UI tests pass unchanged
-- [ ] `make screenshot DEVICE=iphone` (`SCREEN=tasks` too) matches today's tab bar, accessory and large title, in light and Dark mode and under a Theme
+  - Open: iPhone passes except `NoteAutoscrollUITests.testHoldingTheEndHandleAtTheKeyboardScrollsDown`; iPad has 31 failures. Both fail on the base commit too (`.scratch/note-autoscroll-end-handle-test-fails.md`).
+- [x] `make screenshot DEVICE=iphone` (`SCREEN=tasks` too) matches today's tab bar, accessory and large title, in light and Dark mode and under a Theme
 - [ ] Memory with all five Contexts visited is no higher than with the `TabView`
-- [ ] ADR and glossary entry written, lean
-- [ ] `make check` passes
+  - Open: not measured.
+- [x] ADR and glossary entry written, lean
+- [x] `make check` passes

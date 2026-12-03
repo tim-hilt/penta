@@ -10,6 +10,10 @@ A personal knowledge management app combining Tasks, Notes, Drawings, Bookmarks 
 One of the app's five areas (Tasks, Notes, Drawings, Bookmarks, Books), each with its own items and its own language.
 _Avoid_: Section, space, area, module, concern
 
+**Context Swipe**:
+The horizontal swipe on a Context's first screen that switches to its neighbour in tab order (iPhone).
+_Avoid_: Page swipe, tab swipe
+
 **Item**:
 One Task, Note, Drawing, Bookmark or Book: what a Context holds, and what a Link points to.
 _Avoid_: Entry, object, document
