@@ -8,6 +8,7 @@ struct ContentView: View {
     @State private var gallery = Gallery.forLaunch()
     #if os(iOS)
         @State private var pager = ContextPager()
+        @State private var addButtons = AddButtons()
     #endif
     @Environment(AppNavigation.self) private var navigation
     @Environment(LibraryModel.self) private var library
@@ -91,18 +92,6 @@ struct ContentView: View {
     }
 }
 
-extension View {
-    /// A Context's first screen shows its title large, in one row with the toolbar so the content
-    /// starts higher; pushed screens set their own inline.
-    fileprivate func firstScreenTitle() -> some View {
-        #if os(iOS)
-            toolbarTitleDisplayMode(.inlineLarge)
-        #else
-            self
-        #endif
-    }
-}
-
 extension ContentView {
     /// The Item shown in front, whichever Context and however it was opened, if any; what the
     /// Command Menu lists as recent.
@@ -144,18 +133,18 @@ extension ContentView {
             switch destination {
             case .filters:
                 NavigationStack(path: Binding(get: { [] }, set: { $0.last.map { tasks.list = .filter($0) } })) {
-                    root(of: .tasks)
+                    ContextFirstScreen(context: .tasks, gallery: gallery)
                 }
             case .filter(let id):
                 NavigationStack { FilterView(id: id) }.id(id)
             case .context(let context):
-                NavigationStack(path: path(of: context)) { root(of: context) }.id(context)
+                ContextRoot(context: context, gallery: gallery).id(context)
             }
         }
     #else
         /// Tasks' first screen, the Filters list, with the Filter shown pushed on it.
         private var tasksStack: some View {
-            NavigationStack(path: path(of: .tasks)) { root(of: .tasks) }.paged(by: pager)
+            ContextRoot(context: .tasks, gallery: gallery)
         }
 
         private var tabs: some View {
@@ -204,7 +193,7 @@ extension ContentView {
                 }
                 ForEach(AppContext.allCases.filter { $0 != .tasks }) { context in
                     Tab(value: TabDestination.context(context)) {
-                        NavigationStack(path: path(of: context)) { root(of: context) }.paged(by: pager)
+                        ContextRoot(context: context, gallery: gallery)
                     } label: {
                         tabLabel(context)
                     }
@@ -215,7 +204,7 @@ extension ContentView {
             .tabViewSidebarHeader { CommandMenuField() }
             .filterRequests()
             .tabBarMinimizeBehavior(.onScrollDown)
-            .addButtonAccessory()
+            .addButtonAccessory(addButtons)
             .environment(pager)
         }
 
@@ -227,37 +216,6 @@ extension ContentView {
                 color: palette.isThemed && !isSelected ? palette.textColors.text.resolvedColor(with: style) : nil)
         }
     #endif
-
-    /// What is pushed over the Context's first screen: Tasks and, where the editor doesn't fit
-    /// beside the list, Notes push by path, Bookmarks too, the others push nothing.
-    private func path(of context: AppContext) -> Binding<[String]> {
-        switch context {
-        case .tasks:
-            return Binding(get: { tasks.openFilterPath }, set: { tasks.openFilterPath = $0 })
-        case .notes where NotesLayout.pushes(sizeClass):
-            return Binding(get: { notes.pushedPath }, set: { notes.pushedPath = $0 })
-        case .bookmarks:
-            return Binding(get: { bookmarks.pushedPath }, set: { bookmarks.pushedPath = $0 })
-        default:
-            return .constant([])
-        }
-    }
-
-    @ViewBuilder private func root(of context: AppContext) -> some View {
-        // Drawings and Books have no swipe actions on their items: a swipe switches from anywhere there.
-        rootView(of: context).firstScreenTitle()
-            .swipeSwitchesContext(onRows: context == .drawings || context == .books).themed()
-    }
-
-    @ViewBuilder private func rootView(of context: AppContext) -> some View {
-        switch context {
-        case .drawings: GalleryView(gallery: gallery).navigationTitle(Text(context.title))
-        case .tasks: TasksView()
-        case .books: BooksView().navigationTitle(Text(context.title))
-        case .notes: NotesView().navigationTitle(Text(context.title))
-        case .bookmarks: BookmarksView().navigationTitle(Text(context.title))
-        }
-    }
 
     /// Lets Cloud Backing Sync the Gallery's Drawings, and the Gallery tell it
     /// of changes. Not for the temporary stores of UI tests and screenshots.

@@ -7,10 +7,10 @@ Spec: .scratch/context-swipe-transition/spec.md
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** in-review
 
-- [ ] Unit tests (test first): the "+" shown is the selected Context's; changing selection changes it; a covered screen reports none; a pushed screen's "+" wins over its first screen's as today
-- [ ] The "+" preference path is removed; the iPhone accessory and the iPad floating "+" behave as before
-- [ ] `ContextTabsUITests`, `ContextSwipeUITests` and the Tasks, Notes, Bookmarks and Books UI tests pass unchanged
-- [ ] `make screenshot DEVICE=iphone` and `DEVICE=ipad` look as before
-- [ ] `make check` passes
+- [x] Unit tests (test first): the "+" shown is the selected Context's; changing selection changes it; a covered screen reports none; a pushed screen's "+" wins over its first screen's as today
+- [x] The "+" preference path is removed; the iPhone accessory and the iPad floating "+" behave as before
+- [x] `ContextTabsUITests`, `ContextSwipeUITests` and the Tasks, Notes, Bookmarks and Books UI tests pass unchanged
+- [x] `make screenshot DEVICE=iphone` and `DEVICE=ipad` look as before
+- [x] `make check` passes

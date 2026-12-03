@@ -16,6 +16,59 @@ extension EnvironmentValues {
     }
 }
 
+/// A screen's "+": what it says and does.
+struct AddButton: Equatable {
+    let title: LocalizedStringKey
+    let identifier: String
+    let action: () -> Void
+
+    /// By what it shows only: an action can't be compared, and a screen's "+" keeps its
+    /// action, as that reads the screen's state only when it runs.
+    static func == (a: Self, b: Self) -> Bool { a.title == b.title && a.identifier == b.identifier }
+}
+
+/// The "+" of each Context's screen in front, for whoever shows it (the tab bar's accessory),
+/// wherever the screens are hosted. The screens of a Context form a stack, a pushed one over its
+/// first; the last to report wins.
+@MainActor @Observable final class AddButtons {
+    private struct Screen {
+        let id: UUID
+        var button: AddButton?
+    }
+
+    private var screens: [AppContext: [Screen]] = [:]
+
+    /// The "+" of `context`'s front screen; none if that has none or is covered.
+    func button(for context: AppContext) -> AddButton? {
+        screens[context]?.last?.button
+    }
+
+    /// `screen` is in front of the Context's screens appeared before it, with `button` (none while
+    /// covered). Reporting again updates it where it stands.
+    func report(_ button: AddButton?, from screen: UUID, in context: AppContext) {
+        if let index = screens[context]?.firstIndex(where: { $0.id == screen }) {
+            screens[context]?[index].button = button
+        } else {
+            screens[context, default: []].append(Screen(id: screen, button: button))
+        }
+    }
+
+    /// `screen` is gone or covered by a pushed one; the one below shows again.
+    func withdraw(_ screen: UUID, from context: AppContext) {
+        screens[context]?.removeAll { $0.id == screen }
+    }
+}
+
+private struct AddButtonContextKey: EnvironmentKey { static let defaultValue: AppContext? = nil }
+
+extension EnvironmentValues {
+    /// The Context the screen belongs to, whose "+" it reports to `AddButtons`.
+    var addButtonContext: AppContext? {
+        get { self[AddButtonContextKey.self] }
+        set { self[AddButtonContextKey.self] = newValue }
+    }
+}
+
 extension View {
     /// A screen's "+" action, also on the "n" key, where the thumb or pointer expects it:
     /// - iOS with a bottom tab bar (compact width): the tab bar's bottom accessory, set by
@@ -47,45 +100,33 @@ extension View {
 
 #if os(iOS)
     extension View {
-        /// Shows, on a `TabView` with a bottom tab bar, the `addButton` of the screen in front.
-        func addButtonAccessory() -> some View { modifier(AddButtonAccessory()) }
-    }
-
-    /// A screen's "+": what it says and does.
-    private struct AddButton: Equatable {
-        let title: LocalizedStringKey
-        let identifier: String
-        let action: () -> Void
-
-        /// By what it shows only: an action can't be compared, and a screen's "+" keeps its
-        /// action, as that reads the screen's state only when it runs.
-        static func == (a: Self, b: Self) -> Bool { a.title == b.title && a.identifier == b.identifier }
-    }
-
-    /// The `addButton` of the screen in front, handed up to `addButtonAccessory()`.
-    private struct AddButtonKey: PreferenceKey {
-        static var defaultValue: AddButton? { nil }
-
-        /// Only the screen in front hands one up (`AddButtonPlacement`), so there is one at most.
-        static func reduce(value: inout AddButton?, nextValue: () -> AddButton?) {
-            value = value ?? nextValue()
+        /// Shows, on a `TabView` with a bottom tab bar, the `addButton` of the selected Context's
+        /// screen in front, which the screens report to `buttons`.
+        func addButtonAccessory(_ buttons: AddButtons) -> some View {
+            modifier(AddButtonAccessory(buttons: buttons))
         }
     }
 
-    /// Hands `button` up to the bottom tab bar, or floats it where the tab bar is on top.
+    /// Reports `button` to the bottom tab bar's `AddButtons`, or floats it where the tab bar is on top.
     private struct AddButtonPlacement: ViewModifier {
         let button: AddButton?
         @Environment(\.horizontalSizeClass) private var sizeClass
-        /// Whether the screen is in front: a screen pushed over it and the other tabs stay in
-        /// the hierarchy, and with them their preferences, but they disappear.
-        @State private var isShown = false
+        @Environment(\.addButtonContext) private var context
+        @Environment(AddButtons.self) private var buttons
+        /// This screen's identity among its Context's: a screen pushed over it and the other tabs
+        /// stay in the hierarchy, but disappear.
+        @State private var screen = UUID()
+
+        private func report() {
+            if let context { buttons.report(button, from: screen, in: context) }
+        }
 
         func body(content: Content) -> some View {
             if sizeClass == .compact {
                 content
-                    .preference(key: AddButtonKey.self, value: isShown ? button : nil)
-                    .onAppear { isShown = true }
-                    .onDisappear { isShown = false }
+                    .onAppear { report() }
+                    .onChange(of: button) { report() }
+                    .onDisappear { if let context { buttons.withdraw(screen, from: context) } }
             } else {
                 content.safeAreaInset(edge: .bottom, alignment: .trailing, spacing: 0) {
                     if let button {
@@ -107,15 +148,18 @@ extension View {
         }
     }
 
-    /// The tab bar's bottom accessory: the "+" handed up by the screen in front, gone without one.
+    /// The tab bar's bottom accessory: the "+" of the selected Context's screen in front, gone without one.
     private struct AddButtonAccessory: ViewModifier {
-        @State private var button: AddButton?
+        let buttons: AddButtons
+        @Environment(AppNavigation.self) private var navigation
         @State private var isExpanded = false
+
+        private var button: AddButton? { buttons.button(for: navigation.selected) }
 
         func body(content: Content) -> some View {
             content
+                .environment(buttons)
                 .environment(\.addButtonIsExpanded, isExpanded)
-                .onPreferenceChange(AddButtonKey.self) { button = $0 }
                 .tabViewBottomAccessory(isEnabled: button != nil) {
                     if let button {
                         AccessoryButton(button: button, isExpanded: $isExpanded)
