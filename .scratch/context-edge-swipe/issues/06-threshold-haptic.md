@@ -7,9 +7,9 @@ Spec: .scratch/context-edge-swipe/spec.md
 
 **Blocked by:** 02
 
-**Status:** ready-for-agent
+**Status:** in-review
 
-- [ ] Unit tests (test first): the query crosses at the same point `completes` decides on release, both ways
-- [ ] No tick at the ends where the screen only resists
+- [x] Unit tests (test first): the query crosses at the same point `completes` decides on release, both ways
+- [x] No tick at the ends where the screen only resists
 - [ ] Checked by hand on a device: one tick per crossing, none while jittering at the threshold
-- [ ] `make check` passes
+- [x] `make check` passes

@@ -25,7 +25,7 @@ enum ContextSwipe {
 
     /// Whether a swipe let go completes the switch rather than cancels it, given the drag `translation`
     /// and the finger's `velocity`, both towards the neighbour (negative: back): far enough, or a flick
-    /// on, and never one back against the drag.
+    /// on, and never one back against the drag. Asked while dragging too, it says what letting go would do now.
     static func completes(translation: CGFloat, velocity: CGFloat) -> Bool {
         let isFar = translation >= distance && velocity >= 0
         let isFlick = velocity >= speed && translation > 0
@@ -94,6 +94,9 @@ extension AppContext {
 
         private unowned let tabs: ContextTabController
         private var drag: Drag?
+        /// What letting go would do at the last move, to tick when it changes.
+        private var wouldComplete = false
+        private let tick = UIImpactFeedbackGenerator(style: .light)
 
         init(tabs: ContextTabController) {
             self.tabs = tabs
@@ -120,7 +123,7 @@ extension AppContext {
             let velocity = pan.velocity(in: tabs.view).x
             switch pan.state {
             case .began: begin(step: edgeStep(pan) ?? (velocity < 0 ? 1 : -1))
-            case .changed: follow(translation)
+            case .changed: follow(translation, velocity)
             case .ended: release(translation, velocity)
             case .cancelled, .failed: release(translation, 0, cancelled: true)
             default: break
@@ -128,6 +131,8 @@ extension AppContext {
         }
 
         private func begin(step: Int) {
+            wouldComplete = false
+            tick.prepare()
             if let slide = tabs.settling {
                 drag = .slide(slide, base: slide.grab() * slide.width)
             } else if let slide = tabs.beginSwipe(step: step) {
@@ -142,11 +147,16 @@ extension AppContext {
             base - CGFloat(slide.step) * translation
         }
 
-        private func follow(_ translation: CGFloat) {
+        private func follow(_ translation: CGFloat, _ velocity: CGFloat) {
             switch drag {
             case .slide(let slide, let base):
-                slide.progress = ContextSwipe.progress(
-                    translation: distance(translation, slide, base), width: slide.width)
+                let towards = distance(translation, slide, base)
+                slide.progress = ContextSwipe.progress(translation: towards, width: slide.width)
+                let completes = ContextSwipe.completes(translation: towards, velocity: -CGFloat(slide.step) * velocity)
+                if completes != wouldComplete {
+                    wouldComplete = completes
+                    tick.impactOccurred()
+                }
             case .resisting(let view):
                 view.transform = CGAffineTransform(translationX: ContextSwipe.resisted(translation), y: 0)
             case nil: break

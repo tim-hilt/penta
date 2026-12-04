@@ -4,6 +4,15 @@ import Testing
 @testable import pkm
 
 @Suite struct ContextSwipeTests {
+    @Test func theQueryCrossesAtTheThresholdBothWays() {
+        let before = ContextSwipe.distance - 1
+        #expect(!ContextSwipe.completes(translation: before, velocity: 0), "short of it")
+        #expect(ContextSwipe.completes(translation: ContextSwipe.distance, velocity: 0), "crossed on")
+        #expect(!ContextSwipe.completes(translation: before, velocity: 0), "pulled back")
+        #expect(!ContextSwipe.completes(translation: 30, velocity: ContextSwipe.speed - 1))
+        #expect(ContextSwipe.completes(translation: 30, velocity: ContextSwipe.speed))
+    }
+
     @Test func progressFollowsTheFingerAcrossTheWidth() {
         #expect(ContextSwipe.progress(translation: 100, width: 400) == 0.25)
     }
