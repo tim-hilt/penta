@@ -22,10 +22,12 @@
         let tabs: ContextTabController
         let navigation: AppNavigation
         let tasks: TasksModel
+        let notes: NotesModel
         private let finger: TouchSynthesizer
 
-        /// The window of a phone showing `context`; for Tasks, with its first Filter open if `opensFilter`.
-        init(showing context: AppContext, opensFilter: Bool = false) throws {
+        /// The window of a phone showing `context`; for Tasks, with its first Filter open if `opensFilter`;
+        /// for Notes, with its first Note open if `opensNote`.
+        init(showing context: AppContext, opensFilter: Bool = false, opensNote: Bool = false) throws {
             let root = FileManager.default.temporaryDirectory
                 .appending(path: "GestureHarness-\(UUID().uuidString)", directoryHint: .isDirectory)
             let defaults = UserDefaults.isolated()
@@ -36,12 +38,13 @@
             let bookmarkStore = try BookmarkStore.open(root: root.appending(path: "Bookmarks").path)
             Self.seed(tasks: taskStore, notes: noteStore, bookmarks: bookmarkStore)
             tasks = TasksModel(store: taskStore)
-            let notes = NotesModel(store: noteStore)
+            notes = NotesModel(store: noteStore)
             let bookmarks = BookmarksModel(store: bookmarkStore)
             let library = LibraryModel(
                 core: try Library.open(root: root.appending(path: "Books").path),
                 coversFolder: root.appending(path: "Covers"), defaults: defaults)
             tasks.list = opensFilter ? .filter(tasks.filters[0].id) : .filters
+            if opensNote { notes.openID = notes.notes.first?.id }
 
             let themes = ThemeStore(directory: root.appending(path: "Themes"))
             let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
@@ -84,6 +87,11 @@
             }
             return false
         }
+
+        /// A height at which a touch is on a Task row of the open Filter, or below them all. Its rows are laid
+        /// out in a plain stack, which `isOnRow` cannot tell from the empty space; the five seeded Tasks end
+        /// above the middle of the window.
+        func filterHeight(onRow: Bool) -> CGFloat { window.bounds.height * (onRow ? 0.3 : 0.85) }
 
         /// A height of the window's middle at which a touch is on a row, or off every row; `nil` if none.
         func height(onRow: Bool) -> CGFloat? {

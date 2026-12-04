@@ -65,5 +65,49 @@
             try await harness.swipe(from: CGPoint(x: width - 4, y: 600), to: CGPoint(x: width - 30, y: 200))
             #expect(harness.outcome == .init(context: .notes, isFirstScreen: true, revealedAction: nil))
         }
+
+        // MARK: An open Filter
+
+        @Test(arguments: [true, false]) func theRightEdgeOnAnOpenFilterSwitchesToNotes(onRow: Bool) async throws {
+            let harness = try GestureHarness(showing: .tasks, opensFilter: true)
+            let width = harness.window.bounds.width
+            let y = harness.filterHeight(onRow: onRow)
+            try await harness.swipe(from: CGPoint(x: width - 4, y: y), to: CGPoint(x: 4, y: y))
+            #expect(harness.outcome == .init(context: .notes, isFirstScreen: true, revealedAction: nil))
+        }
+
+        @Test func theLeftEdgeOnAnOpenFilterGoesBackToTheFiltersList() async throws {
+            let harness = try GestureHarness(showing: .tasks, opensFilter: true)
+            let width = harness.window.bounds.width
+            let y = harness.point(x: 0, y: 0.75).y
+            try await harness.swipe(from: CGPoint(x: 4, y: y), to: CGPoint(x: width - 4, y: y))
+            #expect(harness.outcome == .init(context: .tasks, isFirstScreen: true, revealedAction: nil))
+        }
+
+        @Test func aSwipeRightOffTheRowsOnAnOpenFilterGoesBack() async throws {
+            let harness = try GestureHarness(showing: .tasks, opensFilter: true)
+            let y = harness.filterHeight(onRow: false)
+            let width = harness.window.bounds.width
+            try await harness.swipe(from: CGPoint(x: width * 0.3, y: y), to: CGPoint(x: width * 0.9, y: y))
+            #expect(harness.outcome == .init(context: .tasks, isFirstScreen: true, revealedAction: nil))
+        }
+
+        @Test func theLeftEdgeInNotesBringsBackTheOpenFilter() async throws {
+            let harness = try GestureHarness(showing: .tasks, opensFilter: true)
+            let width = harness.window.bounds.width
+            let y = harness.filterHeight(onRow: true)
+            try await harness.swipe(from: CGPoint(x: width - 4, y: y), to: CGPoint(x: 4, y: y))
+            let back = harness.window.bounds.midY
+            try await harness.swipe(from: CGPoint(x: 4, y: back), to: CGPoint(x: width - 4, y: back))
+            #expect(harness.outcome == .init(context: .tasks, isFirstScreen: false, revealedAction: nil))
+        }
+
+        @Test func theRightEdgeOnAnOpenNoteDoesNothing() async throws {
+            let harness = try GestureHarness(showing: .notes, opensNote: true)
+            let width = harness.window.bounds.width
+            let y = harness.window.bounds.midY
+            try await harness.swipe(from: CGPoint(x: width - 4, y: y), to: CGPoint(x: 4, y: y))
+            #expect(harness.outcome == .init(context: .notes, isFirstScreen: false, revealedAction: nil))
+        }
     }
 #endif

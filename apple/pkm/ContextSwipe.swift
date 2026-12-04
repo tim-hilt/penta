@@ -60,12 +60,16 @@ enum ContextSwipe {
         switch start {
         case .middle: !isPushed && (!isOnRow || context == .drawings || context == .books)
         case .leadingEdge: !isPushed
-        case .trailingEdge: !isPushed || context == .tasks
+        case .trailingEdge: !isPushed || context.pushesAList
         }
     }
 }
 
 extension AppContext {
+    /// Whether what it pushes over its first screen is a list, not an Item: Tasks' Filter, unlike a Note
+    /// or an Article, where text selection and reading go to the edge.
+    var pushesAList: Bool { self == .tasks }
+
     /// The Context `step` tabs on, if there is one.
     func neighbour(_ step: Int) -> AppContext? {
         let all = Self.allCases

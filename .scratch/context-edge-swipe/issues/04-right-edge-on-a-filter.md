@@ -7,9 +7,10 @@ Spec: .scratch/context-edge-swipe/spec.md
 
 **Blocked by:** 03
 
-**Status:** ready-for-agent
+**Status:** in-review
 
-- [ ] Harness cases: Filter × both edges × on/off a row; open Note and Article × right edge does nothing
+- [x] Harness cases: Filter × both edges × on/off a row; open Note and Article × right edge does nothing
 - [ ] UI tests: Filter right edge → Notes, then Notes left edge → the same Filter; Filter left edge → Filters list
-- [ ] A mid-row swipe left on a Filter still offers Reject (`testARowSwipedLeftOffersReject` passes)
-- [ ] `make check` passes
+  - Not possible, as in 03: XCUITest's touches never begin a `UIScreenEdgePanGestureRecognizer`. The harness covers all four (a Filter's rows are not told from empty space by view, so it uses fixed heights).
+- [x] A mid-row swipe left on a Filter still offers Reject (`testARowSwipedLeftOffersReject` passes)
+- [x] `make check` passes
