@@ -7,7 +7,7 @@ Spec: .scratch/cq-hotspots/spec.md
 
 **Blocked by:** 15
 
-**Status:** in-review
+**Status:** done
 
 - [x] `ImageRendering.browser.test.ts` and `CanvasReference.browser.test.ts` pass without re-recording
 - [x] `parseSvgPath` and the TS placeholder port are gone, along with their unit tests

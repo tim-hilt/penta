@@ -7,7 +7,7 @@ Spec: .scratch/cq-hotspots/spec.md
 
 **Blocked by:** 01–16
 
-**Status:** in-review
+**Status:** done
 
 - [x] Before and after numbers for hotspots and coupling are appended to the spec
 - [x] `parseSvgPath` and `SVGPathData` are absent from `cq functions`

@@ -14,8 +14,8 @@ import {
   holeOf,
   scenePoint,
   stringOf,
-  verbsOf,
   strokeKind,
+  verbsOf,
 } from "./GeometryBuffers";
 import { type Excalifont } from "../text/Excalifont";
 import { textLineOutline } from "../text/TextLineOutline";
