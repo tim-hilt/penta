@@ -93,13 +93,21 @@ enum MarkdownStyler {
                 fade(marker, hidden: hidden)
             case .bullet, .numbered:
                 text.addAttribute(.foregroundColor, value: colors.secondary, range: marker)
-                if !hidden { break }
-                let shown = block.kind == .bullet ? "•" : "\(block.number)."
                 // Only the marker's own characters, not the space after it.
                 let characters = NSRange(marker.location, marker.upperBound - 1)
-                if shown.utf16.count == characters.length {
-                    text.addAttribute(.markerDisplay, value: shown, range: characters)
+                let symbol = block.kind == .bullet ? "•" : "\(block.number)."
+                let shown = hidden && symbol.utf16.count == characters.length
+                if shown { text.addAttribute(.markerDisplay, value: symbol, range: characters) }
+                // Wrapped lines start where the item's text does.
+                let prefix = NSMutableString(
+                    string: (source as NSString).substring(with: NSRange(line.location, marker.upperBound)))
+                if shown {
+                    let at = NSRange(location: characters.location - line.location, length: characters.length)
+                    prefix.replaceCharacters(in: at, with: symbol)
                 }
+                let style = NSMutableParagraphStyle()
+                style.headIndent = prefix.size(withAttributes: [.font: baseFont]).width
+                text.addAttribute(.paragraphStyle, value: style, range: line)
             case .codeFence:
                 text.addAttributes(
                     [

@@ -32,6 +32,26 @@ import Testing
         #expect(MarkdownStyler.baseAttributes(colors)[.foregroundColor] as? PlatformColor == .red)
     }
 
+    /// Wrapped lines of an item start where its text does, rendered or raw.
+    @Test func listItemsHangTheirWrappedLinesAfterTheMarker() {
+        let source = "- a\n  - b\n1. c"
+        func indents(caret: Int?) -> [(first: CGFloat, head: CGFloat)] {
+            let text = NSMutableAttributedString(string: source)
+            MarkdownStyler.style(text, caret: caret)
+            return [0, 4, 11].map { offset in
+                let style = text.attribute(.paragraphStyle, at: offset, effectiveRange: nil) as? NSParagraphStyle
+                return (style?.firstLineHeadIndent ?? 0, style?.headIndent ?? 0)
+            }
+        }
+        func width(_ prefix: String) -> CGFloat {
+            (prefix as NSString).size(withAttributes: [.font: MarkdownStyler.baseFont]).width
+        }
+        let rendered = indents(caret: nil)
+        #expect(rendered.allSatisfy { $0.first == 0 })
+        #expect(rendered.map(\.head) == [width("• "), width("  • "), width("1. ")])
+        #expect(indents(caret: 0)[0].head == width("- "))
+    }
+
     @Test func ligaturesShowAsGlyphsOfTheSameLengthOnLinesWithoutTheCaret() {
         let shown = displayed("a -> b\nc ==> d", caret: 0)  // caret in line one
         #expect(shown.hasPrefix("a -> b\n"))

@@ -9,7 +9,7 @@ import {
 import { make } from "../Dom";
 import type { DescriptionImages } from "./DescriptionImages";
 import { RowMenu, type RowMenuItem } from "./RowMenu";
-import { type Raw, descriptionNodes } from "./DescriptionText";
+import { type Raw, descriptionNodes, hangListItems } from "./DescriptionText";
 import { formatKey } from "./TitleText";
 import {
   caretOffset,
@@ -55,6 +55,8 @@ export class DescriptionField {
     editor.autocapitalize = "sentences";
     editor.spellcheck = true;
     this.value = text;
+    // Measured again once shown, and when the width changes what a lead measures.
+    new ResizeObserver(() => hangListItems(editor)).observe(editor);
     editor.addEventListener("input", (event) => {
       if (!(event as InputEvent).isComposing) {
         this.draw();
@@ -216,6 +218,7 @@ export class DescriptionField {
     // A last line break shows only with something after it.
     if (text.endsWith("\n")) nodes.push(document.createElement("br"));
     this.element.replaceChildren(...nodes);
+    if (this.element.isConnected) hangListItems(this.element);
     if (caret !== undefined) placeCaret(this.element, caret);
   }
 

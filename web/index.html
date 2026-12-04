@@ -2292,6 +2292,12 @@
         display: inline;
         font-size: 0;
       }
+      /* A list item's wrapped lines start where its text does, after its lead (`--lead` wide). */
+      .tasks-description .md-item {
+        display: block;
+        padding-left: var(--lead, 0);
+        text-indent: calc(-1 * var(--lead, 0px));
+      }
       .tasks-description .md-bullet::before {
         content: "• ";
         font-size: 1rem;

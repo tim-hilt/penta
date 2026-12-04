@@ -125,6 +125,23 @@ describe("DescriptionField", () => {
     expect(caretOffset(field.element)).toBe(10);
   });
 
+  it("hangs a list item's wrapped lines after its lead: indent and marker", async () => {
+    const field = open("- a **b**\n  1. c\nd");
+    const items = [...field.element.querySelectorAll(".md-item")];
+    expect(items.map((item) => item.textContent)).toEqual(["- a **b**\n", "  1. c\n"]);
+    expect(items.map((item) => item.querySelector(".md-lead")?.textContent)).toEqual([
+      "- ",
+      "  1. ",
+    ]);
+    expect(field.value).toBe("- a **b**\n  1. c\nd");
+    await new Promise(requestAnimationFrame);
+    const leads = [...field.element.querySelectorAll<HTMLElement>(".md-item")].map((item) =>
+      parseFloat(item.style.getPropertyValue("--lead")),
+    );
+    expect(leads[0]).toBeGreaterThan(0);
+    expect(leads[1]).toBeGreaterThan(leads[0]);
+  });
+
   it("indents and outdents items with Tab and Shift-Tab", async () => {
     const field = open("- a\n- b");
     await moveTo(field, 7);

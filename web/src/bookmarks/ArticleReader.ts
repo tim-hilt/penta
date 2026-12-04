@@ -1,5 +1,5 @@
 import { button, make } from "../Dom";
-import { descriptionNodes } from "../tasks/DescriptionText";
+import { descriptionNodes, hangListItems } from "../tasks/DescriptionText";
 import { ArticleInk, type Passage } from "./ArticleInk";
 import { offsetOf, rangeOf, rectAt } from "./ArticleOffsets";
 import type { ArticleMarkup, BookmarkRow, BookmarksModel } from "./BookmarksModel";
@@ -95,8 +95,12 @@ export class ArticleReader {
     this.spot.reopen(bookmark.offset);
     this.refreshMarkup();
 
-    // Notes sit beside the text, which moves when Images load or the window changes.
-    const layout = new ResizeObserver(() => this.layoutNotes());
+    // Notes sit beside the text, which moves when Images load or the window changes; the list
+    // items' leads measure once it shows.
+    const layout = new ResizeObserver(() => {
+      hangListItems(article);
+      this.layoutNotes();
+    });
     layout.observe(article);
     this.cleanup.push(() => layout.disconnect());
     this.listen(document, "selectionchange", () => this.selectionChanged());

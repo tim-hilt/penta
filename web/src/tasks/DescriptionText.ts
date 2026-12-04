@@ -68,6 +68,11 @@ export function descriptionNodes(
       }
       case Block.Bullet:
       case Block.Numbered: {
+        // A block with its line break, its lead (indent and marker) apart, for `hangListItems`.
+        // Before the marker, so that the lead holds it when they cover the same range.
+        const through = text[end] === "\n" ? end + 1 : end;
+        ranges.push({ start, end: through, element: make("span", "md-item") });
+        ranges.push({ start, end: markerEnd, element: make("span", "md-lead") });
         // Rendered, a bullet or the number reached is drawn in the marker's place by the CSS.
         const item = block.kind === Block.Bullet ? "md-bullet" : "md-number";
         const element = marker(markerStart, markerEnd, shown, item);
@@ -104,4 +109,14 @@ export function descriptionNodes(
   }
   for (const span of [...blocks, ...inlineSpans, ...links, parsed]) span.free();
   return nodes;
+}
+
+/**
+ * Hangs the wrapped lines of the list items in `root` after their lead (indent
+ * and marker). Measures, so call it once `root` is drawn and shown.
+ */
+export function hangListItems(root: HTMLElement): void {
+  const items = [...root.querySelectorAll<HTMLElement>(".md-item")];
+  const leads = items.map((item) => item.firstElementChild!.getBoundingClientRect().width);
+  items.forEach((item, i) => item.style.setProperty("--lead", `${leads[i]}px`));
 }
