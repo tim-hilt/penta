@@ -136,7 +136,6 @@ function setUpRenderer(
   renderer.files = editor;
   const isDark = () => handlers.appearance.isDark;
   editor.setDarkMode(isDark());
-  renderer.isDark = isDark();
 
   const sync = new SceneSync(editor, renderer);
   sync.showScene();
@@ -440,7 +439,6 @@ function setUpSync(ctx: CanvasContext, chrome: Chrome): void {
   // as they are; what is shown is made again in the new colours.
   const stopFollowingAppearance = ctx.handlers.appearance.subscribe(() => {
     editor.setDarkMode(ctx.isDark());
-    renderer.isDark = ctx.isDark();
     sync.showScene();
     ctx.reach();
   });

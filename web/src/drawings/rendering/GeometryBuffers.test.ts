@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { dashOf, elementsInZOrder, fileIdOf, holeOf, placeholderKind } from "./GeometryBuffers";
+import {
+  dashOf,
+  elementsInZOrder,
+  fileIdOf,
+  holeOf,
+  makeImage,
+  placeholderKind,
+  scenePoint,
+} from "./GeometryBuffers";
 import { handBuiltBuffers, handBuiltBuffersWithText } from "./HandBuiltGeometry";
 
 describe("elementsInZOrder", () => {
@@ -111,5 +119,23 @@ describe("GeometryPart helpers", () => {
     });
     expect(dashOf(buffers.parts.at(0))).toEqual({ on: 8, off: 10 });
     expect(holeOf(buffers.parts.at(0))).toEqual([1, 2, 4, 6]);
+  });
+});
+
+describe("scenePoint", () => {
+  it("is the point moved by the box's position if the image is plain", () => {
+    expect(scenePoint(makeImage({ x: 10, y: 20 }), 5, 7)).toEqual([15, 27]);
+  });
+
+  it("mirrors about the box's centre", () => {
+    const image = makeImage({ x: 10, y: 20, width: 100, height: 50, scaleX: -1 });
+    expect(scenePoint(image, 0, 0)).toEqual([110, 20]);
+  });
+
+  it("turns clockwise about the centre", () => {
+    const image = makeImage({ width: 100, height: 100, angle: Math.PI / 2 });
+    const [x, y] = scenePoint(image, 0, 0);
+    expect(x).toBeCloseTo(100, 9);
+    expect(y).toBeCloseTo(0, 9);
   });
 });

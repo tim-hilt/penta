@@ -164,14 +164,15 @@ describe("placeholders", () => {
   });
 
   it("use Excalidraw's dark colours on the dark Canvas", async () => {
-    const { editor, geometry } = missing();
+    const { editor } = missing();
     const renderer = harness.makeRenderer();
     renderer.files = editor;
-    renderer.isDark = true;
-    renderer.setGeometry(geometry);
+    editor.setDarkMode(true);
+    renderer.setGeometry(editor.geometry());
 
     expect(rgb(await harness.draw(renderer), 52, 52)).toEqual([0x2e, 0x2e, 0x2e]);
-    renderer.isDark = false;
+    editor.setDarkMode(false);
+    renderer.setGeometry(editor.geometry());
     expect(rgb(await harness.draw(renderer), 52, 52), "and back").toEqual(placeholderGrey);
   });
 

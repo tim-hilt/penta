@@ -103,10 +103,25 @@ export interface GeometryImage {
   /**
    * The image's placeholder: `placeholderCount` parts from `placeholderStart`
    * in `GeometryBuffers.parts`, of kind `placeholderKind`, in the box's own
-   * frame. Not read yet: the renderer still makes its own placeholder.
+   * frame.
    */
   placeholderStart: number;
   placeholderCount: number;
+}
+
+/**
+ * Where the point `(localX, localY)` of the image's box (origin at its
+ * top-left corner) lies in the Scene: mirrored and turned about the box's
+ * centre as the record says.
+ */
+export function scenePoint(image: GeometryImage, localX: number, localY: number): [number, number] {
+  const cx = image.width / 2;
+  const cy = image.height / 2;
+  const ox = (localX - cx) * image.scaleX;
+  const oy = (localY - cy) * image.scaleY;
+  const sin = Math.sin(image.angle);
+  const cos = Math.cos(image.angle);
+  return [image.x + cx + ox * cos - oy * sin, image.y + cy + ox * sin + oy * cos];
 }
 
 /** How far an image's file is known to have got, as in the core's `ImageStatus`. */

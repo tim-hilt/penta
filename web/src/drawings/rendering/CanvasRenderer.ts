@@ -7,17 +7,19 @@ import {
   type GeometryTextLine,
   GeometryFillRule,
   GeometryImageStatus,
+  coordsOf,
   elementsInZOrder,
   fileIdOf,
   fillKind,
   holeOf,
+  scenePoint,
   stringOf,
+  verbsOf,
   strokeKind,
 } from "./GeometryBuffers";
 import { type Excalifont } from "../text/Excalifont";
 import { textLineOutline } from "../text/TextLineOutline";
 import { type ImageFileSource, ImageTextures } from "./ImageTextures";
-import { placeholderFills, scenePoint } from "./ImagePlaceholder";
 import { strokeSegments } from "./StrokeFlattener";
 import { fillShaders, imageShaders, strokeShaders } from "./StrokeShaders";
 import { TextureUpload } from "./TextureUpload";
@@ -121,7 +123,6 @@ export class CanvasRenderer {
   /** The decoded image files, one texture each. */
   readonly textures: ImageTextures;
   private filesValue: ImageFileSource | undefined;
-  private isDarkValue = false;
 
   /** Everything to draw, in z-order: the cached draws of all Elements. */
   private draws: Draw[] = [];
@@ -298,19 +299,6 @@ export class CanvasRenderer {
     this.filesValue = files;
     this.textures.keepOnly(new Set());
     // Cached draws hold the old source's textures and placeholders.
-    this.destroyCache();
-    this.drawsAreStale = true;
-    this.onNeedsDisplay?.();
-  }
-
-  /** Whether the Canvas is dark: image placeholders have their dark colours there. */
-  get isDark(): boolean {
-    return this.isDarkValue;
-  }
-
-  set isDark(dark: boolean) {
-    if (dark === this.isDarkValue) return;
-    this.isDarkValue = dark;
     this.destroyCache();
     this.drawsAreStale = true;
     this.onNeedsDisplay?.();
@@ -597,7 +585,7 @@ export class CanvasRenderer {
           entry?.draws.forEach((draw) => draw.destroy());
           const draws: Draw[] = [];
           if (image) {
-            draws.push(...this.imageDraws(image, file ?? "", tolerance));
+            draws.push(...this.imageDraws(image, file ?? "", buffers, tolerance));
           } else {
             for (let index = item.start; index < item.end; index++) {
               const draw =
@@ -714,24 +702,33 @@ export class CanvasRenderer {
   }
 
   /** The draws of an image: its picture, or a placeholder while there are no pixels for its file. */
-  private imageDraws(image: GeometryImage, id: string, tolerance: number): Draw[] {
+  private imageDraws(
+    image: GeometryImage,
+    id: string,
+    buffers: GeometryBuffers,
+    tolerance: number,
+  ): Draw[] {
     const texture = id ? this.textures.texture(id, this.filesValue) : undefined;
     if (texture) return [this.uploadImage(image, texture)];
+    // The box, then the picture icon or, for a file that failed, the crossed-out one.
     const failed = image.status === GeometryImageStatus.error || this.textures.isUndecodable(id);
+    const box = image.placeholderStart;
+    const icon = image.placeholderCount > 1 ? (failed ? [box + 2, box + 3] : [box + 1]) : [];
     const draws: Draw[] = [];
-    for (const fill of placeholderFills(image.width, image.height, failed, this.isDarkValue)) {
-      // The placeholder is made in the box's frame; the image's turn and
-      // mirroring take it to the Scene.
-      const coords = fill.path.coords.slice();
-      for (let index = 0; index < coords.length; index += 2) {
-        [coords[index], coords[index + 1]] = scenePoint(image, coords[index], coords[index + 1]);
+    for (const index of [box, ...icon]) {
+      const part = buffers.parts.at(index);
+      // The placeholder is in the box's frame; the image's turn and mirroring
+      // take it to the Scene.
+      const coords = coordsOf(buffers, part).slice();
+      for (let at = 0; at < coords.length; at += 2) {
+        [coords[at], coords[at + 1]] = scenePoint(image, coords[at], coords[at + 1]);
       }
-      const mesh = fillMeshOfPath(fill.path.verbs, coords, tolerance);
+      const mesh = fillMeshOfPath(verbsOf(buffers, part), coords, tolerance);
       if (!mesh) continue;
       draws.push(
         this.uploadFill(
           mesh,
-          partUniforms(premultipliedColor(fill.color, image.opacity), 0, 0, [0, 0, 0, 0]),
+          partUniforms(premultipliedColor(part.color, part.opacity), 0, 0, [0, 0, 0, 0]),
           "nonZero",
         ),
       );

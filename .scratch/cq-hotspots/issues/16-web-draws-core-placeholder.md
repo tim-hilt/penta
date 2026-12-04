@@ -7,9 +7,9 @@ Spec: .scratch/cq-hotspots/spec.md
 
 **Blocked by:** 15
 
-**Status:** ready-for-agent
+**Status:** in-review
 
-- [ ] `ImageRendering.browser.test.ts` and `CanvasReference.browser.test.ts` pass without re-recording
-- [ ] `parseSvgPath` and the TS placeholder port are gone, along with their unit tests
-- [ ] The production `.wasm` grows by no more than the two icon paths (measure with `make web-wasm`)
-- [ ] `make check` passes
+- [x] `ImageRendering.browser.test.ts` and `CanvasReference.browser.test.ts` pass without re-recording
+- [x] `parseSvgPath` and the TS placeholder port are gone, along with their unit tests
+- [x] The production `.wasm` grows by no more than the two icon paths (measure with `make web-wasm`)
+- [x] `make check` passes
