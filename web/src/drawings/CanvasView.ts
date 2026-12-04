@@ -76,6 +76,7 @@ interface Chrome {
   phone: PhoneChrome;
   clipboard: CanvasClipboard;
   exportDialog: ExportDialog;
+  contextMenu: ContextMenu;
   images: ImageSink;
 }
 
@@ -262,6 +263,7 @@ function setUpChrome(ctx: CanvasContext): Chrome {
   properties.element.addEventListener("mousedown", keepTextViewFocus);
   phone.element.addEventListener("mousedown", keepTextViewFocus);
   const exportDialog = new ExportDialog(handlers.export);
+  const contextMenu = new ContextMenu();
   const mainMenu = new MainMenu({
     saveAs: () => void handlers.export.saveAs(),
     exportImage: () => void exportDialog.open(),
@@ -300,6 +302,7 @@ function setUpChrome(ctx: CanvasContext): Chrome {
     () => mainMenu.dispose(),
     () => zoomMenu.dispose(),
     () => exportDialog.element.close(),
+    () => contextMenu.hide(),
   );
 
   // The phone's zoom menu shares the main menu's island, to its left.
@@ -316,16 +319,23 @@ function setUpChrome(ctx: CanvasContext): Chrome {
   const bottomLeft = document.createElement("div");
   bottomLeft.className = "bottom-left";
   bottomLeft.append(zoomControls.element, undoRedo.element);
-  const elements = [back, toolbar.element, properties.element, phone.element, topRight, bottomLeft];
-  return { elements, toolbar, properties, phone, clipboard, exportDialog, images };
+  const elements = [
+    back,
+    toolbar.element,
+    properties.element,
+    phone.element,
+    topRight,
+    bottomLeft,
+    contextMenu.element,
+    exportDialog.element,
+  ];
+  return { elements, toolbar, properties, phone, clipboard, exportDialog, contextMenu, images };
 }
 
 /** Pointer, keyboard, context menu, image drops and the clipboard, forwarded to the editor. */
 function setUpInput(ctx: CanvasContext, chrome: Chrome): void {
   const { editor, handlers, canvas, sync, dimensions } = ctx;
-  const { clipboard } = chrome;
-  const contextMenu = new ContextMenu();
-  chrome.elements.push(contextMenu.element, chrome.exportDialog.element);
+  const { clipboard, contextMenu } = chrome;
   /** The entries, each showing what it did to the editor. */
   const wrapped = (entries: MenuEntry[]): MenuEntry[] =>
     entries.map((entry) => ({
@@ -392,7 +402,6 @@ function setUpInput(ctx: CanvasContext, chrome: Chrome): void {
     () => input.dispose(),
     () => imageInput.dispose(),
     clipboard.listen(document, () => ctx.pointer),
-    () => contextMenu.hide(),
   );
 }
 

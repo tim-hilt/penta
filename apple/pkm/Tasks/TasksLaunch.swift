@@ -6,10 +6,10 @@ extension TasksModel {
     /// The Tasks folder in the app's Documents, which Files and Finder show.
     static let documentsFolder = URL.documentsDirectory.appending(path: "Tasks", directoryHint: .isDirectory)
 
-    /// What a `-UITesting…` Tasks launch argument sets up. Setups of all given arguments combine.
-    /// A new scenario is one row in `launchSetups`.
+    /// What a `-UITesting…` Tasks launch argument sets up, on top of the sample Tasks and the Filters
+    /// All Tasks (shown), Active and Backlog that every one adds. Setups of all given arguments
+    /// combine; a new scenario is one row in `launchSetups`.
     private struct LaunchSetup {
-        // Every setup adds sample Tasks and the Filters All Tasks (shown), Active and Backlog.
         /// Filters enough to fill the Filters list on an iPhone.
         var moreFilters = false
         /// The Filters list is shown, where a Device starts; otherwise a Filter is.

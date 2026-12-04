@@ -7,7 +7,7 @@ Spec: .scratch/cq-hotspots/spec.md
 
 **Blocked by:** None (can start immediately)
 
-**Status:** in-review
+**Status:** done
 
 - [x] Drawing crate tests (test first), with expected values ported from the Swift and TS placeholder tests: box fills; icon capped at 100 Scene units and 40% of the shorter side; no icon for an empty box; the crossed-out icon on error; dark colours in dark mode
 - [x] The image module's comment no longer calls the placeholder the client's job

@@ -39,8 +39,6 @@ import { TasksModel } from "./tasks/TasksModel";
 import { TasksSidebar } from "./tasks/TasksSidebar";
 import { TasksView } from "./tasks/TasksView";
 
-type Pane = ReturnType<Shell["pane"]>;
-
 /**
  * The app: the shell with its five Contexts; the Tasks and Bookmarks in their panes, and in
  * Drawings the Gallery, from which a Drawing is opened into the Canvas, and
@@ -82,6 +80,7 @@ export async function startApp(
     tasks,
     cloud,
   );
+  // The Tags file is shared: a Tag Deleted in the Tasks leaves the Notes and Bookmarks.
   tasks.onTagDeleted = (tag) => {
     notes.removeTagEverywhere(tag);
     bookmarks.removeTagEverywhere(tag);
@@ -103,16 +102,7 @@ export async function startApp(
       bookmarks: bookmarkFiles.store,
     }),
   });
-  const showDrawings = startDrawings(
-    shell.pane("drawings"),
-    device,
-    font,
-    shell,
-    navigation,
-    gallery,
-    look,
-    cloud,
-  );
+  const showDrawings = startDrawings({ device, font, shell, navigation, gallery, look, cloud });
   followAddresses({ shell, navigation, sidebar, tasks, bookmarks, gallery, recent });
   showDrawings();
 
@@ -327,21 +317,24 @@ function startCommandMenu(p: CommandMenuParts): void {
   p.shell.openCommandMenu = () => commandMenu.open();
 }
 
+interface DrawingsParts {
+  device: GPUDevice;
+  font: Excalifont;
+  shell: Shell;
+  navigation: Navigation;
+  gallery: Gallery;
+  look: Look;
+  cloud: CloudBacking;
+}
+
 /**
  * The Drawings pane: the Gallery, or the Canvas of the open Drawing. Returns the function that
  * shows what the Gallery says is open; it runs again on every Gallery change.
  */
-function startDrawings(
-  pane: Pane,
-  device: GPUDevice,
-  font: Excalifont,
-  shell: Shell,
-  navigation: Navigation,
-  gallery: Gallery,
-  look: Look,
-  cloud: CloudBacking,
-): () => void {
-  const { settings, appearance, showChromeColors } = look;
+function startDrawings(d: DrawingsParts): () => void {
+  const { device, font, shell, navigation, gallery, cloud } = d;
+  const { settings, appearance, showChromeColors } = d.look;
+  const pane = shell.pane("drawings");
   let canvas: { drawing: OpenDrawing; stop: () => void } | undefined;
   let galleryView: GalleryView | undefined;
 

@@ -412,6 +412,10 @@ impl TransformGesture {
             return false;
         };
         let (width, height) = (bounds.width(), bounds.height());
+        // The Elements scale by how the box changes: a flat box has no scale.
+        if width == 0.0 || height == 0.0 {
+            return false;
+        }
         let handle = resize.handle;
         // Excalidraw's many differs from its one on purpose: keeping the
         // ratio from a side, the pointer's reach on the other axis counts too.
@@ -828,9 +832,9 @@ struct NewBox {
 /// The new box when `handle` of `bounds` is dragged to `at` (in the frame of
 /// the box, unturned): the sides the handle is on follow the pointer from the
 /// anchor, or from the middle with `from_centre`; with `keep_ratio` both
-/// sides take one scale. Nothing if the box would collapse. Resizing one
-/// Element and many share it; each decides what the new box does to its
-/// Elements.
+/// sides take one scale. Nothing if the box would collapse, or if a flat box
+/// is to keep a ratio it doesn't have. Resizing one Element and many share
+/// it; each decides what the new box does to its Elements.
 fn resized_box(
     bounds: Frame,
     handle: Handle,
@@ -840,9 +844,6 @@ fn resized_box(
     side_ratio: SideRatio,
 ) -> Option<NewBox> {
     let (width, height) = (bounds.width(), bounds.height());
-    if width == 0.0 || height == 0.0 {
-        return None;
-    }
     let (anchor, factor) = if from_centre {
         (bounds.centre(), 2.0)
     } else {
@@ -854,6 +855,9 @@ fn resized_box(
     let across = handle.is_east() || handle.is_west();
     let down = handle.is_north() || handle.is_south();
     let (next_width, next_height) = if keep_ratio {
+        if width == 0.0 || height == 0.0 {
+            return None;
+        }
         let scale = match side_ratio {
             SideRatio::DraggedSide if !handle.is_corner() => {
                 if across {
@@ -2038,6 +2042,28 @@ mod tests {
                 (b.width, b.height, b.flip_x, b.flip_y),
                 (10.0, 30.0, true, false)
             );
+        }
+
+        #[test]
+        fn a_flat_box_grows_from_a_corner_but_has_no_ratio_to_keep() {
+            // A freedraw stroke drawn straight across is such a box.
+            let flat = Frame {
+                min: (100.0, 100.0),
+                max: (200.0, 100.0),
+            };
+            let grown = |keep_ratio| {
+                resized_box(
+                    flat,
+                    Handle::SE,
+                    (220.0, 130.0),
+                    false,
+                    keep_ratio,
+                    SideRatio::DraggedSide,
+                )
+                .map(|b| (b.width, b.height))
+            };
+            assert_eq!(grown(false), Some((120.0, 30.0)));
+            assert_eq!(grown(true), None);
         }
 
         #[test]

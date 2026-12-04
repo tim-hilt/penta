@@ -7,7 +7,7 @@ Spec: .scratch/cq-hotspots/spec.md
 
 **Blocked by:** None (can start immediately)
 
-**Status:** in-review
+**Status:** done
 
 - [x] Tests for the rule first: each handle, from-centre, keep-ratio, flipping past the anchor, a collapsing box
 - [x] The transform module's existing resize tests pass unchanged

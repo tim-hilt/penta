@@ -7,7 +7,7 @@ Spec: .scratch/cq-hotspots/spec.md
 
 **Blocked by:** None (can start immediately)
 
-**Status:** in-review
+**Status:** done
 
 - [x] No step function is longer than about 80 lines
 - [x] `make web-test` and `make web-test-browser` pass; the Canvas reference tests need no re-recording
