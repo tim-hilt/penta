@@ -43,10 +43,45 @@ import Testing
         #expect(ContextSwipe.resisted(120) == 40)
     }
 
-    @Test func rowsKeepTheirSwipeActionsExceptInTheGalleries() {
-        #expect(!ContextSwipe.startsOnRows(in: .notes))
-        #expect(ContextSwipe.startsOnRows(in: .drawings))
-        #expect(ContextSwipe.startsOnRows(in: .books))
+    private func starts(
+        _ start: ContextSwipe.Start, _ context: AppContext, pushed: Bool = false, onRow: Bool = false
+    ) -> Bool {
+        ContextSwipe.starts(from: start, in: context, isPushed: pushed, isOnRow: onRow)
+    }
+
+    @Test func fromTheMiddleRowsKeepTheirSwipeActionsExceptInTheGalleries() {
+        for context in AppContext.allCases {
+            #expect(starts(.middle, context), "\(context) off a row")
+            #expect(starts(.middle, context, onRow: true) == (context == .drawings || context == .books))
+        }
+    }
+
+    @Test func fromTheMiddleNothingStartsOnAPushedScreen() {
+        for context in AppContext.allCases { #expect(!starts(.middle, context, pushed: true)) }
+    }
+
+    @Test func fromAnEdgeFirstScreensStartEvenOnRows() {
+        for context in AppContext.allCases {
+            for edge in [ContextSwipe.Start.leadingEdge, .trailingEdge] {
+                #expect(starts(edge, context, onRow: true), "\(edge) in \(context)")
+                #expect(starts(edge, context), "\(edge) in \(context)")
+            }
+        }
+    }
+
+    @Test func theLeftEdgeNeverStartsOnAPushedScreenSoBackWins() {
+        for context in AppContext.allCases {
+            #expect(!starts(.leadingEdge, context, pushed: true))
+            #expect(!starts(.leadingEdge, context, pushed: true, onRow: true))
+        }
+    }
+
+    @Test func theRightEdgeStartsOnAnOpenFilterButNotAnOpenNoteOrArticle() {
+        #expect(starts(.trailingEdge, .tasks, pushed: true, onRow: true))
+        #expect(starts(.trailingEdge, .tasks, pushed: true))
+        for context in [AppContext.notes, .drawings, .bookmarks, .books] {
+            #expect(!starts(.trailingEdge, context, pushed: true), "\(context)")
+        }
     }
 
     @Test func theNeighboursFollowTheTabsAndStopAtTheEnds() {

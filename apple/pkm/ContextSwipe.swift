@@ -43,10 +43,25 @@ enum ContextSwipe {
     /// The transition for the system's Reduce Motion setting.
     static func transition(reduceMotion: Bool) -> Transition { reduceMotion ? .crossFade : .slide }
 
-    /// Whether a swipe that starts on a list's row in `context` switches: not in the Contexts whose rows
-    /// have swipe actions, which a horizontal swipe reveals.
-    static func startsOnRows(in context: AppContext) -> Bool {
-        context == .drawings || context == .books
+    /// Where a touch went down.
+    enum Start {
+        case middle, leadingEdge, trailingEdge
+    }
+
+    /// Whether a touch that went down at `start` may begin a Context Swipe in `context`, which shows a
+    /// pushed screen or not (`isPushed`) and whether the touch is on a list's row (`isOnRow`). The caller
+    /// still rules out an open Item (`canSwitchContext`) and the direction.
+    /// - `middle`: first screens only, and rows only in the galleries, since elsewhere a horizontal swipe
+    ///   on a row reveals its swipe actions.
+    /// - `leadingEdge`: first screens only, rows included; on a pushed screen the back swipe wins.
+    /// - `trailingEdge`: first screens, rows included, and a pushed screen that is a list (the Filter),
+    ///   not an open Note or Article.
+    static func starts(from start: Start, in context: AppContext, isPushed: Bool, isOnRow: Bool) -> Bool {
+        switch start {
+        case .middle: !isPushed && (!isOnRow || context == .drawings || context == .books)
+        case .leadingEdge: !isPushed
+        case .trailingEdge: !isPushed || context == .tasks
+        }
     }
 }
 
@@ -75,8 +90,6 @@ extension AppContext {
 
         private unowned let tabs: ContextTabController
         private var drag: Drag?
-        /// Whether the touch went down on a list's row.
-        private var isOnRow = false
 
         init(tabs: ContextTabController) {
             self.tabs = tabs
@@ -142,16 +155,15 @@ extension AppContext {
         // MARK: Rules
 
         func gestureRecognizer(_: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
-            isOnRow = Self.isOnRow(touch.view)
-            // First screens only, no Item open; the tab bar's own touches are not swipes.
-            return tabs.navigation.canSwitchContext && tabs.showsFirstScreen
-                && !(touch.view?.isDescendant(of: tabs.tabBar) ?? false)
+            // No Item open; the tab bar's own touches are not swipes.
+            tabs.navigation.canSwitchContext && !(touch.view?.isDescendant(of: tabs.tabBar) ?? false)
+                && ContextSwipe.starts(
+                    from: .middle, in: tabs.navigation.selected, isPushed: !tabs.showsFirstScreen,
+                    isOnRow: Self.isOnRow(touch.view))
         }
 
         func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
-            guard let pan = recognizer as? UIPanGestureRecognizer,
-                ContextSwipe.startsOnRows(in: tabs.navigation.selected) || !isOnRow
-            else { return false }
+            guard let pan = recognizer as? UIPanGestureRecognizer else { return false }
             let velocity = pan.velocity(in: pan.view)
             return ContextSwipe.starts(velocity: CGSize(width: velocity.x, height: velocity.y))
         }

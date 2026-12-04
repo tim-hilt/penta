@@ -7,8 +7,8 @@ Spec: .scratch/context-edge-swipe/spec.md
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** in-review
 
-- [ ] Unit tests (test first): every row of the spec's table, plus no edge start on an open Note or Article and the left edge never on a pushed screen
-- [ ] `ContextSwipeUITests` and `ContextTabsUITests` pass unchanged
-- [ ] `make check` passes
+- [x] Unit tests (test first): every row of the spec's table, plus no edge start on an open Note or Article and the left edge never on a pushed screen
+- [x] `ContextSwipeUITests` and `ContextTabsUITests` pass unchanged
+- [x] `make check` passes
