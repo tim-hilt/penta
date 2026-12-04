@@ -7,11 +7,14 @@ Spec: .scratch/context-edge-swipe/spec.md
 
 **Blocked by:** 01, 02
 
-**Status:** ready-for-agent
+**Status:** in-review
 
-- [ ] Harness cases: every first screen × both edges × on/off a row, as the spec's table
+- [x] Harness cases: every first screen × both edges × on/off a row, as the spec's table
 - [ ] UI tests (edge starts a few points in, absolute points): Notes right edge on a row → Drawings; Notes left edge on a row → Tasks; Bookmarks left edge on a row → Drawings
-- [ ] `testSwipingOnARowShowsItsActions` and the other `ContextSwipeUITests` pass unchanged
-- [ ] An edge swipe that turns vertical scrolls instead (harness)
-- [ ] Glossary entry updated
-- [ ] `make check` passes
+  - Not possible: XCUITest's touches (1–10 pt in, also at 0) never begin a `UIScreenEdgePanGestureRecognizer` (checked by logging), so on a row the row's swipe wins and off a row the middle pan switches. The harness covers these cases with edge-flagged touches.
+- [x] `testSwipingOnARowShowsItsActions` and the other `ContextSwipeUITests` pass unchanged
+- [x] An edge swipe that turns vertical scrolls instead (harness)
+- [x] Glossary entry updated
+- [x] `make check` passes
+
+The harness's edge-pan canary test is gone: the app's own edge pans sit on the same touches, and the table cases fail without the edge flag.

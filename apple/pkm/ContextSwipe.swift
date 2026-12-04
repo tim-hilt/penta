@@ -80,7 +80,7 @@ extension AppContext {
     /// The pan on the tab bar controller's view that drives a Context Swipe: it starts a `ContextSlide` to the
     /// neighbour (or catches one still settling), follows the finger, and lets go at its speed. Where there
     /// is no neighbour the shown Context resists and springs back. It holds scrolling back meanwhile and
-    /// leaves rows' swipe actions alone.
+    /// leaves rows' swipe actions alone, but for a swipe from a screen edge, which wins over them.
     @MainActor final class ContextSwipeGesture: NSObject, UIGestureRecognizerDelegate {
         private enum Drag {
             /// `base`: how far the slide had come when caught, as a distance.
@@ -97,13 +97,25 @@ extension AppContext {
             let pan = UIPanGestureRecognizer(target: self, action: #selector(handle))
             pan.delegate = self
             tabs.view.addGestureRecognizer(pan)
+            for edge in [UIRectEdge.left, .right] {
+                let edgePan = UIScreenEdgePanGestureRecognizer(target: self, action: #selector(handle))
+                edgePan.edges = edge
+                edgePan.delegate = self
+                tabs.view.addGestureRecognizer(edgePan)
+            }
+        }
+
+        /// The edge a pan starts from, whose side sets the direction: the right edge goes on (1), the left back (-1).
+        private func edgeStep(_ recognizer: UIGestureRecognizer) -> Int? {
+            guard let edgePan = recognizer as? UIScreenEdgePanGestureRecognizer else { return nil }
+            return edgePan.edges == .right ? 1 : -1
         }
 
         @objc private func handle(_ pan: UIPanGestureRecognizer) {
             let translation = pan.translation(in: tabs.view).x
             let velocity = pan.velocity(in: tabs.view).x
             switch pan.state {
-            case .began: begin(towards: velocity)
+            case .began: begin(step: edgeStep(pan) ?? (velocity < 0 ? 1 : -1))
             case .changed: follow(translation)
             case .ended: release(translation, velocity)
             case .cancelled, .failed: release(translation, 0, cancelled: true)
@@ -111,10 +123,10 @@ extension AppContext {
             }
         }
 
-        private func begin(towards velocity: CGFloat) {
+        private func begin(step: Int) {
             if let slide = tabs.settling {
                 drag = .slide(slide, base: slide.grab() * slide.width)
-            } else if let slide = tabs.beginSwipe(step: velocity < 0 ? 1 : -1) {
+            } else if let slide = tabs.beginSwipe(step: step) {
                 drag = .slide(slide, base: 0)
             } else if let view = tabs.selectedViewController?.view {
                 drag = .resisting(view)
@@ -154,23 +166,38 @@ extension AppContext {
 
         // MARK: Rules
 
-        func gestureRecognizer(_: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+        func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
             // No Item open; the tab bar's own touches are not swipes.
             tabs.navigation.canSwitchContext && !(touch.view?.isDescendant(of: tabs.tabBar) ?? false)
                 && ContextSwipe.starts(
-                    from: .middle, in: tabs.navigation.selected, isPushed: !tabs.showsFirstScreen,
+                    from: start(of: recognizer), in: tabs.navigation.selected, isPushed: !tabs.showsFirstScreen,
                     isOnRow: Self.isOnRow(touch.view))
+        }
+
+        private func start(of recognizer: UIGestureRecognizer) -> ContextSwipe.Start {
+            switch edgeStep(recognizer) {
+            case 1: .trailingEdge
+            case -1: .leadingEdge
+            default: .middle
+            }
         }
 
         func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
             guard let pan = recognizer as? UIPanGestureRecognizer else { return false }
+            // An edge pan takes only a drag inward from its edge, mostly horizontal, and says so itself.
+            if edgeStep(pan) != nil { return true }
             let velocity = pan.velocity(in: pan.view)
             return ContextSwipe.starts(velocity: CGSize(width: velocity.x, height: velocity.y))
         }
 
         /// A scroll waits for the swipe to fail, so that the screen doesn't also scroll while it slides.
-        func gestureRecognizer(_: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool {
-            (other.view as? UIScrollView)?.panGestureRecognizer === other
+        /// An edge swipe goes before every other pan too, rows' swipe actions included: it fails as soon
+        /// as a touch is not at the edge, so these lose no time mid-screen.
+        func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer)
+            -> Bool
+        {
+            if edgeStep(recognizer) != nil { return other is UIPanGestureRecognizer || other.view is UIScrollView }
+            return (other.view as? UIScrollView)?.panGestureRecognizer === other
         }
 
         /// Whether `view` is in a list's row, whose swipe actions a horizontal swipe reveals.

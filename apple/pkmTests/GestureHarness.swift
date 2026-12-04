@@ -75,6 +75,22 @@
             CGPoint(x: window.bounds.width * x, y: window.bounds.height * y)
         }
 
+        /// Whether `point` lies on a list's row.
+        func isOnRow(_ point: CGPoint) -> Bool {
+            var view = window.hitTest(point, with: nil)
+            while let current = view {
+                if current is UICollectionViewCell { return true }
+                view = current.superview
+            }
+            return false
+        }
+
+        /// A height of the window's middle at which a touch is on a row, or off every row; `nil` if none.
+        func height(onRow: Bool) -> CGFloat? {
+            stride(from: 0.15, through: 0.85, by: 0.05).map { window.bounds.height * $0 }
+                .first { isOnRow(CGPoint(x: window.bounds.midX, y: $0)) == onRow }
+        }
+
         /// Drags a finger from `start` to `end` over `duration`, lets go, and waits for what it set off
         /// to settle.
         func swipe(
