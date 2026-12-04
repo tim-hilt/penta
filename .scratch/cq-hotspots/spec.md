@@ -171,3 +171,23 @@ The user sees no change, except that the drift bugs listed above are fixed by po
   - `ReaderContent.swift` reports parse errors on a nested `#if`, so its numbers can't be trusted.
   - The knowledge report is meaningless with one author.
 - Success check: after all six points, `crates/web` ↔ `Core.ts` and the client Tasks models ↔ the Tasks bindings should drop well below today's coupling of about 0.7. `parseSvgPath` and `SVGPathData` should be gone from `cq functions`.
+
+### Re-measure (issue 17)
+
+`cq` at `bf7c5e5` (before) vs `66eef8b` (after). Coupling is over all history (`--since 2000-01-01`); it only counts shared commits, so it barely moves until new commits dilute the old ones. `--since` after the baseline lists nothing yet.
+
+| Metric | Before | After |
+|---|---|---|
+| `crates/bindings/src/lib.rs` sloc / cyclomatic | 1730 / 228 | 55 / 5 |
+| `crates/web/src/lib.rs` sloc / cyclomatic | 1477 / 241 | 62 / 4 |
+| `TasksView.swift` sloc | 819 | 378 |
+| `Core.ts` cyclomatic | 125 | 106 |
+| `parseSvgPath`, `SVGPathData` (cognitive 62, 48) | present | gone |
+| `SaveSheet.body` cognitive / cyclomatic | 50 / 16 | 18 / 12 |
+| `resize_many` cognitive | 49 | 37 |
+| `CloudBacking.runStep` cognitive | 30 | 36 |
+| `web/src/lib.rs` ↔ `Core.ts` coupling | 0.74 | 0.72 |
+| `TasksModel.swift` ↔ `bindings/tasks.rs` | 0.72 | 0.72 |
+| `web/src/tasks.rs` ↔ `web TasksModel.ts` | 0.63 | 0.64 |
+
+Missed: the three coupling targets (history-based; see `.scratch/cq-hotspots/issues/18-recheck-coupling.md`) and `runStep` (see `19-run-step-cognitive.md`). `resize_many` improved but is still in the top 5 by cognitive.
