@@ -33,6 +33,8 @@ export interface CanvasHandlers {
   edited(): void;
   /** The user asked to go back to the Gallery. */
   back(): void;
+  /** The user asked to Open a file (⌘O); not given where the browser cannot. */
+  openFile?(): void;
   /** What the main menu's Save a Copy and Export do. */
   export: DrawingExport;
   settings: DrawingSettings;
@@ -364,7 +366,10 @@ function setUpInput(ctx: CanvasContext, chrome: Chrome): void {
     setPanKey: send((held) => editor.setPanKey(held)),
     shortcut: ({ key, modifiers }) => {
       const file = fileCommandOf({ key, modifiers });
-      if (file === FileCommand.SaveCopy) void handlers.export.saveCopy();
+      // Without a way to Open (the browser has no file picker) ⌘O stays the browser's.
+      if (file === FileCommand.Open && !handlers.openFile) return false;
+      if (file === FileCommand.Open) handlers.openFile!();
+      else if (file === FileCommand.SaveCopy) void handlers.export.saveCopy();
       else if (file === FileCommand.Export) void chrome.exportDialog.open();
       if (file !== undefined) return true;
       const handled = editor.pressKey(key, modifiers);

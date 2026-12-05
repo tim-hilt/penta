@@ -316,6 +316,29 @@
         cursor: pointer;
         touch-action: manipulation;
       }
+      .gallery-folder {
+        position: fixed;
+        right: max(88px, calc(env(safe-area-inset-right) + 68px));
+        bottom: max(32px, calc(env(safe-area-inset-bottom) + 12px));
+        width: 44px;
+        height: 44px;
+        padding: 0;
+        border: 0;
+        border-radius: 22px;
+        background: var(--island-fill);
+        color: var(--control-ink);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        box-shadow: 0 2px 8px rgb(0 0 0 / 0.3);
+        cursor: pointer;
+        touch-action: manipulation;
+      }
+      .gallery-folder-menu {
+        position: fixed;
+        right: max(88px, calc(env(safe-area-inset-right) + 68px));
+        bottom: max(84px, calc(env(safe-area-inset-bottom) + 64px));
+      }
       [hidden] {
         display: none !important;
       }

@@ -15,6 +15,8 @@ import {
 import { exportPng } from "./drawings/export/PngExport";
 import type { Core } from "./core/Core";
 import { DrawingStore } from "./drawings/gallery/DrawingStore";
+import { DiskFiles } from "./drawings/gallery/DiskFiles";
+import { browserFilePicking, IndexedDbHandles, openPicked } from "./drawings/gallery/FilePicking";
 import { Gallery } from "./drawings/gallery/Gallery";
 import { GalleryView } from "./drawings/gallery/GalleryView";
 import type { OpenDrawing } from "./drawings/gallery/OpenDrawing";
@@ -62,7 +64,8 @@ export async function startApp(
 ): Promise<void> {
   const store = new DrawingStore(storage, core, requestPersistenceOnFirstCall(navigator.storage));
   const thumbnails = new Thumbnails(store, new ThumbnailRenderer(device, core, font));
-  const gallery = await Gallery.start(store, core, thumbnails);
+  const diskFiles = new DiskFiles(store, core, storage, new IndexedDbHandles());
+  const gallery = await Gallery.start(store, core, thumbnails, { diskFiles });
   const cloud = await startCloudBacking(core, storage, store, gallery);
   const look = await startLook(storage, cloud);
 
@@ -117,9 +120,13 @@ export async function startApp(
     void gallery.open?.saveNow();
     tasks.commit();
   };
+  // A Disk File edited elsewhere is taken in when the page is back in front.
+  const front = () => void gallery.open?.cameToFront();
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "hidden") background();
+    else front();
   });
+  addEventListener("focus", front);
   addEventListener("pagehide", background);
 }
 
@@ -361,6 +368,9 @@ function startDrawings(d: DrawingsParts): () => void {
         const shown = showCanvas(pane, device, drawing.editor, font, {
           edited: () => drawing.editorDidChange(),
           back: () => navigation.closeItem(),
+          openFile: browserFilePicking.canOpen
+            ? () => void openPicked(gallery, browserFilePicking)
+            : undefined,
           settings,
           appearance,
           export: new DrawingExport(drawing, {

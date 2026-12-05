@@ -1,9 +1,12 @@
 import type { Core, Editor, Viewport } from "../../core/Core";
+import type { DiskFiles } from "./DiskFiles";
 import { type DrawingStore, sameBytes } from "./DrawingStore";
 
 export interface OpenDrawingOptions {
   /** How long after the last change the Drawing is saved; milliseconds. */
   autosaveDelay?: number;
+  /** The Disk Files of the Device: a Drawing with one is exchanged with it when opened, after a save and when the page comes back to the front. */
+  diskFiles?: DiskFiles;
 }
 
 const fileOf = (name: string) => `${name}.excalidraw`;
@@ -28,6 +31,10 @@ const sameViewport = (a: Viewport, b: Viewport) =>
  * a delete closes the Drawing (`onDeleted`), and nothing is written again: a
  * Delete wins over edits made here.
  *
+ * A Drawing with a Disk File is exchanged with it after every save that wrote
+ * the Drawing and when the page comes back to the front (`cameToFront`): what
+ * changed in the file is merged into the Editor like what Sync wrote.
+ *
  * Writes run one after the other, so that a save never overtakes the one
  * before it or the removal of an emptied Drawing.
  */
@@ -39,6 +46,7 @@ export class OpenDrawing {
   onDeleted?: () => void;
   private currentName: string;
   private readonly delay: number;
+  private readonly diskFiles: DiskFiles | undefined;
   /** The `Editor.revision` of what the file holds. */
   private savedRevision: number;
   /** The file's bytes as last read or written here; a file holding anything else was changed by Sync. */
@@ -60,6 +68,7 @@ export class OpenDrawing {
     core: Core,
     options: OpenDrawingOptions = {},
   ): Promise<OpenDrawing> {
+    await options.diskFiles?.exchange(name);
     const bytes = await store.open(name);
     const editor = core.makeEditor();
     try {
@@ -79,8 +88,9 @@ export class OpenDrawing {
     private readonly store: DrawingStore,
     private readonly core: Core,
     editor: Editor,
-    { autosaveDelay = 1000 }: OpenDrawingOptions,
+    { autosaveDelay = 1000, diskFiles }: OpenDrawingOptions,
   ) {
+    this.diskFiles = diskFiles;
     this.currentName = name;
     this.fileBytes = bytes;
     this.editor = editor;
@@ -119,6 +129,12 @@ export class OpenDrawing {
   syncDidChange(names: string[]): Promise<void> {
     if (this.closed || this.deleted) return this.writes;
     return this.enqueue(() => this.followSync(names));
+  }
+
+  /** The page is in front again: takes in what changed in the Disk File meanwhile, and writes what it lacks. Runs after the saves asked for before. */
+  cameToFront(): Promise<void> {
+    if (this.closed || this.deleted || !this.diskFiles) return this.writes;
+    return this.enqueue(() => this.exchangeWithDisk());
   }
 
   private async followSync(names: string[]): Promise<void> {
@@ -234,7 +250,17 @@ export class OpenDrawing {
     }
     if (!written) return;
     this.savedRevision = written.revision;
-    if (written.bytes) this.fileBytes = written.bytes;
+    if (written.bytes) {
+      this.fileBytes = written.bytes;
+      await this.exchangeWithDisk();
+    }
+  }
+
+  /** Exchanges the Drawing's file with its Disk File, if it has one, and takes in what that changed. */
+  private async exchangeWithDisk(): Promise<void> {
+    if (!this.diskFiles) return;
+    await this.diskFiles.exchange(this.name);
+    this.takeIn(await this.store.read(fileOf(this.name)));
   }
 
   /** Runs `steps` after the writes asked for before. */

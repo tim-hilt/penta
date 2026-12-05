@@ -1,4 +1,5 @@
 import type { Core } from "../../core/Core";
+import type { DiskFiles, FileHandle } from "./DiskFiles";
 import { DrawingStore, type Entry, InvalidName, NameTaken, NotFound } from "./DrawingStore";
 import { OpenDrawing, type OpenDrawingOptions } from "./OpenDrawing";
 import type { Thumbnails } from "./Thumbnails";
@@ -57,6 +58,27 @@ export class Gallery {
         name.trim() === "" ? await this.store.create(empty) : await this.store.add(empty, name),
       );
     });
+  }
+
+  /** Makes the file a Drawing tied to it as its Disk File (the one it already is, if it is) and opens it. */
+  openFile(file: FileHandle): Promise<void> {
+    return this.attempt("Could not open the file.", async () => {
+      await this.close();
+      await this.show(await this.diskFiles.open(file));
+    });
+  }
+
+  /** Makes a Drawing of a copy of the file, which is not tied to it, and opens it. */
+  importFile(file: { name: string; bytes: Uint8Array }): Promise<void> {
+    return this.attempt("Could not import the file.", async () => {
+      await this.close();
+      await this.show(await this.diskFiles.import(file));
+    });
+  }
+
+  private get diskFiles(): DiskFiles {
+    if (!this.options.diskFiles) throw new Error("the Gallery has no Disk Files");
+    return this.options.diskFiles;
   }
 
   /** Gives a Drawing another name; tells the user if that name is taken or cannot be used. */

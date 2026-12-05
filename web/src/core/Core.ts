@@ -52,8 +52,10 @@ import init, {
   unfinishedQueryTag,
   areSameDrawing,
   claimItemIds,
+  DiskExchangeOutcome,
   drawingItemId,
   drawingWithItemId,
+  exchangeWithDiskFile,
   newItemId,
   type InitInput,
   ViewportState,
@@ -298,6 +300,22 @@ export interface CoreMagnifyEvent {
 const modifierBits = ({ shift, ctrl, alt, meta }: Modifiers) =>
   (shift ? 1 : 0) | (ctrl ? 2 : 0) | (alt ? 4 : 0) | (meta ? 8 : 0);
 
+/** What one exchange of a Drawing with its Disk File decided (ADR-0040). */
+export type DiskExchange =
+  | {
+      kind: "exchanged";
+      /** The bytes the app copy becomes, `undefined` if it stays. */
+      app?: Uint8Array;
+      /** The bytes to write to the Disk File, `undefined` if nothing is. */
+      disk?: Uint8Array;
+      /** The state at this exchange, to keep for the next one. */
+      lastExchanged: Uint8Array;
+    }
+  /** The Disk File is gone. */
+  | { kind: "tieEnded" }
+  /** The Disk File is no Drawing: nothing is overwritten. */
+  | { kind: "notADrawing" };
+
 /** The wasm core, loaded. */
 export interface Core {
   memory: WebAssembly.Memory;
@@ -308,6 +326,16 @@ export interface Core {
   drawingItemId(bytes: Uint8Array): string | undefined;
   /** The Drawing file with `itemId` as its Item ID; throws if it is no Drawing or `itemId` is no Item ID. */
   drawingWithItemId(bytes: Uint8Array, itemId: string): Uint8Array;
+  /**
+   * Decides the exchange of the Drawing `app` with its Disk File `disk`
+   * (`undefined` if gone), given the bytes at the last exchange (`undefined`
+   * on the first one). Does no I/O.
+   */
+  exchangeWithDiskFile(
+    app: Uint8Array,
+    disk: Uint8Array | undefined,
+    lastExchanged: Uint8Array | undefined,
+  ): DiskExchange;
   /** A new Item ID. */
   newItemId(): string;
   /**
@@ -347,6 +375,21 @@ export async function loadCore(
     areSameDrawing: (a, b) => areSameDrawing(a, b),
     drawingItemId: (bytes) => drawingItemId(bytes),
     drawingWithItemId: (bytes, itemId) => drawingWithItemId(bytes, itemId),
+    exchangeWithDiskFile: (app, disk, lastExchanged) => {
+      const result = exchangeWithDiskFile(app, disk, lastExchanged);
+      try {
+        if (result.outcome === DiskExchangeOutcome.TieEnded) return { kind: "tieEnded" };
+        if (result.outcome === DiskExchangeOutcome.NotADrawing) return { kind: "notADrawing" };
+        return {
+          kind: "exchanged",
+          app: result.app,
+          disk: result.disk,
+          lastExchanged: result.lastExchanged!,
+        };
+      } finally {
+        result.free();
+      }
+    },
     newItemId: () => newItemId(),
     claimItemIds: (oldestFirst) => claimItemIds(oldestFirst),
     syncFolders: (url, username, password, nowMs) => syncFolders(url, username, password, nowMs),

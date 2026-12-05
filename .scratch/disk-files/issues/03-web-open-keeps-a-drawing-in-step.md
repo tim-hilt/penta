@@ -7,13 +7,13 @@ Spec: .scratch/disk-files/spec.md
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** in-review
 
-- [ ] The folder button offers Open… and Import… in Chromium, Import… only where the File System Access API is missing
-- [ ] An Opened Drawing takes the file's name, or the next free one if taken
-- [ ] An Opened Drawing is a normal Drawing in the Gallery and in Cloud Backing
-- [ ] Every autosave writes the Disk File through the core's exchange; viewing without changing never writes it
-- [ ] Edits to the Disk File made outside the app appear on opening and on returning to the tab, merged per Element; on the open Drawing as no undo step and without disturbing an Element being edited
-- [ ] The file handle and the last-exchanged bytes are kept per Device (IndexedDB, OPFS outside the Context folder), never Synced
-- [ ] Import… makes a Drawing that is not tied; an Item ID already in the Gallery gets a fresh one
-- [ ] Vitest tests over `MemoryStorage` with a fake Disk File cover Open, Import, autosave writes and outside edits
+- [x] The folder button offers Open… and Import… in Chromium, Import… only where the File System Access API is missing
+- [x] An Opened Drawing takes the file's name, or the next free one if taken
+- [x] An Opened Drawing is a normal Drawing in the Gallery and in Cloud Backing
+- [x] Every autosave writes the Disk File through the core's exchange; viewing without changing never writes it
+- [x] Edits to the Disk File made outside the app appear on opening and on returning to the tab, merged per Element; on the open Drawing as no undo step and without disturbing an Element being edited
+- [x] The file handle and the last-exchanged bytes are kept per Device (IndexedDB, OPFS outside the Context folder), never Synced
+- [x] Import… makes a Drawing that is not tied; an Item ID already in the Gallery gets a fresh one
+- [x] Vitest tests over `MemoryStorage` with a fake Disk File cover Open, Import, autosave writes and outside edits

@@ -76,19 +76,23 @@ export function shortcutOf(event: KeyLike, apple: boolean): KeyChord | undefined
 export enum FileCommand {
   SaveCopy,
   Export,
+  Open,
 }
 
-/** The file command `chord` is: ⌘S Save a Copy, ⇧⌘E Export, as on excalidraw.com. */
+/** The file command `chord` is: ⌘S Save a Copy, ⇧⌘E Export (as on excalidraw.com), ⌘O Open. */
 export function fileCommandOf({ key, modifiers }: KeyChord): FileCommand | undefined {
   if (!modifiers.meta || modifiers.alt || modifiers.ctrl) return undefined;
   if (key === "s" && !modifiers.shift) return FileCommand.SaveCopy;
   if (key === "e" && modifiers.shift) return FileCommand.Export;
+  if (key === "o" && !modifiers.shift) return FileCommand.Open;
   return undefined;
 }
 
 /** How the main menu shows the shortcut of `command`: ⌘ on Apple platforms, Ctrl elsewhere. */
 export function fileShortcutLabel(command: FileCommand, apple: boolean): string {
-  const key = command === FileCommand.SaveCopy ? "S" : "E";
+  const key = { [FileCommand.SaveCopy]: "S", [FileCommand.Export]: "E", [FileCommand.Open]: "O" }[
+    command
+  ];
   const shift = command === FileCommand.Export;
   if (apple) return `${shift ? "⇧" : ""}⌘${key}`;
   return `Ctrl+${shift ? "Shift+" : ""}${key}`;

@@ -3,10 +3,18 @@ import type { Gallery } from "./Gallery";
 import { type CloudBacking, statusText } from "../../cloud/CloudBacking";
 import { HoldDetector } from "../input/HoldDetector";
 import { menuCorner } from "./CardMenu";
+import { type FilePicking, browserFilePicking, importPicked, openPicked } from "./FilePicking";
+import {
+  FileCommand,
+  fileCommandOf,
+  isApplePlatform,
+  shortcutOf,
+} from "../input/KeyboardShortcuts";
 import { button, make, onNewKey } from "../../Dom";
 
 let nextDialog = 0;
 
+const folderGlyph = `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>`;
 const plusGlyph = `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>`;
 
 /**
@@ -228,12 +236,15 @@ export class GalleryView {
   private readonly syncWarning = make("span", "gallery-sync-warning");
   private stopSyncListening: (() => void) | undefined;
   private readonly stopNewKey: () => void;
+  private readonly stopOpenKey: () => void;
+  private readonly folderMenu = make("div", "gallery-menu gallery-folder-menu");
 
   /** `isDark` tells which appearance the thumbnails are made for; `cloud` tells whether Sync is blocked, shown as a warning icon. */
   constructor(
     private readonly gallery: Gallery,
     private readonly isDark: () => boolean = () => false,
     private readonly cloud?: Pick<CloudBacking, "syncReport" | "hasProblem" | "onSyncChange">,
+    private readonly files: FilePicking = browserFilePicking,
   ) {
     const createDrawing = () => void gallery.createDrawing();
     const create = button("gallery-new", "", createDrawing);
@@ -242,9 +253,17 @@ export class GalleryView {
     create.setAttribute("aria-label", "New Drawing");
     create.title = "New Drawing";
 
+    const folder = button("gallery-folder", "", () => this.toggleFolderMenu());
+    folder.innerHTML = folderGlyph;
+    folder.setAttribute("aria-label", "Open or import a file");
+    folder.title = "Open or import a file";
+    folder.setAttribute("aria-haspopup", "menu");
+    this.buildFolderMenu();
+    this.stopOpenKey = this.onOpenKey();
+
     this.grid.setAttribute("aria-label", "Drawings");
     this.empty.setAttribute("role", "status");
-    this.element.append(this.grid, this.empty, create);
+    this.element.append(this.grid, this.empty, folder, this.folderMenu, create);
     if (cloud) {
       this.syncWarning.textContent = "⚠";
       this.syncWarning.setAttribute("role", "img");
@@ -307,7 +326,56 @@ export class GalleryView {
     this.syncWarning.title = statusText(state, "The server");
   }
 
+  /** Open… (only where the browser can keep the file) and Import… under the folder button. */
+  private buildFolderMenu(): void {
+    const item = (label: string, run: () => Promise<void>) => {
+      const element = button("gallery-menu-item", label, () => {
+        this.folderMenu.hidden = true;
+        void run();
+      });
+      element.setAttribute("role", "menuitem");
+      return element;
+    };
+    if (this.files.canOpen)
+      this.folderMenu.append(item("Open…", () => openPicked(this.gallery, this.files)));
+    this.folderMenu.append(item("Import…", () => importPicked(this.gallery, this.files)));
+    this.folderMenu.hidden = true;
+    this.folderMenu.setAttribute("role", "menu");
+    this.folderMenu.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") this.folderMenu.hidden = true;
+    });
+  }
+
+  private toggleFolderMenu(): void {
+    this.folderMenu.hidden = !this.folderMenu.hidden;
+    if (this.folderMenu.hidden) return;
+    const away = (event: Event) => {
+      if (this.folderMenu.contains(event.target as Node)) return;
+      this.folderMenu.hidden = true;
+      document.removeEventListener("pointerdown", away, true);
+    };
+    document.addEventListener("pointerdown", away, true);
+    this.folderMenu.querySelector<HTMLElement>("[role=menuitem]")?.focus();
+  }
+
+  /** ⌘O / Ctrl+O Opens a file while the Gallery is shown, where the browser can. */
+  private onOpenKey(): () => void {
+    const listener = (event: KeyboardEvent) => {
+      if (!this.files.canOpen || event.defaultPrevented || event.isComposing || event.repeat)
+        return;
+      const chord = shortcutOf(event, isApplePlatform(navigator.platform));
+      if (!chord || fileCommandOf(chord) !== FileCommand.Open) return;
+      if (!this.element.isConnected || this.element.closest("[hidden]")) return;
+      if (document.querySelector("dialog[open]")) return;
+      event.preventDefault();
+      void openPicked(this.gallery, this.files);
+    };
+    document.addEventListener("keydown", listener);
+    return () => document.removeEventListener("keydown", listener);
+  }
+
   dispose(): void {
+    this.stopOpenKey();
     this.stopNewKey();
     this.stopSyncListening?.();
     this.observer.disconnect();
