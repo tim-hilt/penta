@@ -101,28 +101,36 @@
 
         @Test func anAccessibilityScrollSelectsTheNeighbour() {
             let (controller, navigation, _) = make(selected: .notes)
-            #expect(controller.view.accessibilityScroll(.right), "reached through the controller's view")
+            #expect(controller.accessibilityScroll(.left))
             #expect(navigation.selected == .drawings)
-            #expect(controller.scrollForVoiceOver(.left))
-            #expect(controller.scrollForVoiceOver(.left))
+            #expect(controller.accessibilityScroll(.right))
+            #expect(controller.accessibilityScroll(.right))
             #expect(navigation.selected == .tasks)
             #expect(controller.selectedIndex == 0)
         }
 
         @Test func anAccessibilityScrollPastTheEndsDoesNothing() {
             let (controller, navigation, _) = make()
-            #expect(!controller.scrollForVoiceOver(.left))
+            #expect(!controller.accessibilityScroll(.right))
             navigation.selected = .books
-            #expect(!controller.scrollForVoiceOver(.right))
+            #expect(!controller.accessibilityScroll(.left))
             #expect(navigation.selected == .books)
         }
 
         @Test func anAccessibilityScrollOnAFilterGoesOnButNotBack() {
             let (controller, navigation, _) = make()
             controller.pushedPath = { _ in .constant(["filter"]) }
-            #expect(!controller.scrollForVoiceOver(.left))
-            #expect(controller.scrollForVoiceOver(.right))
+            #expect(!controller.accessibilityScroll(.right))
+            #expect(controller.accessibilityScroll(.left))
             #expect(navigation.selected == .notes)
+        }
+
+        @Test func anAccessibilityScrollLeavesAnimationsAsTheyAre() {
+            let (controller, _, _) = make()
+            UIView.setAnimationsEnabled(false)
+            defer { UIView.setAnimationsEnabled(true) }
+            #expect(controller.accessibilityScroll(.left))
+            #expect(!UIView.areAnimationsEnabled, "as UI tests turn them off")
         }
 
         @Test func tappingTheSelectedTabAgainPopsItToItsFirstScreen() {

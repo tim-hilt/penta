@@ -74,10 +74,16 @@ enum ContextSwipe {
 }
 
 extension ContextSwipe {
+    /// Whether two fingers that scrolled `scrolled` (points, summed over one gesture on the Mac's trackpad)
+    /// swipe between pages rather than scroll: as far as a drag that switches, and mostly across.
+    static func swipes(scrolled: CGSize) -> Bool {
+        abs(scrolled.width) >= distance && starts(velocity: scrolled)
+    }
+
     /// The Context a trackpad swipe goes to on the Mac, as the system reports it (`NSEvent.deltaX` of a swipe
-    /// event: positive back, as "Swipe between pages" goes back, negative on), or `nil` where it does nothing:
-    /// past the ends, or on a pushed screen (a Filter), where the system's behaviour stays. No rows are asked
-    /// about: a trackpad swipe reveals no swipe actions.
+    /// event, or the summed `scrollingDeltaX` of a two-finger one: positive back, as WebKit goes back,
+    /// negative on), or `nil` where it does nothing: past the ends, or on a pushed screen (a Filter), where
+    /// the system's behaviour stays. No rows are asked about: a trackpad swipe reveals no swipe actions.
     static func target(swipeDeltaX: CGFloat, from context: AppContext, isPushed: Bool) -> AppContext? {
         guard swipeDeltaX != 0, starts(from: .middle, in: context, isPushed: isPushed, isOnRow: false) else {
             return nil
@@ -257,37 +263,98 @@ extension AppContext {
     import SwiftUI
 
     extension View {
-        /// Switches Context on a two-finger trackpad swipe (the system's "Swipe between pages"; with it off the
-        /// system sends no swipe) by `ContextSwipe.target`, with the plain selection change, no slide.
+        /// Switches Context on the trackpad's swipe between pages in this view's window, by `ContextSwipe.target`,
+        /// with the plain selection change, no slide. It follows the system's "Swipe between pages": two fingers
+        /// scrolling across (the default) or a three-finger swipe; with it off, neither.
         func contextTrackpadSwipe(navigation: AppNavigation, tasks: TasksModel) -> some View {
-            modifier(TrackpadSwipe(navigation: navigation, tasks: tasks))
+            background(TrackpadSwipe(navigation: navigation, tasks: tasks))
         }
     }
 
-    private struct TrackpadSwipe: ViewModifier {
+    /// Watches its window's events from a monitor: SwiftUI's views pass no scroll on to a view behind them.
+    private struct TrackpadSwipe: NSViewRepresentable {
         let navigation: AppNavigation
         let tasks: TasksModel
-        @State private var monitor: Any?
 
-        func body(content: Content) -> some View {
-            content
-                .onAppear {
-                    monitor = NSEvent.addLocalMonitorForEvents(matching: .swipe) { event in
-                        MainActor.assumeIsolated { handle(event) } ? nil : event
-                    }
-                }
-                .onDisappear { monitor.map(NSEvent.removeMonitor) }
+        func makeCoordinator() -> Watcher { Watcher(navigation: navigation, tasks: tasks) }
+
+        func makeNSView(context: Context) -> NSView {
+            let view = NSView()
+            context.coordinator.watch(view)
+            return view
         }
 
-        /// Whether the swipe switched Context, so that it goes no further.
-        @MainActor private func handle(_ event: NSEvent) -> Bool {
-            guard navigation.canSwitchContext,
-                let next = ContextSwipe.target(
-                    swipeDeltaX: event.deltaX, from: navigation.selected,
-                    isPushed: navigation.selected == .tasks && tasks.list != .filters)
-            else { return false }
-            navigation.selected = next
-            return true
+        func updateNSView(_: NSView, context: Context) {}
+
+        static func dismantleNSView(_: NSView, coordinator: Watcher) { coordinator.stop() }
+
+        @MainActor final class Watcher {
+            private let navigation: AppNavigation
+            private let tasks: TasksModel
+            private weak var view: NSView?
+            private var monitor: Any?
+            /// How far two fingers have scrolled in the gesture under way; `nil` while none is followed.
+            private var scrolled: CGSize?
+
+            init(navigation: AppNavigation, tasks: TasksModel) {
+                self.navigation = navigation
+                self.tasks = tasks
+            }
+
+            func watch(_ view: NSView) {
+                self.view = view
+                monitor = NSEvent.addLocalMonitorForEvents(matching: [.swipe, .scrollWheel]) { [weak self] event in
+                    MainActor.assumeIsolated { self?.handle(event) ?? false } ? nil : event
+                }
+            }
+
+            func stop() { monitor.map(NSEvent.removeMonitor) }
+
+            /// Whether `event` switched Context, so that it goes no further. Scrolls always go on.
+            private func handle(_ event: NSEvent) -> Bool {
+                // Not the Settings window's events.
+                guard let window = view?.window, event.window === window else { return false }
+                switch event.type {
+                case .swipe: return switchContext(event.deltaX)
+                case .scrollWheel where NSEvent.isSwipeTrackingFromScrollEventsEnabled: follow(event)
+                default: break
+                }
+                return false
+            }
+
+            /// Sums a two-finger scroll from touch-down to lift-off, and switches at lift-off if it swiped. The
+            /// momentum after it is no swipe; nor is a scroll over a view that scrolls across, which keeps it.
+            private func follow(_ scroll: NSEvent) {
+                switch scroll.phase {
+                case .began, .changed:
+                    if scroll.phase == .began { scrolled = scrollsAcross(scroll) ? nil : .zero }
+                    scrolled?.width += scroll.scrollingDeltaX
+                    scrolled?.height += scroll.scrollingDeltaY
+                case .ended:
+                    if let scrolled, ContextSwipe.swipes(scrolled: scrolled) { _ = switchContext(scrolled.width) }
+                    scrolled = nil
+                default: scrolled = nil
+                }
+            }
+
+            /// Whether the pointer is over a view that scrolls across (Tag suggestions), as AppKit leaves it its scroll.
+            private func scrollsAcross(_ event: NSEvent) -> Bool {
+                guard let hit = event.window?.contentView?.hitTest(event.locationInWindow) else { return false }
+                return sequence(first: hit, next: \.superview).contains {
+                    guard let scrollView = $0 as? NSScrollView else { return false }
+                    return (scrollView.documentView?.frame.width ?? 0) > scrollView.contentView.bounds.width
+                }
+            }
+
+            private func switchContext(_ deltaX: CGFloat) -> Bool {
+                guard navigation.canSwitchContext,
+                    let next = ContextSwipe.target(
+                        swipeDeltaX: deltaX, from: navigation.selected,
+                        isPushed: navigation.selected == .tasks && tasks.list != .filters)
+                else { return false }
+                navigation.selected = next
+                return true
+            }
         }
     }
 #endif

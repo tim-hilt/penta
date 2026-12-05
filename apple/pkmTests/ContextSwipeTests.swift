@@ -107,6 +107,13 @@ import Testing
         #expect(ContextSwipe.target(swipeDeltaX: 0, from: .notes, isPushed: false) == nil, "vertical")
     }
 
+    @Test func twoFingersSwipeWhenTheyScrollFarAndMostlyAcross() {
+        #expect(ContextSwipe.swipes(scrolled: CGSize(width: 100, height: 10)))
+        #expect(ContextSwipe.swipes(scrolled: CGSize(width: -100, height: -10)))
+        #expect(!ContextSwipe.swipes(scrolled: CGSize(width: 40, height: 0)), "too short")
+        #expect(!ContextSwipe.swipes(scrolled: CGSize(width: 100, height: 80)), "diagonal")
+    }
+
     @Test func aTrackpadSwipeOnAFilterLeavesItToTheSystem() {
         #expect(ContextSwipe.target(swipeDeltaX: -1, from: .tasks, isPushed: true) == nil)
         #expect(ContextSwipe.target(swipeDeltaX: 1, from: .tasks, isPushed: true) == nil)

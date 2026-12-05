@@ -33,7 +33,6 @@
             }
             setViewControllers(hosts, animated: false)
             delegate = self
-            (view as? ContextTabView)?.onScroll = { [unowned self] in scrollForVoiceOver($0) }
             swipe = ContextSwipeGesture(tabs: self)
             tabBarMinimizeBehavior = .onScrollDown
             selectedIndex = index(of: navigation.selected)
@@ -51,8 +50,6 @@
         }
 
         @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
-
-        override func loadView() { view = ContextTabView() }
 
         /// Gives every tab the root `makeRoot` builds for its Context, and the tab bar the Theme's
         /// look: unselected labels and symbols in its text colour, its accent as the tint. Called again
@@ -126,15 +123,16 @@
             swipeEnded(to: target ?? navigation.selected, completed: completed)
         }
 
-        /// VoiceOver's three-finger swipe: switches to the neighbour at once, without the slide, by the rule
-        /// of a swipe from the edge it moves towards, since a screen reader has no row swipe to conflict with.
-        /// `.right` goes on to the next Context (the content to the right comes in), `.left` back.
-        func scrollForVoiceOver(_ direction: UIAccessibilityScrollDirection) -> Bool {
+        /// VoiceOver's three-finger swipe, which reaches the controller along the responder chain from any
+        /// element of its tabs: switches to the neighbour at once, without the slide, by the rule of a swipe
+        /// from the edge it starts at, since a screen reader has no row swipe to conflict with. `direction` is
+        /// the fingers': `.left` goes on to the next Context, as a swipe left does, `.right` back.
+        override func accessibilityScroll(_ direction: UIAccessibilityScrollDirection) -> Bool {
             let step: Int
             switch direction {
-            case .right: step = 1
-            case .left: step = -1
-            default: return false
+            case .left: step = 1
+            case .right: step = -1
+            default: return super.accessibilityScroll(direction)
             }
             guard navigation.canSwitchContext, settling == nil,
                 ContextSwipe.starts(
@@ -142,17 +140,19 @@
                     isPushed: !showsFirstScreen, isOnRow: false),
                 let next = navigation.selected.neighbour(step)
             else { return false }
-            swipeEnded(to: next, completed: true)
+            arrive(at: next)
             return true
         }
 
         func swipeEnded(to context: AppContext, completed: Bool) {
             settling = nil
             UIView.setAnimationsEnabled(animationsWereEnabled)
-            guard completed else { return }
-            if selectedIndex != index(of: context) {
-                UIView.performWithoutAnimation { selectedIndex = index(of: context) }
-            }
+            if completed { arrive(at: context) }
+        }
+
+        /// Ends a switch by swipe on `context`: its tab, the selection, the haptic and VoiceOver's focus.
+        private func arrive(at context: AppContext) {
+            show(context)  // now, not on observing the selection, for the focus below
             navigation.selected = context
             UISelectionFeedbackGenerator().selectionChanged()
             // Moves VoiceOver's focus to the new Context's first screen, which it reads out.
@@ -188,15 +188,6 @@
                 Task { @MainActor [weak self] in self?.observe(read, apply: apply) }
             }
             apply(value)
-        }
-    }
-
-    /// The tab controller's view, which VoiceOver's scroll gestures reach from any element below it.
-    private final class ContextTabView: UIView {
-        var onScroll: ((UIAccessibilityScrollDirection) -> Bool)?
-
-        override func accessibilityScroll(_ direction: UIAccessibilityScrollDirection) -> Bool {
-            onScroll?(direction) ?? false
         }
     }
 

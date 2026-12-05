@@ -46,7 +46,7 @@
 
         /// Lets go at `velocity` (points per second, towards the neighbour): completes or cancels,
         /// springing from that speed. `contexts` is how many Contexts a completed swipe goes on.
-        func finish(completes: Bool, velocity: CGFloat, contexts: Int = 1) {
+        func finish(completes: Bool, velocity: CGFloat, contexts: Int) {
             self.contexts = contexts
             guard let animator else {
                 letGo = (completes, velocity)  // UIKit starts the transition a turn after the request.
@@ -76,7 +76,7 @@
             self.animator = animator
             animator.pauseAnimation()
             animator.fractionComplete = progress
-            if let letGo { finish(completes: letGo.completes, velocity: letGo.velocity) }
+            if let letGo { finish(completes: letGo.completes, velocity: letGo.velocity, contexts: contexts) }
         }
 
         private func makeAnimator(_ context: UIViewControllerContextTransitioning) -> UIViewPropertyAnimator? {

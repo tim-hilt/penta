@@ -13,3 +13,5 @@ Spec: .scratch/context-edge-swipe/spec.md
 - [ ] Checked by hand with the system setting on and off
 - [ ] Existing Mac UI tests pass unchanged
 - [x] `make check` passes
+
+Review: `.swipe` events come only with the three-finger setting; the default two-finger one is followed from phased scroll events while `NSEvent.isSwipeTrackingFromScrollEventsEnabled`. Check both settings by hand. There are no Mac UI tests in `make test-ui`.

@@ -7,7 +7,7 @@ Spec: .scratch/context-edge-swipe/spec.md
 
 **Blocked by:** 02
 
-**Status:** in-review
+**Status:** done
 
 - [x] Unit tests (test first): how many Contexts a release goes on, from velocity, clamped at the ends
 - [x] Unit test: a two-step switch sets the selection once, to the Context two on

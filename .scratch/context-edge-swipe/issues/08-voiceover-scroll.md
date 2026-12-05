@@ -12,3 +12,5 @@ Spec: .scratch/context-edge-swipe/spec.md
 - [x] Unit test: an accessibility scroll left/right selects the neighbour, none past the ends
 - [ ] Checked by hand with VoiceOver: announced, focus lands in the new Context
 - [x] `make check` passes
+
+Review: the tab controller overrides `accessibilityScroll` itself (a custom view for `UITabBarController` broke every touch in the tabs). `.left` (fingers left) goes on, as in `UIPageViewController`; confirm on the device.
