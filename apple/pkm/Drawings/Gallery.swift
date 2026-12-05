@@ -91,6 +91,17 @@ final class Gallery {
         }
     }
 
+    /// Makes the `.excalidraw` file at `url` a Drawing named after it. Open…
+    /// (`tied`) opens it, kept in step with the file from then on (ADR-0040);
+    /// Import… only lists a copy.
+    func addFile(at url: URL, tied: Bool) {
+        attempt("Could not open “\(url.lastPathComponent)”.") {
+            let name = try store.addFile(at: url, tied: tied)
+            reload()
+            if tied { show(try OpenDrawing(name: name, store: store)) }
+        }
+    }
+
     /// The Drawing's `.excalidraw` file to share, exactly as stored, so it
     /// opens unchanged on excalidraw.com. The open Drawing is saved first.
     /// Tells the user and returns `nil` if there is no such file.

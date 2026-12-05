@@ -24,9 +24,20 @@ struct DrawingStore: Sendable {
     /// Drawing each time. Shared by the copies of the store.
     private let readItemIDs = ReadItemIDs()
 
-    init(directory: URL, cacheDirectory: URL) {
+    /// The Drawings tied to a Disk File (ADR-0040).
+    let diskFiles: DiskFileTies
+
+    /// `diskFiles` is Device state that must outlive caches: the app passes
+    /// one in Application Support; the default sits beside the caches' folder,
+    /// for the temporary stores of tests.
+    init(directory: URL, cacheDirectory: URL, diskFiles: DiskFileTies? = nil) {
         self.directory = directory
         self.cacheDirectory = cacheDirectory
+        self.diskFiles =
+            diskFiles
+            ?? DiskFileTies(
+                directory: cacheDirectory.deletingLastPathComponent()
+                    .appending(path: "DiskFiles", directoryHint: .isDirectory))
     }
 
     /// A Drawing as listed in the Gallery.
@@ -145,6 +156,41 @@ struct DrawingStore: Sendable {
         return name
     }
 
+    // MARK: Disk Files
+
+    /// Makes the `.excalidraw` file at `url` (just picked, so accessible) a
+    /// Drawing named after it, and returns the name. With `tied` the Drawing is
+    /// kept in step with the file from now on; otherwise it is a copy.
+    func addFile(at url: URL, tied: Bool) throws -> String {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        guard let bytes = DiskFileTies.read(url), (try? Editor().load(bytes: bytes)) != nil else {
+            throw CocoaError(.fileReadCorruptFile)
+        }
+        // A copy of a Drawing here must not share its Item ID.
+        var contents = bytes
+        if let id = drawingItemId(bytes: bytes), try name(forItemID: id) != nil { contents = Self.withNewItemID(bytes) }
+        let name = try add(contents, named: url.deletingPathExtension().lastPathComponent)
+        if tied, let id = drawingItemId(bytes: try open(name)) {
+            try diskFiles.tie(id, to: url)
+            // Gives the file its Item ID and merges what differs.
+            _ = exchangeWithDiskFile(name)
+        }
+        return name
+    }
+
+    /// Exchanges the Drawing with its Disk File, if it has one, and takes over
+    /// what the file changed. Returns whether the Drawing's file changed.
+    @discardableResult
+    func exchangeWithDiskFile(_ name: String) -> Bool {
+        guard let bytes = try? open(name), let id = drawingItemId(bytes: bytes), diskFiles.isTied(id) else {
+            return false
+        }
+        guard case .app(let merged) = diskFiles.exchange(id, app: bytes), (try? save(merged, as: name)) != nil
+        else { return false }
+        return true
+    }
+
     /// The bytes of the Drawing.
     func open(_ name: String) throws -> Data {
         try Data(contentsOf: url(for: name))
@@ -242,7 +288,9 @@ struct DrawingStore: Sendable {
     }
 
     /// Removes the Drawing and its caches. There is no way back.
+    /// Its Disk File, if any, is left as it is and no longer tied.
     func delete(_ name: String) throws {
+        if let id = try? drawingItemId(bytes: open(name)) { diskFiles.untie(id) }
         try FileManager.default.removeItem(at: url(for: name))
         try? FileManager.default.removeItem(at: cacheDirectory(for: name))
     }

@@ -40,6 +40,7 @@ struct PkmApp: App {
                 ReaderCommands(settings: readerSettings)
                 CanvasCommands()
                 ImportCommands()
+                DrawingFileCommands()
                 AppearanceCommands()
                 FormatCommands()
             }

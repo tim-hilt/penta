@@ -14,11 +14,15 @@ struct GalleryView: View {
     @State private var renaming: DrawingStore.Entry?
     @State private var newName = ""
     @State private var deleting: DrawingStore.Entry?
+    /// The file picker of Open… (tied) or Import… (a copy) is shown.
+    @State private var picking: Pick?
     #if os(iOS)
         @Environment(AppNavigation.self) private var navigation
     #else
         @Environment(\.openSettings) private var openSettings
     #endif
+
+    enum Pick { case open, importCopy }
 
     private let columns = [GridItem(.adaptive(minimum: 160, maximum: 260), spacing: 16, alignment: .top)]
 
@@ -55,6 +59,15 @@ struct GalleryView: View {
                 }
             }
             ToolbarItem {
+                Menu("Open or Import", systemImage: "folder") {
+                    Button("Open…", systemImage: "folder") { picking = .open }
+                        .accessibilityIdentifier("open-file")
+                    Button("Import…", systemImage: "square.and.arrow.down") { picking = .importCopy }
+                        .accessibilityIdentifier("import-file")
+                }
+                .accessibilityIdentifier("open-menu")
+            }
+            ToolbarItem {
                 if gallery.showsSyncWarning {
                     Button("Cloud Backing needs attention", systemImage: "exclamationmark.triangle.fill") {
                         #if os(iOS)
@@ -68,6 +81,13 @@ struct GalleryView: View {
                 }
             }
         }
+        .fileImporter(
+            isPresented: Binding(get: { picking != nil }, set: { if !$0 { picking = nil } }),
+            allowedContentTypes: [.excalidraw]
+        ) { result in
+            if let mode = picking, case .success(let url) = result { gallery.addFile(at: url, tied: mode == .open) }
+        }
+        .focusedSceneValue(\.pickDrawingFile, { picking = $0 })
         .addButton("New Drawing", identifier: "new-drawing") { gallery.createDrawing() }
         .overlay {
             if gallery.drawings.isEmpty {

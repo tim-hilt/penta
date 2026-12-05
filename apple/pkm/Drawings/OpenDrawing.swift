@@ -52,6 +52,7 @@ final class OpenDrawing {
     /// never overwritten then.
     init(name: String, store: DrawingStore, autosaveDelay: Duration = .seconds(1)) throws {
         let editor = Editor.withExcalifont()
+        store.exchangeWithDiskFile(name)
         let stamp = store.stamp(of: name)
         try editor.load(bytes: store.open(name))
         if ProcessInfo.processInfo.arguments.contains("-UITestingHoldResize") { try SampleDrawing.holdResize(editor) }
@@ -198,6 +199,16 @@ final class OpenDrawing {
         savedRevision = revision
         savedStamp = store.stamp(of: name)
         onSaved?()
+        // Brings in what changed in the Disk File: through the file, so that
+        // it merges live like any outside change.
+        if store.exchangeWithDiskFile(name) { syncWithFile() }
+    }
+
+    /// The app came to the front: follows the file, and the Disk File if tied.
+    func appBecameActive() {
+        syncWithFile()
+        saveNow()
+        if store.exchangeWithDiskFile(name) { syncWithFile() }
     }
 
     private var hasUnsavedChanges: Bool { editor.revision() != savedRevision }

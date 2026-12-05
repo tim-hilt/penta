@@ -112,7 +112,7 @@ struct DrawingView: View {
         // Whatever leaves the Drawing (background, closing the window, quitting)
         // saves it at once.
         .onChange(of: scenePhase) { _, phase in
-            if phase != .active { drawing.saveNow() } else { drawing.syncWithFile() }
+            if phase != .active { drawing.saveNow() } else { drawing.appBecameActive() }
         }
         .task { await drawing.followChangesFromOutside() }
         .onDisappear { drawing.saveNow() }

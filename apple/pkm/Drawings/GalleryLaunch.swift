@@ -21,7 +21,9 @@ extension DrawingStore {
         try? FileManager.default.createDirectory(at: documentsFolder, withIntermediateDirectories: true)
         return DrawingStore(
             directory: documentsFolder,
-            cacheDirectory: .cachesDirectory.appending(path: "Drawings", directoryHint: .isDirectory))
+            cacheDirectory: .cachesDirectory.appending(path: "Drawings", directoryHint: .isDirectory),
+            diskFiles: DiskFileTies(
+                directory: .applicationSupportDirectory.appending(path: "DiskFiles", directoryHint: .isDirectory)))
     }
 }
 

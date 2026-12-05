@@ -1,0 +1,99 @@
+import Foundation
+
+/// The Drawings tied to a Disk File, a `.excalidraw` file outside the app that
+/// is kept in step with the Drawing on this Device (ADR-0040).
+///
+/// A tie is Device state, kept per Item ID in a folder of its own (never in
+/// Documents, never in the Sync state): the security-scoped bookmark of the
+/// file and the bytes at the last exchange. Reads and writes of the Disk File
+/// are coordinated and security-scoped, so that files in other providers
+/// (iCloud Drive, git clients) are touched safely.
+struct DiskFileTies: Sendable {
+    /// Holds one subfolder per tied Drawing.
+    let directory: URL
+
+    /// What an exchange meant for the Drawing.
+    enum Outcome: Equatable {
+        /// Nothing for the app copy to take over (also: not tied, or the file is no Drawing).
+        case unchanged
+        /// The app copy must become these bytes.
+        case app(Data)
+        /// The Disk File is gone or unreachable; the tie was dropped.
+        case ended
+    }
+
+    func isTied(_ itemID: String) -> Bool {
+        FileManager.default.fileExists(atPath: file("bookmark", of: itemID).path)
+    }
+
+    /// Ties the Drawing to `file`, which must be accessible now (just picked).
+    /// The first exchange after it merges as without a base.
+    func tie(_ itemID: String, to file: URL) throws {
+        let bookmark = try ICloudGrant.bookmark(for: file)
+        try? FileManager.default.removeItem(at: folder(of: itemID))
+        try FileManager.default.createDirectory(at: folder(of: itemID), withIntermediateDirectories: true)
+        try bookmark.write(to: self.file("bookmark", of: itemID), options: .atomic)
+    }
+
+    /// Drops the tie; the Disk File is left as it is.
+    func untie(_ itemID: String) {
+        try? FileManager.default.removeItem(at: folder(of: itemID))
+    }
+
+    /// Exchanges the Drawing `app` with its Disk File as the core decides
+    /// (`exchangeWithDiskFile`): writes the Disk File if it must change and
+    /// keeps the bytes for the next exchange.
+    func exchange(_ itemID: String, app: Data) -> Outcome {
+        guard let bookmark = try? Data(contentsOf: file("bookmark", of: itemID)) else { return .unchanged }
+        guard let grant = ICloudGrant.resolve(bookmark) else {
+            untie(itemID)
+            return .ended
+        }
+        if let renewed = grant.renewed { try? renewed.write(to: file("bookmark", of: itemID), options: .atomic) }
+        let url = grant.folder
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+
+        let disk = Self.read(url)
+        let last = try? Data(contentsOf: file("exchanged", of: itemID))
+        switch exchangeWithDiskFile(app: app, disk: disk, lastExchanged: last) {
+        case .tieEnded:
+            untie(itemID)
+            return .ended
+        case .notADrawing:
+            return .unchanged
+        case .exchanged(let newApp, let newDisk, let lastExchanged):
+            // A failed write leaves the last exchange as it was: the next exchange tries again.
+            if let newDisk, !Self.write(newDisk, to: url) { return .unchanged }
+            try? lastExchanged.write(to: file("exchanged", of: itemID), options: .atomic)
+            return newApp.map(Outcome.app) ?? .unchanged
+        }
+    }
+
+    /// The bytes of the file at `url` (accessible), or nil if there is none.
+    static func read(_ url: URL) -> Data? {
+        var data: Data?
+        var error: NSError?
+        NSFileCoordinator().coordinate(readingItemAt: url, options: [], error: &error) {
+            data = try? Data(contentsOf: $0)
+        }
+        return data
+    }
+
+    private static func write(_ data: Data, to url: URL) -> Bool {
+        var written = false
+        var error: NSError?
+        NSFileCoordinator().coordinate(writingItemAt: url, options: .forReplacing, error: &error) {
+            written = (try? data.write(to: $0, options: .atomic)) != nil
+        }
+        return written
+    }
+
+    private func folder(of itemID: String) -> URL {
+        directory.appending(path: itemID, directoryHint: .isDirectory)
+    }
+
+    private func file(_ name: String, of itemID: String) -> URL {
+        folder(of: itemID).appending(path: name, directoryHint: .notDirectory)
+    }
+}
