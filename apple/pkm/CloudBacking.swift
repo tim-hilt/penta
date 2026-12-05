@@ -238,6 +238,12 @@ final class CloudBackingModel {
     }
 
     private static let iCloudFolder = "pkm"
+
+    /// The Drawings folder of the Cloud Provider on this Device: only iCloud
+    /// Drive has one (inside the granted folder, while Syncing).
+    var drawingsFolder: URL? {
+        scopedRoot?.appending(path: Self.iCloudFolder).appending(path: "Drawings", directoryHint: .isDirectory)
+    }
     private static let iCloudConnection = CloudConnection(provider: .iCloudDrive, detail: iCloudFolder)
 
     /// Connects iCloud Drive through `granted`, the folder the user picked

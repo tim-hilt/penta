@@ -55,6 +55,51 @@ import Testing
 
     private func elementCount(of url: URL) throws -> Int { try elementCount(Data(contentsOf: url)) }
 
+    // MARK: Opened by the system
+
+    @Test func aFileOutsideIsOpenedTied() throws {
+        gallery.openFile(at: try diskFile("arch"))
+
+        let id = try #require(gallery.drawings.first?.itemID)
+        #expect(gallery.open?.name == "arch")
+        #expect(store.diskFiles.isTied(id))
+    }
+
+    @Test func aFileInTheDrawingsFolderJustOpensThatDrawing() throws {
+        let name = try store.add(Editor().save(), named: "mine")
+
+        gallery.openFile(at: store.directory.appending(path: "\(name).excalidraw"))
+
+        #expect(gallery.open?.name == "mine")
+        #expect(gallery.drawings.count == 1)
+        #expect(gallery.failure == nil)
+    }
+
+    @Test func aFileInTheCloudFolderIsImportedWithANotice() throws {
+        let cloud = outside.appending(path: "pkm/Drawings", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: cloud, withIntermediateDirectories: true)
+        let url = cloud.appending(path: "shared.excalidraw")
+        try Editor().save().write(to: url)
+
+        gallery.openFile(at: url, cloudFolder: cloud)
+
+        let id = try #require(gallery.drawings.first?.itemID)
+        #expect(gallery.open == nil)
+        #expect(!store.diskFiles.isTied(id))
+        #expect(gallery.notice != nil)
+    }
+
+    @Test func aFileThatIsADrawingsDiskFileOpensThatDrawing() throws {
+        let url = try diskFile("arch")
+        gallery.openFile(at: url)
+        gallery.close()
+
+        gallery.openFile(at: url)
+
+        #expect(gallery.open?.name == "arch")
+        #expect(gallery.drawings.count == 1)
+    }
+
     // MARK: Open and Import
 
     @Test func openMakesADrawingNamedAfterTheFileAndOpensIt() throws {

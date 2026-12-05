@@ -1,6 +1,6 @@
 import Foundation
 
-/// What a `pkm://` link does to the window: leaves what is open, switches to the
+/// What a `pkm://` link, or a file handed over by the system, does to the window: leaves what is open, switches to the
 /// Context and opens the Item it names. A link to an Item that isn't there
 /// leaves its Context's Gallery shown, or for Tasks the list a Device opens on, or for Notes the list.
 @MainActor
@@ -12,7 +12,9 @@ struct AppLinks {
     let notes: NotesModel
     let bookmarks: BookmarksModel
 
-    func follow(_ url: URL) {
+    /// `cloudFolder` is the Cloud Provider's Drawings folder on this Device, if any.
+    func follow(_ url: URL, cloudFolder: URL? = nil) {
+        if url.isFileURL { return open(file: url, cloudFolder: cloudFolder) }
         guard let link = navigation.follow(url) else { return }
         gallery.close()
         library.closeBook()
@@ -26,5 +28,15 @@ struct AppLinks {
         case .bookmarks: bookmarks.openLinked(id: itemID)
         case .notes: if notes.note(id: itemID) != nil { notes.openID = itemID }
         }
+    }
+
+    /// A `.excalidraw` file handed over by the system: shows the Drawings and opens it.
+    private func open(file url: URL, cloudFolder: URL?) {
+        navigation.isShowingSettings = false
+        navigation.selected = .drawings
+        library.closeBook()
+        tasks.openLinked(id: nil)
+        bookmarks.openLinked(id: nil)
+        gallery.openFile(at: url, cloudFolder: cloudFolder)
     }
 }

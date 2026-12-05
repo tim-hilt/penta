@@ -14,6 +14,8 @@ final class Gallery {
     /// What went wrong with the last attempt to change a Drawing, to
     /// tell the user.
     private(set) var failure: String?
+    /// A short note on what happened to a file that was opened, until dismissed.
+    private(set) var notice: String?
 
     /// What Cloud Backing is doing, as it tells (`ContentView` passes it on).
     var syncProgress: SyncProgress?
@@ -110,6 +112,30 @@ final class Gallery {
         }
     }
 
+    /// A file handed to the app by the system (Open With in Finder, Open in /
+    /// share from Files): opens as Open… does, except that a file of the app's
+    /// own `Drawings` folder just opens that Drawing, and one of the Cloud
+    /// Provider's `cloudFolder` (its Drawings, on this Device) is Imported, with
+    /// a notice: tied, it would race Cloud Backing.
+    func openFile(at url: URL, cloudFolder: URL? = nil) {
+        close()
+        notice = nil
+        if url.isDirectChild(of: store.directory) {
+            let name = url.deletingPathExtension().lastPathComponent
+            attempt("Could not open “\(url.lastPathComponent)”.") { show(try OpenDrawing(name: name, store: store)) }
+        } else if let cloud = cloudFolder, url.isInside(cloud) {
+            addFile(at: url, tied: false)
+            if failure == nil {
+                notice = String(
+                    localized:
+                        "“\(url.lastPathComponent)” was imported: files in the cloud folder are not kept in step."
+                )
+            }
+        } else {
+            addFile(at: url, tied: true)
+        }
+    }
+
     /// Save As… of the open Drawing to `url` (see `OpenDrawing.saveAs`).
     func saveAs(to url: URL) {
         guard let open else { return }
@@ -186,6 +212,7 @@ final class Gallery {
     }
 
     func dismissFailure() { failure = nil }
+    func dismissNotice() { notice = nil }
 
     private func attempt(_ message: LocalizedStringResource, _ work: () throws -> Void) {
         do {
@@ -221,4 +248,16 @@ struct ExportedDrawing: Transferable {
 extension UTType {
     /// A `.excalidraw` file, as declared in the app's Info.plist.
     static let excalidraw = UTType(importedAs: "com.excalidraw.drawing", conformingTo: .json)
+}
+
+extension URL {
+    /// Whether the file is in `folder` itself (links resolved).
+    fileprivate func isDirectChild(of folder: URL) -> Bool {
+        deletingLastPathComponent().resolvingSymlinksInPath().path == folder.resolvingSymlinksInPath().path
+    }
+
+    /// Whether the file is in `folder` or below it (links resolved).
+    fileprivate func isInside(_ folder: URL) -> Bool {
+        resolvingSymlinksInPath().path.hasPrefix(folder.resolvingSymlinksInPath().path + "/")
+    }
 }

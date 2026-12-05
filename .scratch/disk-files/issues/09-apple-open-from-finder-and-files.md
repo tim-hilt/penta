@@ -7,10 +7,10 @@ Spec: .scratch/disk-files/spec.md
 
 **Blocked by:** 06
 
-**Status:** ready-for-agent
+**Status:** in-review
 
-- [ ] `.excalidraw` is a document type with the Editor role and an Alternate handler rank; pkm is not made the default app
-- [ ] Open With from Finder (Mac) and Open in / share from Files (iPhone, iPad) Open the file in place and tie it
-- [ ] A file in the app's own `Drawings` folder just opens that Drawing
-- [ ] A file in the Cloud Provider's `pkm/Drawings` folder is Imported, with a short notice why
-- [ ] A file that is already some Drawing's Disk File opens that Drawing
+- [x] `.excalidraw` is a document type with the Editor role and an Alternate handler rank; pkm is not made the default app
+- [x] Open With from Finder (Mac) and Open in / share from Files (iPhone, iPad) Open the file in place and tie it
+- [x] A file in the app's own `Drawings` folder just opens that Drawing
+- [x] A file in the Cloud Provider's `pkm/Drawings` folder is Imported, with a short notice why
+- [x] A file that is already some Drawing's Disk File opens that Drawing

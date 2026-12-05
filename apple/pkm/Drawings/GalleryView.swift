@@ -100,6 +100,10 @@ struct GalleryView: View {
             gallery.failure ?? "",
             isPresented: Binding(get: { gallery.failure != nil }, set: { if !$0 { gallery.dismissFailure() } })
         ) {}
+        .alert(
+            gallery.notice ?? "",
+            isPresented: Binding(get: { gallery.notice != nil }, set: { if !$0 { gallery.dismissNotice() } })
+        ) {}
         .alert("Rename Drawing", isPresented: isRenaming) {
             TextField("Name", text: $newName)
                 .accessibilityIdentifier("rename-field")

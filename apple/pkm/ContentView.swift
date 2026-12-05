@@ -55,7 +55,7 @@ struct ContentView: View {
             AppLinks(
                 navigation: navigation, gallery: gallery, library: library, tasks: tasks, notes: notes,
                 bookmarks: bookmarks
-            ).follow($0)
+            ).follow($0, cloudFolder: cloud.drawingsFolder)
         }
         .task { attachCloudBacking() }
         .onChange(of: gallery.open != nil || library.open != nil, initial: true) {
