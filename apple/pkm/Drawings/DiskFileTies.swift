@@ -18,8 +18,8 @@ struct DiskFileTies: Sendable {
         case unchanged
         /// The app copy must become these bytes.
         case app(Data)
-        /// The Disk File is gone or unreachable; the tie was dropped.
-        case ended
+        /// The Disk File (named so) is gone or unreachable; the tie was dropped.
+        case ended(file: String)
     }
 
     func isTied(_ itemID: String) -> Bool {
@@ -33,6 +33,23 @@ struct DiskFileTies: Sendable {
         try? FileManager.default.removeItem(at: folder(of: itemID))
         try FileManager.default.createDirectory(at: folder(of: itemID), withIntermediateDirectories: true)
         try bookmark.write(to: self.file("bookmark", of: itemID), options: .atomic)
+        try Data(file.lastPathComponent.utf8).write(to: self.file("name", of: itemID), options: .atomic)
+    }
+
+    /// The name of the Disk File (with extension), or nil if the Drawing is not tied.
+    /// Kept apart from the bookmark, which can stop resolving.
+    func fileName(of itemID: String) -> String? {
+        guard isTied(itemID) else { return nil }
+        return (try? Data(contentsOf: file("name", of: itemID))).flatMap { String(data: $0, encoding: .utf8) } ?? ""
+    }
+
+    /// Drops the ties of Drawings that are not in `itemIDs` any more (deleted
+    /// here, by Sync, or in Files); their Disk Files are left as they are.
+    func untie(exceptDrawings itemIDs: Set<String>) {
+        for tied in (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []
+        where !itemIDs.contains(tied) {
+            untie(tied)
+        }
     }
 
     /// Ends the tie of every Drawing but `itemID` to `file` (a file has one
@@ -58,9 +75,10 @@ struct DiskFileTies: Sendable {
     /// keeps the bytes for the next exchange.
     func exchange(_ itemID: String, app: Data) -> Outcome {
         guard let bookmark = try? Data(contentsOf: file("bookmark", of: itemID)) else { return .unchanged }
+        let fileName = fileName(of: itemID) ?? ""
         guard let grant = ICloudGrant.resolve(bookmark) else {
             untie(itemID)
-            return .ended
+            return .ended(file: fileName)
         }
         if let renewed = grant.renewed { try? renewed.write(to: file("bookmark", of: itemID), options: .atomic) }
         let url = grant.folder
@@ -72,7 +90,7 @@ struct DiskFileTies: Sendable {
         switch exchangeWithDiskFile(app: app, disk: disk, lastExchanged: last) {
         case .tieEnded:
             untie(itemID)
-            return .ended
+            return .ended(file: fileName)
         case .notADrawing:
             return .unchanged
         case .exchanged(let newApp, let newDisk, let lastExchanged):

@@ -7,10 +7,10 @@ Spec: .scratch/disk-files/spec.md
 
 **Blocked by:** 06
 
-**Status:** ready-for-agent
+**Status:** in-review
 
-- [ ] Gallery cards of Drawings with a Disk File on this Device show a small badge
-- [ ] The open Drawing's main menu shows "Saved to <file name>" and Stop Saving to File; the Mac window's subtitle shows the file name
-- [ ] Stop Saving to File ends the tie and keeps both the Drawing and the file
-- [ ] A Disk File deleted or moved, or a bookmark that no longer resolves, ends the tie, keeps the Drawing, and shows a short notice
-- [ ] Deleting the Drawing, here or by Sync, leaves the Disk File untouched and drops the tie
+- [x] Gallery cards of Drawings with a Disk File on this Device show a small badge
+- [x] The open Drawing's main menu shows "Saved to <file name>" and Stop Saving to File; the Mac window's subtitle shows the file name
+- [x] Stop Saving to File ends the tie and keeps both the Drawing and the file
+- [x] A Disk File deleted or moved, or a bookmark that no longer resolves, ends the tie, keeps the Drawing, and shows a short notice
+- [x] Deleting the Drawing, here or by Sync, leaves the Disk File untouched and drops the tie

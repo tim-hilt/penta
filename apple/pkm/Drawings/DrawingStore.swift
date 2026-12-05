@@ -205,15 +205,22 @@ struct DrawingStore: Sendable {
     }
 
     /// Exchanges the Drawing with its Disk File, if it has one, and takes over
-    /// what the file changed. Returns whether the Drawing's file changed.
+    /// what the file changed: `.app` means the Drawing's file changed, `.ended`
+    /// that the tie was lost.
     @discardableResult
-    func exchangeWithDiskFile(_ name: String) -> Bool {
+    func exchangeWithDiskFile(_ name: String) -> DiskFileTies.Outcome {
         guard let bytes = try? open(name), let id = drawingItemId(bytes: bytes), diskFiles.isTied(id) else {
-            return false
+            return .unchanged
         }
-        guard case .app(let merged) = diskFiles.exchange(id, app: bytes), (try? save(merged, as: name)) != nil
-        else { return false }
-        return true
+        let outcome = diskFiles.exchange(id, app: bytes)
+        guard case .app(let merged) = outcome else { return outcome }
+        return (try? save(merged, as: name)) != nil ? outcome : .unchanged
+    }
+
+    /// Drops the ties of Drawings that are gone from the folder.
+    func dropTiesOfDeletedDrawings() {
+        guard let listed = try? list() else { return }
+        diskFiles.untie(exceptDrawings: Set(listed.compactMap(\.itemID)))
     }
 
     /// The bytes of the Drawing.

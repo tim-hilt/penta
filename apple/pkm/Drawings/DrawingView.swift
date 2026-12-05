@@ -32,6 +32,7 @@ struct DrawingView: View {
 
     private var file: DrawingFile {
         DrawingFile(
+            savedTo: drawing.diskFileName, stopSaving: drawing.stopSavingToFile,
             saveCopy: { filing = .copy },
             saveAs: { filing = .saveAs },
             export: { exported = ExportedImage(drawing.editor, name: drawing.name) })
@@ -66,6 +67,7 @@ struct DrawingView: View {
                     // under its title bar: the Canvas runs up to the top edge.
                     .toolbar(removing: .title)
                     .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
+                    .navigationSubtitle(drawing.diskFileName ?? "")
                 #else
                     .navigationBarTitleDisplayMode(.inline)
                 #endif
@@ -77,6 +79,10 @@ struct DrawingView: View {
             if filing == .saveAs, case .success(let url) = result { onSaveAs(url) }
         }
         .sheet(item: $exported) { ExportSheet(exported: $0) }
+        .alert(
+            drawing.notice ?? "",
+            isPresented: Binding(get: { drawing.notice != nil }, set: { if !$0 { drawing.dismissNotice() } })
+        ) {}
         .alert(
             "Set unit", isPresented: Binding(get: { controller.isAskingUnit }, set: { controller.isAskingUnit = $0 })
         ) {
@@ -283,6 +289,11 @@ extension View {
                 Button("Save As…", systemImage: "folder.badge.plus", action: file.saveAs)
                 Button("Export…", systemImage: "photo", action: file.export)
                     .disabled(!controller.hasElements)
+                if let savedTo = file.savedTo {
+                    Section("Saved to \(savedTo)") {
+                        Button("Stop Saving to File", systemImage: "link.badge.minus", action: file.stopSaving)
+                    }
+                }
                 Section("Settings") {
                     if offersPencilOnlyDrawing {
                         Toggle(

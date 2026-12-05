@@ -33,7 +33,8 @@ struct GalleryView: View {
                     Button {
                         gallery.openDrawing(itemID: drawing.id)
                     } label: {
-                        Card(drawing: drawing, thumbnails: gallery.thumbnails)
+                        Card(
+                            drawing: drawing, thumbnails: gallery.thumbnails, hasDiskFile: gallery.hasDiskFile(drawing))
                     }
                     .buttonStyle(.plain)
                     .buttonPointer()
@@ -141,6 +142,8 @@ struct GalleryView: View {
 private struct Card: View {
     let drawing: DrawingStore.Entry
     let thumbnails: Thumbnails
+    /// Shows a badge: the Drawing is saved to a Disk File on this Device.
+    let hasDiskFile: Bool
     @State private var thumbnail: Thumbnails.Thumbnail?
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.scenePhase) private var scenePhase
@@ -183,6 +186,17 @@ private struct Card: View {
                 }
                 .clipShape(RoundedRectangle(cornerRadius: 12))
                 .overlay { RoundedRectangle(cornerRadius: 12).strokeBorder(.quaternary) }
+                .overlay(alignment: .topTrailing) {
+                    if hasDiskFile {
+                        Image(systemName: "link")
+                            .font(.caption2.weight(.semibold))
+                            .padding(5)
+                            .background(.regularMaterial, in: Circle())
+                            .padding(6)
+                            .accessibilityLabel(Text("Saved to a file"))
+                            .accessibilityIdentifier("disk-file-\(drawing.name)")
+                    }
+                }
                 // Restarts when the Drawing or the appearance changed (the card
                 // never shows the other appearance's thumbnail) and when the app
                 // comes to the front; ends when the card leaves the screen.

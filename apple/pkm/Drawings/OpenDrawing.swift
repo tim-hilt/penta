@@ -27,8 +27,14 @@ final class OpenDrawing {
     @ObservationIgnored var onDeleted: (() -> Void)?
     /// Called after every save of the Drawing's file.
     @ObservationIgnored var onSaved: (() -> Void)?
+    /// The name of the Disk File the Drawing is saved to on this Device, if any.
+    private(set) var diskFileName: String?
+    /// A short notice for the user (the Disk File was lost), until dismissed.
+    private(set) var notice: String?
 
     @ObservationIgnored private let store: DrawingStore
+    /// Nil for a file that is no Drawing, which cannot be tied.
+    @ObservationIgnored private let itemID: String?
     @ObservationIgnored private let autosaveDelay: Duration
     /// The `Editor.revision` of what the file holds.
     @ObservationIgnored private var savedRevision: UInt64
@@ -52,9 +58,11 @@ final class OpenDrawing {
     /// never overwritten then.
     init(name: String, store: DrawingStore, autosaveDelay: Duration = .seconds(1)) throws {
         let editor = Editor.withExcalifont()
-        store.exchangeWithDiskFile(name)
+        let exchanged = store.exchangeWithDiskFile(name)
         let stamp = store.stamp(of: name)
-        try editor.load(bytes: store.open(name))
+        let bytes = try store.open(name)
+        try editor.load(bytes: bytes)
+        itemID = drawingItemId(bytes: bytes)
         if ProcessInfo.processInfo.arguments.contains("-UITestingHoldResize") { try SampleDrawing.holdResize(editor) }
         savedStamp = stamp
         self.name = name
@@ -64,6 +72,8 @@ final class OpenDrawing {
         savedRevision = editor.revision()
         if let viewport = store.viewport(for: name) { editor.setViewport(viewport: viewport) }
         savedViewport = editor.viewport()
+        diskFileName = itemID.flatMap { store.diskFiles.fileName(of: $0) }
+        if case .ended(let file) = exchanged { notice = Self.lostNotice(file) }
     }
 
     /// Call after input or a command reached the editor. Cheap when the
@@ -201,7 +211,32 @@ final class OpenDrawing {
         onSaved?()
         // Brings in what changed in the Disk File: through the file, so that
         // it merges live like any outside change.
-        if store.exchangeWithDiskFile(name) { syncWithFile() }
+        if exchangeWithDiskFile() { syncWithFile() }
+    }
+
+    /// Exchanges with the Disk File; returns whether it changed the Drawing's
+    /// file. A lost Disk File ends the tie and tells the user.
+    private func exchangeWithDiskFile() -> Bool {
+        switch store.exchangeWithDiskFile(name) {
+        case .app: return true
+        case .ended(let file):
+            diskFileName = nil
+            notice = Self.lostNotice(file)
+            return false
+        case .unchanged: return false
+        }
+    }
+
+    private static func lostNotice(_ file: String) -> String {
+        String(localized: "“\(file)” was not found. The Drawing is no longer saved to a file.")
+    }
+
+    func dismissNotice() { notice = nil }
+
+    /// Ends the tie to the Disk File; the Drawing and the file are kept.
+    func stopSavingToFile() {
+        if let itemID { store.diskFiles.untie(itemID) }
+        diskFileName = nil
     }
 
     /// Save As…: writes the Drawing to `url`, ties it to that file and renames
@@ -211,13 +246,14 @@ final class OpenDrawing {
         guard !isDeleted else { throw CocoaError(.fileNoSuchFile) }
         name = try store.saveAs(name, to: url)
         savedStamp = store.stamp(of: name)
+        diskFileName = url.lastPathComponent
     }
 
     /// The app came to the front: follows the file, and the Disk File if tied.
     func appBecameActive() {
         syncWithFile()
         saveNow()
-        if store.exchangeWithDiskFile(name) { syncWithFile() }
+        if exchangeWithDiskFile() { syncWithFile() }
     }
 
     private var hasUnsavedChanges: Bool { editor.revision() != savedRevision }

@@ -322,4 +322,94 @@ import Testing
         #expect(!store.diskFiles.isTied(id))
         #expect(try elementCount(store.open("arch")) == 1)
     }
+
+    // MARK: Showing, ending and losing the tie
+
+    @Test func onlyDrawingsWithADiskFileAreMarkedTied() throws {
+        gallery.addFile(at: try diskFile("arch"), tied: true)
+        gallery.close()
+        gallery.addFile(at: try diskFile("copy"), tied: false)
+
+        let tied = gallery.drawings.filter(gallery.hasDiskFile).map(\.name)
+
+        #expect(tied == ["arch"])
+    }
+
+    @Test func theOpenDrawingKnowsItsDiskFilesName() throws {
+        gallery.addFile(at: try diskFile("arch"), tied: true)
+
+        #expect(gallery.open?.diskFileName == "arch.excalidraw")
+        gallery.close()
+        gallery.createDrawing()
+        #expect(gallery.open?.diskFileName == nil)
+    }
+
+    @Test func stopSavingKeepsTheDrawingAndTheFileAndStopsWriting() throws {
+        let url = try diskFile()
+        gallery.addFile(at: url, tied: true)
+        let drawing = try #require(gallery.open)
+
+        drawing.stopSavingToFile()
+        drawRectangles(1, in: drawing.editor)
+        drawing.saveNow()
+
+        #expect(drawing.diskFileName == nil)
+        #expect(drawing.notice == nil)
+        #expect(try elementCount(of: url) == 1, "the file is as it was")
+        #expect(try elementCount(store.open("arch")) == 2, "the Drawing is kept and saved")
+        gallery.close()
+        #expect(!gallery.drawings.contains(where: gallery.hasDiskFile))
+    }
+
+    @Test func aDiskFileGoneTellsTheUser() throws {
+        let url = try diskFile()
+        gallery.addFile(at: url, tied: true)
+        let drawing = try #require(gallery.open)
+        try FileManager.default.removeItem(at: url)
+
+        drawing.appBecameActive()
+
+        #expect(drawing.notice?.contains("arch.excalidraw") == true)
+        #expect(drawing.diskFileName == nil)
+        drawing.dismissNotice()
+        #expect(drawing.notice == nil)
+    }
+
+    @Test func aDiskFileGoneWhileAwayTellsTheUserOnOpening() throws {
+        let url = try diskFile()
+        gallery.addFile(at: url, tied: true)
+        gallery.close()
+        try FileManager.default.removeItem(at: url)
+
+        gallery.openDrawing(itemID: try #require(gallery.drawings.first?.id))
+
+        #expect(gallery.open?.notice?.contains("arch.excalidraw") == true)
+        #expect(gallery.open?.diskFileName == nil)
+    }
+
+    @Test func aBookmarkThatNoLongerResolvesEndsTheTie() throws {
+        gallery.addFile(at: try diskFile(), tied: true)
+        let drawing = try #require(gallery.open)
+        let id = try #require(gallery.drawings.first?.id)
+        let bookmark = store.diskFiles.directory.appending(path: "\(id)/bookmark")
+        try Data("garbage".utf8).write(to: bookmark)
+
+        drawing.appBecameActive()
+
+        #expect(!store.diskFiles.isTied(id))
+        #expect(drawing.notice != nil)
+    }
+
+    @Test func aDrawingDeletedOutsideTheAppDropsItsTie() throws {
+        let url = try diskFile()
+        gallery.addFile(at: url, tied: true)
+        let id = try #require(gallery.drawings.first?.id)
+        gallery.close()
+
+        try FileManager.default.removeItem(at: store.directory.appending(path: "arch.excalidraw"))
+        gallery.syncDidChange(["arch"])
+
+        #expect(!store.diskFiles.isTied(id))
+        #expect(FileManager.default.fileExists(atPath: url.path))
+    }
 }

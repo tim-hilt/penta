@@ -79,6 +79,10 @@ struct CanvasCommands: Commands {
             Button("Save As…") { file?.saveAs() }
                 .keyboardShortcut("s", modifiers: [.command, .shift])
                 .disabled(file == nil)
+            if let savedTo = file?.savedTo {
+                Text("Saved to \(savedTo)")
+                Button("Stop Saving to File") { file?.stopSaving() }
+            }
         }
         CommandGroup(replacing: .importExport) {
             Button("Export…") { file?.export() }

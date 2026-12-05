@@ -43,6 +43,7 @@ final class Gallery {
         self.store = store
         thumbnails = Thumbnails(store: store)
         store.removeOrphanedCaches()
+        store.dropTiesOfDeletedDrawings()
         reload()
     }
 
@@ -51,6 +52,12 @@ final class Gallery {
     var syncStateDirectory: URL? {
         store.directory == DrawingStore.documentsFolder
             ? .applicationSupportDirectory.appending(path: "Sync", directoryHint: .isDirectory) : nil
+    }
+
+    /// Whether the Drawing has a Disk File on this Device (its card shows a badge).
+    /// One stat; the Disk File itself is not read.
+    func hasDiskFile(_ entry: DrawingStore.Entry) -> Bool {
+        entry.itemID.map(store.diskFiles.isTied) ?? false
     }
 
     func reload() {
@@ -67,6 +74,7 @@ final class Gallery {
     func syncDidChange(_ names: [String]) {
         open?.syncDidChange(names)
         store.removeOrphanedCaches()
+        store.dropTiesOfDeletedDrawings()
         reload()
     }
 
