@@ -18,6 +18,7 @@ import { DrawingStore } from "./drawings/gallery/DrawingStore";
 import { DiskFiles } from "./drawings/gallery/DiskFiles";
 import {
   browserFilePicking,
+  importPicked,
   IndexedDbHandles,
   openPicked,
   saveAsPicked,
@@ -100,6 +101,8 @@ export async function startApp(
   };
 
   startCommandMenu({
+    device,
+    font,
     shell,
     navigation,
     gallery,
@@ -248,6 +251,8 @@ async function startBookmarks(
 }
 
 interface CommandMenuParts {
+  device: GPUDevice;
+  font: Excalifont;
   shell: Shell;
   navigation: Navigation;
   gallery: Gallery;
@@ -282,6 +287,10 @@ function startCommandMenu(p: CommandMenuParts): void {
       }),
       clipboard: readClipboardIfAllowed,
       recent: () => p.recent.items(),
+      diskFiles: () => ({
+        canKeep: browserFilePicking.canOpen,
+        drawingOpen: gallery.open !== undefined,
+      }),
     },
     {
       openItem: (context, id, match) => {
@@ -310,6 +319,15 @@ function startCommandMenu(p: CommandMenuParts): void {
           navigation.select("bookmarks");
           navigation.openItem(saved.bookmark.id);
         } else confirmation.show("Bookmark saved");
+      },
+      diskFile: (command) => {
+        navigation.select("drawings");
+        const drawing = gallery.open;
+        if (command === "open") void openPicked(gallery, browserFilePicking);
+        else if (command === "import") void importPicked(gallery, browserFilePicking);
+        else if (!drawing) return;
+        else if (command === "save-as") void saveAsPicked(gallery, browserFilePicking);
+        else void exportOf(p.device, p.font, drawing).saveCopy();
       },
       goTo: (context) => navigation.select(context),
       openSettings: () => navigation.openSettings(),
@@ -342,6 +360,16 @@ interface DrawingsParts {
   gallery: Gallery;
   look: Look;
   cloud: CloudBacking;
+}
+
+/** What the browser does with the files of `drawing`'s Save a Copy and Export. */
+function exportOf(device: GPUDevice, font: Excalifont, drawing: OpenDrawing): DrawingExport {
+  return new DrawingExport(drawing, {
+    save: downloadInBrowser,
+    saveCopy: saveCopyInBrowser,
+    copy: copyInBrowser,
+    png: (scope) => exportPng(device, font, drawing.editor, scope),
+  });
 }
 
 /**
@@ -387,12 +415,7 @@ function startDrawings(d: DrawingsParts): () => void {
           },
           settings,
           appearance,
-          export: new DrawingExport(drawing, {
-            save: downloadInBrowser,
-            saveCopy: saveCopyInBrowser,
-            copy: copyInBrowser,
-            png: (scope) => exportPng(device, font, drawing.editor, scope),
-          }),
+          export: exportOf(device, font, drawing),
         });
         drawing.onMerged = drawing.onDiskFileChange = shown.refresh;
         // A Disk File found missing while opening is told at once.

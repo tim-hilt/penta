@@ -23,9 +23,7 @@ struct DrawingView: View {
     @State private var actionRowTop: CGFloat = 0
     /// The chrome's layout, which the navigation bar follows too.
     @State private var layout = DrawingLayout.desktop
-    /// The file picker of Save a Copy… or Save As… is shown.
-    @State private var filing: Filing?
-    private enum Filing { case copy, saveAs }
+    @Environment(Gallery.self) private var gallery
     /// The image Export shows while it is open.
     @State private var exported: ExportedImage?
     @Environment(\.scenePhase) private var scenePhase
@@ -33,8 +31,8 @@ struct DrawingView: View {
     private var file: DrawingFile {
         DrawingFile(
             savedTo: drawing.diskFileName, stopSaving: drawing.stopSavingToFile,
-            saveCopy: { filing = .copy },
-            saveAs: { filing = .saveAs },
+            saveCopy: { gallery.picking = .saveACopy },
+            saveAs: { gallery.picking = .saveAs },
             export: { exported = ExportedImage(drawing.editor, name: drawing.name) })
     }
 
@@ -73,10 +71,12 @@ struct DrawingView: View {
                 #endif
         }
         .fileExporter(
-            isPresented: Binding(get: { filing != nil }, set: { if !$0 { filing = nil } }),
+            isPresented: Binding(
+                get: { gallery.picking == .saveAs || gallery.picking == .saveACopy },
+                set: { if !$0 { gallery.picking = nil } }),
             item: export, contentTypes: [.excalidraw], defaultFilename: drawing.name
         ) { result in
-            if filing == .saveAs, case .success(let url) = result { onSaveAs(url) }
+            if gallery.picking == .saveAs, case .success(let url) = result { onSaveAs(url) }
         }
         .sheet(item: $exported) { ExportSheet(exported: $0) }
         .alert(

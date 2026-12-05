@@ -34,7 +34,7 @@ import Testing
                 tasks: tasks, notes: notes, bookmarks: bookmarks,
                 opened: CommandOpened(
                     drawings: drawings, books: [], from: .notes, clipboard: "", themes: [], theme: "",
-                    appearance: .system, recent: []), field: field)
+                    appearance: .system, recent: [], drawingOpen: false), field: field)
         }
     }
 
@@ -165,6 +165,24 @@ import Testing
         model.type("save")
         await model.settle()
         #expect(model.commands.first == "Save Bookmark")
+    }
+
+    @Test func diskFileCommandsAreFoundByNameAndSaveAsAndSaveACopyNeedAnOpenDrawing() async throws {
+        func commands(_ query: String, drawingOpen: Bool) async throws -> [String] {
+            let tasks = try TaskStore.open(root: root.appending(path: "Tasks").path)
+            let notes = try NoteStore.open(root: root.appending(path: "Notes").path)
+            let bookmarks = try BookmarkStore.open(root: root.appending(path: "Bookmarks").path)
+            let model = CommandMenuModel(
+                tasks: tasks, notes: notes, bookmarks: bookmarks, drawings: [], from: .drawings,
+                drawingOpen: drawingOpen)
+            model.type(query)
+            await model.settle()
+            return model.commands
+        }
+        #expect(try await commands("open", drawingOpen: false) == ["Open…"])
+        #expect(try await commands("import", drawingOpen: false).contains("Import…"))
+        #expect(try await commands("save", drawingOpen: false).contains("Save As…") == false)
+        #expect(try await commands("save", drawingOpen: true) == ["Save As…", "Save a Copy…"])
     }
 
     /// A menu with the Theme Sky kept in Dark mode.

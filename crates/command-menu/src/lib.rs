@@ -84,6 +84,35 @@ pub struct Look<'a> {
     pub appearance: Appearance,
 }
 
+/// What the client can do with Disk Files and Drawings right now: decides which of their
+/// Commands are offered.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct DiskFiles {
+    /// Whether a Drawing can be kept in step with a file: Open… and Save As… work. Not so in
+    /// Safari and Firefox, which can Import and Save a Copy only.
+    pub can_keep: bool,
+    /// Whether a Drawing is open, which Save As… and Save a Copy… act on.
+    pub drawing_open: bool,
+}
+
+impl DiskFiles {
+    /// The Commands that work, in the order they are offered.
+    fn commands(self) -> impl Iterator<Item = (Command, &'static str)> {
+        [
+            (self.can_keep, Command::OpenFile, "Open…"),
+            (true, Command::ImportFile, "Import…"),
+            (
+                self.can_keep && self.drawing_open,
+                Command::SaveAs,
+                "Save As…",
+            ),
+            (self.drawing_open, Command::SaveACopy, "Save a Copy…"),
+        ]
+        .into_iter()
+        .filter_map(|(offered, command, name)| offered.then_some((command, name)))
+    }
+}
+
 /// What the Command Menu searches, as the client opened it.
 pub struct CommandMenu<'a> {
     pub tasks: &'a Tasks,
@@ -98,6 +127,7 @@ pub struct CommandMenu<'a> {
     /// What the clipboard holds as text; empty if nothing.
     pub clipboard: &'a str,
     pub look: Look<'a>,
+    pub disk_files: DiskFiles,
     /// The Items opened last, newest first, as `(Context, Item ID)`: what an
     /// empty field shows. One that is gone is left out.
     pub recent: &'a [(Context, String)],
@@ -117,6 +147,14 @@ pub enum Command {
     SaveBookmark(String),
     /// Opens the system's file picker, then shows the Books.
     ImportBook,
+    /// Opens the picker of Open…: a `.excalidraw` file becomes a Drawing tied to it.
+    OpenFile,
+    /// Opens the picker of Import…: a `.excalidraw` file becomes a Drawing that is a copy.
+    ImportFile,
+    /// Writes the open Drawing to a picked file and ties it.
+    SaveAs,
+    /// Writes a one-off copy of the open Drawing to a picked file.
+    SaveACopy,
     GoTo(Context),
     Settings,
     /// Switches to Tasks and shows the Filter with this id.
@@ -243,7 +281,8 @@ impl CommandMenu<'_> {
             named(Command::Settings, "Settings"),
         ]
         .into_iter()
-        .chain(library.into_iter().flatten());
+        .chain(library.into_iter().flatten())
+        .chain(self.disk_files.commands().map(|(c, name)| named(c, name)));
         let filters = (self.tasks.filter_titles()?.into_iter())
             .map(|(id, title)| (Command::Filter(id), title, false));
         let themes = (look.themes.iter()).map(|t| {
@@ -582,6 +621,7 @@ mod tests {
         themes: Vec<Theme>,
         appearance: Appearance,
         recent: Vec<(Context, String)>,
+        disk_files: DiskFiles,
     }
 
     /// What is typed in the field.
@@ -611,6 +651,7 @@ mod tests {
                     .into(),
                 appearance: Appearance::System,
                 recent: Vec::new(),
+                disk_files: DiskFiles::default(),
             }
         }
 
@@ -673,6 +714,7 @@ mod tests {
                     appearance: self.appearance,
                 },
                 recent: &self.recent,
+                disk_files: self.disk_files,
             }
         }
 
@@ -1251,7 +1293,7 @@ mod tests {
         assert!(none(&f, "import") && none(&f, "go to books"));
         f.books = Some(Vec::new());
         assert_eq!(
-            commands_of(&f, "import"),
+            commands_of(&f, "import book"),
             [(Command::ImportBook, "Import Book".to_owned())]
         );
         assert_eq!(
@@ -1269,5 +1311,44 @@ mod tests {
         let rows = f.complete("").rows();
         assert_eq!(labels(&rows), ["Import Book"]);
         assert_eq!(rows_of(&rows), [at(L, "aaaaaaaaaaaa")]);
+    }
+
+    #[test]
+    fn the_disk_file_commands_are_offered_where_they_work() {
+        let offered = |can_keep, drawing_open| {
+            let mut f = Fixture::new();
+            f.disk_files = DiskFiles {
+                can_keep,
+                drawing_open,
+            };
+            // Each is found by its name; "…" is not typed.
+            ["Open", "Import", "Save As", "Save a Copy"]
+                .into_iter()
+                .filter_map(|name| {
+                    (commands_of(&f, name).into_iter())
+                        .find(|(_, label)| label.starts_with(name) && label.ends_with('…'))
+                })
+                .map(|(command, _)| command)
+                .collect::<Vec<_>>()
+        };
+        use Command::*;
+        assert_eq!(offered(true, false), [OpenFile, ImportFile]);
+        assert_eq!(
+            offered(true, true),
+            [OpenFile, ImportFile, SaveAs, SaveACopy]
+        );
+        assert_eq!(offered(false, false), [ImportFile]);
+        assert_eq!(offered(false, true), [ImportFile, SaveACopy]);
+    }
+
+    #[test]
+    fn a_disk_file_command_is_found_by_name_and_has_its_label() {
+        let mut f = Fixture::new();
+        f.disk_files.drawing_open = true;
+        f.disk_files.can_keep = true;
+        assert_eq!(
+            commands_of(&f, "save as"),
+            [(Command::SaveAs, "Save As…".to_owned())]
+        );
     }
 }

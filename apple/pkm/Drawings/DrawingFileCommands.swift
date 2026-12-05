@@ -2,7 +2,7 @@ import SwiftUI
 
 extension FocusedValues {
     /// Shows the file picker of the Drawings Gallery; nil while that is not in front.
-    @Entry var pickDrawingFile: ((GalleryView.Pick) -> Void)?
+    @Entry var pickDrawingFile: ((Gallery.FilePick) -> Void)?
 }
 
 /// File > Open… (⌘O) and Import…, for the Drawings Gallery. (The Books

@@ -28,6 +28,10 @@ export type CommandKind =
   | "new-note"
   | "new-drawing"
   | "save-bookmark"
+  | "open-file"
+  | "import-file"
+  | "save-as"
+  | "save-copy"
   | "go-to"
   | "settings"
   | "filter"
@@ -53,6 +57,9 @@ export interface CommandRow {
 
 export type Row = ItemRow | CommandRow;
 
+/** The Disk File Commands: Open…, Import…, Save As… and Save a Copy…. */
+export type DiskFileCommand = "open" | "import" | "save-as" | "save-copy";
+
 /** What the Commands do, which the app knows how to. */
 export interface Host {
   /** Opens the Item `id` of `context`; `match` is the text its Body matched, to scroll to and highlight, as written there. */
@@ -67,6 +74,8 @@ export interface Host {
   newDrawing(name: string): void;
   /** Saves the Address, or opens its Bookmark if it is Saved already. */
   saveBookmark(address: string): Promise<void>;
+  /** Does what the main menu or the Gallery's folder menu does for it, showing the Drawings first. */
+  diskFile(command: DiskFileCommand): void;
   goTo(context: ItemContext): void;
   openSettings(): void;
   /** Switches to Tasks and shows the Filter. */
@@ -93,6 +102,8 @@ export interface Sources {
   clipboard(): Promise<string>;
   /** The Items opened last on this Device, newest first. */
   recent(): ItemRef[];
+  /** What the browser and the app can do with Disk Files now: Open… and Save As… need `canKeep`, Save As… and Save a Copy… an open Drawing. */
+  diskFiles(): { canKeep: boolean; drawingOpen: boolean };
 }
 
 /** Notes and Bookmarks whose text is scanned between two looks at the clock. */
@@ -195,6 +206,7 @@ export class CommandMenuModel {
     try {
       const { tasks, notes, bookmarks } = this.sources.stores();
       const look = this.sources.look();
+      const { canKeep, drawingOpen } = this.sources.diskFiles();
       const drawings = this.sources
         .drawings()
         .flatMap((drawing) => [drawing.id, drawing.name, drawing.changed]);
@@ -207,6 +219,7 @@ export class CommandMenuModel {
         look.appearance,
         this.sources.recent().flatMap((item) => [item.context, item.id]),
       );
+      inputs.setDiskFiles(canKeep, drawingOpen);
       try {
         this.search = new CommandSearch(tasks, notes, bookmarks, inputs, this.quickAdd);
       } finally {
@@ -276,6 +289,14 @@ export class CommandMenuModel {
       case "save-bookmark":
         this.close();
         return void host.saveBookmark(row.argument);
+      case "open-file":
+        return this.diskFile("open");
+      case "import-file":
+        return this.diskFile("import");
+      case "save-as":
+        return this.diskFile("save-as");
+      case "save-copy":
+        return this.diskFile("save-copy");
       case "go-to":
         this.close();
         return host.goTo(row.context ?? "tasks");
@@ -283,6 +304,11 @@ export class CommandMenuModel {
         this.close();
         return host.openSettings();
     }
+  }
+
+  private diskFile(command: DiskFileCommand): void {
+    this.close();
+    this.host.diskFile(command);
   }
 
   /**

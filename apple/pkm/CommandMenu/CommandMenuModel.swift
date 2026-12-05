@@ -54,12 +54,13 @@ final class CommandMenuModel {
     /// The menu over the stores, opened from `context`; `drawings` and `books` are named by the
     /// Gallery and the Library, `clipboard` is the text on the clipboard, `themes` are the Themes
     /// to choose from with the kept `theme` (id) and `appearance`; `recent` are the Items opened
-    /// last, listed for an empty field.
+    /// last, listed for an empty field; `drawingOpen` is whether a Drawing is open, which Save As…
+    /// and Save a Copy… act on.
     convenience init(
         tasks: TaskStore, notes: NoteStore, bookmarks: BookmarkStore, drawings: [CommandDrawing],
         books: [CommandBook] = [], from context: AppContext, clipboard: String = "",
         themes: [Theme] = [], theme: String = "", appearance: Appearance = .system,
-        recent: [CommandRecent] = []
+        recent: [CommandRecent] = [], drawingOpen: Bool = false
     ) {
         self.init { field in
             try CommandSearch.start(
@@ -68,7 +69,7 @@ final class CommandMenuModel {
                     drawings: drawings, books: books, from: context.commandContext, clipboard: clipboard,
                     themes: themes.map { CommandTheme(id: $0.id, name: $0.name) }, theme: theme,
                     appearance: appearance.commandAppearance,
-                    recent: recent),
+                    recent: recent, drawingOpen: drawingOpen),
                 field: field)
         }
     }

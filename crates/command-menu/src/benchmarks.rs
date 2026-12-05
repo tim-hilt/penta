@@ -109,6 +109,7 @@ fn a_full_query_over_4500_items() {
             appearance: Appearance::System,
         },
         recent: &[],
+        disk_files: DiskFiles::default(),
     };
     let mut field = QuickAdd::new();
     field.replace(0, 0, QUERY);

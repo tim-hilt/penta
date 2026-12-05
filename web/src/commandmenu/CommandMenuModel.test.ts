@@ -21,6 +21,8 @@ let done: unknown[][];
 /** Whether the Host can add a Task. */
 let canAdd: boolean;
 let clipboard: string;
+/** What the browser and the app can do with Disk Files. */
+let diskFiles: { canKeep: boolean; drawingOpen: boolean };
 let menu: CommandMenuModel;
 /** The Items opened last, as the app keeps them. */
 let recent: ItemRef[];
@@ -35,6 +37,7 @@ beforeEach(async () => {
   done = [];
   canAdd = true;
   clipboard = "";
+  diskFiles = { canKeep: true, drawingOpen: false };
   pauses = [];
   recent = [];
   menu = new CommandMenuModel(
@@ -52,6 +55,7 @@ beforeEach(async () => {
       }),
       clipboard: () => Promise.resolve(clipboard),
       recent: () => recent,
+      diskFiles: () => diskFiles,
     },
     {
       openItem: (context, id, match) =>
@@ -69,6 +73,7 @@ beforeEach(async () => {
         done.push(["saveBookmark", address]);
         return Promise.resolve();
       },
+      diskFile: (command) => done.push(["diskFile", command]),
       goTo: (context) => done.push(["goTo", context]),
       openSettings: () => done.push(["openSettings"]),
       openFilter: (id) => done.push(["openFilter", id]),
@@ -237,6 +242,37 @@ describe("the Command Menu", () => {
       ]);
     });
 
+    it("run the Disk File Commands where the browser and the open Drawing allow them", () => {
+      const labels = (query: string) => {
+        menu.open();
+        type(query);
+        return shown().filter((label) => label.endsWith("…"));
+      };
+      expect(labels("open")).toEqual(["Open…"]);
+      expect(labels("import")).toEqual(["Import…"]);
+      diskFiles = { canKeep: true, drawingOpen: true };
+      expect(labels("save")).toEqual(["Save As…", "Save a Copy…"]);
+      diskFiles = { canKeep: false, drawingOpen: true };
+      expect(labels("save")).toEqual(["Save a Copy…"]);
+      expect(labels("open")).toEqual([]);
+
+      diskFiles = { canKeep: true, drawingOpen: true };
+      for (const name of ["Open", "Import", "Save As", "Save a Copy"]) {
+        menu.open();
+        type(name);
+        menu.run(
+          menu.rows.findIndex((row) => row.kind === "command" && row.label.startsWith(name)),
+        );
+      }
+      expect(done).toEqual([
+        ["diskFile", "open"],
+        ["diskFile", "import"],
+        ["diskFile", "save-as"],
+        ["diskFile", "save-copy"],
+      ]);
+      expect(menu.isOpen).toBe(false);
+    });
+
     it("run Save Bookmark with the typed Address, normalised", () => {
       menu.open();
       type("https://Example.com/a?utm_source=x");
@@ -369,10 +405,10 @@ describe("the Command Menu", () => {
       menu.open();
       type("m");
       const index = menu.rows.findIndex((r) => r.kind === "command" && r.label === "Midnight");
-      expect(index).toBe(1);
-      menu.move(1);
+      expect(index).toBe(2);
+      menu.move(2);
       expect(done.at(-1)).toEqual(["previewLook", midnight]);
-      menu.move(-1);
+      menu.move(-2);
       expect(done.at(-1)).toEqual(["previewLook", undefined]);
     });
 
@@ -380,7 +416,7 @@ describe("the Command Menu", () => {
       menu.open();
       type("m");
       const index = menu.rows.findIndex((r) => r.kind === "command" && r.label === "Midnight");
-      expect(index).toBe(1);
+      expect(index).toBe(2);
       menu.tap(index);
       expect(done.at(-1)).toEqual(["previewLook", midnight]);
       expect(menu.isOpen).toBe(true);
@@ -392,7 +428,7 @@ describe("the Command Menu", () => {
     it("on touch revert when closed after the first tap only", () => {
       menu.open();
       type("m");
-      menu.tap(1);
+      menu.tap(2);
       expect(done.at(-1)).toEqual(["previewLook", midnight]);
       menu.close();
       expect(done.at(-1)).toEqual(["previewLook", undefined]);

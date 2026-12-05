@@ -17,6 +17,13 @@ final class Gallery {
     /// A short note on what happened to a file that was opened, until dismissed.
     private(set) var notice: String?
 
+    /// The file picker that a Disk File Command (a button, a menu item or the Command Menu) asks
+    /// for; the view of the Drawings that shows it resets it. Save As… and Save a Copy… need an
+    /// open Drawing.
+    var picking: FilePick?
+
+    enum FilePick { case open, importCopy, saveAs, saveACopy }
+
     /// What Cloud Backing is doing, as it tells (`ContentView` passes it on).
     var syncProgress: SyncProgress?
     var syncStatus: SyncStatus?

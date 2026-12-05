@@ -29,6 +29,16 @@ struct CommandRunner {
         case .importBook:
             go(to: .books)
             links.library.isChoosingFiles = true
+        case .openFile:
+            go(to: .drawings)
+            links.gallery.picking = .open
+        case .importFile:
+            go(to: .drawings)
+            links.gallery.picking = .importCopy
+        case .saveAs:
+            if links.gallery.open != nil { links.gallery.picking = .saveAs }
+        case .saveACopy:
+            if links.gallery.open != nil { links.gallery.picking = .saveACopy }
         case .goTo(let context):
             go(to: context.appContext)
         case .settings:

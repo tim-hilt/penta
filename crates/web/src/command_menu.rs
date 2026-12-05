@@ -8,14 +8,14 @@ use crate::bookmarks::BookmarkStore;
 use crate::notes::NoteStore;
 use crate::tasks::{TaskQuickAdd, TaskStore};
 use pkm_command_menu::{
-    Appearance, Command, CommandMenu, Context, Drawing, Entry, Look, Search, Theme,
+    Appearance, Command, CommandMenu, Context, DiskFiles, Drawing, Entry, Look, Search, Theme,
 };
 use wasm_bindgen::prelude::*;
 
 /// A row of the list: an Item found or a Command to run, see `pkm_command_menu::Entry`.
 #[wasm_bindgen(getter_with_clone)]
 pub struct CommandRow {
-    /// `item`, or the Command: `new-task`, `new-note`, `new-drawing`, `save-bookmark`, `go-to`, `settings`, `filter`, `theme` or `appearance`.
+    /// `item`, or the Command: `new-task`, `new-note`, `new-drawing`, `save-bookmark`, `open-file`, `import-file`, `save-as`, `save-copy`, `go-to`, `settings`, `filter`, `theme` or `appearance`.
     pub kind: String,
     /// An Item's Context, or the one `go-to` goes to: `tasks`, `notes`, `drawings` or `bookmarks`; empty for the other Commands.
     pub context: String,
@@ -75,6 +75,10 @@ impl From<Entry> for CommandRow {
                 Command::SaveBookmark(a) => command("save-bookmark", "", a, label, current),
                 // The web has no Books: its menu is never given any.
                 Command::ImportBook => command("import-book", "", String::new(), label, current),
+                Command::OpenFile => command("open-file", "", String::new(), label, current),
+                Command::ImportFile => command("import-file", "", String::new(), label, current),
+                Command::SaveAs => command("save-as", "", String::new(), label, current),
+                Command::SaveACopy => command("save-copy", "", String::new(), label, current),
                 Command::GoTo(c) => command("go-to", name_of(c), String::new(), label, current),
                 Command::Settings => command("settings", "", String::new(), label, current),
                 Command::Filter(id) => command("filter", "", id, label, current),
@@ -126,6 +130,7 @@ struct Inputs {
     context: Context,
     clipboard: String,
     recent: Vec<(Context, String)>,
+    disk_files: DiskFiles,
 }
 
 /// The Context named so (`tasks`, `notes`, `drawings` or `bookmarks`).
@@ -151,7 +156,8 @@ impl CommandInputs {
     /// `themes` holds each Theme as two entries (its id and its name), `theme`
     /// the id of the current one and `appearance` is `system`, `light` or `dark`.
     /// `recent` holds the Items opened last, newest first, as two entries each
-    /// (their Context and ID).
+    /// (their Context and ID). Without `setDiskFiles` no Drawing is open and
+    /// the browser cannot keep one in step with a file.
     #[wasm_bindgen(constructor)]
     pub fn new(
         context: &str,
@@ -192,7 +198,19 @@ impl CommandInputs {
             context,
             clipboard,
             recent,
+            disk_files: DiskFiles::default(),
         })
+    }
+
+    /// Says whether the browser can keep a Drawing in step with a file (Open…
+    /// and Save As… are offered) and whether a Drawing is open (Save As… and
+    /// Save a Copy… are offered).
+    #[wasm_bindgen(js_name = setDiskFiles)]
+    pub fn set_disk_files(&mut self, can_keep: bool, drawing_open: bool) {
+        self.0.disk_files = DiskFiles {
+            can_keep,
+            drawing_open,
+        };
     }
 }
 
@@ -215,6 +233,7 @@ fn menu<'a>(
             appearance: inputs.appearance,
         },
         recent: &inputs.recent,
+        disk_files: inputs.disk_files,
     }
 }
 

@@ -243,6 +243,10 @@ extension CommandAction {
         case .newDrawing: AppContext.drawings.symbol
         case .saveBookmark: AppContext.bookmarks.symbol
         case .importBook: "square.and.arrow.down"
+        case .openFile: "folder"
+        case .importFile: "square.and.arrow.down"
+        case .saveAs: "folder.badge.plus"
+        case .saveACopy: "square.and.arrow.down"
         case .goTo: "arrow.right"
         case .settings: "gearshape"
         case .filter: "line.3.horizontal.decrease"
@@ -332,7 +336,8 @@ private struct CommandMenuLayer: ViewModifier {
                             drawings: gallery.commandDrawings, books: library.commandBooks,
                             from: navigation.selected, clipboard: Clipboard.address,
                             themes: themes.all, theme: themes.find(theme)?.id ?? Theme.excalidraw.id,
-                            appearance: appearance, recent: RecentItems().items),
+                            appearance: appearance, recent: RecentItems().items,
+                            drawingOpen: gallery.open != nil),
                         onRun: { row, field in
                             navigation.isShowingCommandMenu = false
                             switch row {

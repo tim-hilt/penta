@@ -124,6 +124,31 @@ import Testing
         #expect(window.links.library.isChoosingFiles)
     }
 
+    @Test func openAndImportShowTheGalleryAndTheirFilePicker() throws {
+        let window = try Window()
+        window.links.navigation.selected = .tasks
+
+        window.runner.run(.openFile, field: window.typed(""))
+        #expect(window.links.navigation.selected == .drawings)
+        #expect(window.links.gallery.picking == .open)
+
+        window.runner.run(.importFile, field: window.typed(""))
+        #expect(window.links.gallery.picking == .importCopy)
+    }
+
+    @Test func saveAsAndSaveACopyAskForTheOpenDrawingsFilePickerAndNothingWithoutOne() throws {
+        let window = try Window()
+        window.runner.run(.saveAs, field: window.typed(""))
+        window.runner.run(.saveACopy, field: window.typed(""))
+        #expect(window.links.gallery.picking == nil)
+
+        window.runner.run(.newDrawing(name: "Plan"), field: window.typed(""))
+        window.runner.run(.saveAs, field: window.typed(""))
+        #expect(window.links.gallery.picking == .saveAs)
+        window.runner.run(.saveACopy, field: window.typed(""))
+        #expect(window.links.gallery.picking == .saveACopy)
+    }
+
     @Test func goToSwitchesContextAndSettingsOpensSettings() throws {
         let window = try Window()
         window.runner.run(.goTo(context: .bookmarks), field: window.typed(""))

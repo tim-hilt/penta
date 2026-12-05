@@ -5,7 +5,8 @@ use crate::bookmarks::BookmarkStore;
 use crate::notes::NoteStore;
 use crate::tasks::{TaskQuickAdd, TaskStore};
 use pkm_command_menu::{
-    Appearance, Book, Command, CommandMenu, Context, Drawing, Entry, Look, Row, Search, Theme,
+    Appearance, Book, Command, CommandMenu, Context, DiskFiles, Drawing, Entry, Look, Row, Search,
+    Theme,
 };
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -141,6 +142,14 @@ pub enum CommandAction {
         address: String,
     },
     ImportBook,
+    /// Open…: shows the picker that makes a file a Drawing tied to it.
+    OpenFile,
+    /// Import…: shows the picker that makes a file a Drawing that is a copy.
+    ImportFile,
+    /// Save As… of the open Drawing.
+    SaveAs,
+    /// Save a Copy… of the open Drawing.
+    SaveACopy,
     GoTo {
         context: CommandContext,
     },
@@ -237,6 +246,8 @@ pub struct CommandOpened {
     pub appearance: CommandAppearance,
     /// The Items opened last on this Device, newest first: listed for an empty field.
     pub recent: Vec<CommandRecent>,
+    /// Whether a Drawing is open: Save As… and Save a Copy… are offered then.
+    pub drawing_open: bool,
 }
 
 /// `CommandOpened` as the core takes it.
@@ -249,6 +260,7 @@ struct Inputs {
     theme: String,
     appearance: Appearance,
     recent: Vec<(Context, String)>,
+    drawing_open: bool,
 }
 
 #[uniffi::export]
@@ -292,6 +304,7 @@ impl CommandSearch {
             recent: (opened.recent.into_iter())
                 .map(|r| (r.context.into(), r.id))
                 .collect(),
+            drawing_open: opened.drawing_open,
         };
         let search = menu(&tasks, &notes, &bookmarks, &inputs)
             .search(&field.quick_add())
@@ -349,6 +362,10 @@ fn action(command: Command) -> CommandAction {
         Command::NewDrawing(name) => CommandAction::NewDrawing { name },
         Command::SaveBookmark(address) => CommandAction::SaveBookmark { address },
         Command::ImportBook => CommandAction::ImportBook,
+        Command::OpenFile => CommandAction::OpenFile,
+        Command::ImportFile => CommandAction::ImportFile,
+        Command::SaveAs => CommandAction::SaveAs,
+        Command::SaveACopy => CommandAction::SaveACopy,
         Command::GoTo(context) => CommandAction::GoTo {
             context: context.into(),
         },
@@ -382,6 +399,11 @@ fn menu<'a>(
             appearance: inputs.appearance,
         },
         recent: &inputs.recent,
+        // Every Apple platform can keep a Drawing in step with a file.
+        disk_files: DiskFiles {
+            can_keep: true,
+            drawing_open: inputs.drawing_open,
+        },
     }
 }
 
@@ -436,6 +458,7 @@ mod tests {
             theme: "dark-sky".into(),
             appearance: CommandAppearance::Dark,
             recent,
+            drawing_open: false,
         };
         let search = CommandSearch::start(tasks, notes, bookmarks, opened, &typed(text)).unwrap();
         while search.step(10) {}
@@ -465,6 +488,7 @@ mod tests {
             theme: String::new(),
             appearance: CommandAppearance::System,
             recent: vec![],
+            drawing_open: false,
         };
         let search =
             CommandSearch::start(tasks, notes, bookmarks, opened, &typed("budget")).unwrap();
@@ -503,6 +527,37 @@ mod tests {
             let search = start(stores("books"), books(), "", query, vec![]);
             assert_eq!(found(&search), [(CommandContext::Books, "Moby".to_owned())]);
         }
+    }
+
+    #[test]
+    fn save_as_and_save_a_copy_are_offered_while_a_drawing_is_open() {
+        let offered = |drawing_open| {
+            let (tasks, notes, bookmarks) = stores("files");
+            let opened = CommandOpened {
+                drawings: vec![],
+                books: vec![],
+                from: CommandContext::Drawings,
+                clipboard: String::new(),
+                themes: vec![],
+                theme: String::new(),
+                appearance: CommandAppearance::System,
+                recent: vec![],
+                drawing_open,
+            };
+            let search =
+                CommandSearch::start(tasks, notes, bookmarks, opened, &typed("save")).unwrap();
+            (search.rows().into_iter())
+                .filter_map(|row| match row {
+                    CommandRow::Command { action, .. } => Some(action),
+                    CommandRow::Item { .. } => None,
+                })
+                .collect::<Vec<_>>()
+        };
+        assert!(!offered(false).contains(&CommandAction::SaveAs));
+        assert_eq!(
+            offered(true),
+            [CommandAction::SaveAs, CommandAction::SaveACopy]
+        );
     }
 
     #[test]
