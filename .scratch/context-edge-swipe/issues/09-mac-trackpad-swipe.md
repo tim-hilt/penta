@@ -7,9 +7,9 @@ Spec: .scratch/context-edge-swipe/spec.md
 
 **Blocked by:** 02
 
-**Status:** ready-for-agent
+**Status:** in-review
 
-- [ ] Unit test: the swipe's direction maps to the neighbour, none past the ends
+- [x] Unit test: the swipe's direction maps to the neighbour, none past the ends
 - [ ] Checked by hand with the system setting on and off
 - [ ] Existing Mac UI tests pass unchanged
-- [ ] `make check` passes
+- [x] `make check` passes

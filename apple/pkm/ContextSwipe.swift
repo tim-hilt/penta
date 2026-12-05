@@ -73,6 +73,19 @@ enum ContextSwipe {
     }
 }
 
+extension ContextSwipe {
+    /// The Context a trackpad swipe goes to on the Mac, as the system reports it (`NSEvent.deltaX` of a swipe
+    /// event: positive back, as "Swipe between pages" goes back, negative on), or `nil` where it does nothing:
+    /// past the ends, or on a pushed screen (a Filter), where the system's behaviour stays. No rows are asked
+    /// about: a trackpad swipe reveals no swipe actions.
+    static func target(swipeDeltaX: CGFloat, from context: AppContext, isPushed: Bool) -> AppContext? {
+        guard swipeDeltaX != 0, starts(from: .middle, in: context, isPushed: isPushed, isOnRow: false) else {
+            return nil
+        }
+        return context.neighbour(swipeDeltaX > 0 ? -1 : 1)
+    }
+}
+
 extension AppContext {
     /// Whether what it pushes over its first screen is a list, not an Item: Tasks' Filter, unlike a Note
     /// or an Article, where text selection and reading go to the edge.
@@ -235,6 +248,46 @@ extension AppContext {
         private static func isOnRow(_ view: UIView?) -> Bool {
             guard let view else { return false }
             return sequence(first: view, next: \.superview).contains { $0 is UICollectionViewCell }
+        }
+    }
+#endif
+
+#if os(macOS)
+    import AppKit
+    import SwiftUI
+
+    extension View {
+        /// Switches Context on a two-finger trackpad swipe (the system's "Swipe between pages"; with it off the
+        /// system sends no swipe) by `ContextSwipe.target`, with the plain selection change, no slide.
+        func contextTrackpadSwipe(navigation: AppNavigation, tasks: TasksModel) -> some View {
+            modifier(TrackpadSwipe(navigation: navigation, tasks: tasks))
+        }
+    }
+
+    private struct TrackpadSwipe: ViewModifier {
+        let navigation: AppNavigation
+        let tasks: TasksModel
+        @State private var monitor: Any?
+
+        func body(content: Content) -> some View {
+            content
+                .onAppear {
+                    monitor = NSEvent.addLocalMonitorForEvents(matching: .swipe) { event in
+                        MainActor.assumeIsolated { handle(event) } ? nil : event
+                    }
+                }
+                .onDisappear { monitor.map(NSEvent.removeMonitor) }
+        }
+
+        /// Whether the swipe switched Context, so that it goes no further.
+        @MainActor private func handle(_ event: NSEvent) -> Bool {
+            guard navigation.canSwitchContext,
+                let next = ContextSwipe.target(
+                    swipeDeltaX: event.deltaX, from: navigation.selected,
+                    isPushed: navigation.selected == .tasks && tasks.list != .filters)
+            else { return false }
+            navigation.selected = next
+            return true
         }
     }
 #endif

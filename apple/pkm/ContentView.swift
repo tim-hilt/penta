@@ -125,6 +125,7 @@ extension ContentView {
                 detail(of: destination.wrappedValue)
             }
             .filterRequests()
+            .contextTrackpadSwipe(navigation: navigation, tasks: tasks)
         }
 
         /// The stack of the sidebar's selection. Nothing is pushed on the Filters list: the sidebar always

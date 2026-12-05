@@ -99,6 +99,19 @@ import Testing
         #expect(AppContext.books.neighbour(1) == nil)
     }
 
+    @Test func aTrackpadSwipeGoesToTheNeighbourAndStopsAtTheEnds() {
+        #expect(ContextSwipe.target(swipeDeltaX: -1, from: .notes, isPushed: false) == .drawings)
+        #expect(ContextSwipe.target(swipeDeltaX: 1, from: .notes, isPushed: false) == .tasks)
+        #expect(ContextSwipe.target(swipeDeltaX: 1, from: .tasks, isPushed: false) == nil)
+        #expect(ContextSwipe.target(swipeDeltaX: -1, from: .books, isPushed: false) == nil)
+        #expect(ContextSwipe.target(swipeDeltaX: 0, from: .notes, isPushed: false) == nil, "vertical")
+    }
+
+    @Test func aTrackpadSwipeOnAFilterLeavesItToTheSystem() {
+        #expect(ContextSwipe.target(swipeDeltaX: -1, from: .tasks, isPushed: true) == nil)
+        #expect(ContextSwipe.target(swipeDeltaX: 1, from: .tasks, isPushed: true) == nil)
+    }
+
     @Test func reduceMotionCrossFadesInsteadOfSliding() {
         #expect(ContextSwipe.transition(reduceMotion: true) == .crossFade)
         #expect(ContextSwipe.transition(reduceMotion: false) == .slide)
