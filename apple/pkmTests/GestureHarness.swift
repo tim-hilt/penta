@@ -88,10 +88,9 @@
             return false
         }
 
-        /// A height at which a touch is on a Task row of the open Filter, or below them all. Its rows are laid
-        /// out in a plain stack, which `isOnRow` cannot tell from the empty space; the five seeded Tasks end
-        /// above the middle of the window.
-        func filterHeight(onRow: Bool) -> CGFloat { window.bounds.height * (onRow ? 0.3 : 0.85) }
+        /// A height below the open Filter's rows: the five seeded Tasks end above the middle of the window.
+        /// (Its rows are SwiftUI's, which ignore synthesized touches; `ContextSwipeUITests` swipes on them.)
+        var belowFilterRows: CGFloat { window.bounds.height * 0.85 }
 
         /// A height of the window's middle at which a touch is on a row, or off every row; `nil` if none.
         func height(onRow: Bool) -> CGFloat? {

@@ -7,7 +7,7 @@ Spec: .scratch/context-edge-swipe/spec.md
 
 **Blocked by:** None (can start immediately)
 
-**Status:** in-review
+**Status:** done
 
 - [x] Unit tests (test first): every row of the spec's table, plus no edge start on an open Note or Article and the left edge never on a pushed screen
 - [x] `ContextSwipeUITests` and `ContextTabsUITests` pass unchanged

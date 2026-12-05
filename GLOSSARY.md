@@ -11,7 +11,7 @@ One of the app's five areas (Tasks, Notes, Drawings, Bookmarks, Books), each wit
 _Avoid_: Section, space, area, module, concern
 
 **Context Swipe**:
-The horizontal swipe that switches to a Context's neighbour in tab order (iPhone): on a first screen, or from a screen edge, also over rows.
+The horizontal swipe that switches to a Context's neighbour in tab order (iPhone): on a first screen, or from a screen edge, also over rows and on a Filter.
 _Avoid_: Page swipe, tab swipe
 
 **Item**:

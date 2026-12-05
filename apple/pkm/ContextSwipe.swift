@@ -1,7 +1,7 @@
 import CoreGraphics
 
-/// A horizontal swipe on a Context's first screen that switches to the neighbouring Context, as the
-/// tabs are ordered: to the left for the next, to the right for the previous; none past the ends.
+/// A horizontal swipe on a Context's first screen, or from a screen edge, that switches to the neighbouring
+/// Context, as the tabs are ordered: to the left for the next, to the right for the previous; none past the ends.
 enum ContextSwipe {
     /// How far a drag must go, or how fast a flick, to switch.
     static let distance: CGFloat = 80
@@ -81,10 +81,11 @@ extension AppContext {
 #if os(iOS)
     import UIKit
 
-    /// The pan on the tab bar controller's view that drives a Context Swipe: it starts a `ContextSlide` to the
-    /// neighbour (or catches one still settling), follows the finger, and lets go at its speed. Where there
-    /// is no neighbour the shown Context resists and springs back. It holds scrolling back meanwhile and
-    /// leaves rows' swipe actions alone, but for a swipe from a screen edge, which wins over them.
+    /// The pans on the tab bar controller's view that drive a Context Swipe, one mid-screen and one per screen
+    /// edge: each starts a `ContextSlide` to the neighbour (or catches one still settling), follows the finger,
+    /// and lets go at its speed. Where there is no neighbour the shown Context resists and springs back. It holds
+    /// scrolling back meanwhile and leaves rows' swipe actions alone, but for a swipe from a screen edge, which
+    /// wins over them.
     @MainActor final class ContextSwipeGesture: NSObject, UIGestureRecognizerDelegate {
         private enum Drag {
             /// `base`: how far the slide had come when caught, as a distance.
@@ -134,7 +135,10 @@ extension AppContext {
             wouldComplete = false
             tick.prepare()
             if let slide = tabs.settling {
-                drag = .slide(slide, base: slide.grab() * slide.width)
+                let base = slide.grab() * slide.width
+                drag = .slide(slide, base: base)
+                // Caught past the threshold, it already would complete: no tick until it changes.
+                wouldComplete = ContextSwipe.completes(translation: base, velocity: 0)
             } else if let slide = tabs.beginSwipe(step: step) {
                 drag = .slide(slide, base: 0)
             } else if let view = tabs.selectedViewController?.view {
@@ -205,12 +209,15 @@ extension AppContext {
         }
 
         /// A scroll waits for the swipe to fail, so that the screen doesn't also scroll while it slides.
-        /// An edge swipe goes before every other pan too, rows' swipe actions included: it fails as soon
-        /// as a touch is not at the edge, so these lose no time mid-screen.
+        /// An edge swipe goes before every gesture of the Contexts' screens, rows' swipe actions included: it
+        /// fails as soon as a touch is not at the edge, so these lose no time mid-screen. Matched by view, not
+        /// type, as the swipe actions on a Filter's rows (SwiftUI's, iOS 27) are neither a pan nor on a scroll view.
         func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer)
             -> Bool
         {
-            if edgeStep(recognizer) != nil { return other is UIPanGestureRecognizer || other.view is UIScrollView }
+            if edgeStep(recognizer) != nil {
+                return other.view !== tabs.view && other.view?.isDescendant(of: tabs.view) == true
+            }
             return (other.view as? UIScrollView)?.panGestureRecognizer === other
         }
 

@@ -7,7 +7,7 @@ Spec: .scratch/context-edge-swipe/spec.md
 
 **Blocked by:** None (can start immediately)
 
-**Status:** in-review
+**Status:** done
 
 - [x] The harness runs today's cases green: a mid-screen swipe off the rows switches Context, a mid-row swipe in Notes reveals Delete, a left-edge swipe on a Filter goes back
 - [x] Answer recorded for the List rows and the Filter's rows: waits yes/no, and how it was made to

@@ -68,10 +68,10 @@
 
         // MARK: An open Filter
 
-        @Test(arguments: [true, false]) func theRightEdgeOnAnOpenFilterSwitchesToNotes(onRow: Bool) async throws {
+        @Test func theRightEdgeOnAnOpenFilterSwitchesToNotes() async throws {
             let harness = try GestureHarness(showing: .tasks, opensFilter: true)
             let width = harness.window.bounds.width
-            let y = harness.filterHeight(onRow: onRow)
+            let y = harness.belowFilterRows
             try await harness.swipe(from: CGPoint(x: width - 4, y: y), to: CGPoint(x: 4, y: y))
             #expect(harness.outcome == .init(context: .notes, isFirstScreen: true, revealedAction: nil))
         }
@@ -86,7 +86,7 @@
 
         @Test func aSwipeRightOffTheRowsOnAnOpenFilterGoesBack() async throws {
             let harness = try GestureHarness(showing: .tasks, opensFilter: true)
-            let y = harness.filterHeight(onRow: false)
+            let y = harness.belowFilterRows
             let width = harness.window.bounds.width
             try await harness.swipe(from: CGPoint(x: width * 0.3, y: y), to: CGPoint(x: width * 0.9, y: y))
             #expect(harness.outcome == .init(context: .tasks, isFirstScreen: true, revealedAction: nil))
@@ -95,7 +95,7 @@
         @Test func theLeftEdgeInNotesBringsBackTheOpenFilter() async throws {
             let harness = try GestureHarness(showing: .tasks, opensFilter: true)
             let width = harness.window.bounds.width
-            let y = harness.filterHeight(onRow: true)
+            let y = harness.belowFilterRows
             try await harness.swipe(from: CGPoint(x: width - 4, y: y), to: CGPoint(x: 4, y: y))
             let back = harness.window.bounds.midY
             try await harness.swipe(from: CGPoint(x: 4, y: back), to: CGPoint(x: width - 4, y: back))
