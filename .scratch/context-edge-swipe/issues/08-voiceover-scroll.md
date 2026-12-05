@@ -7,8 +7,8 @@ Spec: .scratch/context-edge-swipe/spec.md
 
 **Blocked by:** 02
 
-**Status:** ready-for-agent
+**Status:** in-review
 
-- [ ] Unit test: an accessibility scroll left/right selects the neighbour, none past the ends
+- [x] Unit test: an accessibility scroll left/right selects the neighbour, none past the ends
 - [ ] Checked by hand with VoiceOver: announced, focus lands in the new Context
-- [ ] `make check` passes
+- [x] `make check` passes

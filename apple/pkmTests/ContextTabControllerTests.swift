@@ -99,6 +99,32 @@
             #expect(controller.beginSwipe(step: -1) == nil)
         }
 
+        @Test func anAccessibilityScrollSelectsTheNeighbour() {
+            let (controller, navigation, _) = make(selected: .notes)
+            #expect(controller.view.accessibilityScroll(.right), "reached through the controller's view")
+            #expect(navigation.selected == .drawings)
+            #expect(controller.scrollForVoiceOver(.left))
+            #expect(controller.scrollForVoiceOver(.left))
+            #expect(navigation.selected == .tasks)
+            #expect(controller.selectedIndex == 0)
+        }
+
+        @Test func anAccessibilityScrollPastTheEndsDoesNothing() {
+            let (controller, navigation, _) = make()
+            #expect(!controller.scrollForVoiceOver(.left))
+            navigation.selected = .books
+            #expect(!controller.scrollForVoiceOver(.right))
+            #expect(navigation.selected == .books)
+        }
+
+        @Test func anAccessibilityScrollOnAFilterGoesOnButNotBack() {
+            let (controller, navigation, _) = make()
+            controller.pushedPath = { _ in .constant(["filter"]) }
+            #expect(!controller.scrollForVoiceOver(.left))
+            #expect(controller.scrollForVoiceOver(.right))
+            #expect(navigation.selected == .notes)
+        }
+
         @Test func tappingTheSelectedTabAgainPopsItToItsFirstScreen() {
             let (controller, _, _) = make(selected: .notes)
             var paths: [AppContext: [String]] = [.tasks: ["filter"], .notes: ["note"]]
