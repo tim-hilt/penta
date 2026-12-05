@@ -23,6 +23,8 @@ beforeAll(async () => {
 class FakeFile implements FileHandle {
   bytes: Uint8Array | undefined;
   permission = "granted";
+  /** What the browser answers when the user is asked. */
+  answer = "granted";
   writes = 0;
   constructor(
     readonly name: string,
@@ -46,6 +48,10 @@ class FakeFile implements FileHandle {
   async queryPermission() {
     return this.permission;
   }
+  async requestPermission() {
+    this.permission = this.answer;
+    return this.permission;
+  }
   async isSameEntry(other: FileHandle): Promise<boolean> {
     return other === this;
   }
@@ -55,6 +61,9 @@ class MemoryHandles implements HandleKeeper {
   readonly kept = new Map<string, FileHandle>();
   async get(itemId: string) {
     return this.kept.get(itemId);
+  }
+  async all() {
+    return new Map(this.kept);
   }
   async put(itemId: string, handle: FileHandle) {
     this.kept.set(itemId, handle);
@@ -339,12 +348,139 @@ describe("Save As", () => {
 
   it("is not undone by renaming the Drawing in the app", async () => {
     await gallery.createDrawing("sketch");
+    draw(gallery.open!.editor, 50);
     const file = new FakeFile("arch.excalidraw");
     await gallery.saveOpenAs(file);
     await gallery.close();
     await gallery.renameDrawing("arch", "plan");
     expect(file.name).toBe("arch.excalidraw");
     expect([...handles.kept.values()]).toEqual([file]);
+  });
+});
+
+describe("showing the tie", () => {
+  it("names the Disk File of the Drawings that have one, for the Gallery's badges", async () => {
+    await store.add(drawing(30), "plain");
+    await gallery.openFile(new FakeFile("arch.excalidraw", drawing(50)));
+    await gallery.close();
+    const arch = gallery.drawings.find((e) => e.name === "arch")!;
+    const plain = gallery.drawings.find((e) => e.name === "plain")!;
+    expect(gallery.diskFileNames.get(arch.itemId!)).toBe("arch.excalidraw");
+    expect(gallery.diskFileNames.has(plain.itemId!)).toBe(false);
+  });
+
+  it("tells the open Drawing's file and whether the app may write it", async () => {
+    const file = new FakeFile("arch.excalidraw", drawing(50));
+    await gallery.openFile(file);
+    const drawn = gallery.open!;
+    expect(drawn.diskFile).toEqual({ file: "arch.excalidraw", allowed: true });
+    file.permission = "prompt";
+    await drawn.cameToFront();
+    expect(drawn.diskFile).toEqual({ file: "arch.excalidraw", allowed: false });
+  });
+
+  it("shows no Disk File for a Drawing without one", async () => {
+    await gallery.createDrawing("sketch");
+    expect(gallery.open!.diskFile).toBeUndefined();
+  });
+});
+
+describe("Stop Saving to File", () => {
+  it("ends the tie, keeps the Drawing and the file, and drops the Device state", async () => {
+    const file = new FakeFile("arch.excalidraw", drawing(50));
+    await gallery.openFile(file);
+    const drawn = gallery.open!;
+    await gallery.stopSavingOpen();
+    expect(drawn.diskFile).toBeUndefined();
+    expect(handles.kept.size).toBe(0);
+    expect(await storage.files("DiskFiles")).toEqual([]);
+    expect(gallery.diskFileNames.size).toBe(0);
+    draw(drawn.editor, 80);
+    drawn.editorDidChange();
+    await drawn.saveNow();
+    expect(elementCount(file.bytes!)).toBe(1);
+    expect(await names()).toEqual(["arch"]);
+  });
+});
+
+describe("a lapsed permission", () => {
+  it("never blocks editing, and once allowed writes the pending changes", async () => {
+    const file = new FakeFile("arch.excalidraw", drawing(50));
+    await gallery.openFile(file);
+    const drawn = gallery.open!;
+    file.permission = "prompt";
+    draw(drawn.editor, 80);
+    drawn.editorDidChange();
+    await drawn.saveNow();
+    expect(elementCount(await store.open("arch"))).toBe(2);
+    expect(elementCount(file.bytes!)).toBe(1);
+    await drawn.allowSaving();
+    expect(elementCount(file.bytes!)).toBe(2);
+    expect(drawn.diskFile!.allowed).toBe(true);
+  });
+
+  it("stays pending if the user refuses", async () => {
+    const file = new FakeFile("arch.excalidraw", drawing(50));
+    await gallery.openFile(file);
+    const drawn = gallery.open!;
+    file.permission = "prompt";
+    file.answer = "denied";
+    await drawn.allowSaving();
+    expect(drawn.diskFile!.allowed).toBe(false);
+    expect(handles.kept.size).toBe(1);
+  });
+});
+
+describe("a Disk File gone from disk", () => {
+  it("ends the tie, keeps the Drawing and tells which file it was, once", async () => {
+    const file = new FakeFile("arch.excalidraw", drawing(50));
+    await gallery.openFile(file);
+    const drawn = gallery.open!;
+    let changed = 0;
+    drawn.onDiskFileChange = () => changed++;
+    file.bytes = undefined;
+    await drawn.cameToFront();
+    expect(drawn.diskFile).toBeUndefined();
+    expect(changed).toBe(1);
+    expect(drawn.takeLostFile()).toBe("arch.excalidraw");
+    expect(drawn.takeLostFile()).toBeUndefined();
+    expect(handles.kept.size).toBe(0);
+    expect(await storage.files("DiskFiles")).toEqual([]);
+    expect(await names()).toEqual(["arch"]);
+  });
+
+  it("is told when the Drawing is opened", async () => {
+    const file = new FakeFile("arch.excalidraw", drawing(50));
+    await gallery.openFile(file);
+    await gallery.close();
+    file.bytes = undefined;
+    await gallery.openDrawing(gallery.drawings[0].id);
+    expect(gallery.open!.takeLostFile()).toBe("arch.excalidraw");
+    expect(gallery.open!.diskFile).toBeUndefined();
+  });
+});
+
+describe("deleting a tied Drawing", () => {
+  it("leaves the Disk File untouched and drops the tie", async () => {
+    const file = new FakeFile("arch.excalidraw", drawing(50));
+    await gallery.openFile(file);
+    await gallery.close();
+    const before = file.bytes;
+    await gallery.deleteDrawing("arch");
+    expect(file.bytes).toEqual(before);
+    expect(handles.kept.size).toBe(0);
+    expect(await storage.files("DiskFiles")).toEqual([]);
+    expect(gallery.diskFileNames.size).toBe(0);
+  });
+
+  it("drops the tie of a Drawing deleted by Sync, at the next listing", async () => {
+    const file = new FakeFile("arch.excalidraw", drawing(50));
+    await gallery.openFile(file);
+    await gallery.close();
+    await store.delete("arch");
+    await gallery.reload();
+    expect(handles.kept.size).toBe(0);
+    expect(file.bytes).toBeDefined();
   });
 });
 

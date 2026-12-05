@@ -6,6 +6,10 @@ export interface MainMenuActions {
   saveCopy(): void;
   /** Save As…; not given where the browser cannot keep a file. */
   saveAs?(): void;
+  /** The Disk File the Drawing is saved to, if any, and whether the browser lets the app write it. */
+  diskFile?(): { file: string; allowed: boolean } | undefined;
+  allowSaving?(): void;
+  stopSaving?(): void;
   exportImage(): void;
   /** Whether there is something to export. */
   canExport(): boolean;
@@ -33,6 +37,9 @@ export class MainMenu {
   private readonly menu = new MenuButton("Menu", () => this.update());
   readonly element = this.menu.element;
   private readonly exportItem: HTMLButtonElement;
+  private readonly savedTo = this.menu.item("", "menuitem", () => {});
+  private readonly allow: HTMLButtonElement;
+  private readonly stop: HTMLButtonElement;
   private readonly penOnly: HTMLButtonElement;
   private readonly dimensions: HTMLButtonElement;
   private readonly setUnit: HTMLButtonElement;
@@ -41,6 +48,9 @@ export class MainMenu {
   constructor(private readonly actions: MainMenuActions) {
     this.menu.toggle.innerHTML = moreGlyph;
     const apple = isApplePlatform(navigator.platform);
+    this.savedTo.disabled = true;
+    this.allow = this.menu.item("", "menuitem", () => actions.allowSaving?.());
+    this.stop = this.menu.item("Stop Saving to File", "menuitem", () => actions.stopSaving?.());
     this.exportItem = this.menu.item("Export…", "menuitem", () => actions.exportImage(), {
       label: fileShortcutLabel(FileCommand.Export, apple),
       aria: apple ? "Meta+Shift+E" : "Control+Shift+E",
@@ -66,6 +76,9 @@ export class MainMenu {
             }),
           ]
         : []),
+      this.savedTo,
+      this.allow,
+      this.stop,
       this.exportItem,
       this.menu.separator("Settings"),
       this.penOnly,
@@ -79,6 +92,11 @@ export class MainMenu {
   /** Shows the state of the Selection and the settings as they are now. */
   update(): void {
     this.exportItem.disabled = !this.actions.canExport();
+    const tie = this.actions.diskFile?.();
+    this.savedTo.hidden = this.stop.hidden = !tie;
+    this.allow.hidden = !tie || tie.allowed;
+    this.savedTo.textContent = `Saved to ${tie?.file}`;
+    this.allow.textContent = `Allow saving to ${tie?.file}`;
     this.penOnly.setAttribute("aria-checked", String(this.actions.pencilOnlyDrawing()));
     const dimensions = this.actions.showDimensions();
     this.dimensions.setAttribute("aria-checked", String(dimensions));

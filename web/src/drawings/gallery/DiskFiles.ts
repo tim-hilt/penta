@@ -8,15 +8,28 @@ export interface FileHandle {
   getFile(): Promise<{ arrayBuffer(): Promise<ArrayBuffer> }>;
   createWritable(): Promise<{ write(data: Blob): Promise<void>; close(): Promise<void> }>;
   queryPermission(descriptor: { mode: "readwrite" }): Promise<string>;
+  requestPermission(descriptor: { mode: "readwrite" }): Promise<string>;
   isSameEntry(other: FileHandle): Promise<boolean>;
 }
 
 /** Where a Device keeps the file handles of its ties; handles can only live in IndexedDB. */
 export interface HandleKeeper {
   get(itemId: string): Promise<FileHandle | undefined>;
+  all(): Promise<Map<string, FileHandle>>;
   put(itemId: string, handle: FileHandle): Promise<void>;
   delete(itemId: string): Promise<void>;
 }
+
+/** What the Device knows of a Drawing's tie: the file's name, and whether the browser lets the app write it now. */
+export interface DiskFileState {
+  file: string;
+  allowed: boolean;
+}
+
+/** What an exchange did; `tieEnded` when the Disk File is gone from disk (the tie is dropped, the Drawing kept). */
+export type Exchange =
+  | { kind: "none" | "exchanged" | "needsPermission" }
+  | { kind: "tieEnded"; file: string };
 
 /** A file picked to be Opened or Imported: it is no Drawing. */
 export class NotADrawing extends Error {
@@ -90,37 +103,96 @@ export class DiskFiles {
     await this.storage.remove(lastExchangedPath(itemId));
   }
 
+  /** Ends the tie of the Drawing `name`, if it has one; the Disk File and the Drawing stay as they are. */
+  async stopSaving(name: string): Promise<void> {
+    const tie = await this.tieOf(name);
+    if (tie) await this.endTie(tie.itemId);
+  }
+
+  /** The Disk File of the Drawing `name`, if it has one on this Device. */
+  async state(name: string): Promise<DiskFileState | undefined> {
+    try {
+      const tie = await this.tieOf(name);
+      return tie && { file: tie.handle.name, allowed: await isAllowed(tie.handle) };
+    } catch {
+      return undefined;
+    }
+  }
+
+  /** The names of the Disk Files of this Device, by the Item ID of their Drawing. */
+  async fileNames(): Promise<Map<string, string>> {
+    try {
+      const all = await this.handles.all();
+      return new Map([...all].map(([itemId, handle]) => [itemId, handle.name]));
+    } catch {
+      return new Map();
+    }
+  }
+
+  /** Drops the ties of Drawings that are gone (deleted here or by Sync); their Disk Files stay as they are. */
+  async forget(itemIds: Iterable<string>): Promise<void> {
+    for (const itemId of itemIds) await this.endTie(itemId).catch(() => {});
+  }
+
+  /**
+   * Asks the browser for permission to write the Drawing's Disk File (call it
+   * from a click), then exchanges, which writes what was changed meanwhile.
+   */
+  async allow(name: string): Promise<Exchange> {
+    try {
+      await (await this.tieOf(name))?.handle.requestPermission({ mode: "readwrite" });
+    } catch {
+      // Not allowed: the exchange says so.
+    }
+    return this.exchange(name);
+  }
+
   /**
    * Brings the Drawing `name` and its Disk File to the same state, merged per
    * Element, if it has one and the browser lets the app at it. Only a side
    * that differs is written; the Drawing's file is written as a change of the
-   * app. Callers take the result in from the store.
+   * app. A Disk File gone from disk ends the tie. Callers take the result in
+   * from the store.
    */
-  async exchange(name: string): Promise<void> {
+  async exchange(name: string): Promise<Exchange> {
     try {
-      const itemId = this.core.drawingItemId(await this.store.open(name));
-      const handle = itemId && (await this.handles.get(itemId));
-      if (!itemId || !handle || (await handle.queryPermission({ mode: "readwrite" })) !== "granted")
-        return;
+      const tie = await this.tieOf(name);
+      if (!tie) return { kind: "none" };
+      const { itemId, handle } = tie;
+      if (!(await isAllowed(handle))) return { kind: "needsPermission" };
       const disk = await readIfThere(handle);
       const last = await this.storage.read(lastExchangedPath(itemId));
       let kept: Uint8Array | undefined;
       let toWrite: Uint8Array | undefined;
+      let ended = false;
       await this.store.update(name, (app) => {
         if (!app) return app;
         const result = this.core.exchangeWithDiskFile(app, disk, last);
+        ended = result.kind === "tieEnded";
         if (result.kind !== "exchanged") return app;
         kept = result.lastExchanged;
         toWrite = result.disk;
         return result.app ?? app;
       });
-      if (!kept) return;
+      if (ended) {
+        await this.endTie(itemId);
+        return { kind: "tieEnded", file: handle.name };
+      }
+      if (!kept) return { kind: "none" };
       if (toWrite) await write(handle, toWrite);
       if (!last || !sameBytes(last, kept))
         await this.storage.write(lastExchangedPath(itemId), kept);
+      return { kind: "exchanged" };
     } catch {
       // Tried again at the next exchange.
+      return { kind: "none" };
     }
+  }
+
+  private async tieOf(name: string): Promise<{ itemId: string; handle: FileHandle } | undefined> {
+    const itemId = this.core.drawingItemId(await this.store.open(name));
+    const handle = itemId ? await this.handles.get(itemId) : undefined;
+    return itemId && handle ? { itemId, handle } : undefined;
   }
 
   /** The Item ID of the Drawing `bytes`, or a new one if it has none; throws `NotADrawing` if it is none. */
@@ -157,6 +229,10 @@ async function readIfThere(handle: FileHandle): Promise<Uint8Array | undefined> 
     if (error instanceof DOMException && error.name === "NotFoundError") return undefined;
     throw error;
   }
+}
+
+async function isAllowed(handle: FileHandle): Promise<boolean> {
+  return (await handle.queryPermission({ mode: "readwrite" })) === "granted";
 }
 
 async function write(handle: FileHandle, bytes: Uint8Array): Promise<void> {

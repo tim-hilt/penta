@@ -114,6 +114,12 @@ export class IndexedDbHandles implements HandleKeeper {
     return this.run("readonly", (store) => store.get(itemId));
   }
 
+  async all(): Promise<Map<string, FileHandle>> {
+    const keys = await this.run("readonly", (store) => store.getAllKeys());
+    const values = await this.run("readonly", (store) => store.getAll());
+    return new Map(keys.map((key, i) => [key as string, values[i] as FileHandle]));
+  }
+
   async put(itemId: string, handle: FileHandle): Promise<void> {
     await this.run("readwrite", (store) => store.put(handle, itemId));
   }

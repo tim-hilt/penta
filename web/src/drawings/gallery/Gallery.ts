@@ -17,6 +17,8 @@ export class Gallery {
   open: OpenDrawing | undefined;
   /** The Item ID of `open`, which stays through renames. */
   openId: string | undefined;
+  /** The names of the Disk Files on this Device, by the Item ID of their Drawing. */
+  diskFileNames = new Map<string, string>();
   /** What went wrong with the last attempt to change a Drawing, to tell the user. */
   failure: string | undefined;
   /** Called after any change of what the properties above hold. */
@@ -43,8 +45,21 @@ export class Gallery {
     return gallery;
   }
 
+  /** Lists the Drawings again, dropping the ties of those that are gone (deleted here or by Sync). */
   async reload(): Promise<void> {
-    this.drawings = await this.store.list().catch(() => []);
+    const diskFiles = this.options.diskFiles;
+    // Read before listing: a tie made meanwhile is never taken for one of a gone Drawing.
+    const tied = (await diskFiles?.fileNames()) ?? new Map<string, string>();
+    try {
+      this.drawings = await this.store.list();
+      const listed = new Set(this.drawings.map((entry) => entry.itemId));
+      const gone = [...tied.keys()].filter((itemId) => !listed.has(itemId));
+      await diskFiles?.forget(gone);
+      for (const itemId of gone) tied.delete(itemId);
+    } catch {
+      this.drawings = [];
+    }
+    this.diskFileNames = tied;
     this.onChange();
   }
 
@@ -72,6 +87,14 @@ export class Gallery {
   saveOpenAs(file: FileHandle): Promise<void> {
     return this.attempt("Could not save the Drawing.", async () => {
       await this.open?.saveAs(file);
+      await this.reload();
+    });
+  }
+
+  /** Ends the open Drawing's tie to its Disk File; both stay. */
+  stopSavingOpen(): Promise<void> {
+    return this.attempt("Could not stop saving to the file.", async () => {
+      await this.open?.stopSaving();
       await this.reload();
     });
   }

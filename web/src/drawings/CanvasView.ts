@@ -25,7 +25,17 @@ import type { Appearance } from "../settings/Appearance";
 import type { DrawingSettings } from "./chrome/DrawingSettings";
 import type { DrawingExport } from "./export/DrawingExport";
 import type { Editor } from "../core/Core";
+import { LostFileNotice } from "./chrome/LostFileNotice";
 import type { Excalifont } from "./text/Excalifont";
+
+/** The Disk File of the shown Drawing, as the main menu and the notice need it. */
+export interface DiskFileControls {
+  state(): { file: string; allowed: boolean } | undefined;
+  allowSaving(): void;
+  stopSaving(): void;
+  /** The name of a Disk File that went missing since this was last asked, once. */
+  takeLostFile(): string | undefined;
+}
 
 /** What a shown Canvas tells its owner. */
 export interface CanvasHandlers {
@@ -37,6 +47,8 @@ export interface CanvasHandlers {
   openFile?(): void;
   /** The user asked to Save As… (⇧⌘S); not given where the browser cannot. */
   saveAs?(): void;
+  /** The Drawing's Disk File: what the main menu shows and does with it. */
+  diskFile?: DiskFileControls;
   /** What the main menu's Save a Copy and Export do. */
   export: DrawingExport;
   settings: DrawingSettings;
@@ -267,9 +279,13 @@ function setUpChrome(ctx: CanvasContext): Chrome {
   phone.element.addEventListener("mousedown", keepTextViewFocus);
   const exportDialog = new ExportDialog(handlers.export);
   const contextMenu = new ContextMenu();
+  const notice = new LostFileNotice();
   const mainMenu = new MainMenu({
     saveCopy: () => void handlers.export.saveCopy(),
     saveAs: handlers.saveAs,
+    diskFile: () => handlers.diskFile?.state(),
+    allowSaving: () => handlers.diskFile?.allowSaving(),
+    stopSaving: () => handlers.diskFile?.stopSaving(),
     exportImage: () => void exportDialog.open(),
     canExport: () => editor.elementCount() > 0,
     pencilOnlyDrawing: () => handlers.settings.pencilOnlyDrawing(editor),
@@ -301,12 +317,14 @@ function setUpChrome(ctx: CanvasContext): Chrome {
     () => properties.update(),
     () => phone.update(),
     () => mainMenu.update(),
+    () => notice.update(handlers.diskFile?.takeLostFile()),
   );
   ctx.releases.push(
     () => mainMenu.dispose(),
     () => zoomMenu.dispose(),
     () => exportDialog.element.close(),
     () => contextMenu.hide(),
+    () => notice.dispose(),
   );
 
   // The phone's zoom menu shares the main menu's island, to its left.
@@ -332,6 +350,7 @@ function setUpChrome(ctx: CanvasContext): Chrome {
     bottomLeft,
     contextMenu.element,
     exportDialog.element,
+    notice.element,
   ];
   return { elements, toolbar, properties, phone, clipboard, exportDialog, contextMenu, images };
 }

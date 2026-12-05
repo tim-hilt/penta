@@ -1,5 +1,5 @@
 import type { Core, Editor, Viewport } from "../../core/Core";
-import type { DiskFiles, FileHandle } from "./DiskFiles";
+import type { DiskFiles, DiskFileState, Exchange, FileHandle } from "./DiskFiles";
 import { type DrawingStore, sameBytes } from "./DrawingStore";
 
 export interface OpenDrawingOptions {
@@ -35,6 +35,11 @@ const sameViewport = (a: Viewport, b: Viewport) =>
  * the Drawing and when the page comes back to the front (`cameToFront`): what
  * changed in the file is merged into the Editor like what Sync wrote.
  *
+ * `diskFile` tells what the Drawing's tie is now (`onDiskFileChange` says when
+ * it changed). A permission the browser took back never blocks editing: the
+ * Drawing is saved as usual and `allowSaving` asks again. A Disk File gone
+ * from disk ends the tie; `takeLostFile` tells once which file that was.
+ *
  * Writes run one after the other, so that a save never overtakes the one
  * before it or the removal of an emptied Drawing.
  */
@@ -44,6 +49,11 @@ export class OpenDrawing {
   onMerged?: () => void;
   /** Called once when Sync deleted the Drawing: unsaved edits are dropped and nothing is saved any more. */
   onDeleted?: () => void;
+  /** Called after `diskFile` changed or a tie was lost. */
+  onDiskFileChange?: () => void;
+  /** The Disk File of the Drawing on this Device, if it has one. */
+  diskFile: DiskFileState | undefined;
+  private lostFile: string | undefined;
   private currentName: string;
   private readonly delay: number;
   private readonly diskFiles: DiskFiles | undefined;
@@ -68,7 +78,7 @@ export class OpenDrawing {
     core: Core,
     options: OpenDrawingOptions = {},
   ): Promise<OpenDrawing> {
-    await options.diskFiles?.exchange(name);
+    const exchange = await options.diskFiles?.exchange(name);
     const bytes = await store.open(name);
     const editor = core.makeEditor();
     try {
@@ -79,7 +89,10 @@ export class OpenDrawing {
       editor.free();
       throw error;
     }
-    return new OpenDrawing(name, bytes, store, core, editor, options);
+    const drawing = new OpenDrawing(name, bytes, store, core, editor, options);
+    drawing.diskFile = await options.diskFiles?.state(name);
+    if (exchange?.kind === "tieEnded") drawing.lostFile = exchange.file;
+    return drawing;
   }
 
   private constructor(
@@ -137,6 +150,29 @@ export class OpenDrawing {
     return this.enqueue(() => this.exchangeWithDisk());
   }
 
+  /** Asks the browser again for permission to write the Disk File (call it from a click); what was changed meanwhile is written then. Runs after the saves asked for before. */
+  allowSaving(): Promise<void> {
+    if (this.closed || this.deleted || !this.diskFiles) return this.writes;
+    return this.enqueue(() => this.exchangeWithDisk(true));
+  }
+
+  /** Ends the tie to the Disk File, which stays as it is, like the Drawing. Runs after the saves asked for before. */
+  stopSaving(): Promise<void> {
+    if (this.closed || this.deleted || !this.diskFiles) return this.writes;
+    const diskFiles = this.diskFiles;
+    return this.enqueue(async () => {
+      await diskFiles.stopSaving(this.name);
+      await this.showDiskFile();
+    });
+  }
+
+  /** The name of the Disk File that went missing since this was last asked, once. */
+  takeLostFile(): string | undefined {
+    const file = this.lostFile;
+    this.lostFile = undefined;
+    return file;
+  }
+
   /** Writes the Drawing to `file`, which it is tied to from then on, and takes its name; runs after the saves asked for before. */
   saveAs(file: FileHandle): Promise<void> {
     if (this.closed || this.deleted || !this.diskFiles) return this.writes;
@@ -144,6 +180,7 @@ export class OpenDrawing {
     return this.enqueue(async () => {
       await this.saveScene();
       this.currentName = await diskFiles.saveAs(this.name, file);
+      await this.showDiskFile();
     });
   }
 
@@ -266,11 +303,23 @@ export class OpenDrawing {
     }
   }
 
-  /** Exchanges the Drawing's file with its Disk File, if it has one, and takes in what that changed. */
-  private async exchangeWithDisk(): Promise<void> {
+  /** Exchanges the Drawing's file with its Disk File, if it has one (asking for permission first if `allow`), and takes in what that changed. */
+  private async exchangeWithDisk(allow = false): Promise<void> {
     if (!this.diskFiles) return;
-    await this.diskFiles.exchange(this.name);
+    const result: Exchange = allow
+      ? await this.diskFiles.allow(this.name)
+      : await this.diskFiles.exchange(this.name);
+    if (result.kind === "tieEnded") this.lostFile = result.file;
     this.takeIn(await this.store.read(fileOf(this.name)));
+    await this.showDiskFile(result.kind === "tieEnded");
+  }
+
+  /** Reads the tie again, and tells `onDiskFileChange` if it changed (or `lost`). */
+  private async showDiskFile(lost = false): Promise<void> {
+    const before = this.diskFile;
+    this.diskFile = await this.diskFiles?.state(this.name);
+    if (lost || before?.file !== this.diskFile?.file || before?.allowed !== this.diskFile?.allowed)
+      this.onDiskFileChange?.();
   }
 
   /** Runs `steps` after the writes asked for before. */

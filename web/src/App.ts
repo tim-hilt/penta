@@ -379,6 +379,12 @@ function startDrawings(d: DrawingsParts): () => void {
           saveAs: browserFilePicking.canSaveAs
             ? () => void saveAsPicked(gallery, browserFilePicking)
             : undefined,
+          diskFile: {
+            state: () => drawing.diskFile,
+            allowSaving: () => void drawing.allowSaving(),
+            stopSaving: () => void gallery.stopSavingOpen(),
+            takeLostFile: () => drawing.takeLostFile(),
+          },
           settings,
           appearance,
           export: new DrawingExport(drawing, {
@@ -388,7 +394,9 @@ function startDrawings(d: DrawingsParts): () => void {
             png: (scope) => exportPng(device, font, drawing.editor, scope),
           }),
         });
-        drawing.onMerged = shown.refresh;
+        drawing.onMerged = drawing.onDiskFileChange = shown.refresh;
+        // A Disk File found missing while opening is told at once.
+        shown.refresh();
         canvas = { drawing, stop: shown.stop };
       }
     } else {

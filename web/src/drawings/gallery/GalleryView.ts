@@ -29,6 +29,7 @@ class Card {
   private readonly image = document.createElement("img");
   private readonly name = make("span", "gallery-name");
   private readonly date = make("time", "gallery-date");
+  private readonly badge = make("span", "gallery-badge");
   private readonly menu = make("div", "gallery-menu");
   private readonly confirm = make("div", "gallery-menu");
   private shown: Entry | undefined;
@@ -52,11 +53,13 @@ class Card {
     private readonly isDark: () => boolean,
     private readonly rename: (e: Entry) => void,
     entry: Entry,
+    diskFile: string | undefined,
   ) {
+    this.badge.textContent = "↔";
     this.image.alt = "";
     this.image.decoding = "async";
     this.image.hidden = true;
-    this.thumb.append(this.image);
+    this.thumb.append(this.image, this.badge);
     this.open = make("button", "gallery-open", [this.thumb, this.name, this.date]);
     this.open.type = "button";
     this.open.setAttribute("aria-haspopup", "menu");
@@ -105,11 +108,13 @@ class Card {
       popup.addEventListener("keydown", (event) => this.menuKey(popup, event));
     }
     this.element.append(this.open, this.menu, this.confirm);
-    this.update(entry);
+    this.update(entry, diskFile);
   }
 
-  /** Shows `entry`: another date (the Drawing changed) or appearance asks for a new thumbnail. */
-  update(entry: Entry): void {
+  /** Shows `entry`, badged if it is saved to the Disk File `diskFile`: another date (the Drawing changed) asks for a new thumbnail. */
+  update(entry: Entry, diskFile: string | undefined): void {
+    this.badge.hidden = diskFile === undefined;
+    this.badge.title = this.badge.ariaLabel = `Saved to ${diskFile}`;
     const changed = !this.shown || this.shown.modified !== entry.modified;
     this.shown = entry;
     this.name.textContent = entry.name;
@@ -295,9 +300,11 @@ export class GalleryView {
     const ordered: HTMLElement[] = [];
     for (const entry of this.gallery.drawings) {
       let card = this.cards.get(entry.id);
-      if (card) card.update(entry);
+      const diskFile =
+        entry.itemId === undefined ? undefined : this.gallery.diskFileNames.get(entry.itemId);
+      if (card) card.update(entry, diskFile);
       else {
-        card = new Card(this.gallery, this.isDark, this.rename, entry);
+        card = new Card(this.gallery, this.isDark, this.rename, entry, diskFile);
         this.cards.set(entry.id, card);
         this.cardOf.set(card.element, card);
         this.observer.observe(card.element);
