@@ -86,8 +86,11 @@ build: apple-project
 # ad hoc with theirs (the App Group), inside out.
 IPA_PRODUCT := 'apple/build/Build/Products/Release-iphoneos/pkm.app'
 ipa: apple-project
+	@# Xcode's note on the generic destination is noise; drop it, keep the exit code.
+	@mkdir -p apple/build
 	$(XCODEBUILD) build -configuration Release -destination 'generic/platform=iOS' \
-		-derivedDataPath build CODE_SIGNING_ALLOWED=NO
+		-derivedDataPath build CODE_SIGNING_ALLOWED=NO 2>build/xcodebuild.err || { cat build/xcodebuild.err >&2; exit 1; }
+	@grep -v 'is missing operatingSystemVersion' apple/build/xcodebuild.err >&2 || true
 	rm -rf apple/build/Payload apple/build/pkm.ipa
 	mkdir -p apple/build/Payload
 	cp -R $(IPA_PRODUCT) apple/build/Payload/

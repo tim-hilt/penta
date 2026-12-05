@@ -184,8 +184,8 @@
 
         /// Calls `apply` with what `read` gives now and after every change of it.
         private func observe<T>(_ read: @escaping @MainActor () -> T, apply: @escaping @MainActor (T) -> Void) {
-            let value = withObservationTracking(read) {
-                Task { @MainActor [weak self] in self?.observe(read, apply: apply) }
+            let value = withObservationTracking(read) { [weak self] in
+                Task { @MainActor in self?.observe(read, apply: apply) }
             }
             apply(value)
         }
@@ -210,7 +210,7 @@
     extension AppContext {
         /// The Context's tab: its title and symbol, the symbol in `unselected`, if any, while the tab is
         /// not selected, as the tab bar of iOS 26 draws it in its own colour otherwise.
-        fileprivate func tabBarItem(unselected color: UIColor?) -> UITabBarItem {
+        @MainActor fileprivate func tabBarItem(unselected color: UIColor?) -> UITabBarItem {
             let symbolImage = UIImage(systemName: symbol)
             let item = UITabBarItem(
                 title: String(localized: title), image: color.flatMap(tabIcon) ?? symbolImage,
