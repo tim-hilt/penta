@@ -19,6 +19,35 @@
             #expect(harness.outcome == .init(context: .notes, isFirstScreen: true, revealedAction: "Delete"))
         }
 
+        /// Notes with its first row swiped half open.
+        private func halfOpenRow() async throws -> GestureHarness {
+            let harness = try GestureHarness(showing: .notes)
+            try await harness.swipe(from: harness.point(x: 0.9, y: 0.2), to: harness.point(x: 0.6, y: 0.2))
+            #expect(harness.outcome.revealedAction == "Delete")
+            return harness
+        }
+
+        /// On the row, on its revealed button, at the screen's edge.
+        @Test(arguments: [0.5, 0.9, 0.99]) func aSwipeOnAHalfOpenRowGoesOnWithItNotToTheNextContext(
+            start: CGFloat
+        ) async throws {
+            let harness = try await halfOpenRow()
+            try await harness.swipe(from: harness.point(x: start, y: 0.2), to: harness.point(x: start - 0.4, y: 0.2))
+            #expect(harness.outcome.context == .notes)
+        }
+
+        @Test func aSwipeBackOnAHalfOpenRowClosesIt() async throws {
+            let harness = try await halfOpenRow()
+            try await harness.swipe(from: harness.point(x: 0.4, y: 0.2), to: harness.point(x: 0.8, y: 0.2))
+            #expect(harness.outcome == .init(context: .notes, isFirstScreen: true, revealedAction: nil))
+        }
+
+        @Test func aSwipeOffTheRowsWhileOneIsOpenClosesItAndStays() async throws {
+            let harness = try await halfOpenRow()
+            try await harness.swipe(from: harness.point(x: 0.8, y: 0.75), to: harness.point(x: 0.2, y: 0.75))
+            #expect(harness.outcome == .init(context: .notes, isFirstScreen: true, revealedAction: nil))
+        }
+
         @Test func aSwipeFromTheLeftEdgeOnAFilterGoesBack() async throws {
             let harness = try GestureHarness(showing: .tasks, opensFilter: true)
             #expect(!harness.outcome.isFirstScreen)

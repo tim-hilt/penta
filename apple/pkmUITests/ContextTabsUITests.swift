@@ -206,6 +206,18 @@ import XCTest
         XCTAssertTrue(app.staticTexts["Book the dentist"].waitForExistence(timeout: 5), "back to the Filter")
     }
 
+    func testSwipingFromTheRightEdgeOnAHalfOpenTaskStaysOnTheFilter() throws {
+        try launch("-UITestingOpenTasks") { $0.staticTexts["Book the dentist"] }
+        let row = app.staticTexts["Book the dentist"]
+        let origin = app.windows.firstMatch.coordinate(withNormalizedOffset: .zero)
+        let width = app.windows.firstMatch.frame.width
+        let point = { (x: CGFloat) in origin.withOffset(CGVector(dx: width * x, dy: row.frame.midY)) }
+        point(0.9).press(forDuration: 0.05, thenDragTo: point(0.7), withVelocity: .slow, thenHoldForDuration: 0)
+        XCTAssertTrue(app.buttons["Reject"].waitForExistence(timeout: 3), "half open")
+        swipeFromEdge(right: true, on: row)
+        XCTAssertFalse(app.buttons["add-note"].waitForExistence(timeout: 3), "not on to Notes")
+    }
+
     func testSwipingFromTheLeftEdgeOnAFilterGoesBackToTheFiltersList() throws {
         try launch("-UITestingOpenTasks") { $0.staticTexts["Book the dentist"] }
         swipeFromEdge(right: false, on: app.staticTexts["Book the dentist"])

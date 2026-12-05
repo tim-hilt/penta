@@ -204,8 +204,10 @@ extension AppContext {
         // MARK: Rules
 
         func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
-            // No Item open; the tab bar's own touches are not swipes.
+            // No Item open; the tab bar's own touches are not swipes; nor any in a list with a row open, which
+            // the list keeps to go on with the row, close it, or close it on a touch elsewhere.
             tabs.navigation.canSwitchContext && !(touch.view?.isDescendant(of: tabs.tabBar) ?? false)
+                && !Self.isInListWithOpenRow(touch.view)
                 && ContextSwipe.starts(
                     from: start(of: recognizer), in: tabs.navigation.selected, isPushed: !tabs.showsFirstScreen,
                     isOnRow: Self.isOnRow(touch.view))
@@ -244,6 +246,20 @@ extension AppContext {
         private static func isOnRow(_ view: UIView?) -> Bool {
             guard let view else { return false }
             return sequence(first: view, next: \.superview).contains { $0 is UICollectionViewCell }
+        }
+
+        /// Whether `view` is in a list one of whose rows shows its swipe actions: a view as wide as the list, a
+        /// few levels down (a `List`'s cell, a row of SwiftUI's swipe actions container), moved aside.
+        private static func isInListWithOpenRow(_ view: UIView?) -> Bool {
+            guard let view,
+                let list = sequence(first: view, next: \.superview).lazy.compactMap({ $0 as? UIScrollView }).first
+            else { return false }
+            func isOpen(_ row: UIView, depth: Int) -> Bool {
+                guard depth > 0, !row.isHidden else { return false }
+                if row.bounds.width == list.bounds.width, abs(row.frame.minX) >= 1 { return true }
+                return row.subviews.contains { isOpen($0, depth: depth - 1) }
+            }
+            return list.subviews.contains { isOpen($0, depth: 3) }
         }
     }
 #endif
