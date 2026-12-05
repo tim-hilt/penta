@@ -1904,13 +1904,13 @@
         }
       }
     },
-    "Save As…": {
+    "Save a Copy…": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Save As…"
+            "value": "Save a Copy…"
           }
         }
       }

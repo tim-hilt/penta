@@ -3,7 +3,7 @@ import { MenuButton } from "./MenuButton";
 
 /** What the main menu does and shows; `MainMenu.update` reads the state again after every event. */
 export interface MainMenuActions {
-  saveAs(): void;
+  saveCopy(): void;
   exportImage(): void;
   /** Whether there is something to export. */
   canExport(): boolean;
@@ -22,7 +22,7 @@ export interface MainMenuActions {
 const moreGlyph = `<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>`;
 
 /**
- * Excalidraw's main menu, top right, a port of the Swift `MainMenu`: Save as
+ * Excalidraw's main menu, top right, a port of the Swift `MainMenu`: Save a Copy
  * (the `.excalidraw` file), Export (the image) with their shortcuts, and the
  * settings: Pen-only drawing and Show dimensions, with "Set unit…" and
  * "Reset unit" while that is on.
@@ -52,8 +52,8 @@ export class MainMenu {
     this.setUnit = this.menu.item("Set unit…", "menuitem", () => actions.askUnit());
     this.resetUnit = this.menu.item("Reset unit", "menuitem", () => actions.resetUnit());
     this.menu.set(
-      this.menu.item("Save as…", "menuitem", () => actions.saveAs(), {
-        label: fileShortcutLabel(FileCommand.SaveAs, apple),
+      this.menu.item("Save a Copy…", "menuitem", () => actions.saveCopy(), {
+        label: fileShortcutLabel(FileCommand.SaveCopy, apple),
         aria: apple ? "Meta+S" : "Control+S",
       }),
       this.exportItem,

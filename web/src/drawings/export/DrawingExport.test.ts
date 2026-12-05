@@ -1,11 +1,11 @@
 import { readFileSync } from "node:fs";
-import { beforeAll, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { type Core, ExportScope, Tool, loadCore } from "../../core/Core";
 import { DrawingStore } from "../gallery/DrawingStore";
 import { OpenDrawing } from "../gallery/OpenDrawing";
 import { MemoryStorage } from "../../storage/MemoryStorage";
 import { drag } from "../testing/Gestures";
-import { type DownloadedFile, DrawingExport } from "./DrawingExport";
+import { type DownloadedFile, DrawingExport, saveCopyInBrowser } from "./DrawingExport";
 
 const generated = new URL("../../../generated/", import.meta.url);
 const sample = new Uint8Array(readFileSync(new URL("sample.excalidraw", generated)));
@@ -23,14 +23,19 @@ async function open() {
     async (scope: ExportScope) => new Uint8Array([scope]) as Uint8Array | undefined,
   );
   const copy = vi.fn(async (bytes: Uint8Array) => void copied.push(bytes));
-  const exporter = new DrawingExport(drawing, { save: (file) => void saved.push(file), png, copy });
+  const exporter = new DrawingExport(drawing, {
+    save: (file) => void saved.push(file),
+    saveCopy: async (file) => void saved.push(file),
+    png,
+    copy,
+  });
   return { drawing, store, saved, copied, png, copy, exporter };
 }
 
-describe("Save as", () => {
+describe("Save a Copy", () => {
   it("is the stored .excalidraw file byte for byte, named after the Drawing", async () => {
     const { exporter, saved, store } = await open();
-    await exporter.saveAs();
+    await exporter.saveCopy();
     expect(saved).toHaveLength(1);
     expect(saved[0].name).toBe("Sample plan.excalidraw");
     expect(saved[0].bytes).toEqual(await store.open("Sample plan"));
@@ -45,7 +50,7 @@ describe("Save as", () => {
     ]);
     drawing.editorDidChange();
 
-    await exporter.saveAs();
+    await exporter.saveCopy();
 
     const editor = core.makeEditor();
     editor.load(saved[0].bytes);
@@ -81,5 +86,45 @@ describe("Export", () => {
     expect(copied).toEqual([new Uint8Array([1])]);
     copy.mockRejectedValue(new DOMException("denied", "NotAllowedError"));
     expect(await exporter.copyPng(new Uint8Array([2]))).toBe(false);
+  });
+});
+
+describe("Save a Copy in the browser", () => {
+  const file = {
+    name: "arch.excalidraw",
+    bytes: new Uint8Array([1, 2]),
+    mimeType: "application/json",
+  };
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("with a save picker (Chromium) starts in Downloads under the Drawing's name and writes the bytes", async () => {
+    const written: Blob[] = [];
+    const close = vi.fn(async () => {});
+    const picker = vi.fn(async () => ({
+      createWritable: async () => ({ write: async (b: Blob) => void written.push(b), close }),
+    }));
+    vi.stubGlobal("showSaveFilePicker", picker);
+    await saveCopyInBrowser(file);
+    expect(picker).toHaveBeenCalledWith(
+      expect.objectContaining({ suggestedName: "arch.excalidraw", startIn: "downloads" }),
+    );
+    expect(new Uint8Array(await written[0].arrayBuffer())).toEqual(file.bytes);
+    expect(close).toHaveBeenCalled();
+  });
+
+  it("does nothing when the picker is cancelled", async () => {
+    vi.stubGlobal("showSaveFilePicker", async () => {
+      throw new DOMException("cancelled", "AbortError");
+    });
+    await expect(saveCopyInBrowser(file)).resolves.toBeUndefined();
+  });
+
+  it("without a picker (Safari, Firefox) downloads under the Drawing's name", async () => {
+    const link = { href: "", download: "", click: vi.fn() };
+    vi.stubGlobal("document", { createElement: () => link });
+    vi.stubGlobal("URL", { createObjectURL: () => "blob:x", revokeObjectURL() {} });
+    await saveCopyInBrowser(file);
+    expect(link.download).toBe("arch.excalidraw");
+    expect(link.click).toHaveBeenCalled();
   });
 });

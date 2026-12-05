@@ -73,7 +73,7 @@ struct CanvasCommands: Commands {
                         .keyboardShortcut("w")
                 }
             #endif
-            Button("Save As…") { file?.saveAs() }
+            Button("Save a Copy…") { file?.saveCopy() }
                 .keyboardShortcut("s")
                 .disabled(file == nil)
         }

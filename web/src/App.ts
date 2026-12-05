@@ -6,7 +6,12 @@ import { ThemeStore } from "./settings/ThemeStore";
 import { applyChromeColors } from "./drawings/chrome/ChromeColors";
 import { SettingsView } from "./settings/SettingsView";
 import { DrawingSettings } from "./drawings/chrome/DrawingSettings";
-import { copyInBrowser, DrawingExport, downloadInBrowser } from "./drawings/export/DrawingExport";
+import {
+  copyInBrowser,
+  DrawingExport,
+  downloadInBrowser,
+  saveCopyInBrowser,
+} from "./drawings/export/DrawingExport";
 import { exportPng } from "./drawings/export/PngExport";
 import type { Core } from "./core/Core";
 import { DrawingStore } from "./drawings/gallery/DrawingStore";
@@ -360,6 +365,7 @@ function startDrawings(d: DrawingsParts): () => void {
           appearance,
           export: new DrawingExport(drawing, {
             save: downloadInBrowser,
+            saveCopy: saveCopyInBrowser,
             copy: copyInBrowser,
             png: (scope) => exportPng(device, font, drawing.editor, scope),
           }),

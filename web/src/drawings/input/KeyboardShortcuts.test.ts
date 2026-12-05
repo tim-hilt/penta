@@ -153,12 +153,12 @@ describe("pressing a key on the core", () => {
 });
 
 describe("the Drawing's file shortcuts", () => {
-  it("are ⌘S for Save as and ⇧⌘E for Export, Ctrl off Apple platforms, as on excalidraw.com", () => {
+  it("are ⌘S for Save a Copy and ⇧⌘E for Export, Ctrl off Apple platforms, as on excalidraw.com", () => {
     expect(fileCommandOf(shortcutOf(key("s", { code: "KeyS", metaKey: true }), true)!)).toBe(
-      FileCommand.SaveAs,
+      FileCommand.SaveCopy,
     );
     expect(fileCommandOf(shortcutOf(key("s", { code: "KeyS", ctrlKey: true }), false)!)).toBe(
-      FileCommand.SaveAs,
+      FileCommand.SaveCopy,
     );
     const mac = key("E", { code: "KeyE", metaKey: true, shiftKey: true });
     const other = key("E", { code: "KeyE", ctrlKey: true, shiftKey: true });
@@ -185,9 +185,9 @@ describe("the Drawing's file shortcuts", () => {
   });
 
   it("are shown as the platform writes them", () => {
-    expect(fileShortcutLabel(FileCommand.SaveAs, true)).toBe("⌘S");
+    expect(fileShortcutLabel(FileCommand.SaveCopy, true)).toBe("⌘S");
     expect(fileShortcutLabel(FileCommand.Export, true)).toBe("⇧⌘E");
-    expect(fileShortcutLabel(FileCommand.SaveAs, false)).toBe("Ctrl+S");
+    expect(fileShortcutLabel(FileCommand.SaveCopy, false)).toBe("Ctrl+S");
     expect(fileShortcutLabel(FileCommand.Export, false)).toBe("Ctrl+Shift+E");
   });
 });

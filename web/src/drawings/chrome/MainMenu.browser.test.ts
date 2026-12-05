@@ -4,7 +4,7 @@ import { MainMenu, type MainMenuActions } from "./MainMenu";
 describe("MainMenu", () => {
   const state = { dimensions: false, canSetUnit: false, canResetUnit: false, log: [] as string[] };
   const actions: MainMenuActions = {
-    saveAs() {},
+    saveCopy() {},
     exportImage() {},
     canExport: () => true,
     pencilOnlyDrawing: () => false,

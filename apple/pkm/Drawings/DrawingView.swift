@@ -4,7 +4,7 @@ import UniformTypeIdentifiers
 /// A Drawing in the Canvas with its controls, kept saved while it is open.
 struct DrawingView: View {
     let drawing: OpenDrawing
-    /// The Drawing as a `.excalidraw` file, for Save As.
+    /// The Drawing as a `.excalidraw` file, for Save a Copy.
     let export: ExportedDrawing
     let onBack: () -> Void
     @State private var controller = CanvasController()
@@ -21,14 +21,14 @@ struct DrawingView: View {
     @State private var actionRowTop: CGFloat = 0
     /// The chrome's layout, which the navigation bar follows too.
     @State private var layout = DrawingLayout.desktop
-    @State private var isSavingAs = false
+    @State private var isSavingCopy = false
     /// The image Export shows while it is open.
     @State private var exported: ExportedImage?
     @Environment(\.scenePhase) private var scenePhase
 
     private var file: DrawingFile {
         DrawingFile(
-            saveAs: { isSavingAs = true },
+            saveCopy: { isSavingCopy = true },
             export: { exported = ExportedImage(drawing.editor, name: drawing.name) })
     }
 
@@ -66,7 +66,7 @@ struct DrawingView: View {
                 #endif
         }
         .fileExporter(
-            isPresented: $isSavingAs, item: export, contentTypes: [.excalidraw],
+            isPresented: $isSavingCopy, item: export, contentTypes: [.excalidraw],
             defaultFilename: drawing.name
         ) { _ in }
         .sheet(item: $exported) { ExportSheet(exported: $0) }
@@ -264,7 +264,7 @@ extension View {
 
 #if !os(macOS)
     /// Excalidraw's main menu in the navigation bar, as the system's own
-    /// menu button: Save As, Export and the settings. On a Mac its items are in the menu
+    /// menu button: Save a Copy, Export and the settings. On a Mac its items are in the menu
     /// bar instead (`CanvasCommands`), which also has their shortcuts.
     private struct MainMenu: View {
         let file: DrawingFile
@@ -272,7 +272,7 @@ extension View {
 
         var body: some View {
             Menu {
-                Button("Save As…", systemImage: "square.and.arrow.down", action: file.saveAs)
+                Button("Save a Copy…", systemImage: "square.and.arrow.down", action: file.saveCopy)
                 Button("Export…", systemImage: "photo", action: file.export)
                     .disabled(!controller.hasElements)
                 Section("Settings") {

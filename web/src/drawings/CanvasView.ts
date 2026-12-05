@@ -33,7 +33,7 @@ export interface CanvasHandlers {
   edited(): void;
   /** The user asked to go back to the Gallery. */
   back(): void;
-  /** What the main menu's Save as and Export do. */
+  /** What the main menu's Save a Copy and Export do. */
   export: DrawingExport;
   settings: DrawingSettings;
   /** Whether the Canvas and chrome are dark, and when that changes. */
@@ -264,7 +264,7 @@ function setUpChrome(ctx: CanvasContext): Chrome {
   const exportDialog = new ExportDialog(handlers.export);
   const contextMenu = new ContextMenu();
   const mainMenu = new MainMenu({
-    saveAs: () => void handlers.export.saveAs(),
+    saveCopy: () => void handlers.export.saveCopy(),
     exportImage: () => void exportDialog.open(),
     canExport: () => editor.elementCount() > 0,
     pencilOnlyDrawing: () => handlers.settings.pencilOnlyDrawing(editor),
@@ -364,7 +364,7 @@ function setUpInput(ctx: CanvasContext, chrome: Chrome): void {
     setPanKey: send((held) => editor.setPanKey(held)),
     shortcut: ({ key, modifiers }) => {
       const file = fileCommandOf({ key, modifiers });
-      if (file === FileCommand.SaveAs) void handlers.export.saveAs();
+      if (file === FileCommand.SaveCopy) void handlers.export.saveCopy();
       else if (file === FileCommand.Export) void chrome.exportDialog.open();
       if (file !== undefined) return true;
       const handled = editor.pressKey(key, modifiers);

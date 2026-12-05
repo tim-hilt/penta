@@ -7,12 +7,12 @@ Spec: .scratch/disk-files/spec.md
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** in-review
 
-- [ ] Web main menu and Apple menus (main menu, Mac menu bar) say Save a Copy…
-- [ ] Chromium: the picker starts in Downloads, suggests `<Drawing name>.excalidraw`, and the chosen name and folder are used
-- [ ] Cancelling the picker does nothing
-- [ ] Safari and Firefox: a download named after the Drawing
-- [ ] Web: ⌘S/Ctrl+S runs Save a Copy… while a Drawing is open, instead of the browser saving the page; elsewhere the browser's behaviour is unchanged
-- [ ] Mac: ⌘S runs Save a Copy…
-- [ ] The written copy is not tied to the Drawing: later edits don't reach it
+- [x] Web main menu and Apple menus (main menu, Mac menu bar) say Save a Copy…
+- [x] Chromium: the picker starts in Downloads, suggests `<Drawing name>.excalidraw`, and the chosen name and folder are used
+- [x] Cancelling the picker does nothing
+- [x] Safari and Firefox: a download named after the Drawing
+- [x] Web: ⌘S/Ctrl+S runs Save a Copy… while a Drawing is open, instead of the browser saving the page; elsewhere the browser's behaviour is unchanged
+- [x] Mac: ⌘S runs Save a Copy…
+- [x] The written copy is not tied to the Drawing: later edits don't reach it
