@@ -7,13 +7,13 @@ Spec: .scratch/disk-files/spec.md
 
 **Blocked by:** 02, 03
 
-**Status:** ready-for-agent
+**Status:** in-review
 
-- [ ] Save As… in the main menu, Chromium only
-- [ ] The picker starts in Downloads with the Drawing's name; the Drawing takes the chosen name, or the next free one if taken
-- [ ] After Save As…, autosaves write the new Disk File
-- [ ] Save As… of a Drawing that already has a Disk File moves the tie to the new file; the old file stays as it is
-- [ ] Opening a file that is already some Drawing's Disk File (same Item ID) opens that Drawing
-- [ ] Save As… onto another Drawing's Disk File replaces the file and ends the other Drawing's tie
-- [ ] Renaming the Drawing in the app later leaves the Disk File's name alone
-- [ ] ⇧⌘S works only while a Drawing is open
+- [x] Save As… in the main menu, Chromium only
+- [x] The picker starts in Downloads with the Drawing's name; the Drawing takes the chosen name, or the next free one if taken
+- [x] After Save As…, autosaves write the new Disk File
+- [x] Save As… of a Drawing that already has a Disk File moves the tie to the new file; the old file stays as it is
+- [x] Opening a file that is already some Drawing's Disk File (same Item ID) opens that Drawing
+- [x] Save As… onto another Drawing's Disk File replaces the file and ends the other Drawing's tie
+- [x] Renaming the Drawing in the app later leaves the Disk File's name alone
+- [x] ⇧⌘S works only while a Drawing is open

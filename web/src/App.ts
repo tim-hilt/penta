@@ -16,7 +16,12 @@ import { exportPng } from "./drawings/export/PngExport";
 import type { Core } from "./core/Core";
 import { DrawingStore } from "./drawings/gallery/DrawingStore";
 import { DiskFiles } from "./drawings/gallery/DiskFiles";
-import { browserFilePicking, IndexedDbHandles, openPicked } from "./drawings/gallery/FilePicking";
+import {
+  browserFilePicking,
+  IndexedDbHandles,
+  openPicked,
+  saveAsPicked,
+} from "./drawings/gallery/FilePicking";
 import { Gallery } from "./drawings/gallery/Gallery";
 import { GalleryView } from "./drawings/gallery/GalleryView";
 import type { OpenDrawing } from "./drawings/gallery/OpenDrawing";
@@ -370,6 +375,9 @@ function startDrawings(d: DrawingsParts): () => void {
           back: () => navigation.closeItem(),
           openFile: browserFilePicking.canOpen
             ? () => void openPicked(gallery, browserFilePicking)
+            : undefined,
+          saveAs: browserFilePicking.canSaveAs
+            ? () => void saveAsPicked(gallery, browserFilePicking)
             : undefined,
           settings,
           appearance,

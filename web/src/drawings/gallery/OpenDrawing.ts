@@ -1,5 +1,5 @@
 import type { Core, Editor, Viewport } from "../../core/Core";
-import type { DiskFiles } from "./DiskFiles";
+import type { DiskFiles, FileHandle } from "./DiskFiles";
 import { type DrawingStore, sameBytes } from "./DrawingStore";
 
 export interface OpenDrawingOptions {
@@ -135,6 +135,16 @@ export class OpenDrawing {
   cameToFront(): Promise<void> {
     if (this.closed || this.deleted || !this.diskFiles) return this.writes;
     return this.enqueue(() => this.exchangeWithDisk());
+  }
+
+  /** Writes the Drawing to `file`, which it is tied to from then on, and takes its name; runs after the saves asked for before. */
+  saveAs(file: FileHandle): Promise<void> {
+    if (this.closed || this.deleted || !this.diskFiles) return this.writes;
+    const diskFiles = this.diskFiles;
+    return this.enqueue(async () => {
+      await this.saveScene();
+      this.currentName = await diskFiles.saveAs(this.name, file);
+    });
   }
 
   private async followSync(names: string[]): Promise<void> {

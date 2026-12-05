@@ -46,6 +46,9 @@ class FakeFile implements FileHandle {
   async queryPermission() {
     return this.permission;
   }
+  async isSameEntry(other: FileHandle): Promise<boolean> {
+    return other === this;
+  }
 }
 
 class MemoryHandles implements HandleKeeper {
@@ -265,6 +268,83 @@ describe("a tied Drawing", () => {
     drawn.editorDidChange();
     await drawn.saveNow();
     expect(text(file.bytes)).toBe("oops");
+  });
+});
+
+describe("Save As", () => {
+  it("writes the Drawing to the file, names it after the file and keeps the file in step", async () => {
+    await gallery.createDrawing("sketch");
+    const drawn = gallery.open!;
+    draw(drawn.editor, 50);
+    const file = new FakeFile("arch.excalidraw");
+    await gallery.saveOpenAs(file);
+    expect(gallery.failure).toBeUndefined();
+    expect(drawn.name).toBe("arch");
+    expect(await names()).toEqual(["arch"]);
+    expect(elementCount(file.bytes!)).toBe(1);
+    draw(drawn.editor, 80);
+    drawn.editorDidChange();
+    await drawn.saveNow();
+    expect(elementCount(file.bytes!)).toBe(2);
+    expect(file.bytes).toEqual(await store.open("arch"));
+  });
+
+  it("takes the next free name if the Gallery has that one", async () => {
+    await store.add(drawing(30), "arch");
+    await gallery.createDrawing("sketch");
+    await gallery.saveOpenAs(new FakeFile("arch.excalidraw"));
+    expect(gallery.open!.name).toBe("arch 2");
+    expect((await names()).sort()).toEqual(["arch", "arch 2"]);
+  });
+
+  it("moves the tie of a Drawing that has a Disk File, leaving the old file as it is", async () => {
+    const old = new FakeFile("old.excalidraw", drawing(50));
+    await gallery.openFile(old);
+    const before = old.bytes;
+    const next = new FakeFile("new.excalidraw");
+    await gallery.saveOpenAs(next);
+    const drawn = gallery.open!;
+    draw(drawn.editor, 80);
+    drawn.editorDidChange();
+    await drawn.saveNow();
+    expect(old.bytes).toEqual(before);
+    expect(elementCount(next.bytes!)).toBe(2);
+    expect([...handles.kept.values()]).toEqual([next]);
+  });
+
+  it("makes opening the file open the Drawing", async () => {
+    await gallery.createDrawing("sketch");
+    const file = new FakeFile("arch.excalidraw");
+    await gallery.saveOpenAs(file);
+    await gallery.close();
+    await gallery.openFile(file);
+    expect(await names()).toEqual(["arch"]);
+    expect(gallery.open!.name).toBe("arch");
+  });
+
+  it("onto another Drawing's Disk File replaces the file and ends the other's tie", async () => {
+    const file = new FakeFile("arch.excalidraw", drawing(50));
+    await gallery.openFile(file);
+    await gallery.close();
+    await gallery.createDrawing("sketch");
+    const drawn = gallery.open!;
+    draw(drawn.editor, 80, 90);
+    await gallery.saveOpenAs(file);
+    expect(elementCount(file.bytes!)).toBe(2);
+    expect(handles.kept.size).toBe(1);
+    expect(await storage.files("DiskFiles")).toHaveLength(1);
+    expect((await names()).sort()).toEqual(["arch", "arch 2"]);
+    expect(drawn.name).toBe("arch 2");
+  });
+
+  it("is not undone by renaming the Drawing in the app", async () => {
+    await gallery.createDrawing("sketch");
+    const file = new FakeFile("arch.excalidraw");
+    await gallery.saveOpenAs(file);
+    await gallery.close();
+    await gallery.renameDrawing("arch", "plan");
+    expect(file.name).toBe("arch.excalidraw");
+    expect([...handles.kept.values()]).toEqual([file]);
   });
 });
 

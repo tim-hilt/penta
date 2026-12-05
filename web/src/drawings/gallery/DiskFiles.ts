@@ -8,6 +8,7 @@ export interface FileHandle {
   getFile(): Promise<{ arrayBuffer(): Promise<ArrayBuffer> }>;
   createWritable(): Promise<{ write(data: Blob): Promise<void>; close(): Promise<void> }>;
   queryPermission(descriptor: { mode: "readwrite" }): Promise<string>;
+  isSameEntry(other: FileHandle): Promise<boolean>;
 }
 
 /** Where a Device keeps the file handles of its ties; handles can only live in IndexedDB. */
@@ -62,6 +63,31 @@ export class DiskFiles {
   async import(file: { name: string; bytes: Uint8Array }): Promise<string> {
     const itemId = this.itemIdOf(file.bytes, file.name);
     return this.store.add(await this.ownId(file.bytes, itemId), baseName(file.name));
+  }
+
+  /**
+   * Writes the Drawing `name` to `file`, ties it to that file instead of any
+   * other, and names it after the file (distinct if taken); returns the name.
+   * The file it was tied to stays as it is. If `file` is another Drawing's
+   * Disk File, that Drawing's tie ends. Nothing changes if the write fails.
+   */
+  async saveAs(name: string, file: FileHandle): Promise<string> {
+    const app = await this.store.open(name);
+    const itemId = this.core.drawingItemId(app);
+    if (!itemId) throw new Error(`“${name}” has no Item ID`);
+    for (const { itemId: otherId } of await this.store.list()) {
+      const other = otherId && otherId !== itemId ? await this.handles.get(otherId) : undefined;
+      if (other && (await other.isSameEntry(file))) await this.endTie(otherId!);
+    }
+    await write(file, app);
+    await this.handles.put(itemId, file);
+    await this.storage.write(lastExchangedPath(itemId), app);
+    return this.store.renameDistinct(name, baseName(file.name));
+  }
+
+  private async endTie(itemId: string): Promise<void> {
+    await this.handles.delete(itemId);
+    await this.storage.remove(lastExchangedPath(itemId));
   }
 
   /**

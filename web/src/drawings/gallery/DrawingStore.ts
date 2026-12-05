@@ -245,6 +245,20 @@ export class DrawingStore {
     });
   }
 
+  /** Gives the Drawing the name `base`, or the first of "<base> 2", … no other Drawing has, and returns it. */
+  renameDistinct(name: string, base: string): Promise<string> {
+    return this.exclusively(async () => {
+      base = base.trim();
+      if (base === name) return name;
+      const newName = await this.distinctName(base);
+      await this.storage.write(path(newName), await this.open(name));
+      await this.storage.remove(path(name));
+      await this.moveCaches(name, newName);
+      this.onLocalChange?.();
+      return newName;
+    });
+  }
+
   /** Copies the Drawing under a distinct name ("<name> copy", "<name> copy 2", …) with an Item ID of its own, and returns the name. */
   async duplicate(name: string): Promise<string> {
     return this.add(this.withNewItemId(await this.open(name)), `${name} copy`);

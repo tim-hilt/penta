@@ -68,6 +68,14 @@ export class Gallery {
     });
   }
 
+  /** Writes the open Drawing to the file, ties it to it and names it after it. */
+  saveOpenAs(file: FileHandle): Promise<void> {
+    return this.attempt("Could not save the Drawing.", async () => {
+      await this.open?.saveAs(file);
+      await this.reload();
+    });
+  }
+
   /** Makes a Drawing of a copy of the file, which is not tied to it, and opens it. */
   importFile(file: { name: string; bytes: Uint8Array }): Promise<void> {
     return this.attempt("Could not import the file.", async () => {

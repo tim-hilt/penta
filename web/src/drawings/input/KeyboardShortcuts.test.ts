@@ -163,6 +163,9 @@ describe("the Drawing's file shortcuts", () => {
     const mac = key("E", { code: "KeyE", metaKey: true, shiftKey: true });
     const other = key("E", { code: "KeyE", ctrlKey: true, shiftKey: true });
     expect(fileCommandOf(shortcutOf(mac, true)!)).toBe(FileCommand.Export);
+    expect(
+      fileCommandOf(shortcutOf(key("S", { code: "KeyS", metaKey: true, shiftKey: true }), true)!),
+    ).toBe(FileCommand.SaveAs);
     expect(fileCommandOf(shortcutOf(other, false)!)).toBe(FileCommand.Export);
   });
 
@@ -187,6 +190,8 @@ describe("the Drawing's file shortcuts", () => {
   it("are shown as the platform writes them", () => {
     expect(fileShortcutLabel(FileCommand.SaveCopy, true)).toBe("⌘S");
     expect(fileShortcutLabel(FileCommand.Export, true)).toBe("⇧⌘E");
+    expect(fileShortcutLabel(FileCommand.SaveAs, true)).toBe("⇧⌘S");
+    expect(fileShortcutLabel(FileCommand.SaveAs, false)).toBe("Ctrl+Shift+S");
     expect(fileShortcutLabel(FileCommand.SaveCopy, false)).toBe("Ctrl+S");
     expect(fileShortcutLabel(FileCommand.Export, false)).toBe("Ctrl+Shift+E");
   });

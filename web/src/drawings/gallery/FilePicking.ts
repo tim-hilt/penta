@@ -5,7 +5,11 @@ import type { Gallery } from "./Gallery";
 export interface FilePicking {
   /** Whether Open… can be offered: only where the browser lets the app keep the file (File System Access). */
   readonly canOpen: boolean;
+  /** Whether Save As… can be offered: with the same condition as Open…. */
+  readonly canSaveAs: boolean;
   open(): Promise<FileHandle | undefined>;
+  /** The file the user chose to save a Drawing called `name` to, starting in Downloads. */
+  saveAs(name: string): Promise<FileHandle | undefined>;
   import(): Promise<{ name: string; bytes: Uint8Array } | undefined>;
 }
 
@@ -15,10 +19,20 @@ type OpenFilePicker = (options: {
   types: { description: string; accept: Record<string, string[]> }[];
 }) => Promise<FileHandle[]>;
 
+type SaveFilePicker = (options: {
+  suggestedName: string;
+  startIn: string;
+  types: typeof excalidrawTypes;
+}) => Promise<FileHandle>;
+
 const excalidrawType = {
   description: "Excalidraw",
   accept: { "application/vnd.excalidraw+json": [".excalidraw"] },
 };
+
+const excalidrawTypes = [excalidrawType];
+
+const cancelled = (error: unknown) => error instanceof DOMException && error.name === "AbortError";
 
 /** The browser's pickers: Chromium's file picker for Open…, a file input for Import… everywhere. */
 export const browserFilePicking: FilePicking = {
@@ -26,12 +40,30 @@ export const browserFilePicking: FilePicking = {
     return "showOpenFilePicker" in globalThis;
   },
 
+  get canSaveAs() {
+    return "showSaveFilePicker" in globalThis;
+  },
+
+  async saveAs(name) {
+    const pick = (globalThis as { showSaveFilePicker?: SaveFilePicker }).showSaveFilePicker;
+    try {
+      return await pick!.call(globalThis, {
+        suggestedName: `${name}.excalidraw`,
+        startIn: "downloads",
+        types: excalidrawTypes,
+      });
+    } catch (error) {
+      if (cancelled(error)) return undefined;
+      throw error;
+    }
+  },
+
   async open() {
     const pick = (globalThis as { showOpenFilePicker?: OpenFilePicker }).showOpenFilePicker;
     try {
       return (await pick!.call(globalThis, { mode: "readwrite", types: [excalidrawType] }))[0];
     } catch (error) {
-      if (error instanceof DOMException && error.name === "AbortError") return undefined;
+      if (cancelled(error)) return undefined;
       throw error;
     }
   },
@@ -95,6 +127,14 @@ export class IndexedDbHandles implements HandleKeeper {
 export async function openPicked(gallery: Gallery, files: FilePicking): Promise<void> {
   const handle = await files.open().catch(() => undefined);
   if (handle) await gallery.openFile(handle);
+}
+
+/** Lets the user choose a file for the open Drawing and Saves it As that. */
+export async function saveAsPicked(gallery: Gallery, files: FilePicking): Promise<void> {
+  const name = gallery.open?.name;
+  if (name === undefined) return;
+  const handle = await files.saveAs(name).catch(() => undefined);
+  if (handle) await gallery.saveOpenAs(handle);
 }
 
 /** Lets the user pick a file and Imports it into the Gallery. */

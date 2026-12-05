@@ -4,6 +4,8 @@ import { MenuButton } from "./MenuButton";
 /** What the main menu does and shows; `MainMenu.update` reads the state again after every event. */
 export interface MainMenuActions {
   saveCopy(): void;
+  /** Save As…; not given where the browser cannot keep a file. */
+  saveAs?(): void;
   exportImage(): void;
   /** Whether there is something to export. */
   canExport(): boolean;
@@ -56,6 +58,14 @@ export class MainMenu {
         label: fileShortcutLabel(FileCommand.SaveCopy, apple),
         aria: apple ? "Meta+S" : "Control+S",
       }),
+      ...(actions.saveAs
+        ? [
+            this.menu.item("Save As…", "menuitem", () => actions.saveAs!(), {
+              label: fileShortcutLabel(FileCommand.SaveAs, apple),
+              aria: apple ? "Meta+Shift+S" : "Control+Shift+S",
+            }),
+          ]
+        : []),
       this.exportItem,
       this.menu.separator("Settings"),
       this.penOnly,

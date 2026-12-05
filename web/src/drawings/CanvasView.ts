@@ -35,6 +35,8 @@ export interface CanvasHandlers {
   back(): void;
   /** The user asked to Open a file (⌘O); not given where the browser cannot. */
   openFile?(): void;
+  /** The user asked to Save As… (⇧⌘S); not given where the browser cannot. */
+  saveAs?(): void;
   /** What the main menu's Save a Copy and Export do. */
   export: DrawingExport;
   settings: DrawingSettings;
@@ -267,6 +269,7 @@ function setUpChrome(ctx: CanvasContext): Chrome {
   const contextMenu = new ContextMenu();
   const mainMenu = new MainMenu({
     saveCopy: () => void handlers.export.saveCopy(),
+    saveAs: handlers.saveAs,
     exportImage: () => void exportDialog.open(),
     canExport: () => editor.elementCount() > 0,
     pencilOnlyDrawing: () => handlers.settings.pencilOnlyDrawing(editor),
@@ -368,7 +371,9 @@ function setUpInput(ctx: CanvasContext, chrome: Chrome): void {
       const file = fileCommandOf({ key, modifiers });
       // Without a way to Open (the browser has no file picker) ⌘O stays the browser's.
       if (file === FileCommand.Open && !handlers.openFile) return false;
+      if (file === FileCommand.SaveAs && !handlers.saveAs) return false;
       if (file === FileCommand.Open) handlers.openFile!();
+      else if (file === FileCommand.SaveAs) handlers.saveAs!();
       else if (file === FileCommand.SaveCopy) void handlers.export.saveCopy();
       else if (file === FileCommand.Export) void chrome.exportDialog.open();
       if (file !== undefined) return true;
