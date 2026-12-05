@@ -60,22 +60,28 @@ export class DiskFiles {
     private readonly handles: HandleKeeper,
   ) {}
 
-  /** Makes `file` a Drawing tied to it, named after it (distinct if taken), and returns its name; if the file is a Drawing's Disk File already, that Drawing's name. Throws `NotADrawing`. */
+  /**
+   * Makes `file` a Drawing tied to it, named after it (distinct if taken), and
+   * returns its name. A file with the Item ID of a Drawing in the Gallery is
+   * that Drawing's: it opens it, and ties it unless it is tied already (the
+   * file found its Drawing again, e.g. one Synced from another Device).
+   * Throws `NotADrawing`.
+   */
   async open(file: FileHandle): Promise<string> {
-    const bytes = await read(file);
-    const itemId = this.itemIdOf(bytes, file.name);
+    const { itemId, bytes } = this.asDrawing(await read(file), file.name);
     const known = (await this.store.list()).find((entry) => entry.itemId === itemId);
     if (known && (await this.handles.get(itemId))) return known.name;
-    const owned = await this.ownId(bytes, itemId);
-    const name = await this.store.add(owned, baseName(file.name));
-    await this.handles.put(this.core.drawingItemId(owned)!, file);
+    const name = known?.name ?? (await this.store.add(bytes, baseName(file.name)));
+    await this.tie(itemId, file);
     return name;
   }
 
-  /** Makes a Drawing of a copy of the file, named after it (distinct if taken), not tied to it, and returns its name. Throws `NotADrawing`. */
+  /** Makes a Drawing of a copy of the file, named after it (distinct if taken), not tied to it, and returns its name; it gets a fresh Item ID if a Drawing of the Gallery has the file's. Throws `NotADrawing`. */
   async import(file: { name: string; bytes: Uint8Array }): Promise<string> {
-    const itemId = this.itemIdOf(file.bytes, file.name);
-    return this.store.add(await this.ownId(file.bytes, itemId), baseName(file.name));
+    const { itemId, bytes } = this.asDrawing(file.bytes, file.name);
+    const taken = (await this.store.list()).some((entry) => entry.itemId === itemId);
+    const owned = taken ? this.core.drawingWithItemId(bytes, this.core.newItemId()) : bytes;
+    return this.store.add(owned, baseName(file.name));
   }
 
   /**
@@ -88,14 +94,19 @@ export class DiskFiles {
     const app = await this.store.open(name);
     const itemId = this.core.drawingItemId(app);
     if (!itemId) throw new Error(`“${name}” has no Item ID`);
-    for (const { itemId: otherId } of await this.store.list()) {
-      const other = otherId && otherId !== itemId ? await this.handles.get(otherId) : undefined;
-      if (other && (await other.isSameEntry(file))) await this.endTie(otherId!);
-    }
     await write(file, app);
-    await this.handles.put(itemId, file);
-    await this.storage.write(lastExchangedPath(itemId), app);
+    for (const [otherId, other] of await this.handles.all()) {
+      if (otherId !== itemId && (await other.isSameEntry(file))) await this.endTie(otherId);
+    }
+    await this.tie(itemId, file, app);
     return this.store.renameDistinct(name, baseName(file.name));
+  }
+
+  /** Ties the Drawing `itemId` to `file`, both holding `last` if given; without it the first exchange merges as without a base. */
+  private async tie(itemId: string, file: FileHandle, last?: Uint8Array): Promise<void> {
+    await this.handles.put(itemId, file);
+    if (last) await this.storage.write(lastExchangedPath(itemId), last);
+    else await this.storage.remove(lastExchangedPath(itemId));
   }
 
   private async endTie(itemId: string): Promise<void> {
@@ -136,15 +147,14 @@ export class DiskFiles {
 
   /**
    * Asks the browser for permission to write the Drawing's Disk File (call it
-   * from a click), then exchanges, which writes what was changed meanwhile.
+   * from a click); the next exchange writes what was changed meanwhile.
    */
-  async allow(name: string): Promise<Exchange> {
+  async allow(name: string): Promise<void> {
     try {
       await (await this.tieOf(name))?.handle.requestPermission({ mode: "readwrite" });
     } catch {
-      // Not allowed: the exchange says so.
+      // Not allowed: the next exchange says so.
     }
-    return this.exchange(name);
   }
 
   /**
@@ -195,21 +205,14 @@ export class DiskFiles {
     return itemId && handle ? { itemId, handle } : undefined;
   }
 
-  /** The Item ID of the Drawing `bytes`, or a new one if it has none; throws `NotADrawing` if it is none. */
-  private itemIdOf(bytes: Uint8Array, file: string): string {
+  /** The Drawing in the file `bytes` with its Item ID, a new one if it has none; throws `NotADrawing` if it is none. */
+  private asDrawing(bytes: Uint8Array, file: string): { itemId: string; bytes: Uint8Array } {
     try {
-      const id = this.core.drawingItemId(bytes) ?? this.core.newItemId();
-      this.core.drawingWithItemId(bytes, id);
-      return id;
+      const itemId = this.core.drawingItemId(bytes) ?? this.core.newItemId();
+      return { itemId, bytes: this.core.drawingWithItemId(bytes, itemId) };
     } catch {
       throw new NotADrawing(file);
     }
-  }
-
-  /** `bytes` as a Drawing with `itemId`, or with a new Item ID if a Drawing of the Gallery has it. */
-  private async ownId(bytes: Uint8Array, itemId: string): Promise<Uint8Array> {
-    const taken = (await this.store.list()).some((entry) => entry.itemId === itemId);
-    return this.core.drawingWithItemId(bytes, taken ? this.core.newItemId() : itemId);
   }
 }
 
@@ -235,7 +238,11 @@ async function isAllowed(handle: FileHandle): Promise<boolean> {
   return (await handle.queryPermission({ mode: "readwrite" })) === "granted";
 }
 
-async function write(handle: FileHandle, bytes: Uint8Array): Promise<void> {
+/** Writes `bytes` to the file `handle` whole. */
+export async function write(
+  handle: Pick<FileHandle, "createWritable">,
+  bytes: Uint8Array,
+): Promise<void> {
   const writable = await handle.createWritable();
   await writable.write(new Blob([bytes as Uint8Array<ArrayBuffer>]));
   await writable.close();

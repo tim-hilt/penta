@@ -7,7 +7,7 @@ Spec: .scratch/disk-files/spec.md
 
 **Blocked by:** None (can start immediately)
 
-**Status:** in-review
+**Status:** done
 
 - [x] Web main menu and Apple menus (main menu, Mac menu bar) say Save a Copy…
 - [x] Chromium: the picker starts in Downloads, suggests `<Drawing name>.excalidraw`, and the chosen name and folder are used

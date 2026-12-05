@@ -7,7 +7,7 @@ Spec: .scratch/disk-files/spec.md
 
 **Blocked by:** 03
 
-**Status:** in-review
+**Status:** done
 
 - [x] Gallery cards of Drawings with a Disk File on this Device show a small badge
 - [x] The open Drawing's main menu shows "Saved to <file name>" and Stop Saving to File

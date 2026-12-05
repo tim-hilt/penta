@@ -1,4 +1,6 @@
 import { ExportScope } from "../../core/Core";
+import { write } from "../gallery/DiskFiles";
+import { browserFilePicking } from "../gallery/FilePicking";
 import type { OpenDrawing } from "../gallery/OpenDrawing";
 
 /** A file for the user to keep. */
@@ -78,33 +80,13 @@ export function copyInBrowser(png: Uint8Array): Promise<void> {
   return navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
 }
 
-/** The part of Chromium's File System Access API that Save a Copy uses. */
-type SaveFilePicker = (options: {
-  suggestedName: string;
-  startIn: string;
-  types: { description: string; accept: Record<string, string[]> }[];
-}) => Promise<{
-  createWritable(): Promise<{ write(data: Blob): Promise<void>; close(): Promise<void> }>;
-}>;
-
 /**
  * Lets the user choose where `file` goes (Chromium: a save picker in Downloads
  * with the name filled in), or downloads it under its name (Safari, Firefox).
  * Cancelling the picker does nothing. The file is written once and not kept.
  */
 export async function saveCopyInBrowser(file: DownloadedFile): Promise<void> {
-  const pick = (globalThis as { showSaveFilePicker?: SaveFilePicker }).showSaveFilePicker;
-  if (!pick) return downloadInBrowser(file);
-  try {
-    const handle = await pick.call(globalThis, {
-      suggestedName: file.name,
-      startIn: "downloads",
-      types: [{ description: "Excalidraw", accept: { [file.mimeType]: [".excalidraw"] } }],
-    });
-    const writable = await handle.createWritable();
-    await writable.write(new Blob([file.bytes as Uint8Array<ArrayBuffer>]));
-    await writable.close();
-  } catch (error) {
-    if (!(error instanceof DOMException && error.name === "AbortError")) throw error;
-  }
+  if (!browserFilePicking.canSaveAs) return downloadInBrowser(file);
+  const handle = await browserFilePicking.saveAs(file.name);
+  if (handle) await write(handle, file.bytes);
 }

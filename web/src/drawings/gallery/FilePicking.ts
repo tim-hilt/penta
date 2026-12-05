@@ -8,8 +8,8 @@ export interface FilePicking {
   /** Whether Save As… can be offered: with the same condition as Open…. */
   readonly canSaveAs: boolean;
   open(): Promise<FileHandle | undefined>;
-  /** The file the user chose to save a Drawing called `name` to, starting in Downloads. */
-  saveAs(name: string): Promise<FileHandle | undefined>;
+  /** The file the user chose to save to, starting in Downloads with `fileName` filled in. */
+  saveAs(fileName: string): Promise<FileHandle | undefined>;
   import(): Promise<{ name: string; bytes: Uint8Array } | undefined>;
 }
 
@@ -34,7 +34,7 @@ const excalidrawTypes = [excalidrawType];
 
 const cancelled = (error: unknown) => error instanceof DOMException && error.name === "AbortError";
 
-/** The browser's pickers: Chromium's file picker for Open…, a file input for Import… everywhere. */
+/** The browser's pickers: Chromium's file pickers for Open… and Save As…, a file input for Import… everywhere. */
 export const browserFilePicking: FilePicking = {
   get canOpen() {
     return "showOpenFilePicker" in globalThis;
@@ -44,11 +44,11 @@ export const browserFilePicking: FilePicking = {
     return "showSaveFilePicker" in globalThis;
   },
 
-  async saveAs(name) {
+  async saveAs(fileName) {
     const pick = (globalThis as { showSaveFilePicker?: SaveFilePicker }).showSaveFilePicker;
     try {
       return await pick!.call(globalThis, {
-        suggestedName: `${name}.excalidraw`,
+        suggestedName: fileName,
         startIn: "downloads",
         types: excalidrawTypes,
       });
@@ -101,33 +101,35 @@ export class IndexedDbHandles implements HandleKeeper {
     return this.opened;
   }
 
-  private async run<T>(mode: IDBTransactionMode, work: (store: IDBObjectStore) => IDBRequest<T>) {
-    const db = await this.db();
-    return new Promise<T>((resolve, reject) => {
-      const request = work(db.transaction(handles, mode).objectStore(handles));
-      request.onsuccess = () => resolve(request.result);
-      request.onerror = () => reject(request.error);
-    });
+  private async objects(mode: IDBTransactionMode): Promise<IDBObjectStore> {
+    return (await this.db()).transaction(handles, mode).objectStore(handles);
   }
 
-  get(itemId: string): Promise<FileHandle | undefined> {
-    return this.run("readonly", (store) => store.get(itemId));
+  async get(itemId: string): Promise<FileHandle | undefined> {
+    return done((await this.objects("readonly")).get(itemId));
   }
 
   async all(): Promise<Map<string, FileHandle>> {
-    const keys = await this.run("readonly", (store) => store.getAllKeys());
-    const values = await this.run("readonly", (store) => store.getAll());
+    // One transaction, so that keys and values match.
+    const objects = await this.objects("readonly");
+    const [keys, values] = await Promise.all([done(objects.getAllKeys()), done(objects.getAll())]);
     return new Map(keys.map((key, i) => [key as string, values[i] as FileHandle]));
   }
 
   async put(itemId: string, handle: FileHandle): Promise<void> {
-    await this.run("readwrite", (store) => store.put(handle, itemId));
+    await done((await this.objects("readwrite")).put(handle, itemId));
   }
 
   async delete(itemId: string): Promise<void> {
-    await this.run("readwrite", (store) => store.delete(itemId));
+    await done((await this.objects("readwrite")).delete(itemId));
   }
 }
+
+const done = <T>(request: IDBRequest<T>) =>
+  new Promise<T>((resolve, reject) => {
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
 
 /** Lets the user pick a file and Opens it in the Gallery. */
 export async function openPicked(gallery: Gallery, files: FilePicking): Promise<void> {
@@ -139,7 +141,7 @@ export async function openPicked(gallery: Gallery, files: FilePicking): Promise<
 export async function saveAsPicked(gallery: Gallery, files: FilePicking): Promise<void> {
   const name = gallery.open?.name;
   if (name === undefined) return;
-  const handle = await files.saveAs(name).catch(() => undefined);
+  const handle = await files.saveAs(`${name}.excalidraw`).catch(() => undefined);
   if (handle) await gallery.saveOpenAs(handle);
 }
 

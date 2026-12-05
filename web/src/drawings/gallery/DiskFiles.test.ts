@@ -145,15 +145,18 @@ describe("Open", () => {
     expect(gallery.open).toBeDefined();
   });
 
-  it("gives the Drawing a fresh Item ID if an untied Drawing has the file's", async () => {
-    const bytes = drawing(50);
-    await store.add(bytes, "copy");
-    await gallery.openFile(new FakeFile("arch.excalidraw", bytes));
-    await gallery.close();
-    expect((await names()).sort()).toEqual(["arch", "copy"]);
-    const [first, second] = gallery.drawings;
-    expect(first.itemId).not.toBe(second.itemId);
-    expect([...handles.kept.keys()]).toEqual([gallery.drawings.find((e) => e.name === "arch")!.id]);
+  it("ties the untied Drawing with the file's Item ID (from another Device), merging both", async () => {
+    await store.add(drawing(50), "plan");
+    const [{ itemId }] = await store.list();
+    const file = new FakeFile(
+      "arch.excalidraw",
+      await withExtraRectangle(await store.open("plan")),
+    );
+    await gallery.openFile(file);
+    expect(await names()).toEqual(["plan"]);
+    expect(gallery.open!.editor.elementCount()).toBe(2);
+    expect([...handles.kept.keys()]).toEqual([itemId]);
+    expect(core.drawingItemId(file.bytes!)).toBe(itemId);
   });
 
   it("fails for a file that is no Drawing", async () => {
@@ -304,6 +307,28 @@ describe("Save As", () => {
     await gallery.saveOpenAs(new FakeFile("arch.excalidraw"));
     expect(gallery.open!.name).toBe("arch 2");
     expect((await names()).sort()).toEqual(["arch", "arch 2"]);
+  });
+
+  it("keeps the Drawing's own name if it is the next free one", async () => {
+    await store.add(drawing(30), "arch");
+    await gallery.createDrawing("arch");
+    await gallery.saveOpenAs(new FakeFile("arch.excalidraw"));
+    expect(gallery.open!.name).toBe("arch 2");
+    expect((await names()).sort()).toEqual(["arch", "arch 2"]);
+  });
+
+  it("onto another Drawing's Disk File that cannot be written keeps that tie", async () => {
+    const file = new FakeFile("arch.excalidraw", drawing(50));
+    await gallery.openFile(file);
+    await gallery.close();
+    file.createWritable = async () => {
+      throw new DOMException("locked", "NoModificationAllowedError");
+    };
+    await gallery.createDrawing("sketch");
+    await gallery.saveOpenAs(file);
+    expect(gallery.failure).toBeDefined();
+    expect([...handles.kept.values()]).toEqual([file]);
+    expect(gallery.open!.name).toBe("sketch");
   });
 
   it("moves the tie of a Drawing that has a Disk File, leaving the old file as it is", async () => {

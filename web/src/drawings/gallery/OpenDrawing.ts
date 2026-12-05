@@ -1,5 +1,5 @@
 import type { Core, Editor, Viewport } from "../../core/Core";
-import type { DiskFiles, DiskFileState, Exchange, FileHandle } from "./DiskFiles";
+import type { DiskFiles, DiskFileState, FileHandle } from "./DiskFiles";
 import { type DrawingStore, sameBytes } from "./DrawingStore";
 
 export interface OpenDrawingOptions {
@@ -153,7 +153,12 @@ export class OpenDrawing {
   /** Asks the browser again for permission to write the Disk File (call it from a click); what was changed meanwhile is written then. Runs after the saves asked for before. */
   allowSaving(): Promise<void> {
     if (this.closed || this.deleted || !this.diskFiles) return this.writes;
-    return this.enqueue(() => this.exchangeWithDisk(true));
+    // Asked at once: the browser asks only while the click is recent.
+    const asked = this.diskFiles.allow(this.name);
+    return this.enqueue(async () => {
+      await asked;
+      await this.exchangeWithDisk();
+    });
   }
 
   /** Ends the tie to the Disk File, which stays as it is, like the Drawing. Runs after the saves asked for before. */
@@ -303,14 +308,12 @@ export class OpenDrawing {
     }
   }
 
-  /** Exchanges the Drawing's file with its Disk File, if it has one (asking for permission first if `allow`), and takes in what that changed. */
-  private async exchangeWithDisk(allow = false): Promise<void> {
-    if (!this.diskFiles) return;
-    const result: Exchange = allow
-      ? await this.diskFiles.allow(this.name)
-      : await this.diskFiles.exchange(this.name);
+  /** Exchanges the Drawing's file with its Disk File, if it has one, and takes in what that changed. An untied Drawing costs nothing here. */
+  private async exchangeWithDisk(): Promise<void> {
+    if (!this.diskFiles || !this.diskFile) return;
+    const result = await this.diskFiles.exchange(this.name);
+    if (result.kind === "exchanged") this.takeIn(await this.store.read(fileOf(this.name)));
     if (result.kind === "tieEnded") this.lostFile = result.file;
-    this.takeIn(await this.store.read(fileOf(this.name)));
     await this.showDiskFile(result.kind === "tieEnded");
   }
 

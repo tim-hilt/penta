@@ -7,7 +7,7 @@ Spec: .scratch/disk-files/spec.md
 
 **Blocked by:** 01
 
-**Status:** in-review
+**Status:** done
 
 - [x] The folder button offers Open… and Import… in Chromium, Import… only where the File System Access API is missing
 - [x] An Opened Drawing takes the file's name, or the next free one if taken

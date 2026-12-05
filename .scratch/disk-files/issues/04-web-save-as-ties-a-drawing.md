@@ -7,7 +7,7 @@ Spec: .scratch/disk-files/spec.md
 
 **Blocked by:** 02, 03
 
-**Status:** in-review
+**Status:** done
 
 - [x] Save As… in the main menu, Chromium only
 - [x] The picker starts in Downloads with the Drawing's name; the Drawing takes the chosen name, or the next free one if taken

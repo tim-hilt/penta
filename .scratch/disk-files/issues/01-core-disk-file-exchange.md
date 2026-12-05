@@ -7,7 +7,7 @@ Spec: .scratch/disk-files/spec.md
 
 **Blocked by:** None (can start immediately)
 
-**Status:** in-review
+**Status:** done
 
 - [x] Nothing changed on either side: nothing is written
 - [x] Only the app copy changed: it is written to the Disk File as is

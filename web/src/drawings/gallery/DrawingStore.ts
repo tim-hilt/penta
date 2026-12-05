@@ -232,15 +232,11 @@ export class DrawingStore {
    */
   rename(name: string, newName: string): Promise<string> {
     return this.exclusively(async () => {
-      newName = newName.trim();
-      const target = path(newName);
-      const contents = await this.open(name);
+      newName = validated(newName.trim());
+      await this.open(name);
       if (newName === name) return name;
       if ((await this.names()).has(newName)) throw new NameTaken(newName);
-      await this.storage.write(target, contents);
-      await this.storage.remove(path(name));
-      await this.moveCaches(name, newName);
-      this.onLocalChange?.();
+      await this.move(name, newName);
       return newName;
     });
   }
@@ -248,15 +244,17 @@ export class DrawingStore {
   /** Gives the Drawing the name `base`, or the first of "<base> 2", … no other Drawing has, and returns it. */
   renameDistinct(name: string, base: string): Promise<string> {
     return this.exclusively(async () => {
-      base = base.trim();
-      if (base === name) return name;
-      const newName = await this.distinctName(base);
-      await this.storage.write(path(newName), await this.open(name));
-      await this.storage.remove(path(name));
-      await this.moveCaches(name, newName);
-      this.onLocalChange?.();
+      const newName = await this.distinctName(base.trim(), name);
+      if (newName !== name) await this.move(name, newName);
       return newName;
     });
+  }
+
+  private async move(name: string, newName: string): Promise<void> {
+    await this.storage.write(path(newName), await this.open(name));
+    await this.storage.remove(path(name));
+    await this.moveCaches(name, newName);
+    this.onLocalChange?.();
   }
 
   /** Copies the Drawing under a distinct name ("<name> copy", "<name> copy 2", …) with an Item ID of its own, and returns the name. */
@@ -419,12 +417,12 @@ export class DrawingStore {
     await this.storage.write(`${cacheFolder(validated(name))}/${viewportFile}`, encode(json));
   }
 
-  /** `base`, or the first of "<base> 2", "<base> 3", … no Drawing has. */
-  private async distinctName(base: string): Promise<string> {
+  /** `base`, or the first of "<base> 2", "<base> 3", … no Drawing but `own` has. */
+  private async distinctName(base: string, own?: string): Promise<string> {
     validated(base);
     const taken = await this.names();
     let name = base;
-    for (let number = 2; taken.has(name); number++) name = `${base} ${number}`;
+    for (let number = 2; taken.has(name) && name !== own; number++) name = `${base} ${number}`;
     return name;
   }
 
