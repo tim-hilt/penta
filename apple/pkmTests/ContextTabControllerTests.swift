@@ -5,26 +5,6 @@
 
     @testable import pkm
 
-    /// Counts the changes of `AppNavigation.selected`.
-    @MainActor private final class Changes {
-        private(set) var count = 0
-        private let navigation: AppNavigation
-        init(_ navigation: AppNavigation) {
-            self.navigation = navigation
-            watch()
-        }
-        private func watch() {
-            withObservationTracking {
-                _ = navigation.selected
-            } onChange: { [self] in
-                Task { @MainActor in
-                    count += 1
-                    watch()
-                }
-            }
-        }
-    }
-
     @MainActor @Suite struct ContextTabControllerTests {
         private func make(selected: AppContext = .tasks) -> (ContextTabController, AppNavigation, AddButtons) {
             let navigation = AppNavigation(remembering: nil)
@@ -64,27 +44,6 @@
         @Test func aCompletedSwipeSelectsItsContext() {
             let (controller, navigation, _) = make()
             controller.swipeEnded(to: .notes, completed: true)
-            #expect(navigation.selected == .notes)
-        }
-
-        @Test func aTwoContextSwipeSelectsTheContextTwoOnOnce() async {
-            let (controller, navigation, _) = make(selected: .notes)
-            let changes = Changes(navigation)
-            let slide = controller.beginSwipe(step: 1)!
-            slide.finish(completes: true, velocity: 3000, contexts: 2)
-            controller.slideEnded(slide, completed: true)
-            await Task.yield()
-            await Task.yield()
-            #expect(navigation.selected == .bookmarks)
-            #expect(controller.selectedIndex == 3)
-            #expect(changes.count == 1)
-        }
-
-        @Test func aCancelledTwoContextSwipeLeavesTheSelection() {
-            let (controller, navigation, _) = make(selected: .notes)
-            let slide = controller.beginSwipe(step: 1)!
-            slide.finish(completes: false, velocity: 0, contexts: 2)
-            controller.slideEnded(slide, completed: false)
             #expect(navigation.selected == .notes)
         }
 

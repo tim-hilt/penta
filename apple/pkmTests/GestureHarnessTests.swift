@@ -50,15 +50,6 @@
             }
         }
 
-        @Test func aStrongFlickInNotesEndsOnBookmarks() async throws {
-            let harness = try GestureHarness(showing: .notes)
-            let width = harness.window.bounds.width
-            let y = harness.point(x: 0, y: 0.75).y
-            try await harness.swipe(
-                from: CGPoint(x: width - 4, y: y), to: CGPoint(x: 4, y: y), over: .milliseconds(120))
-            #expect(harness.outcome == .init(context: .bookmarks, isFirstScreen: true, revealedAction: nil))
-        }
-
         @Test func anEdgeSwipeAwayFromItsEdgeDoesNothing() async throws {
             let harness = try GestureHarness(showing: .notes)
             let y = harness.point(x: 0, y: 0.75).y

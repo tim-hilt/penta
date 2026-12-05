@@ -20,7 +20,7 @@ A swipe that starts at the left or right screen edge is a Context Swipe, even wh
 | Bookmarks | Drawings | Books |
 | Books | Bookmarks | resists (no Context after Books) |
 
-The rules, thresholds and feel are tuned on the device from recorded touches and checked by a usability test, and the switch gets a haptic at its threshold, a multi-Context flick and a VoiceOver gesture. The Mac's trackpad gets the same switch.
+The rules, thresholds and feel are tuned on the device from recorded touches and checked by a usability test, and the switch gets a haptic at its threshold and a VoiceOver gesture. The Mac's trackpad gets the same switch.
 
 ## User Stories
 
@@ -46,8 +46,6 @@ The rules, thresholds and feel are tuned on the device from recorded touches and
 20. As an iPhone user, I want no Context Swipe from any edge while a Drawing or a Book is open, or a sheet is up, so that the Canvas, the Reader and sheets keep every gesture.
 21. As an iPhone user, I want no Context Swipe from the right edge on an open Note or Article, so that text selection and reading near the edge aren't hijacked.
 22. As an iPhone user, I want a light haptic tick when a swipe passes the point where it would complete, and another if I pull it back, so that I feel whether letting go will switch.
-23. As an iPhone user, I want a strong flick to go two Contexts on, so that I can reach a far Context quickly.
-24. As an iPhone user, I want a multi-Context flick never to pass Tasks or Books, so that it ends at the ends.
 25. As an iPhone user, I want the selection, tab item, "+" and the switch haptic to change only when the switch completes, as today, so that the tab bar tells the truth.
 26. As an iPhone user with Reduce Motion on, I want edge swipes to cross-fade as the Context Swipe does, so that my setting is respected.
 27. As a VoiceOver user, I want a three-finger swipe left or right on a Context's first screen to switch to the neighbouring Context, so that I have the swipe without a precise edge gesture.
@@ -80,10 +78,9 @@ The rules, thresholds and feel are tuned on the device from recorded touches and
 - **The edge beats the row.** An edge recognizer is required to fail before any other pan begins: the List's swipe actions, SwiftUI's swipe-actions container on the Filter (iOS 27), and scroll views. An edge recognizer fails as soon as a touch isn't at the edge, so mid-screen row swipes aren't delayed. If SwiftUI's private recognizer doesn't wait, it's matched by its view, not by type. That is checked first, in the harness, before the build-out.
 - **"Last Filter" needs nothing new.** The Tasks tab keeps its stack (`TasksModel.openFilterPath`), so it slides in with the open Filter or the Filters list.
 - **Threshold haptic.** `ContextSwipe` gains a pure "would complete" query on the current translation and velocity; crossing it either way plays a light impact. The switch's selection haptic on completion stays.
-- **Multi-Context flick.** `ContextSwipe` decides how many Contexts a release goes on (1 or 2, clamped to the ends) from the release velocity. A two-step switch completes the slide to the neighbour and then the next one at once, without a second interactive transition (the spike in `context-swipe-transition` found naive back-to-back transitions blank the screen).
 - **VoiceOver.** Each Context's first screen handles `accessibilityScroll` left and right by switching Context, through the same `beginSwipe`/`swipeEnded` path, non-interactively.
 - **Mac.** The Context's first screen reacts to the trackpad's swipe-between-pages event with the same `ContextSwipe` direction rules, only when the system setting allows it, switching with the existing selection change (no slide). A Filter keeps the system's behaviour.
-- **Tuning.** Edge width, distance, flick speed and the two-Context speed come from touch traces recorded on the iPhone 15 Pro in a debug-only recorder that is not in release builds. The constants stay in `ContextSwipe`.
+- **Tuning.** Edge width, distance, and flick speed come from touch traces recorded on the iPhone 15 Pro in a debug-only recorder that is not in release builds. The constants stay in `ContextSwipe`.
 - **Usability check.** Before the edge swipe ships, five or more people try it on Notes, Bookmarks and a Filter. The question is whether full swipes from the right edge (Delete, Reject) now switch Context by mistake. If they do, the trailing edge rule is narrowed (e.g. a smaller zone, or rows keep the trailing edge) and the table above changes.
 - **Glossary.** **Context Swipe** becomes: "The horizontal swipe that switches to a Context's neighbour in tab order (iPhone): on a first screen, or from a screen edge, also over rows and on a Filter." No ADR: it extends ADR-0039's swipe without a new trade-off.
 
@@ -95,7 +92,7 @@ The rules, thresholds and feel are tuned on the device from recorded touches and
   - the threshold query, crossing both ways;
   - the number of Contexts a release goes on, clamped at Tasks and Books;
   - replayed touch traces, as fixtures, ending in the expected decision.
-- **Unit seam: `ContextTabController`** (prior art: `ContextTabControllerTests`): a two-step switch ends on the Context two on and sets `AppNavigation.selected` once; the VoiceOver scroll switches.
+- **Unit seam: `ContextTabController`** (prior art: `ContextTabControllerTests`): the VoiceOver scroll switches.
 - **Gesture harness: a new seam at the app's window.** It sends synthesized touch sequences (start, path, timing) to the iPhone window in a hosted test and reports which Context, screen and row action resulted. It's the one new seam; it covers the arbitration that unit tests can't and that XCUITest synthesizes unreliably at the edges. It runs every screen × edge × on-row/off-row case.
 - **UI seam: `ContextSwipeUITests`** (prior art: its tests, which pass unchanged). Add one smoke test per kind, starting a few points from the edge in absolute points:
   - Notes, right edge on a row → Drawings; left edge on a row → Tasks;

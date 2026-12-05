@@ -6,14 +6,6 @@ enum ContextSwipe {
     /// How far a drag must go, or how fast a flick, to switch.
     static let distance: CGFloat = 80
     static let speed: CGFloat = 600
-    /// How fast a flick goes two Contexts on.
-    static let strongSpeed: CGFloat = 2000
-
-    /// How many Contexts a swipe let go at `velocity` (towards the neighbour) goes on: 2 for a strong
-    /// flick, else 1; 1 where `hasSecond` is false, as no swipe passes the first or last Context.
-    static func contexts(velocity: CGFloat, hasSecond: Bool) -> Int {
-        hasSecond && velocity >= strongSpeed ? 2 : 1
-    }
 
     /// Whether a move at `velocity` starts a swipe: mostly horizontal, so that scrolling keeps the vertical.
     static func starts(velocity: CGSize) -> Bool {
@@ -202,9 +194,7 @@ extension AppContext {
                 slide.finish(
                     completes: !cancelled
                         && ContextSwipe.completes(translation: distance(translation, slide, base), velocity: towards),
-                    velocity: towards,
-                    contexts: ContextSwipe.contexts(
-                        velocity: towards, hasSecond: tabs.navigation.selected.neighbour(2 * slide.step) != nil))
+                    velocity: towards)
             case .resisting(let view):
                 UIView.animate(springDuration: 0.4, bounce: 0.2) { view.transform = .identity }
             case nil: break

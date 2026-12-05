@@ -105,22 +105,13 @@
             guard let next = navigation.selected.neighbour(step) else { return nil }
             let slide = ContextSlide(
                 step: step, transition: ContextSwipe.transition(reduceMotion: UIAccessibility.isReduceMotionEnabled)
-            ) { [weak self] completed in
-                if let self, let slide = settling { slideEnded(slide, completed: completed) }
-            }
+            ) { [weak self] in self?.swipeEnded(to: next, completed: $0) }
             settling = slide
             // UIKit slides only with animations on, which UI tests turn off (`PkmApp`) until the swipe ends.
             animationsWereEnabled = UIView.areAnimationsEnabled
             UIView.setAnimationsEnabled(true)
             selectedIndex = index(of: next)
             return slide
-        }
-
-        /// A slide to the neighbour is over. A strong flick (`ContextSlide.contexts`) goes on to the Context
-        /// beyond at once, without a second transition, so the selection is set once, to the last.
-        func slideEnded(_ slide: ContextSlide, completed: Bool) {
-            let target = navigation.selected.neighbour(slide.step * (completed ? slide.contexts : 1))
-            swipeEnded(to: target ?? navigation.selected, completed: completed)
         }
 
         /// VoiceOver's three-finger swipe, which reaches the controller along the responder chain from any
