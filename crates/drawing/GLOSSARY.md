@@ -22,6 +22,18 @@ _Avoid_: Stress test, test drawing
 A single shape, line, arrow, freedraw stroke, text or image within a Scene.
 _Avoid_: Object, item, node, shape (when meaning any Element)
 
+**Disk File**:
+A `.excalidraw` file outside the app, e.g. in a project folder, that a Drawing is kept in step with on one Device only; the Drawing stays in the Gallery and in Cloud Backing as any other.
+_Avoid_: Linked file, external file, Sync (that is the Cloud Provider's)
+
+**Open**:
+Making a `.excalidraw` file from outside the app a Drawing whose Disk File it becomes. **Save As** does the same the other way: it writes the Drawing to a new file and makes that its Disk File.
+_Avoid_: Link, attach, mirror
+
+**Import**:
+Making a `.excalidraw` file from outside the app a Drawing, as a copy that is not kept in step. **Save a Copy** does the same the other way.
+_Avoid_: Open (that keeps the file in step), export (that is PNG/SVG), download
+
 **Gallery**:
 The overview of all Drawings on the device, from which a Drawing is opened, created or deleted.
 _Avoid_: Library (Excalidraw uses that for reusable Element collections, which this app does not have), file browser
