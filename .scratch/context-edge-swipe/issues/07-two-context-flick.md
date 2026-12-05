@@ -7,9 +7,9 @@ Spec: .scratch/context-edge-swipe/spec.md
 
 **Blocked by:** 02
 
-**Status:** ready-for-agent
+**Status:** in-review
 
-- [ ] Unit tests (test first): how many Contexts a release goes on, from velocity, clamped at the ends
-- [ ] Unit test: a two-step switch sets the selection once, to the Context two on
-- [ ] Harness case: a strong flick in Notes ends on Bookmarks with no blank frame
-- [ ] `make check` passes
+- [x] Unit tests (test first): how many Contexts a release goes on, from velocity, clamped at the ends
+- [x] Unit test: a two-step switch sets the selection once, to the Context two on
+- [x] Harness case: a strong flick in Notes ends on Bookmarks with no blank frame
+- [x] `make check` passes

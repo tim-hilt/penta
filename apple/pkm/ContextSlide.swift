@@ -17,6 +17,8 @@
         private(set) var width: CGFloat = 0
         /// How far the slide has come, 0...1. May be set before UIKit starts the transition.
         var progress: CGFloat = 0 { didSet { animator?.fractionComplete = progress } }
+        /// How many Contexts the swipe goes on once it completes: the slide shows only the first.
+        private(set) var contexts = 1
         /// Whether UIKit has started the transition.
         var isStarted: Bool { animator != nil }
 
@@ -43,8 +45,9 @@
         }
 
         /// Lets go at `velocity` (points per second, towards the neighbour): completes or cancels,
-        /// springing from that speed.
-        func finish(completes: Bool, velocity: CGFloat) {
+        /// springing from that speed. `contexts` is how many Contexts a completed swipe goes on.
+        func finish(completes: Bool, velocity: CGFloat, contexts: Int = 1) {
+            self.contexts = contexts
             guard let animator else {
                 letGo = (completes, velocity)  // UIKit starts the transition a turn after the request.
                 return

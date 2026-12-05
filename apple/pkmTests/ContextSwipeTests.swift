@@ -103,4 +103,14 @@ import Testing
         #expect(ContextSwipe.transition(reduceMotion: true) == .crossFade)
         #expect(ContextSwipe.transition(reduceMotion: false) == .slide)
     }
+
+    @Test func aStrongFlickGoesTwoContextsOnAWeakerOneGoesOne() {
+        #expect(ContextSwipe.contexts(velocity: 2500, hasSecond: true) == 2)
+        #expect(ContextSwipe.contexts(velocity: 1200, hasSecond: true) == 1)
+        #expect(ContextSwipe.contexts(velocity: -2500, hasSecond: true) == 1, "back against the drag")
+    }
+
+    @Test func noFlickGoesPastTheEnds() {
+        #expect(ContextSwipe.contexts(velocity: 5000, hasSecond: false) == 1)
+    }
 }
