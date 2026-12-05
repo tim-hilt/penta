@@ -102,6 +102,15 @@ final class Gallery {
         }
     }
 
+    /// Save As… of the open Drawing to `url` (see `OpenDrawing.saveAs`).
+    func saveAs(to url: URL) {
+        guard let open else { return }
+        attempt("Could not save “\(open.name)” as “\(url.lastPathComponent)”.") {
+            try open.saveAs(to: url)
+            reload()
+        }
+    }
+
     /// The Drawing's `.excalidraw` file to share, exactly as stored, so it
     /// opens unchanged on excalidraw.com. The open Drawing is saved first.
     /// Tells the user and returns `nil` if there is no such file.

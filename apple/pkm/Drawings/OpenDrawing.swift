@@ -204,6 +204,15 @@ final class OpenDrawing {
         if store.exchangeWithDiskFile(name) { syncWithFile() }
     }
 
+    /// Save As…: writes the Drawing to `url`, ties it to that file and renames
+    /// it after the file (`DrawingStore.saveAs`).
+    func saveAs(to url: URL) throws {
+        saveNow()
+        guard !isDeleted else { throw CocoaError(.fileNoSuchFile) }
+        name = try store.saveAs(name, to: url)
+        savedStamp = store.stamp(of: name)
+    }
+
     /// The app came to the front: follows the file, and the Disk File if tied.
     func appBecameActive() {
         syncWithFile()

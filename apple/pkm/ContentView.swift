@@ -30,7 +30,7 @@ struct ContentView: View {
             if let drawing = gallery.open {
                 DrawingView(
                     drawing: drawing, export: ExportedDrawing(name: drawing.name, gallery: gallery),
-                    onBack: gallery.close
+                    onSaveAs: gallery.saveAs(to:), onBack: gallery.close
                 )
                 // A fresh view per Drawing: its geometry is requested once.
                 .id(drawing.name)

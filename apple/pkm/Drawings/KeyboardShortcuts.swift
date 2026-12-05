@@ -76,6 +76,9 @@ struct CanvasCommands: Commands {
             Button("Save a Copy…") { file?.saveCopy() }
                 .keyboardShortcut("s")
                 .disabled(file == nil)
+            Button("Save As…") { file?.saveAs() }
+                .keyboardShortcut("s", modifiers: [.command, .shift])
+                .disabled(file == nil)
         }
         CommandGroup(replacing: .importExport) {
             Button("Export…") { file?.export() }

@@ -169,7 +169,11 @@ struct DrawingStore: Sendable {
         }
         // A copy of a Drawing here must not share its Item ID.
         var contents = bytes
-        if let id = drawingItemId(bytes: bytes), try name(forItemID: id) != nil { contents = Self.withNewItemID(bytes) }
+        if let id = drawingItemId(bytes: bytes), let existing = try name(forItemID: id) {
+            // The file of a Drawing opens that Drawing.
+            if tied, diskFiles.isTied(id) { return existing }
+            contents = Self.withNewItemID(bytes)
+        }
         let name = try add(contents, named: url.deletingPathExtension().lastPathComponent)
         if tied, let id = drawingItemId(bytes: try open(name)) {
             try diskFiles.tie(id, to: url)
@@ -177,6 +181,27 @@ struct DrawingStore: Sendable {
             _ = exchangeWithDiskFile(name)
         }
         return name
+    }
+
+    /// Writes the Drawing to `url` (just picked, so accessible; an existing
+    /// file is replaced), ties the Drawing to it instead of to any file it had
+    /// (that one is left as it is), ends the tie of any other Drawing to it,
+    /// and names the Drawing after the file, or the next free name if taken.
+    /// Returns the Drawing's name.
+    func saveAs(_ name: String, to url: URL) throws -> String {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        let bytes = try open(name)
+        guard let id = drawingItemId(bytes: bytes), DiskFileTies.write(bytes, to: url) else {
+            throw CocoaError(.fileWriteUnknown)
+        }
+        diskFiles.untieOthers(tiedTo: url, except: id)
+        try diskFiles.tie(id, to: url)
+        _ = exchangeWithDiskFile(name)  // records the exchange: file and Drawing are the same now
+        let base = url.deletingPathExtension().lastPathComponent
+        do { return try rename(name, to: base) } catch is NameTaken {
+            return try rename(name, to: distinctName(from: base))
+        }
     }
 
     /// Exchanges the Drawing with its Disk File, if it has one, and takes over

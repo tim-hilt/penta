@@ -176,6 +176,102 @@ import Testing
         #expect(try elementCount(store.open(drawing.name)) == 3)
     }
 
+    // MARK: Save As
+
+    /// A Drawing with a rectangle, open in the Gallery, named "sketch".
+    private func openSketch() throws -> OpenDrawing {
+        let editor = Editor()
+        drawRectangles(1, in: editor)
+        let name = try store.add(editor.save(), named: "sketch")
+        gallery.reload()
+        gallery.openDrawing(itemID: try #require(gallery.drawings.first { $0.name == name }?.id))
+        return try #require(gallery.open)
+    }
+
+    private func target(_ name: String) -> URL { outside.appending(path: "\(name).excalidraw") }
+
+    @Test func saveAsWritesTheFileNamesTheDrawingAfterItAndTiesIt() throws {
+        let drawing = try openSketch()
+        let url = target("arch")
+
+        gallery.saveAs(to: url)
+
+        #expect(gallery.failure == nil)
+        #expect(try elementCount(of: url) == 1)
+        #expect(drawing.name == "arch")
+        #expect(gallery.drawings.map(\.name) == ["arch"])
+        drawRectangles(1, in: drawing.editor)
+        drawing.editorDidChange()
+        drawing.saveNow()
+        #expect(try elementCount(of: url) == 2, "autosaves write the new Disk File")
+    }
+
+    @Test func saveAsTakesTheNextFreeNameIfTaken() throws {
+        _ = try store.add(Editor().save(), named: "arch")
+        let drawing = try openSketch()
+
+        gallery.saveAs(to: target("arch"))
+
+        #expect(drawing.name == "arch 2")
+    }
+
+    @Test func renamingLaterLeavesTheDiskFileAlone() throws {
+        let drawing = try openSketch()
+        gallery.saveAs(to: target("arch"))
+        gallery.close()
+
+        gallery.renameDrawing(named: "arch", to: "design")
+        gallery.openDrawing(itemID: try #require(gallery.drawings.first?.id))
+        let reopened = try #require(gallery.open)
+        drawRectangles(1, in: reopened.editor)
+        reopened.saveNow()
+
+        #expect(drawing.name == "arch")
+        #expect(FileManager.default.fileExists(atPath: target("arch").path))
+        #expect(!FileManager.default.fileExists(atPath: target("design").path))
+        #expect(try elementCount(of: target("arch")) == 2)
+    }
+
+    @Test func saveAsOfATiedDrawingMovesTheTieAndLeavesTheOldFile() throws {
+        let old = try diskFile("old")
+        gallery.addFile(at: old, tied: true)
+        let drawing = try #require(gallery.open)
+
+        gallery.saveAs(to: target("new"))
+        drawRectangles(1, in: drawing.editor)
+        drawing.saveNow()
+
+        #expect(try elementCount(of: old) == 1, "the old file stays as it was")
+        #expect(try elementCount(of: target("new")) == 2)
+    }
+
+    @Test func openingAFileThatIsADrawingsDiskFileOpensThatDrawing() throws {
+        let url = try diskFile()
+        gallery.addFile(at: url, tied: true)
+        gallery.close()
+
+        gallery.addFile(at: url, tied: true)
+
+        #expect(gallery.open?.name == "arch")
+        #expect(gallery.drawings.map(\.name) == ["arch"])
+    }
+
+    @Test func saveAsOntoAnotherDrawingsDiskFileReplacesItAndEndsThatTie() throws {
+        let url = try diskFile("arch", rectangles: 3)
+        gallery.addFile(at: url, tied: true)
+        let otherID = try #require(gallery.drawings.first?.id)
+        gallery.close()
+        let drawing = try openSketch()
+
+        gallery.saveAs(to: url)
+        drawRectangles(1, in: drawing.editor)
+        drawing.saveNow()
+
+        #expect(!store.diskFiles.isTied(otherID))
+        #expect(try elementCount(of: url) == 2, "replaced by this Drawing, which now writes it")
+        #expect(try elementCount(store.open("arch")) == 3, "the other Drawing is kept")
+    }
+
     // MARK: Device state
 
     @Test func theTieSurvivesARelaunch() throws {

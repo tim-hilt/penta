@@ -35,6 +35,19 @@ struct DiskFileTies: Sendable {
         try bookmark.write(to: self.file("bookmark", of: itemID), options: .atomic)
     }
 
+    /// Ends the tie of every Drawing but `itemID` to `file` (a file has one
+    /// Drawing); those files are left as they are.
+    func untieOthers(tiedTo file: URL, except itemID: String) {
+        let target = file.resolvingSymlinksInPath().path
+        let tied = (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []
+        for other in tied where other != itemID {
+            guard let bookmark = try? Data(contentsOf: self.file("bookmark", of: other)),
+                let grant = ICloudGrant.resolve(bookmark), grant.folder.resolvingSymlinksInPath().path == target
+            else { continue }
+            untie(other)
+        }
+    }
+
     /// Drops the tie; the Disk File is left as it is.
     func untie(_ itemID: String) {
         try? FileManager.default.removeItem(at: folder(of: itemID))
@@ -80,7 +93,8 @@ struct DiskFileTies: Sendable {
         return data
     }
 
-    private static func write(_ data: Data, to url: URL) -> Bool {
+    /// Replaces the file at `url` (accessible) with `data`; whether that worked.
+    static func write(_ data: Data, to url: URL) -> Bool {
         var written = false
         var error: NSError?
         NSFileCoordinator().coordinate(writingItemAt: url, options: .forReplacing, error: &error) {

@@ -6,6 +6,8 @@ struct DrawingView: View {
     let drawing: OpenDrawing
     /// The Drawing as a `.excalidraw` file, for Save a Copy.
     let export: ExportedDrawing
+    /// Save As…: called with the file the user picked.
+    let onSaveAs: (URL) -> Void
     let onBack: () -> Void
     @State private var controller = CanvasController()
     /// Measured so the desktop panel can tell whether it fits beside the
@@ -21,14 +23,17 @@ struct DrawingView: View {
     @State private var actionRowTop: CGFloat = 0
     /// The chrome's layout, which the navigation bar follows too.
     @State private var layout = DrawingLayout.desktop
-    @State private var isSavingCopy = false
+    /// The file picker of Save a Copy… or Save As… is shown.
+    @State private var filing: Filing?
+    private enum Filing { case copy, saveAs }
     /// The image Export shows while it is open.
     @State private var exported: ExportedImage?
     @Environment(\.scenePhase) private var scenePhase
 
     private var file: DrawingFile {
         DrawingFile(
-            saveCopy: { isSavingCopy = true },
+            saveCopy: { filing = .copy },
+            saveAs: { filing = .saveAs },
             export: { exported = ExportedImage(drawing.editor, name: drawing.name) })
     }
 
@@ -66,9 +71,11 @@ struct DrawingView: View {
                 #endif
         }
         .fileExporter(
-            isPresented: $isSavingCopy, item: export, contentTypes: [.excalidraw],
-            defaultFilename: drawing.name
-        ) { _ in }
+            isPresented: Binding(get: { filing != nil }, set: { if !$0 { filing = nil } }),
+            item: export, contentTypes: [.excalidraw], defaultFilename: drawing.name
+        ) { result in
+            if filing == .saveAs, case .success(let url) = result { onSaveAs(url) }
+        }
         .sheet(item: $exported) { ExportSheet(exported: $0) }
         .alert(
             "Set unit", isPresented: Binding(get: { controller.isAskingUnit }, set: { controller.isAskingUnit = $0 })
@@ -273,6 +280,7 @@ extension View {
         var body: some View {
             Menu {
                 Button("Save a Copy…", systemImage: "square.and.arrow.down", action: file.saveCopy)
+                Button("Save As…", systemImage: "folder.badge.plus", action: file.saveAs)
                 Button("Export…", systemImage: "photo", action: file.export)
                     .disabled(!controller.hasElements)
                 Section("Settings") {

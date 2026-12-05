@@ -1,9 +1,10 @@
 import SwiftUI
 
 /// What the Drawing in front offers the menus (menu bar, main menu): Save a Copy
-/// (the `.excalidraw` file) and Export (the image).
+/// and Save As (the `.excalidraw` file) and Export (the image).
 struct DrawingFile {
     let saveCopy: () -> Void
+    let saveAs: () -> Void
     let export: () -> Void
 }
 
