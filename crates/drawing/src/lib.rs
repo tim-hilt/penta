@@ -12,6 +12,7 @@ mod context_menu;
 mod cursor;
 mod delete;
 mod dimensions;
+mod disk_file;
 mod draw_freedraw;
 mod draw_linear;
 mod draw_shape;
@@ -70,6 +71,7 @@ pub use color::dark_mode_color;
 pub use context_menu::ContextMenu;
 pub use cursor::Cursor;
 pub use dimensions::{DimensionLabel, Dimensions};
+pub use disk_file::{DiskExchange, exchange as exchange_with_disk_file};
 pub use editor::{Editor, Export, ExportScope, MergeSyncedError};
 pub use geometry::{
     Dash, FillRule, FillStyle, Geometry, Image, ImageStatus, Part, PartKind, PartWriter,

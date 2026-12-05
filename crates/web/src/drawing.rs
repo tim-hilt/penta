@@ -983,6 +983,91 @@ pub fn drawing_with_item_id(bytes: &[u8], item_id: &str) -> Result<Vec<u8>, JsEr
     pkm_drawing::item_id::with(bytes, &id).map_err(|e| JsError::new(&e.to_string()))
 }
 
+/// How an exchange with a Disk File ended.
+#[wasm_bindgen]
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum DiskExchangeOutcome {
+    /// Write `app` and `disk` where present; keep `lastExchanged`.
+    Exchanged,
+    /// The Disk File is gone: the tie ends.
+    TieEnded,
+    /// The Disk File is no Drawing: nothing is overwritten.
+    NotADrawing,
+}
+
+/// What one exchange between a Drawing and its Disk File decided; see
+/// [`pkm_drawing::DiskExchange`]. The bytes are only there for `Exchanged`.
+#[wasm_bindgen]
+pub struct DiskExchange {
+    outcome: DiskExchangeOutcome,
+    app: Option<Vec<u8>>,
+    disk: Option<Vec<u8>>,
+    last_exchanged: Option<Vec<u8>>,
+}
+
+#[wasm_bindgen]
+impl DiskExchange {
+    #[wasm_bindgen(getter)]
+    pub fn outcome(&self) -> DiskExchangeOutcome {
+        self.outcome
+    }
+
+    /// The bytes the app copy becomes, `undefined` if it stays.
+    #[wasm_bindgen(getter)]
+    pub fn app(&self) -> Option<Vec<u8>> {
+        self.app.clone()
+    }
+
+    /// The bytes to write to the Disk File, `undefined` if nothing is.
+    #[wasm_bindgen(getter)]
+    pub fn disk(&self) -> Option<Vec<u8>> {
+        self.disk.clone()
+    }
+
+    /// The bytes to keep as the state at this exchange.
+    #[wasm_bindgen(getter, js_name = lastExchanged)]
+    pub fn last_exchanged(&self) -> Option<Vec<u8>> {
+        self.last_exchanged.clone()
+    }
+}
+
+/// Decides one exchange of the Drawing `app` with its Disk File `disk`
+/// (`undefined` if gone), given the bytes at the last exchange; see
+/// [`pkm_drawing::exchange_with_disk_file`].
+#[wasm_bindgen(js_name = exchangeWithDiskFile)]
+pub fn exchange_with_disk_file(
+    app: &[u8],
+    disk: Option<Vec<u8>>,
+    last_exchanged: Option<Vec<u8>>,
+) -> DiskExchange {
+    let (outcome, app, disk, last_exchanged) =
+        match pkm_drawing::exchange_with_disk_file(app, disk.as_deref(), last_exchanged.as_deref())
+        {
+            pkm_drawing::DiskExchange::Exchanged {
+                app,
+                disk,
+                last_exchanged,
+            } => (
+                DiskExchangeOutcome::Exchanged,
+                app,
+                disk,
+                Some(last_exchanged),
+            ),
+            pkm_drawing::DiskExchange::TieEnded => {
+                (DiskExchangeOutcome::TieEnded, None, None, None)
+            }
+            pkm_drawing::DiskExchange::NotADrawing => {
+                (DiskExchangeOutcome::NotADrawing, None, None, None)
+            }
+        };
+    DiskExchange {
+        outcome,
+        app,
+        disk,
+        last_exchanged,
+    }
+}
+
 /// How Excalidraw shows a CSS colour in its dark theme, for swatches.
 #[wasm_bindgen(js_name = darkModeColor)]
 pub fn dark_mode_color(css: &str) -> String {

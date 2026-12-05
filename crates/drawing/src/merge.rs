@@ -133,6 +133,16 @@ pub fn are_same_drawing(a: &[u8], b: &[u8]) -> Result<bool, MergeError> {
     Ok(b.iter().filter_map(id_of).any(|id| ids.contains(id)))
 }
 
+/// Whether `a` and `b` are Drawings of the same content: the same members
+/// whatever their order and layout in the file. Bytes that are no Drawing are
+/// the same only if they are equal.
+pub(crate) fn equivalent_drawings(a: &[u8], b: &[u8]) -> bool {
+    match (parse(a), parse(b)) {
+        (Ok(a), Ok(b)) => equivalent(&Value::Object(a.root), &Value::Object(b.root)),
+        _ => a == b,
+    }
+}
+
 /// A parsed Drawing.
 pub(crate) struct Doc {
     /// The whole document, as read.

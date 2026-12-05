@@ -38,6 +38,47 @@ pub fn drawing_with_item_id(bytes: Vec<u8>, item_id: String) -> Result<Vec<u8>, 
     pkm_drawing::item_id::with(&bytes, &id).map_err(|e| invalid(e.to_string()))
 }
 
+/// What one exchange between a Drawing and its Disk File decided; see
+/// [`pkm_drawing::DiskExchange`].
+#[derive(Debug, uniffi::Enum)]
+pub enum DiskExchange {
+    /// Write `app` and `disk` where they are present; keep `last_exchanged`
+    /// for the next exchange.
+    Exchanged {
+        app: Option<Vec<u8>>,
+        disk: Option<Vec<u8>>,
+        last_exchanged: Vec<u8>,
+    },
+    /// The Disk File is gone: the tie ends.
+    TieEnded,
+    /// The Disk File is no Drawing: nothing is overwritten.
+    NotADrawing,
+}
+
+/// Decides one exchange of the Drawing `app` with its Disk File `disk`
+/// (`nil` if gone), given the bytes at the `last_exchanged`; see
+/// [`pkm_drawing::exchange_with_disk_file`].
+#[uniffi::export]
+pub fn exchange_with_disk_file(
+    app: Vec<u8>,
+    disk: Option<Vec<u8>>,
+    last_exchanged: Option<Vec<u8>>,
+) -> DiskExchange {
+    match pkm_drawing::exchange_with_disk_file(&app, disk.as_deref(), last_exchanged.as_deref()) {
+        pkm_drawing::DiskExchange::Exchanged {
+            app,
+            disk,
+            last_exchanged,
+        } => DiskExchange::Exchanged {
+            app,
+            disk,
+            last_exchanged,
+        },
+        pkm_drawing::DiskExchange::TieEnded => DiskExchange::TieEnded,
+        pkm_drawing::DiskExchange::NotADrawing => DiskExchange::NotADrawing,
+    }
+}
+
 // Input events are plain data: UniFFI mirrors the core's definitions as
 // records and enums, so there is exactly one definition of each.
 
