@@ -27,13 +27,22 @@
             return harness
         }
 
-        /// On the row, on its revealed button, at the screen's edge.
-        @Test(arguments: [0.5, 0.9, 0.99]) func aSwipeOnAHalfOpenRowGoesOnWithItNotToTheNextContext(
+        /// On the row, on its revealed button.
+        @Test(arguments: [0.5, 0.9]) func aSwipeOnAHalfOpenRowGoesOnWithItNotToTheNextContext(
             start: CGFloat
         ) async throws {
             let harness = try await halfOpenRow()
             try await harness.swipe(from: harness.point(x: start, y: 0.2), to: harness.point(x: start - 0.4, y: 0.2))
             #expect(harness.outcome.context == .notes)
+        }
+
+        /// As the back swipe does on a pushed screen.
+        @Test func anEdgeSwipeOnAHalfOpenRowStillSwitchesContext() async throws {
+            let harness = try await halfOpenRow()
+            let width = harness.window.bounds.width
+            let y = harness.point(x: 0, y: 0.2).y
+            try await harness.swipe(from: CGPoint(x: width - 4, y: y), to: CGPoint(x: 4, y: y))
+            #expect(harness.outcome.context == .drawings)
         }
 
         @Test func aSwipeBackOnAHalfOpenRowClosesIt() async throws {

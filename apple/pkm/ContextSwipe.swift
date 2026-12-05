@@ -49,16 +49,21 @@ enum ContextSwipe {
     }
 
     /// Whether a touch that went down at `start` may begin a Context Swipe in `context`, which shows a
-    /// pushed screen or not (`isPushed`) and whether the touch is on a list's row (`isOnRow`). The caller
-    /// still rules out an open Item (`canSwitchContext`) and the direction.
+    /// pushed screen or not (`isPushed`), whether the touch is on a list's row (`isOnRow`) and whether a row of
+    /// its list shows its swipe actions (`isRowOpen`). The caller still rules out an open Item
+    /// (`canSwitchContext`) and the direction.
     /// - `middle`: first screens only, and rows only in the galleries, since elsewhere a horizontal swipe
-    ///   on a row reveals its swipe actions.
+    ///   on a row reveals its swipe actions; none while a row is open, which the list keeps to go on with the
+    ///   row, close it, or close it on a touch elsewhere.
+    /// - Edges: as the system's back swipe, they win over an open row.
     /// - `leadingEdge`: first screens only, rows included; on a pushed screen the back swipe wins.
     /// - `trailingEdge`: first screens, rows included, and a pushed screen that is a list (the Filter),
     ///   not an open Note or Article.
-    static func starts(from start: Start, in context: AppContext, isPushed: Bool, isOnRow: Bool) -> Bool {
+    static func starts(
+        from start: Start, in context: AppContext, isPushed: Bool, isOnRow: Bool, isRowOpen: Bool = false
+    ) -> Bool {
         switch start {
-        case .middle: !isPushed && (!isOnRow || context == .drawings || context == .books)
+        case .middle: !isPushed && !isRowOpen && (!isOnRow || context == .drawings || context == .books)
         case .leadingEdge: !isPushed
         case .trailingEdge: !isPushed || context.pushesAList
         }
@@ -204,13 +209,11 @@ extension AppContext {
         // MARK: Rules
 
         func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
-            // No Item open; the tab bar's own touches are not swipes; nor any in a list with a row open, which
-            // the list keeps to go on with the row, close it, or close it on a touch elsewhere.
+            // No Item open; the tab bar's own touches are not swipes.
             tabs.navigation.canSwitchContext && !(touch.view?.isDescendant(of: tabs.tabBar) ?? false)
-                && !Self.isInListWithOpenRow(touch.view)
                 && ContextSwipe.starts(
                     from: start(of: recognizer), in: tabs.navigation.selected, isPushed: !tabs.showsFirstScreen,
-                    isOnRow: Self.isOnRow(touch.view))
+                    isOnRow: Self.isOnRow(touch.view), isRowOpen: Self.isInListWithOpenRow(touch.view))
         }
 
         private func start(of recognizer: UIGestureRecognizer) -> ContextSwipe.Start {

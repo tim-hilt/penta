@@ -52,9 +52,19 @@ import Testing
     }
 
     private func starts(
-        _ start: ContextSwipe.Start, _ context: AppContext, pushed: Bool = false, onRow: Bool = false
+        _ start: ContextSwipe.Start, _ context: AppContext, pushed: Bool = false, onRow: Bool = false,
+        rowOpen: Bool = false
     ) -> Bool {
-        ContextSwipe.starts(from: start, in: context, isPushed: pushed, isOnRow: onRow)
+        ContextSwipe.starts(from: start, in: context, isPushed: pushed, isOnRow: onRow, isRowOpen: rowOpen)
+    }
+
+    @Test func aRowShowingItsSwipeActionsKeepsSwipesFromTheMiddleButNotFromAnEdge() {
+        for context in AppContext.allCases {
+            #expect(!starts(.middle, context, rowOpen: true), "\(context)")
+            #expect(starts(.leadingEdge, context, onRow: true, rowOpen: true), "\(context)")
+            #expect(starts(.trailingEdge, context, onRow: true, rowOpen: true), "\(context)")
+        }
+        #expect(starts(.trailingEdge, .tasks, pushed: true, onRow: true, rowOpen: true), "an open Filter")
     }
 
     @Test func fromTheMiddleRowsKeepTheirSwipeActionsExceptInTheGalleries() {
