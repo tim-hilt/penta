@@ -457,18 +457,16 @@ struct DrawingStore: Sendable {
         return idA.isEqual(idB)
     }
 
-    /// The Image File of the Drawing, for Save a Copy; nil if it cannot be read.
-    @MainActor func imageFile(for name: String) -> Data? {
+    /// The Image File of the whole Drawing, for share and Save a Copy…; nil if it
+    /// cannot be read. Like a thumbnail, only the GPU step is on the main thread:
+    /// reading, loading, encoding and embedding are not.
+    nonisolated func imageFile(for name: String) async -> Data? {
         guard let bytes = try? open(name) else { return nil }
-        return ImageFiles.makeWhole(diskFiles.painter(bytes), drawing: bytes)
-    }
-
-    /// The Drawing's `.excalidraw` file itself, to hand to another app (share
-    /// sheet). Throws if there is no such Drawing.
-    func fileURL(for name: String) throws -> URL {
-        let url = try url(for: name)
-        guard FileManager.default.fileExists(atPath: url.path) else { throw CocoaError(.fileNoSuchFile) }
-        return url
+        var picture: RenderedImage?
+        if let frame = PNGExport.frame(ofDrawing: bytes, scope: .scene) {
+            picture = await MainActor.run { PNGExport.draw(frame) }
+        }
+        return ImageFiles.makeWhole(picture: picture, drawing: bytes)
     }
 
     private func url(for name: String) throws -> URL {

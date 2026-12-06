@@ -458,13 +458,26 @@ import Testing
         #expect(try isImageFile(url, holding: 2), "the Image File is the Disk File from now on")
     }
 
-    @Test func saveACopyIsTheWholeDrawingAsAnImageFile() throws {
+    @Test func saveACopyIsTheWholeDrawingAsAnImageFile() async throws {
         let drawing = try openSketch()
 
-        let file = try #require(gallery.imageFile(named: drawing.name))
+        let file = try #require(await gallery.imageFile(named: drawing.name))
 
         #expect(try elementCount(#require(ImageFiles.readDrawing(file))) == 1)
         #expect(DrawingCopy(name: "sketch", gallery: gallery).fileName == "sketch.excalidraw.png")
+    }
+
+    @Test func aCardSharesTheImageFileOfADrawingThatIsNotOpen() async throws {
+        let name = try openSketch().name
+        gallery.close()
+        #expect(gallery.open == nil)
+
+        let file = try #require(await gallery.imageFile(named: name))
+
+        #expect(try elementCount(#require(ImageFiles.readDrawing(file))) == 1)
+        let picture = try #require(RenderedImage(pngData: file))
+        #expect(picture.width > 64, "the picture of the Drawing, not the blank one")
+        #expect(gallery.open == nil, "shared without opening")
     }
 
     @Test func anEmptyDrawingIsWrittenAsASmallBlankPicture() throws {

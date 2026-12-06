@@ -20,9 +20,7 @@ struct DrawingPainter: Painter {
     let drawing: Data
 
     func paint(_ scope: ExportScope) -> RenderedImage? {
-        let editor = Editor.withExcalifont()
-        guard (try? editor.load(bytes: drawing)) != nil else { return nil }
-        return PNGExport.render(editor, scope: scope)
+        PNGExport.frame(ofDrawing: drawing, scope: scope).flatMap(PNGExport.draw)
     }
 }
 
@@ -56,8 +54,12 @@ enum ImageFiles {
     /// The Image File of the whole `drawing`. An empty Drawing gets a small
     /// blank white picture, so that the file stays a valid PNG.
     @MainActor static func makeWhole(_ painter: Painter, drawing: Data) -> Data {
-        let picture = painter.paint(.scene) ?? blank
-        return embed(picture.pngData(), drawing)!
+        makeWhole(picture: painter.paint(.scene), drawing: drawing)
+    }
+
+    /// As `makeWhole(_:drawing:)` with the picture already drawn (nil: nothing to draw).
+    nonisolated static func makeWhole(picture: RenderedImage?, drawing: Data) -> Data {
+        embed((picture ?? blank).pngData(), drawing)!
     }
 
     /// The Drawing in a file: `.excalidraw` JSON, an Image File, or any PNG

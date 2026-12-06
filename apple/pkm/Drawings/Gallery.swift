@@ -152,25 +152,16 @@ final class Gallery {
         }
     }
 
-    /// The Image File of the whole Drawing, for Save a Copy…. The open Drawing is
-    /// saved first. Tells the user and returns `nil` if it cannot be made.
-    func imageFile(named name: String) -> Data? {
+    /// The Image File of the whole Drawing, for share and Save a Copy…, made
+    /// without opening it. The open Drawing is saved first. Tells the user and
+    /// returns `nil` if it cannot be made.
+    func imageFile(named name: String) async -> Data? {
         if open?.name == name { open?.saveNow() }
-        guard let data = store.imageFile(for: name) else {
+        guard let data = await store.imageFile(for: name) else {
             failure = String(localized: "Could not export “\(name)”.")
             return nil
         }
         return data
-    }
-
-    /// The Drawing's `.excalidraw` file to share, exactly as stored, so it
-    /// opens unchanged on excalidraw.com. The open Drawing is saved first.
-    /// Tells the user and returns `nil` if there is no such file.
-    func exportFile(named name: String) -> URL? {
-        if open?.name == name { open?.saveNow() }
-        var url: URL?
-        attempt("Could not export “\(name)”.") { url = try store.fileURL(for: name) }
-        return url
     }
 
     /// Gives a Drawing another name; tells the user if that name is taken or
@@ -248,24 +239,7 @@ final class Gallery {
     }
 }
 
-/// A Drawing handed to the share sheet as its `.excalidraw` file, which is
-/// looked up (and the open Drawing saved) only when something is shared.
-struct ExportedDrawing: Transferable {
-    let name: String
-    let gallery: Gallery
-
-    static var transferRepresentation: some TransferRepresentation {
-        FileRepresentation(exportedContentType: .excalidraw) { drawing in
-            guard let url = await drawing.gallery.exportFile(named: drawing.name) else {
-                throw CocoaError(.fileNoSuchFile)
-            }
-            return SentTransferredFile(url)
-        }
-        .suggestedFileName { "\($0.name).excalidraw" }
-    }
-}
-
-/// A Drawing handed to Save a Copy… as its Image File, made when it is written.
+/// A Drawing handed on (Save a Copy…, a Gallery card's share) as its Image File, made when it is written.
 struct DrawingCopy: Transferable {
     let name: String
     let gallery: Gallery

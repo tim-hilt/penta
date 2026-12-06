@@ -259,42 +259,12 @@ import Testing
         #expect(try store.open("broken") == junk)
     }
 
-    // MARK: Export
+    // MARK: Share
 
-    @Test func anExportedDrawingIsItsFileWithTheSameBytes() throws {
-        try store.save(Data(contentsOf: SampleDrawing.url), as: "Flowchart")
-        let gallery = Gallery(store: store)  // lists, which gives the Drawing an Item ID
-        let bytes = try store.open("Flowchart")
-
-        let url = try #require(gallery.exportFile(named: "Flowchart"))
-
-        #expect(url.lastPathComponent == "Flowchart.excalidraw")
-        #expect(try Data(contentsOf: url) == bytes)
-    }
-
-    @Test func exportingTheOpenDrawingIncludesChangesNotYetSaved() throws {
-        let gallery = Gallery(store: store)
-        gallery.createDrawing()
-        let drawing = try #require(gallery.open)
-        drawing.editor.setTool(tool: .rectangle)
-        for (phase, x) in [(PointerPhase.down, 10.0), (.move, 90), (.up, 90)] {
-            drawing.editor.pointer(
-                event: PointerEvent(
-                    id: 0, phase: phase, x: x, y: x, kind: .mouse, button: .primary, pressure: 0.5, timestamp: 0,
-                    modifiers: Modifiers(shift: false, ctrl: false, alt: false, meta: false)))
-        }
-
-        let url = try #require(gallery.exportFile(named: drawing.name))
-
-        let exported = Editor()
-        try exported.load(bytes: Data(contentsOf: url))
-        #expect(exported.elementCount() == 1)
-    }
-
-    @Test func exportingAMissingDrawingTellsTheUser() {
+    @Test func sharingAMissingDrawingTellsTheUser() async {
         let gallery = Gallery(store: store)
 
-        #expect(gallery.exportFile(named: "Gone") == nil)
+        #expect(await gallery.imageFile(named: "Gone") == nil)
         #expect(gallery.failure != nil)
     }
 }

@@ -127,7 +127,7 @@ struct GalleryView: View {
         .accessibilityIdentifier("rename")
         Button("Duplicate", systemImage: "plus.square.on.square") { gallery.duplicateDrawing(named: drawing.name) }
             .accessibilityIdentifier("duplicate")
-        ShareLink(item: ExportedDrawing(name: drawing.name, gallery: gallery), preview: SharePreview(drawing.name)) {
+        ShareLink(item: DrawingCopy(name: drawing.name, gallery: gallery), preview: SharePreview(drawing.name)) {
             Label("Export", systemImage: "square.and.arrow.up")
         }
         Button("Delete", systemImage: "trash", role: .destructive) { deleting = drawing }
