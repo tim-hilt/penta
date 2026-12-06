@@ -42,7 +42,8 @@ const version = digest.digest("hex").slice(0, 16);
 const indexPath = join(dist, "index.html");
 const pwaHead = [
   '<link rel="manifest" href="/manifest.webmanifest">',
-  '<link rel="icon" href="/icon.svg" type="image/svg+xml">',
+  '<link rel="icon" href="/favicon-light.png" type="image/png" media="(prefers-color-scheme: light)">',
+  '<link rel="icon" href="/favicon-dark.png" type="image/png" media="(prefers-color-scheme: dark)">',
   '<link rel="apple-touch-icon" href="/apple-touch-icon.png">',
   '<meta name="theme-color" content="#ffffff">',
   buildMarker(version),
