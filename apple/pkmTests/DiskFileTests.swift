@@ -18,7 +18,9 @@ import Testing
         let documents = root.appending(path: "Documents", directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: outside, withIntermediateDirectories: true)
         try FileManager.default.createDirectory(at: documents, withIntermediateDirectories: true)
-        store = DrawingStore(directory: documents, cacheDirectory: root.appending(path: "Caches"))
+        store = DrawingStore(
+            directory: documents, cacheDirectory: root.appending(path: "Caches"),
+            diskFiles: DiskFileTies(directory: root.appending(path: "DiskFiles"), painter: { _ in FakePainter() }))
         gallery = Gallery(store: store)
     }
 
@@ -204,6 +206,92 @@ import Testing
         #expect(try Data(contentsOf: url).starts(with: [0x89, 0x50, 0x4E, 0x47]))
     }
 
+    // MARK: Image Files as Disk Files
+
+    private func isImageFile(_ url: URL, holding count: Int) throws -> Bool {
+        let bytes = try Data(contentsOf: url)
+        guard bytes.starts(with: [0x89, 0x50, 0x4E, 0x47]), let drawing = ImageFiles.readDrawing(bytes) else {
+            return false
+        }
+        return try elementCount(drawing) == count
+    }
+
+    /// The file rewritten as the same Drawing with another picture.
+    private func repaint(_ url: URL) throws -> Data {
+        let drawing = try #require(ImageFiles.readDrawing(Data(contentsOf: url)))
+        struct Other: Painter {
+            func paint(_ scope: ExportScope) -> RenderedImage? {
+                RenderedImage(width: 3, height: 3, bgra: [UInt8](repeating: 200, count: 36))
+            }
+        }
+        let other = ImageFiles.makeWhole(Other(), drawing: drawing)
+        try other.write(to: url)
+        return other
+    }
+
+    @Test func aSceneChangeWritesANewImageFileToAPNGDiskFile() throws {
+        let url = try imageFile()
+        gallery.addFile(at: url, tied: true)
+        let drawing = try #require(gallery.open)
+        drawRectangles(1, in: drawing.editor)
+        drawing.editorDidChange()
+
+        drawing.saveNow()
+
+        #expect(try isImageFile(url, holding: 2))
+    }
+
+    @Test func noSceneChangeWritesNothingToAPNGDiskFile() throws {
+        let url = try imageFile()
+        gallery.addFile(at: url, tied: true)
+        let drawing = try #require(gallery.open)
+        let other = try repaint(url)
+
+        drawing.saveNow()
+        drawing.appBecameActive()
+
+        #expect(try Data(contentsOf: url) == other)
+    }
+
+    @Test func aMergeOfOutsideEditsIsWrittenBackWithANewPicture() throws {
+        let url = try imageFile()
+        gallery.addFile(at: url, tied: true)
+        let drawing = try #require(gallery.open)
+        try editOutside(url, drawing: "arch")
+        drawRectangles(1, in: drawing.editor)
+        drawing.editorDidChange()
+
+        drawing.appBecameActive()
+
+        #expect(drawing.editor.elementCount() == 3)
+        #expect(try isImageFile(url, holding: 3))
+    }
+
+    @Test func aDiskFileWhosePictureDiffersButWhoseDrawingIsTheSameIsNotRewritten() throws {
+        let url = try imageFile()
+        gallery.addFile(at: url, tied: true)
+        gallery.close()
+        let other = try repaint(url)
+
+        gallery.openFile(at: url)
+        gallery.open?.saveNow()
+
+        #expect(try Data(contentsOf: url) == other)
+    }
+
+    @Test func anExcalidrawDiskFileStaysJSON() throws {
+        let url = try diskFile()
+        gallery.addFile(at: url, tied: true)
+        let drawing = try #require(gallery.open)
+        drawRectangles(1, in: drawing.editor)
+        drawing.editorDidChange()
+
+        drawing.saveNow()
+
+        #expect(try elementCount(of: url) == 2)
+        #expect(!FileManager.default.fileExists(atPath: url.appendingPathExtension("png").path))
+    }
+
     // MARK: Open and Import
 
     @Test func openMakesADrawingNamedAfterTheFileAndOpensIt() throws {
@@ -353,6 +441,44 @@ import Testing
         drawing.editorDidChange()
         drawing.saveNow()
         #expect(try elementCount(of: url) == 2, "autosaves write the new Disk File")
+    }
+
+    @Test func saveAsToAnImageFileNameWritesTheWholeDrawingAsOne() throws {
+        let drawing = try openSketch()
+        let url = outside.appending(path: "arch.excalidraw.png")
+
+        gallery.saveAs(to: url)
+
+        #expect(gallery.failure == nil)
+        #expect(try isImageFile(url, holding: 1))
+        #expect(drawing.name == "arch")
+        drawRectangles(1, in: drawing.editor)
+        drawing.editorDidChange()
+        drawing.saveNow()
+        #expect(try isImageFile(url, holding: 2), "the Image File is the Disk File from now on")
+    }
+
+    @Test func saveACopyIsTheWholeDrawingAsAnImageFile() throws {
+        let drawing = try openSketch()
+
+        let file = try #require(gallery.imageFile(named: drawing.name))
+
+        #expect(try elementCount(#require(ImageFiles.readDrawing(file))) == 1)
+        #expect(DrawingCopy(name: "sketch", gallery: gallery).fileName == "sketch.excalidraw.png")
+    }
+
+    @Test func anEmptyDrawingIsWrittenAsASmallBlankPicture() throws {
+        struct Nothing: Painter { func paint(_ scope: ExportScope) -> RenderedImage? { nil } }
+        let empty = DrawingStore(
+            directory: store.directory, cacheDirectory: root.appending(path: "Caches"),
+            diskFiles: DiskFileTies(directory: root.appending(path: "DiskFiles"), painter: { _ in Nothing() }))
+        let bytes = try Editor().save()
+
+        let file = empty.diskFiles.contents(of: bytes, for: outside.appending(path: "empty.excalidraw.png"))
+
+        let picture = try #require(RenderedImage(pngData: file))
+        #expect(picture.width > 0 && picture.width <= 64)
+        #expect(ImageFiles.readDrawing(file) != nil)
     }
 
     @Test func saveAsTakesTheNextFreeNameIfTaken() throws {

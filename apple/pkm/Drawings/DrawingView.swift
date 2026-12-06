@@ -4,8 +4,8 @@ import UniformTypeIdentifiers
 /// A Drawing in the Canvas with its controls, kept saved while it is open.
 struct DrawingView: View {
     let drawing: OpenDrawing
-    /// The Drawing as a `.excalidraw` file, for Save a Copy.
-    let export: ExportedDrawing
+    /// The Drawing as an Image File, for Save a Copy and Save As.
+    let export: DrawingCopy
     /// Save As…: called with the file the user picked.
     let onSaveAs: (URL) -> Void
     let onBack: () -> Void
@@ -74,7 +74,7 @@ struct DrawingView: View {
             isPresented: Binding(
                 get: { gallery.picking == .saveAs || gallery.picking == .saveACopy },
                 set: { if !$0 { gallery.picking = nil } }),
-            item: export, contentTypes: [.excalidraw], defaultFilename: drawing.name
+            item: export, contentTypes: [.png], defaultFilename: export.fileName
         ) { result in
             if gallery.picking == .saveAs, case .success(let url) = result { onSaveAs(url) }
         }

@@ -152,6 +152,17 @@ final class Gallery {
         }
     }
 
+    /// The Image File of the whole Drawing, for Save a Copy…. The open Drawing is
+    /// saved first. Tells the user and returns `nil` if it cannot be made.
+    func imageFile(named name: String) -> Data? {
+        if open?.name == name { open?.saveNow() }
+        guard let data = store.imageFile(for: name) else {
+            failure = String(localized: "Could not export “\(name)”.")
+            return nil
+        }
+        return data
+    }
+
     /// The Drawing's `.excalidraw` file to share, exactly as stored, so it
     /// opens unchanged on excalidraw.com. The open Drawing is saved first.
     /// Tells the user and returns `nil` if there is no such file.
@@ -251,6 +262,25 @@ struct ExportedDrawing: Transferable {
             return SentTransferredFile(url)
         }
         .suggestedFileName { "\($0.name).excalidraw" }
+    }
+}
+
+/// A Drawing handed to Save a Copy… as its Image File, made when it is written.
+struct DrawingCopy: Transferable {
+    let name: String
+    let gallery: Gallery
+
+    /// `<Drawing>.excalidraw.png`
+    var fileName: String { name + ImageFiles.suffix }
+
+    static var transferRepresentation: some TransferRepresentation {
+        DataRepresentation(exportedContentType: .png) { copy in
+            guard let file = await copy.gallery.imageFile(named: copy.name) else {
+                throw CocoaError(.fileNoSuchFile)
+            }
+            return file
+        }
+        .suggestedFileName { $0.fileName }
     }
 }
 

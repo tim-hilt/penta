@@ -7,12 +7,12 @@ Spec: .scratch/image-files/spec.md
 
 **Blocked by:** 08
 
-**Status:** ready-for-agent
+**Status:** in-review
 
-- [ ] Save As… (⇧⌘S) and Save a Copy… (⌘S) suggest `<Drawing>.excalidraw.png` and write the whole Drawing
-- [ ] An autosave with a Scene change writes a new Image File to a `.png` Disk File; one without writes nothing
-- [ ] A merge of outside edits writes the result back with a new picture
-- [ ] A Disk File whose picture differs but whose Drawing is the same is not rewritten
-- [ ] A `.excalidraw` Disk File keeps being written as JSON, never renamed
-- [ ] An empty Drawing writes a small blank white picture
-- [ ] Swift tests over temporary folders cover each case
+- [x] Save As… (⇧⌘S) and Save a Copy… (⌘S) suggest `<Drawing>.excalidraw.png` and write the whole Drawing
+- [x] An autosave with a Scene change writes a new Image File to a `.png` Disk File; one without writes nothing
+- [x] A merge of outside edits writes the result back with a new picture
+- [x] A Disk File whose picture differs but whose Drawing is the same is not rewritten
+- [x] A `.excalidraw` Disk File keeps being written as JSON, never renamed
+- [x] An empty Drawing writes a small blank white picture
+- [x] Swift tests over temporary folders cover each case

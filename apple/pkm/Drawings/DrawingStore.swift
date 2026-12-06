@@ -165,7 +165,7 @@ struct DrawingStore: Sendable {
     /// accessible) a Drawing named after it, and returns the name. Throws
     /// `NoDrawing` for a PNG with no Drawing in it. With `tied` the Drawing is
     /// kept in step with the file from now on; otherwise it is a copy.
-    func addFile(at url: URL, tied: Bool) throws -> String {
+    @MainActor func addFile(at url: URL, tied: Bool) throws -> String {
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
         guard let raw = DiskFileTies.read(url) else { throw CocoaError(.fileReadCorruptFile) }
@@ -196,17 +196,18 @@ struct DrawingStore: Sendable {
     /// (that one is left as it is), ends the tie of any other Drawing to it,
     /// and names the Drawing after the file, or the next free name if taken.
     /// Returns the Drawing's name.
-    func saveAs(_ name: String, to url: URL) throws -> String {
+    @MainActor func saveAs(_ name: String, to url: URL) throws -> String {
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
         let bytes = try open(name)
-        guard let id = drawingItemId(bytes: bytes), DiskFileTies.write(bytes, to: url) else {
+        guard let id = drawingItemId(bytes: bytes), DiskFileTies.write(diskFiles.contents(of: bytes, for: url), to: url)
+        else {
             throw CocoaError(.fileWriteUnknown)
         }
         diskFiles.untieOthers(tiedTo: url, except: id)
         try diskFiles.tie(id, to: url)
         _ = exchangeWithDiskFile(name)  // records the exchange: file and Drawing are the same now
-        let base = url.deletingPathExtension().lastPathComponent
+        let base = ImageFiles.drawingName(ofFile: url.lastPathComponent)
         do { return try rename(name, to: base) } catch is NameTaken {
             return try rename(name, to: distinctName(from: base))
         }
@@ -215,7 +216,7 @@ struct DrawingStore: Sendable {
     /// Exchanges the Drawing with its Disk File, if it has one, and takes over
     /// what the file changed: `.app` means the Drawing's file changed, `.ended`
     /// that the tie was lost.
-    @discardableResult
+    @MainActor @discardableResult
     func exchangeWithDiskFile(_ name: String) -> DiskFileTies.Outcome {
         guard let bytes = try? open(name), let id = drawingItemId(bytes: bytes), diskFiles.isTied(id) else {
             return .unchanged
@@ -454,6 +455,12 @@ struct DrawingStore: Sendable {
             let idB = try? b.resourceValues(forKeys: keys).fileResourceIdentifier
         else { return false }
         return idA.isEqual(idB)
+    }
+
+    /// The Image File of the Drawing, for Save a Copy; nil if it cannot be read.
+    @MainActor func imageFile(for name: String) -> Data? {
+        guard let bytes = try? open(name) else { return nil }
+        return ImageFiles.makeWhole(diskFiles.painter(bytes), drawing: bytes)
     }
 
     /// The Drawing's `.excalidraw` file itself, to hand to another app (share

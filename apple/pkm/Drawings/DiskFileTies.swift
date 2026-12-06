@@ -11,6 +11,13 @@ import Foundation
 struct DiskFileTies: Sendable {
     /// Holds one subfolder per tied Drawing.
     let directory: URL
+    /// Draws the picture of a Drawing's bytes, for the Image Files written.
+    let painter: @MainActor @Sendable (Data) -> Painter
+
+    init(directory: URL, painter: @escaping @MainActor @Sendable (Data) -> Painter = { DrawingPainter(drawing: $0) }) {
+        self.directory = directory
+        self.painter = painter
+    }
 
     /// What an exchange meant for the Drawing.
     enum Outcome: Equatable {
@@ -78,7 +85,7 @@ struct DiskFileTies: Sendable {
     /// Exchanges the Drawing `app` with its Disk File as the core decides
     /// (`exchangeWithDiskFile`): writes the Disk File if it must change and
     /// keeps the bytes for the next exchange.
-    func exchange(_ itemID: String, app: Data) -> Outcome {
+    @MainActor func exchange(_ itemID: String, app: Data) -> Outcome {
         guard let bookmark = try? Data(contentsOf: file("bookmark", of: itemID)) else { return .unchanged }
         let fileName = fileName(of: itemID) ?? ""
         guard let grant = ICloudGrant.resolve(bookmark) else {
@@ -101,11 +108,16 @@ struct DiskFileTies: Sendable {
             return .unchanged
         case .exchanged(let newApp, let newDisk, let lastExchanged):
             // A failed write leaves the last exchange as it was: the next exchange tries again.
-            // Image Files are not written yet: the file stays as it is.
-            if let newDisk, !ImageFiles.isImageFile(url), !Self.write(newDisk, to: url) { return .unchanged }
+            if let newDisk, !Self.write(contents(of: newDisk, for: url), to: url) { return .unchanged }
             try? lastExchanged.write(to: file("exchanged", of: itemID), options: .atomic)
             return newApp.map(Outcome.app) ?? .unchanged
         }
+    }
+
+    /// What to write to the Disk File `url` for the Drawing `drawing`: an Image File if
+    /// its name says so, else the `.excalidraw` JSON as it is (a file is never renamed).
+    @MainActor func contents(of drawing: Data, for url: URL) -> Data {
+        ImageFiles.isImageFile(url) ? ImageFiles.makeWhole(painter(drawing), drawing: drawing) : drawing
     }
 
     /// The bytes of the file at `url` (accessible), or nil if there is none.

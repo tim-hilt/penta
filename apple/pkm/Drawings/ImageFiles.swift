@@ -14,6 +14,18 @@ struct EditorPainter: Painter {
     func paint(_ scope: ExportScope) -> RenderedImage? { PNGExport.render(editor, scope: scope) }
 }
 
+/// The offscreen export renderer for a Drawing that is not open: loads it into an
+/// `Editor` of its own. Paints nothing for bytes that are no Drawing.
+struct DrawingPainter: Painter {
+    let drawing: Data
+
+    func paint(_ scope: ExportScope) -> RenderedImage? {
+        let editor = Editor.withExcalifont()
+        guard (try? editor.load(bytes: drawing)) != nil else { return nil }
+        return PNGExport.render(editor, scope: scope)
+    }
+}
+
 /// Image Files (ADR-0041; not the core's `ImageFile`, a pasted picture): a PNG of a Drawing with the Drawing embedded. The
 /// core owns the container; this deflates and inflates with the system's zlib
 /// and draws the picture.
