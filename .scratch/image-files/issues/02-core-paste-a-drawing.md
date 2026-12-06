@@ -7,10 +7,10 @@ Spec: .scratch/image-files/spec.md
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** in-review
 
-- [ ] `paste`/`paste_at` with a `.excalidraw` document add its non-deleted Elements around the point and select them
-- [ ] Ids already in the Scene are renamed, as for clipboard JSON, so pasting the same document twice gives two copies; bindings, Labels and groups follow the renamed ids
-- [ ] The document's files used by the pasted Elements are added
-- [ ] One undo step; returns `false` for any other text, as today
-- [ ] Tests in the source file beside the clipboard tests
+- [x] `paste`/`paste_at` with a `.excalidraw` document add its non-deleted Elements around the point and select them
+- [x] Ids already in the Scene are renamed, as for clipboard JSON, so pasting the same document twice gives two copies; bindings, Labels and groups follow the renamed ids
+- [x] The document's files used by the pasted Elements are added
+- [x] One undo step; returns `false` for any other text, as today
+- [x] Tests in the source file beside the clipboard tests

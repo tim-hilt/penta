@@ -71,7 +71,8 @@ impl Editor {
     }
 
     /// Pastes `text`, if it is Excalidraw's clipboard JSON (from
-    /// [`Editor::copy_selection`] or excalidraw.com): its Elements are added
+    /// [`Editor::copy_selection`] or excalidraw.com) or a `.excalidraw`
+    /// document (an Image File's Drawing, say): its shown Elements are added
     /// with new ids, with the middle of them at the point `(x, y)` of the
     /// view. They become the Selection and the Tool returns to selection.
     /// One undo step. Returns whether anything was pasted: `false` for any

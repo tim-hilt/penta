@@ -634,6 +634,92 @@ mod tests {
         assert_eq!(saved_elements(&editor).len(), 1);
     }
 
+    /// The clipboard fixture as a `.excalidraw` document, with an image, a
+    /// deleted Element and a file that no Element uses.
+    fn document() -> String {
+        let elements = clipboard(FROM_EXCALIDRAW)
+            .get("elements")
+            .and_then(Value::as_array)
+            .unwrap()
+            .iter()
+            .map(Value::to_json)
+            .collect::<Vec<_>>()
+            .join(",");
+        format!(
+            r##"{{"type":"excalidraw","version":2,"source":"x","elements":[{elements},
+            {{"id":"img","type":"image","x":0,"y":0,"width":40,"height":20,"fileId":"f1","status":"saved","scale":[1,1]}},
+            {{"id":"gone","type":"rectangle","x":900,"y":0,"width":10,"height":10,"isDeleted":true}}],
+            "appState":{{"viewBackgroundColor":"#fff"}},
+            "files":{{"f1":{{"mimeType":"image/png","id":"f1","dataURL":"data:image/png;base64,Zm9vYmFy","created":1}},
+            "unused":{{"mimeType":"image/png","id":"unused","dataURL":"data:image/png;base64,YQ==","created":1}}}}}}"##
+        )
+    }
+
+    #[test]
+    fn a_document_pastes_its_shown_elements_selected_with_their_files() {
+        let mut editor = blank();
+
+        assert!(editor.paste_at(&document(), 400.0, 300.0));
+
+        let elements = saved_elements(&editor);
+        assert_eq!(elements.len(), 5);
+        assert!(elements.iter().all(|e| id(e) != "gone" && id(e) != "img"));
+        assert_eq!(editor.selection().len(), 4);
+        assert_eq!(editor.file_bytes("f1"), Some(b"foobar".to_vec()));
+        assert_eq!(editor.file_bytes("unused"), None);
+    }
+
+    #[test]
+    fn pasting_a_document_twice_gives_two_copies_that_keep_their_references() {
+        let mut editor = blank();
+
+        editor.paste(&document());
+        editor.paste(&document());
+
+        let elements = saved_elements(&editor);
+        let mut all = ids(&editor);
+        all.sort();
+        all.dedup();
+        assert_eq!(all.len(), 10);
+        let second: Vec<Value> = elements[5..].to_vec();
+        let rectangle = by_type(&second, "rectangle");
+        let label = by_type(&second, "text");
+        let arrow = by_type(&second, "arrow");
+        assert_eq!(text(label, "containerId"), Some(id(rectangle)));
+        assert_eq!(
+            text(arrow.get("startBinding").unwrap(), "elementId"),
+            Some(id(rectangle))
+        );
+        assert_eq!(
+            label.get("groupIds"),
+            rectangle.get("groupIds"),
+            "label stays in the group of its container"
+        );
+    }
+
+    #[test]
+    fn pasting_a_document_is_one_undo_step() {
+        let mut editor = blank();
+
+        editor.paste(&document());
+        editor.undo();
+
+        assert!(
+            saved_elements(&editor)
+                .iter()
+                .all(|e| e.get("isDeleted").and_then(Value::as_bool) == Some(true))
+        );
+        assert!(!editor.can_undo());
+    }
+
+    #[test]
+    fn a_document_without_elements_is_not_pasted() {
+        let mut editor = blank();
+
+        assert!(!editor.paste(r#"{"type":"excalidraw","version":2,"elements":[],"appState":{}}"#));
+        assert!(!editor.paste(r#"{"type":"excalidraw","version":2,"files":{}}"#));
+    }
+
     #[test]
     fn deleted_elements_of_the_payload_are_left_out() {
         let payload = r#"{"type":"excalidraw/clipboard","elements":[
