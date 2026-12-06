@@ -7,7 +7,7 @@ Spec: .scratch/image-files/spec.md
 
 **Blocked by:** 07
 
-**Status:** in-review
+**Status:** done
 
 - [x] The card's share hands on an Image File of the whole Drawing named `<Drawing>.excalidraw.png`
 - [x] The picture is drawn through the path thumbnails use (loading, decoding and encoding off the main thread), without opening the Drawing

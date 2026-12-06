@@ -7,7 +7,7 @@ Spec: .scratch/image-files/spec.md
 
 **Blocked by:** 02, 08
 
-**Status:** in-review
+**Status:** done
 
 - [x] A pasted Image File (menu, ⌘V, Context menu) adds its Elements at the point, selected, as one undo step
 - [x] A dropped Image File from Finder or Files adds its Elements at the drop point

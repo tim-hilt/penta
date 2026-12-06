@@ -7,7 +7,7 @@ Spec: .scratch/image-files/spec.md
 
 **Blocked by:** 07
 
-**Status:** in-review
+**Status:** done
 
 - [x] The apps declare `public.png` as a document type with the Editor role and Alternate rank beside `.excalidraw`; pkm never becomes the default for PNGs
 - [x] Open/Import pickers allow PNG and `.excalidraw`

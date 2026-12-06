@@ -81,13 +81,12 @@ struct ExportedImage: Identifiable, Transferable {
     /// Nil if there is nothing to export.
     @MainActor init?(_ editor: Editor, name: String) {
         let scope: ExportScope = editor.selection().isEmpty ? .scene : .selection
-        guard let drawing = editor.drawingOf(scope: scope),
-            let file = ImageFiles.make(EditorPainter(editor: editor), drawing: drawing, scope: scope),
-            let image = RenderedImage(pngData: file)
-        else { return nil }
+        guard let drawing = editor.drawingOf(scope: scope), let image = PNGExport.render(editor, scope: scope) else {
+            return nil
+        }
         self.name = name
         self.image = image
-        self.file = file
+        file = ImageFiles.make(picture: image, drawing: drawing)
     }
 
     static var transferRepresentation: some TransferRepresentation {

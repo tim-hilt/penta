@@ -20,7 +20,7 @@ import Testing
         try FileManager.default.createDirectory(at: documents, withIntermediateDirectories: true)
         store = DrawingStore(
             directory: documents, cacheDirectory: root.appending(path: "Caches"),
-            diskFiles: DiskFileTies(directory: root.appending(path: "DiskFiles"), painter: { _ in FakePainter() }))
+            diskFiles: DiskFileTies(directory: root.appending(path: "DiskFiles"), painter: { _ in Self.picture }))
         gallery = Gallery(store: store)
     }
 
@@ -49,18 +49,15 @@ import Testing
         return url
     }
 
-    private struct FakePainter: Painter {
-        func paint(_ scope: ExportScope) -> RenderedImage? {
-            RenderedImage(width: 2, height: 2, bgra: [UInt8](repeating: 255, count: 16))
-        }
-    }
+    /// What the fake painter draws for every Drawing.
+    private static let picture = RenderedImage(width: 2, height: 2, bgra: [UInt8](repeating: 255, count: 16))
 
     /// An Image File in the "project" folder holding `count` rectangles.
     private func imageFile(_ fileName: String = "arch.excalidraw.png", rectangles count: Int = 1) throws -> URL {
         let editor = Editor()
         drawRectangles(count, in: editor)
         let url = outside.appending(path: fileName)
-        try ImageFiles.makeWhole(FakePainter(), drawing: editor.save()).write(to: url)
+        try ImageFiles.make(picture: Self.picture, drawing: editor.save()).write(to: url)
         return url
     }
 
@@ -145,7 +142,7 @@ import Testing
 
     @Test func aPNGWithNoDrawingIsRefused() throws {
         let url = outside.appending(path: "photo.png")
-        try FakePainter().paint(.scene)!.pngData().write(to: url)
+        try Self.picture.pngData().write(to: url)
 
         gallery.addFile(at: url, tied: true)
 
@@ -169,7 +166,7 @@ import Testing
         let editor = Editor()
         try editor.load(bytes: store.open(name))
         drawRectangles(1, in: editor)
-        try ImageFiles.makeWhole(FakePainter(), drawing: editor.save()).write(to: url)
+        try ImageFiles.make(picture: Self.picture, drawing: editor.save()).write(to: url)
     }
 
     @Test func outsideEditsToAnImageFileAreMergedWhenTheAppComesToTheFront() throws {
@@ -219,12 +216,8 @@ import Testing
     /// The file rewritten as the same Drawing with another picture.
     private func repaint(_ url: URL) throws -> Data {
         let drawing = try #require(ImageFiles.readDrawing(Data(contentsOf: url)))
-        struct Other: Painter {
-            func paint(_ scope: ExportScope) -> RenderedImage? {
-                RenderedImage(width: 3, height: 3, bgra: [UInt8](repeating: 200, count: 36))
-            }
-        }
-        let other = ImageFiles.makeWhole(Other(), drawing: drawing)
+        let other = ImageFiles.make(
+            picture: RenderedImage(width: 3, height: 3, bgra: [UInt8](repeating: 200, count: 36)), drawing: drawing)
         try other.write(to: url)
         return other
     }
@@ -481,10 +474,9 @@ import Testing
     }
 
     @Test func anEmptyDrawingIsWrittenAsASmallBlankPicture() throws {
-        struct Nothing: Painter { func paint(_ scope: ExportScope) -> RenderedImage? { nil } }
         let empty = DrawingStore(
             directory: store.directory, cacheDirectory: root.appending(path: "Caches"),
-            diskFiles: DiskFileTies(directory: root.appending(path: "DiskFiles"), painter: { _ in Nothing() }))
+            diskFiles: DiskFileTies(directory: root.appending(path: "DiskFiles"), painter: { _ in nil }))
         let bytes = try Editor().save()
 
         let file = empty.diskFiles.contents(of: bytes, for: outside.appending(path: "empty.excalidraw.png"))

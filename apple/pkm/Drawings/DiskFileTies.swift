@@ -11,10 +11,16 @@ import Foundation
 struct DiskFileTies: Sendable {
     /// Holds one subfolder per tied Drawing.
     let directory: URL
-    /// Draws the picture of a Drawing's bytes, for the Image Files written.
-    let painter: @MainActor @Sendable (Data) -> Painter
+    /// Draws the picture of a whole Drawing (its bytes) for the Image Files
+    /// written; nil if there is nothing to draw. A port, so that tests need no GPU.
+    let painter: @MainActor @Sendable (Data) -> RenderedImage?
 
-    init(directory: URL, painter: @escaping @MainActor @Sendable (Data) -> Painter = { DrawingPainter(drawing: $0) }) {
+    init(
+        directory: URL,
+        painter: @escaping @MainActor @Sendable (Data) -> RenderedImage? = {
+            PNGExport.frame(ofDrawing: $0, scope: .scene).flatMap(PNGExport.draw)
+        }
+    ) {
         self.directory = directory
         self.painter = painter
     }
@@ -84,7 +90,8 @@ struct DiskFileTies: Sendable {
 
     /// Exchanges the Drawing `app` with its Disk File as the core decides
     /// (`exchangeWithDiskFile`): writes the Disk File if it must change and
-    /// keeps the bytes for the next exchange.
+    /// keeps the bytes for the next exchange. An Image File is compared and
+    /// merged by its Drawing only, so a picture alone never causes a write.
     @MainActor func exchange(_ itemID: String, app: Data) -> Outcome {
         guard let bookmark = try? Data(contentsOf: file("bookmark", of: itemID)) else { return .unchanged }
         let fileName = fileName(of: itemID) ?? ""
@@ -117,7 +124,7 @@ struct DiskFileTies: Sendable {
     /// What to write to the Disk File `url` for the Drawing `drawing`: an Image File if
     /// its name says so, else the `.excalidraw` JSON as it is (a file is never renamed).
     @MainActor func contents(of drawing: Data, for url: URL) -> Data {
-        ImageFiles.isImageFile(url) ? ImageFiles.makeWhole(painter(drawing), drawing: drawing) : drawing
+        ImageFiles.isImageFile(url) ? ImageFiles.make(picture: painter(drawing), drawing: drawing) : drawing
     }
 
     /// The bytes of the file at `url` (accessible), or nil if there is none.

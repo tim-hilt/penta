@@ -23,7 +23,8 @@ extension CanvasMetalView {
     /// Whether there is a Selection to copy or cut.
     var canCopy: Bool { editor?.selection().isEmpty == false }
 
-    /// Pastes `text` if it is Excalidraw clipboard JSON: around `point` (in
+    /// Pastes `text` if it is Excalidraw clipboard JSON or a `.excalidraw`
+    /// document (an Image File's Drawing): around `point` (in
     /// the Canvas's coordinates; the mouse pointer on a Mac), else in the
     /// middle of the view. Returns whether it was.
     @discardableResult

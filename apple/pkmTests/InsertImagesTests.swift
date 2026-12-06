@@ -85,7 +85,7 @@ import Testing
         let drawing = Data(
             #"{"type":"excalidraw","version":2,"elements":[{"id":"a","type":"rectangle","x":0,"y":0,"width":10,"height":10},{"id":"b","type":"rectangle","x":50,"y":0,"width":10,"height":10}]}"#
                 .utf8)
-        return ImageFiles.makeWhole(picture: nil, drawing: drawing)
+        return ImageFiles.make(picture: nil, drawing: drawing)
     }
 
     @Test func aPastedImageFileAddsItsElementsSelectedAsOneUndoStep() async throws {
@@ -105,9 +105,10 @@ import Testing
 
         await setup.canvas.insertImages(from: [imageFile()], at: CGPoint(x: 400, y: 300))
 
+        // The rectangles' middle (30, 5) lands on the drop point.
         let saved = String(decoding: setup.editor.save(), as: UTF8.self)
-        #expect(!saved.contains(#""x": 0,"#), "\(saved)")
-        #expect(setup.editor.elementCount() == 2)
+        #expect(
+            saved.contains(#""x": 370"#) && saved.contains(#""x": 420"#) && saved.contains(#""y": 295"#), "\(saved)")
     }
 
     @Test func aPNGWithoutADrawingIsStillInsertedAsAPicture() async throws {

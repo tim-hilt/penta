@@ -16,11 +16,14 @@ extension CanvasMetalView {
     /// coordinates) where they were dropped or pasted, else in the middle of the view.
     /// A PNG that holds a Drawing (an Image File, ADR-0041) adds its Elements,
     /// selected, as one undo step; every other image is inserted as a picture
-    /// (decoded and shrunk off the main thread, `ImageImporter`). What is neither is skipped.
+    /// (`ImageImporter`). What is neither is skipped. The files are read,
+    /// decoded and shrunk off the main thread.
     func insertImages(from sources: [Data], at point: CGPoint? = nil) async {
-        let drawings = sources.map(ImageFiles.readDrawing)
-        let pictures = zip(sources, drawings).filter { $0.1 == nil }.map(\.0)
-        let files = await Task.detached { pictures.compactMap(ImageImporter.prepare) }.value
+        let (drawings, files) = await Task.detached {
+            let drawings = sources.map(ImageFiles.readDrawing)
+            let pictures = zip(sources, drawings).filter { $0.1 == nil }.map(\.0)
+            return (drawings.compactMap { $0 }, pictures.compactMap(ImageImporter.prepare))
+        }.value
         if !files.isEmpty {
             perform { editor in
                 if let point {
@@ -30,7 +33,7 @@ extension CanvasMetalView {
                 }
             }
         }
-        for drawing in drawings.compactMap({ $0 }) {
+        for drawing in drawings {
             pasteClipboardText(String(decoding: drawing, as: UTF8.self), at: point)
         }
     }

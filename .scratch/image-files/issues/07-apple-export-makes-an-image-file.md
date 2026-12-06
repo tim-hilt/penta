@@ -7,7 +7,7 @@ Spec: .scratch/image-files/spec.md
 
 **Blocked by:** 01
 
-**Status:** in-review
+**Status:** done
 
 - [x] Save PNG… in the Export sheet suggests `<Drawing>.excalidraw.png` and writes the Image File
 - [x] The embedded Drawing is the Selection's when there is one, else the whole Scene

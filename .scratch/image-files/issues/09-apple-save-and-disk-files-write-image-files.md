@@ -7,7 +7,7 @@ Spec: .scratch/image-files/spec.md
 
 **Blocked by:** 08
 
-**Status:** in-review
+**Status:** done
 
 - [x] Save As… (⇧⌘S) and Save a Copy… (⌘S) suggest `<Drawing>.excalidraw.png` and write the whole Drawing
 - [x] An autosave with a Scene change writes a new Image File to a `.png` Disk File; one without writes nothing

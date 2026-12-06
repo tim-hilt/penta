@@ -7,7 +7,7 @@ Spec: .scratch/image-files/spec.md
 
 **Blocked by:** 02, 04
 
-**Status:** in-review
+**Status:** done
 
 - [x] A pasted Image File adds its Elements around the pointer (or the view's middle), selected, as one undo step
 - [x] A dropped Image File adds its Elements at the drop point

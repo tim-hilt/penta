@@ -192,9 +192,9 @@ struct DrawingStore: Sendable {
     }
 
     /// Writes the Drawing to `url` (just picked, so accessible; an existing
-    /// file is replaced), ties the Drawing to it instead of to any file it had
-    /// (that one is left as it is), ends the tie of any other Drawing to it,
-    /// and names the Drawing after the file, or the next free name if taken.
+    /// file is replaced; an Image File if its name ends in `.png`), ties the
+    /// Drawing to it instead of to any file it had (that one is left as it
+    /// is), ends the tie of any other Drawing to it, and names the Drawing after the file, or the next free name if taken.
     /// Returns the Drawing's name.
     @MainActor func saveAs(_ name: String, to url: URL) throws -> String {
         let scoped = url.startAccessingSecurityScopedResource()
@@ -466,7 +466,7 @@ struct DrawingStore: Sendable {
         if let frame = PNGExport.frame(ofDrawing: bytes, scope: .scene) {
             picture = await MainActor.run { PNGExport.draw(frame) }
         }
-        return ImageFiles.makeWhole(picture: picture, drawing: bytes)
+        return ImageFiles.make(picture: picture, drawing: bytes)
     }
 
     private func url(for name: String) throws -> URL {

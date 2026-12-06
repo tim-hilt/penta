@@ -146,6 +146,11 @@ describe("insertImages of an Image File", () => {
 
     expect(editor.elementCount()).toBe(2);
     expect(editor.selection()).toHaveLength(2);
+    // The Elements' middle (75, 15) lands on the point.
+    const saved = new TextDecoder().decode(editor.save());
+    expect(saved).toMatch(/"x": 325\b/);
+    expect(saved).toMatch(/"x": 425\b/);
+    expect(saved).toMatch(/"y": 285\b/);
     editor.undo();
     expect(editor.elementCount()).toBe(0);
     editor.free();
