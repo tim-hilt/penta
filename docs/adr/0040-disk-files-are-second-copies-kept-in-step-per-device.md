@@ -1,6 +1,6 @@
 # A Disk File is a second copy of a Drawing, kept in step on one Device
 
-Builds on ADR-0003, ADR-0011, ADR-0019 and ADR-0020.
+Builds on ADR-0003, ADR-0011, ADR-0019 and ADR-0020. Amended by ADR-0041: new Disk Files are Image Files (`.excalidraw.png`).
 
 A Drawing can be Opened from, or Saved As, a `.excalidraw` file outside the app (a Disk File), e.g. in a project's repository. The Drawing stays an ordinary Drawing in the Context folder (OPFS on the web, Documents on Apple), which remains the source of truth for Cloud Backing, Item IDs and Links; the Disk File is a second copy the Device keeps in step with it. The tie (the granted file, the state at the last exchange) is kept per Device, outside the Drawing's file and outside the cloud. The two copies are exchanged when the Drawing autosaves, is opened, or the app comes to the front, and merged per Element against the last exchanged state, with the merge of ADR-0011, in a pure function in the core that both clients call.
 

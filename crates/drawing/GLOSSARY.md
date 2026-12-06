@@ -22,17 +22,25 @@ _Avoid_: Stress test, test drawing
 A single shape, line, arrow, freedraw stroke, text or image within a Scene.
 _Avoid_: Object, item, node, shape (when meaning any Element)
 
+**Image File**:
+A PNG picture of a Drawing (or of its Selection) with the Elements it shows embedded, so that it opens as a Drawing again; named `.excalidraw.png`. What Export makes, and what Save As and Save a Copy write.
+_Avoid_: Excalidraw PNG, embedded PNG, export (when meaning the file)
+
 **Disk File**:
-A `.excalidraw` file outside the app, e.g. in a project folder, that a Drawing is kept in step with on one Device only; the Drawing stays in the Gallery and in Cloud Backing as any other.
+An Image File (or a `.excalidraw` file it was Opened as) outside the app, e.g. in a project folder, that a Drawing is kept in step with on one Device only; the Drawing stays in the Gallery and in Cloud Backing as any other.
 _Avoid_: Linked file, external file, Sync (that is the Cloud Provider's)
 
 **Open**:
-Making a `.excalidraw` file from outside the app a Drawing whose Disk File it becomes. **Save As** does the same the other way: it writes the Drawing to a new file and makes that its Disk File.
+Making an Image File or a `.excalidraw` file from outside the app a Drawing whose Disk File it becomes. **Save As** does the same the other way: it writes the Drawing to a new Image File and makes that its Disk File.
 _Avoid_: Link, attach, mirror
 
 **Import**:
-Making a `.excalidraw` file from outside the app a Drawing, as a copy that is not kept in step. **Save a Copy** does the same the other way.
-_Avoid_: Open (that keeps the file in step), export (that is PNG/SVG), download
+Making an Image File or a `.excalidraw` file from outside the app a Drawing, as a copy that is not kept in step. **Save a Copy** does the same the other way, as an Image File.
+_Avoid_: Open (that keeps the file in step), Export (that is of the Selection too), download
+
+**Export**:
+Making an Image File of the Selection, or of the Scene with nothing selected, to save or copy to the clipboard.
+_Avoid_: Save a Copy (that is always the whole Drawing)
 
 **Gallery**:
 The overview of all Drawings on the device, from which a Drawing is opened, created or deleted.
