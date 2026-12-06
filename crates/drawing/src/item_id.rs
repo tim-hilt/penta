@@ -4,8 +4,8 @@
 //! saves; the app then gives the Drawing a new one.
 
 use crate::merge::{MergeError, parse};
-use pkm_base::item_id::ItemId;
-use pkm_base::json::Value;
+use penta_base::item_id::ItemId;
+use penta_base::json::Value;
 
 /// The Item ID in the Drawing `bytes`, if they are a Drawing that holds one.
 pub fn of(bytes: &[u8]) -> Option<ItemId> {
@@ -26,7 +26,7 @@ pub fn with(bytes: &[u8], id: &ItemId) -> Result<Vec<u8>, MergeError> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use pkm_base::json::parse as parse_json;
+    use penta_base::json::parse as parse_json;
 
     const ID: &str = "k3j7x2m4q5ab";
 

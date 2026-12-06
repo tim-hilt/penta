@@ -99,7 +99,7 @@ export const browserFilePicking: FilePicking = {
   },
 };
 
-const database = "pkm-disk-files";
+const database = "penta-disk-files";
 const handles = "handles";
 
 /**

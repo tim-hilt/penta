@@ -2,7 +2,7 @@
 
 Amends ADR-0021's "the newer side wins" for Notes.
 
-When two Devices changed one Note, its Body merges three-way against the version at the last Sync, line by line: changes to different lines are all kept, and where both sides changed the same lines the side with the newer `updated` wins those lines. `title` and the Folder take the newer side whole. The merge lives in `pkm-base`, without dependencies, so Task Descriptions can use it later.
+When two Devices changed one Note, its Body merges three-way against the version at the last Sync, line by line: changes to different lines are all kept, and where both sides changed the same lines the side with the newer `updated` wins those lines. `title` and the Folder take the newer side whole. The merge lives in `penta-base`, without dependencies, so Task Descriptions can use it later.
 
 ## Considered Options
 

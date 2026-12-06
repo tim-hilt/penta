@@ -4,7 +4,7 @@ import {
   contrastFailures,
   contrastRatio,
   derive,
-  excalidraw,
+  penta,
   mix,
   providedThemes,
   type Theme,
@@ -28,9 +28,9 @@ describe("deriving a Theme's steps", () => {
 });
 
 describe("the Themes", () => {
-  it("offer Excalidraw first, then the eleven provided ones", () => {
+  it("offer Penta first, then the eleven provided ones", () => {
     expect(providedThemes.map((t) => t.name)).toEqual([
-      "Excalidraw",
+      "Penta",
       "Butter",
       "Amber",
       "Mint",
@@ -43,7 +43,7 @@ describe("the Themes", () => {
       "Lime",
       "Orchid",
     ]);
-    expect(providedThemes[0]).toBe(excalidraw);
+    expect(providedThemes[0]).toBe(penta);
   });
 
   it("keep their given colours", () => {
@@ -57,11 +57,11 @@ describe("the Themes", () => {
     expect(new Set(providedThemes.map((t) => t.id)).size).toBe(providedThemes.length);
   });
 
-  it("keep Excalidraw's hand-picked chrome colours", () => {
-    const light = chromeColors(false, excalidraw);
+  it("keep Penta's hand-picked chrome colours", () => {
+    const light = chromeColors(false, penta);
     expect(light["--island-fill"]).toBe("#ffffff");
-    expect(light["--accent"]).toBe("#6965db");
-    expect(chromeColors(true, excalidraw)["--island-fill"]).toBe("#232329");
+    expect(light["--accent"]).toBe("#2d6a4f");
+    expect(chromeColors(true, penta)["--island-fill"]).toBe("#232329");
     expect(chromeColors(false)).toEqual(light);
   });
 
@@ -93,14 +93,14 @@ describe("the Themes", () => {
     expect(light["--hover-fill"]).toBe("#cccccc");
   });
 
-  it("keep Excalidraw's translucent neutrals", () => {
-    const light = chromeColors(false, excalidraw);
+  it("keep Penta's translucent neutrals", () => {
+    const light = chromeColors(false, penta);
     expect(light["--secondary-ink"]).toBe("color-mix(in srgb, #1b1b1f 65%, transparent)");
     expect(light["--hover-fill"]).toBe("rgb(128 128 128 / 0.2)");
   });
 
   it("set the same properties whichever Theme and mode", () => {
-    const keys = Object.keys(chromeColors(false, excalidraw));
+    const keys = Object.keys(chromeColors(false, penta));
     for (const theme of providedThemes)
       for (const dark of [false, true])
         expect(Object.keys(chromeColors(dark, theme))).toEqual(keys);

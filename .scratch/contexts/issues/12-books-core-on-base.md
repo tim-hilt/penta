@@ -1,4 +1,4 @@
-# 12: Books core on `pkm-base`
+# 12: Books core on `penta-base`
 
 Spec: .scratch/contexts/spec.md
 **ADRs:** ADR-0009
@@ -7,7 +7,7 @@ Spec: .scratch/contexts/spec.md
 
 **Status:** done
 
-**What to build:** `pkm-books` drops serde_json, sha2, base64, hex and getrandom, using `pkm-base`'s JSON, SHA-256, base64 and random generator instead. Each remaining dependency (quick-xml, miniz_oxide, unicode-normalization) has a one-line reason in the manifest.
+**What to build:** `penta-books` drops serde_json, sha2, base64, hex and getrandom, using `penta-base`'s JSON, SHA-256, base64 and random generator instead. Each remaining dependency (quick-xml, miniz_oxide, unicode-normalization) has a one-line reason in the manifest.
 
 **Risky: extra testing.** Swapping the JSON layer can silently change what is read or written.
 
@@ -18,4 +18,4 @@ Spec: .scratch/contexts/spec.md
 - [x] serde_json, sha2, base64, hex and getrandom are gone from every first-party manifest (they remain in `Cargo.lock` only as transitive dependencies of ureq, uniffi and other third-party crates; sha2 and hex are gone entirely)
 - [x] Remaining dependencies each carry a reason in the manifest
 - [x] JSON round-trip fixtures and SHA-256 vectors pass before and after
-- [x] All `pkm-books` tests pass
+- [x] All `penta-books` tests pass

@@ -13,8 +13,8 @@
 use crate::details::format_of;
 use crate::files::{ignore_not_found, millis, write_atomically};
 use crate::state::{BookState, new_id};
-use pkm_base::highlight_colors::Preferences;
-use pkm_base::sha256::Sha256;
+use penta_base::highlight_colors::Preferences;
+use penta_base::sha256::Sha256;
 use std::collections::{BTreeMap, HashMap};
 use std::fs::{self, File};
 use std::io::{self, Read};
@@ -323,7 +323,7 @@ mod tests {
 
     impl Scratch {
         fn new() -> Self {
-            Self(std::env::temp_dir().join(format!("pkm-books-store-{}", unique_name())))
+            Self(std::env::temp_dir().join(format!("penta-books-store-{}", unique_name())))
         }
 
         fn folder(&self) -> Folder {

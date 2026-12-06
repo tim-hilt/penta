@@ -19,8 +19,8 @@ use crate::history::Step;
 use crate::index_sync;
 use crate::scene::Scene;
 use crate::selection::Selection;
-use pkm_base::json::{Object, Value};
-use pkm_base::random::Entropy;
+use penta_base::json::{Object, Value};
+use penta_base::random::Entropy;
 use stack::{Direction, Layer, Stack};
 
 /// How the Selection is moved in z-order.
@@ -182,7 +182,7 @@ mod tests {
     //! `fractional-indexing` (worked out with the vendored implementation).
 
     use crate::{Editor, ZOrder};
-    use pkm_base::json::Value;
+    use penta_base::json::Value;
 
     use crate::test_support as common;
     use common::{editor_with, replay, saved_elements, tap};

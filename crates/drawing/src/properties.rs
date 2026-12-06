@@ -13,8 +13,8 @@ use crate::draw_shape::{ADAPTIVE_RADIUS, PROPORTIONAL_RADIUS};
 use crate::geometry::TextAlign;
 use crate::scene::{Element, ElementType, FillPattern, LineStyle, Scene};
 use crate::style::{Edges, FontSize, Sloppiness, StrokeWidth, Style, fill_name, line_name};
-use pkm_base::json::{Object, Value};
-use pkm_base::random::Entropy;
+use penta_base::json::{Object, Value};
+use penta_base::random::Entropy;
 
 /// A change to one property, as the panel offers them.
 #[derive(Debug, Clone, PartialEq)]
@@ -391,7 +391,7 @@ mod tests {
 
     use crate::scene::{FillPattern, LineStyle};
     use crate::{Edges, Editor, Property, Sections, Sloppiness, StrokeWidth, Tool};
-    use pkm_base::json::Value;
+    use penta_base::json::Value;
 
     use crate::test_support as common;
     use common::{editor_with, replay, saved_elements, tap};

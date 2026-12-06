@@ -1,10 +1,10 @@
 # Deploying the web app
 
-A push to `main` that touches the web app builds `ghcr.io/tim-hilt/pkm`
+A push to `main` that touches the web app builds `ghcr.io/tim-hilt/penta`
 (`linux/arm64`, tags `latest` and `sha-<commit>`) in
 `.github/workflows/web-image.yml`. On the Pi,
 [Watchtower](https://watchtower.nickfedor.com) polls ghcr every 5 minutes,
-replaces the `pkm` container with the new image, removes the old one and
+replaces the `penta` container with the new image, removes the old one and
 reports to ntfy.
 
 ## The fetch endpoint
@@ -21,9 +21,9 @@ The services in `~/homelab/compose.yaml`:
 
 ```yaml
 services:
-  pkm:
-    image: ghcr.io/tim-hilt/pkm:latest
-    container_name: pkm
+  penta:
+    image: ghcr.io/tim-hilt/penta:latest
+    container_name: penta
     restart: unless-stopped
     labels:
       - com.centurylinklabs.watchtower.enable=true
@@ -43,7 +43,7 @@ services:
       - com.centurylinklabs.watchtower.enable=true
 ```
 
-- **Roll out now**: `docker compose pull pkm && docker compose up -d pkm`.
+- **Roll out now**: `docker compose pull penta && docker compose up -d penta`.
 - **Roll back**: pin `image:` to a `sha-<commit>` tag and run the same
   command; Watchtower leaves it, as that tag never changes.
 - **Logs**: `docker compose logs -f watchtower`.

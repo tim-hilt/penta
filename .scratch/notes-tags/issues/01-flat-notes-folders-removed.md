@@ -7,7 +7,7 @@ Spec: .scratch/notes-tags/spec.md
 
 **Blocked by:** None (can start immediately)
 
-**What to build:** Notes have no Folders on any client. Each Note is `Notes/<id>.md` with its Images beside it, and every Note shows in one flat list, newest-changed first, on Apple and the web. Folders, Move and Delete a Folder disappear from the Notes store, the UniFFI and `pkm-web` bindings, the Apple app (sidebar and Folder rows included) and the web app. Notes in a subdirectory of `Notes/` are ignored and never deleted. Creating a Note no longer takes a Folder. Search and Images work as before. Image reference counting covers all Notes.
+**What to build:** Notes have no Folders on any client. Each Note is `Notes/<id>.md` with its Images beside it, and every Note shows in one flat list, newest-changed first, on Apple and the web. Folders, Move and Delete a Folder disappear from the Notes store, the UniFFI and `penta-web` bindings, the Apple app (sidebar and Folder rows included) and the web app. Notes in a subdirectory of `Notes/` are ignored and never deleted. Creating a Note no longer takes a Folder. Search and Images work as before. Image reference counting covers all Notes.
 
 - [x] Store tests: create and list flat, a Note in a subdirectory ignored, Images beside a flat Note, an Image released once no Body shows it
 - [x] The Folder module, Folder operations and `FolderError` are gone from the store and both bindings

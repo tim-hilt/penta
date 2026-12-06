@@ -21,7 +21,7 @@ pub enum Context {
 
 /// One folder Sync keeps equal on this Device and in the cloud.
 pub struct Folder {
-    /// The `pkm/<name>` folder on the Cloud Provider. Folders may share one:
+    /// The `penta/<name>` folder on the Cloud Provider. Folders may share one:
     /// Books and their state.
     pub cloud: &'static str,
     /// Where the files sit, relative to the client's local root.

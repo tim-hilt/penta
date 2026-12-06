@@ -36,7 +36,7 @@ server=$!
 sleep 1
 
 # --- the harness: runs the script as httpd would.
-export PKM_FETCH_ALLOW=127.0.0.1 PKM_FETCH_MAX_BYTES=100000 PKM_FETCH_SECONDS=3
+export PENTA_FETCH_ALLOW=127.0.0.1 PENTA_FETCH_MAX_BYTES=100000 PENTA_FETCH_SECONDS=3
 fetch() { # Address
 	QUERY_STRING="url=$(printf %s "$1" | sed 's/:/%3A/g; s|/|%2F|g')" sh "$here/fetch" 2>/dev/null | tr -d '\r'
 }

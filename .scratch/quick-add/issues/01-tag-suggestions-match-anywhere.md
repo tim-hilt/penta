@@ -9,7 +9,7 @@ Spec: .scratch/quick-add/spec.md
 
 **Status:** done
 
-- [x] `pkm-base`'s Tags offers a lookup taking a query and Tags to leave out, returning prefix matches then matches anywhere, and whether to offer Create (tested: ordering, leaving out, Create rules, empty query)
+- [x] `penta-base`'s Tags offers a lookup taking a query and Tags to leave out, returning prefix matches then matches anywhere, and whether to offer Create (tested: ordering, leaving out, Create rules, empty query)
 - [x] The Tasks store and both bindings expose it in place of the prefix lookup, reading only the Tags file
 - [x] The Apple edit sheet's Tag field shows the new order and the Create row; picking Create adds the Tag
 - [x] The web edit dialog's Tag field does the same

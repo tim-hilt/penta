@@ -10,9 +10,9 @@ use crate::history::Step;
 use crate::properties::{self, takes_edges};
 use crate::scene::{ElementType, Scene};
 use crate::style::{Edges, Style, fill_name, line_name};
-use pkm_base::clock::now_ms;
-use pkm_base::json::{Object, Value};
-use pkm_base::random::Entropy;
+use penta_base::clock::now_ms;
+use penta_base::json::{Object, Value};
+use penta_base::random::Entropy;
 
 /// Excalidraw's `ROUNDNESS`: rounded corners of rectangles take a fixed
 /// radius (the Element's size permitting), those of the other shapes a
@@ -240,7 +240,7 @@ mod tests {
     //! and geometry out. Coordinates in the comments are worked out by hand.
 
     use crate::{Editor, Modifiers, PointerEvent, PointerKind, PointerPhase, Tool};
-    use pkm_base::json::{Value, parse};
+    use penta_base::json::{Value, parse};
 
     use PointerKind::{Finger, Mouse, Pencil};
     use PointerPhase::{Cancel, Down, Move, Up};

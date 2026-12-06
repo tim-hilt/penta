@@ -12,5 +12,5 @@ Spec: ../spec.md
 - [x] Create, edit, Done, Cancel (reverts), Duplicate and Delete work
 - [x] Names are trimmed, non-empty, and get a ' 2' suffix on a clash with a provided or custom name
 - [x] No contrast ratio is shown
-- [x] Deleting the applied Theme falls back to Excalidraw silently
+- [x] Deleting the applied Theme falls back to Penta silently
 - [x] Custom Themes survive a reload

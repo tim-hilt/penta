@@ -11,7 +11,7 @@ import { MemoryWebDav } from "./MemoryWebDav";
 const generated = new URL("../../generated/", import.meta.url);
 let core: Core;
 beforeAll(async () => {
-  core = await loadCore(readFileSync(new URL("pkm_web_bg.wasm", generated)));
+  core = await loadCore(readFileSync(new URL("penta_web_bg.wasm", generated)));
 });
 
 const url = "https://dav.example/dav";
@@ -90,7 +90,7 @@ describe("the Notes folder", () => {
     await createNote(browser, "Plan", "one\n");
     await settle();
 
-    expect([...server.contents("pkm/Notes").keys()]).toEqual([
+    expect([...server.contents("penta/Notes").keys()]).toEqual([
       expect.stringMatching(/^[a-z0-9]{12}\.md$/),
     ]);
 

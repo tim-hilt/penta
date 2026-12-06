@@ -5,7 +5,7 @@ import { formatKey, titleSpans } from "./TitleText";
 
 beforeAll(async () => {
   const generated = new URL("../../generated/", import.meta.url);
-  await loadCore(readFileSync(new URL("pkm_web_bg.wasm", generated)));
+  await loadCore(readFileSync(new URL("penta_web_bg.wasm", generated)));
 });
 
 describe("titleSpans", () => {

@@ -6,14 +6,14 @@
 //! share: the enum-mirroring macro, the text measurer port, Item IDs and the
 //! start hook.
 
-use pkm_base::item_id::ItemId;
-use pkm_base::random::Entropy;
+use penta_base::item_id::ItemId;
+use penta_base::random::Entropy;
 use wasm_bindgen::prelude::*;
 
 #[wasm_bindgen]
 extern "C" {
     /// A JS object that measures text for the core: the client's font
-    /// machinery. See [`pkm_drawing::TextMeasurer`].
+    /// machinery. See [`penta_drawing::TextMeasurer`].
     pub type TextMeasurer;
 
     /// The advance width in Scene units of `text`, a single line, at `font_size`.
@@ -29,7 +29,7 @@ extern "C" {
 /// ask for, and anything that makes random ids needs it.
 #[wasm_bindgen(start)]
 fn start() {
-    pkm_drawing::set_clock(date_now);
+    penta_drawing::set_clock(date_now);
 }
 
 /// Lets the core call a client's measurer.
@@ -40,7 +40,7 @@ struct Measurer(TextMeasurer);
 unsafe impl Send for Measurer {}
 unsafe impl Sync for Measurer {}
 
-impl pkm_drawing::TextMeasurer for Measurer {
+impl penta_drawing::TextMeasurer for Measurer {
     fn line_width(&self, text: &str, font_size: f64) -> f64 {
         self.0.line_width(text, font_size)
     }
@@ -51,7 +51,7 @@ impl pkm_drawing::TextMeasurer for Measurer {
 /// UniFFI's remote enums do for the bindings.
 macro_rules! mirror_enum {
     ($(#[$meta:meta])* $name:ident { $($variant:ident),* $(,)? }) => {
-        mirror_enum!($(#[$meta])* $name in pkm_drawing::$name { $($variant),* });
+        mirror_enum!($(#[$meta])* $name in penta_drawing::$name { $($variant),* });
     };
     ($(#[$meta:meta])* $name:ident in $core:path { $($variant:ident),* $(,)? }) => {
         $(#[$meta])*
@@ -84,7 +84,7 @@ pub fn new_item_id() -> String {
 /// and the new Item ID where it has none or the same as an older Item.
 #[wasm_bindgen(js_name = claimItemIds)]
 pub fn claim_item_ids(oldest_first: Vec<String>) -> Vec<String> {
-    pkm_base::item_id::claim(&oldest_first)
+    penta_base::item_id::claim(&oldest_first)
         .into_iter()
         .map(|id| id.map(|id| id.to_string()).unwrap_or_default())
         .collect()

@@ -13,8 +13,8 @@ on:
       - Cargo.lock
       - crates/**
       - scripts/build-web-wasm.sh
-      - apple/pkm/Resources/sample.excalidraw
-      - apple/pkm/Resources/Fonts/Excalifont-Regular.ttf
+      - apple/penta/Resources/sample.excalidraw
+      - apple/penta/Resources/Fonts/Excalifont-Regular.ttf
       - web/**
   workflow_dispatch:
 
@@ -42,7 +42,7 @@ jobs:
       - id: meta
         uses: docker/metadata-action@v6
         with:
-          images: ghcr.io/${{ github.repository }}
+          images: ghcr.io/${{ github.repository_owner }}/penta
           tags: |
             type=raw,value=latest
             type=sha

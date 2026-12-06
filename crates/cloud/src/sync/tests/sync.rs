@@ -12,10 +12,10 @@ use crate::{
     DirStorage, Drawings, Filters, Merge, Notes as NoteFiles, Progress, Storage, SyncState,
     TagsFile, Tasks, Themes, sync_context_folders, sync_step,
 };
-use pkm_base::highlight_colors::Preferences;
-use pkm_base::json;
-use pkm_base::markup::Rgb;
-use pkm_books::library::Library;
+use penta_base::highlight_colors::Preferences;
+use penta_base::json;
+use penta_base::markup::Rgb;
+use penta_books::library::Library;
 
 struct Scratch(PathBuf);
 
@@ -23,7 +23,7 @@ impl Scratch {
     fn new(prefix: &str) -> Self {
         static NEXT: AtomicU32 = AtomicU32::new(0);
         let dir = std::env::temp_dir().join(format!(
-            "pkm-sync-{prefix}-{}-{}",
+            "penta-sync-{prefix}-{}-{}",
             std::process::id(),
             NEXT.fetch_add(1, Relaxed)
         ));
@@ -273,8 +273,8 @@ impl Device {
     }
 
     /// The Bookmarks on this Device.
-    fn bookmark_store(&self) -> pkm_bookmarks::Bookmarks {
-        pkm_bookmarks::Bookmarks::open(&self.bookmarks.0).unwrap()
+    fn bookmark_store(&self) -> penta_bookmarks::Bookmarks {
+        penta_bookmarks::Bookmarks::open(&self.bookmarks.0).unwrap()
     }
 
     /// One Sync step over the Bookmarks' state files alone, as when the step's
@@ -1874,8 +1874,8 @@ r#"{{"id":"{id}","file_name":"{name}","sha256":"{sha256}","imported":1,"markup":
     .into_bytes()
 }
 
-fn json(bytes: &[u8]) -> pkm_base::json::Value {
-    pkm_base::json::parse(std::str::from_utf8(bytes).unwrap()).unwrap()
+fn json(bytes: &[u8]) -> penta_base::json::Value {
+    penta_base::json::parse(std::str::from_utf8(bytes).unwrap()).unwrap()
 }
 
 fn highlight_json(id: &str, color: u64, comment: Option<&str>) -> String {
@@ -2264,7 +2264,7 @@ fn an_unparseable_state_file_is_left_alone() {
 }
 
 fn sha(bytes: &[u8]) -> String {
-    let mut hasher = pkm_base::sha256::Sha256::new();
+    let mut hasher = penta_base::sha256::Sha256::new();
     hasher.update(bytes);
     hasher.finalize_hex()
 }
@@ -2666,8 +2666,8 @@ impl NotingDevice {
     }
 
     /// The store, opened fresh as at a launch.
-    fn store(&self) -> pkm_notes::Notes {
-        pkm_notes::Notes::open(self.root.0.join("Notes")).unwrap()
+    fn store(&self) -> penta_notes::Notes {
+        penta_notes::Notes::open(self.root.0.join("Notes")).unwrap()
     }
 
     /// One Sync step of the Tags and of the Note files, each with its cloud.
@@ -2706,8 +2706,8 @@ impl NotingDevice {
 
     /// The names in the Tags file, as Manage Tags lists them.
     fn known_tags(&self) -> Vec<String> {
-        let files = Arc::new(pkm_base::files::DiskFiles);
-        let tags = pkm_base::tag_store::TagStore::beside(files, &self.root.0.join("Notes"));
+        let files = Arc::new(penta_base::files::DiskFiles);
+        let tags = penta_base::tag_store::TagStore::beside(files, &self.root.0.join("Notes"));
         tags.read().names().map(str::to_owned).collect()
     }
 }
@@ -2757,8 +2757,8 @@ impl TaggingDevice {
     }
 
     /// The store, opened fresh as at a launch.
-    fn store(&self) -> pkm_tasks::Tasks {
-        pkm_tasks::Tasks::open(self.root.0.join("Tasks")).unwrap()
+    fn store(&self) -> penta_tasks::Tasks {
+        penta_tasks::Tasks::open(self.root.0.join("Tasks")).unwrap()
     }
 
     /// One Sync step of the Tags and of the Task files, each with its cloud.
@@ -2969,8 +2969,8 @@ fn filters_sync_and_merge_between_devices_and_a_delete_wins() {
 // ---- Bookmarks (ADR-0020, the Bookmarks merge hook) ----
 
 /// Saves `address` with an Article of `article` and a Cover.
-fn save_bookmark(device: &Device, address: &str, article: &str) -> pkm_bookmarks::Bookmark {
-    let page = pkm_bookmarks::Details {
+fn save_bookmark(device: &Device, address: &str, article: &str) -> penta_bookmarks::Bookmark {
+    let page = penta_bookmarks::Details {
         title: "Page".into(),
         cover: Some("https://i.test/c.png".into()),
         ..Default::default()
@@ -3044,10 +3044,10 @@ fn highlights_made_on_both_devices_are_both_kept() {
     let saved = save_bookmark(&phone, "https://a.example/", "alpha beta");
     sync_bookmarks_both(&cloud, &phone, &tablet);
     let article = phone.bookmark_store().read_article(&saved.id).unwrap();
-    let color = pkm_bookmarks::Rgb { r: 1, g: 2, b: 3 };
+    let color = penta_bookmarks::Rgb { r: 1, g: 2, b: 3 };
     let highlight = |device: &Device, word: &str| {
         let start = article.find(word).unwrap() as u64;
-        let anchor = pkm_bookmarks::Anchor {
+        let anchor = penta_bookmarks::Anchor {
             start,
             end: start + word.len() as u64,
         };
@@ -3073,8 +3073,8 @@ fn drop_article_wins_over_markup_made_on_another_device() {
     let (phone, tablet) = (Device::new(), Device::new());
     let saved = save_bookmark(&phone, "https://a.example/", "alpha");
     sync_bookmarks_both(&cloud, &phone, &tablet);
-    let color = pkm_bookmarks::Rgb { r: 1, g: 2, b: 3 };
-    let anchor = pkm_bookmarks::Anchor { start: 0, end: 1 };
+    let color = penta_bookmarks::Rgb { r: 1, g: 2, b: 3 };
+    let anchor = penta_bookmarks::Anchor { start: 0, end: 1 };
     let article = tablet.bookmark_store().read_article(&saved.id).unwrap();
     let quoted = &article[..1];
 

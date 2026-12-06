@@ -75,7 +75,7 @@ Smaller issues:
 
 13. As a user opening a Drawing or a Book, I want it to fill the whole window with no tabs or sidebar, as today, so that I can work without distraction.
 14. As a user, I want going back from a Drawing or a Book to return to its Context, so that I continue where I was.
-15. As a user, I want `pkm://` Links to select their Context's tab and open the Item, so that Links work as before.
+15. As a user, I want `penta://` Links to select their Context's tab and open the Item, so that Links work as before.
 16. As a user, I want the last Context remembered per Device, so that each Device opens where I left it.
 
 ### Settings

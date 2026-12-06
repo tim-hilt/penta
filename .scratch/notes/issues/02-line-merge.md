@@ -1,4 +1,4 @@
-# 02: Three-way line merge in `pkm-base`
+# 02: Three-way line merge in `penta-base`
 
 Spec: .scratch/notes/spec.md
 **ADRs:** ADR-0032

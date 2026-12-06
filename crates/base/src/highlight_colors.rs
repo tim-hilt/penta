@@ -400,7 +400,7 @@ mod tests {
         assert_eq!(prefs.highlight_colors().default_color, built_in("Yellow"));
     }
 
-    /// The bytes written before `pkm-base` replaced serde_json: keys sorted,
+    /// The bytes written before `penta-base` replaced serde_json: keys sorted,
     /// compact. Saved Libraries carry them.
     const SAVED: &str = r#"{"custom_colors":{"0000000000001-x":32896,"0000000000002-y":9849600},"default_color":"Green"}"#;
     const SAVED_DEFAULTS: &str = r#"{"custom_colors":{},"default_color":null}"#;

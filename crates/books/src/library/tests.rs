@@ -14,7 +14,7 @@ impl Scratch {
         use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
         static NEXT: AtomicU32 = AtomicU32::new(0);
         let dir = std::env::temp_dir().join(format!(
-            "pkm-books-test-{}-{}",
+            "penta-books-test-{}-{}",
             std::process::id(),
             NEXT.fetch_add(1, Relaxed)
         ));

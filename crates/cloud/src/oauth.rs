@@ -10,14 +10,14 @@ use std::io::{self, Read};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use pkm_base::json;
+use penta_base::json;
 use ureq::http::{Request, Response};
 use ureq::{Agent, Body, SendBody};
 
 use crate::percent::{decode, encode};
 use crate::storage::ConnectError;
-use pkm_base::base64;
-use pkm_base::sha256::sha256;
+use penta_base::base64;
+use penta_base::sha256::sha256;
 
 /// An access token is refreshed this long before it expires.
 const EXPIRY_MARGIN: Duration = Duration::from_secs(60);

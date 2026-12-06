@@ -1,12 +1,12 @@
 # The Notes Context: Notes written in Markdown, kept as files.
 [package]
-name = "pkm-notes"
+name = "penta-notes"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
 
 [dependencies]
 # Front matter, Item IDs, Markdown, the clock and the file seam.
-pkm-base = { path = "../base" }
+penta-base = { path = "../base" }
 # Search's matching.
-pkm-search = { path = "../search" }
+penta-search = { path = "../search" }

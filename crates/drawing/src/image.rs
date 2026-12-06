@@ -60,7 +60,7 @@ mod tests {
 
     use crate::{Editor, Geometry, Image, ImageStatus, Part, PartKind, Verb};
     use common::editor_with_element;
-    use pkm_base::json::parse;
+    use penta_base::json::parse;
 
     const PHOTO: &str = r#""id":"i","type":"image","x":100,"y":50,"width":200,"height":100,
     "fileId":"f1","status":"saved","scale":[1,1],"crop":null,"opacity":50"#;

@@ -5,7 +5,7 @@
 
 use crate::address::{domain, resolve};
 use crate::html::{attributes, clean, find_ignoring_case};
-use pkm_base::json::{self, Value};
+use penta_base::json::{self, Value};
 
 /// What a page says about itself. Empty where it says nothing, and for the
 /// Title and Site then what an Address alone tells: the Address and its domain.

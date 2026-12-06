@@ -66,7 +66,7 @@ Search with `rg` or `git grep`: they skip the gitignored `node_modules` folders,
 
 Run `make check` before committing.
 
-UI tests take ~25 s each. While iterating, run only the affected ones: `make test-ui ONLY=pkmUITests/TasksUITests/testX` (space-separated; `ONLY` works for `make test` and `make test-ios` too). Run the full `make test-ui` once at the end. A test that runs over a minute fails.
+UI tests take ~25 s each. While iterating, run only the affected ones: `make test-ui ONLY=pentaUITests/TasksUITests/testX` (space-separated; `ONLY` works for `make test` and `make test-ios` too). Run the full `make test-ui` once at the end. A test that runs over a minute fails.
 
 ## Seeing the app
 

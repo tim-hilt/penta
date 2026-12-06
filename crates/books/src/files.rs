@@ -76,7 +76,7 @@ mod tests {
 
     #[test]
     fn an_atomic_write_replaces_the_file_and_leaves_nothing_staged() {
-        let dir = std::env::temp_dir().join(format!("pkm-books-files-{}", unique_name()));
+        let dir = std::env::temp_dir().join(format!("penta-books-files-{}", unique_name()));
         let staging = dir.join("staging");
         fs::create_dir_all(&staging).unwrap();
         let path = dir.join("file");

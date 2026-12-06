@@ -1,5 +1,5 @@
 //! Merging what two Devices have kept of the same Bookmark: its `.md` file and
-//! its state file (Bookmarks ADR-0002). The Sync engine (`pkm-cloud`) asks for
+//! its state file (Bookmarks ADR-0002). The Sync engine (`penta-cloud`) asks for
 //! these bytes; the rules live here, beside the files they decide about.
 //!
 //! The file merges three-way against the file at the last Sync: a property
@@ -14,8 +14,8 @@
 //! never changes after it is kept.
 
 use crate::state::State;
-use pkm_base::front_matter::Document;
-use pkm_base::images::{is_image, is_image_file};
+use penta_base::front_matter::Document;
+use penta_base::images::{is_image, is_image_file};
 use std::cmp::Ordering;
 
 /// When a Bookmark's details last changed, UTC ISO 8601; absent in a file
@@ -147,7 +147,7 @@ mod tests {
         file.set_scalar("title", title);
         if !tags.is_empty() {
             let tags = tags.iter().map(|t| t.to_string()).collect();
-            file.set("tags", pkm_base::front_matter::Value::List(tags));
+            file.set("tags", penta_base::front_matter::Value::List(tags));
         }
         if let Some(updated) = updated {
             file.set_scalar(UPDATED, updated);

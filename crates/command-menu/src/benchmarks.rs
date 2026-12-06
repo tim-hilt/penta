@@ -29,7 +29,7 @@ impl Scratch {
             .duration_since(std::time::UNIX_EPOCH)
             .unwrap()
             .as_nanos();
-        Self(std::env::temp_dir().join(format!("pkm-command-menu-{nanos}")))
+        Self(std::env::temp_dir().join(format!("penta-command-menu-{nanos}")))
     }
 }
 
@@ -92,8 +92,8 @@ fn a_full_query_over_4500_items() {
     let notes = Notes::open(root.join(Notes::FOLDER)).unwrap();
     let bookmarks = Bookmarks::open(root.join(Bookmarks::FOLDER)).unwrap();
     let themes = [Theme {
-        id: "excalidraw".into(),
-        name: "excalidraw".into(),
+        id: "penta".into(),
+        name: "penta".into(),
     }];
     let menu = CommandMenu {
         tasks: &tasks,
@@ -105,7 +105,7 @@ fn a_full_query_over_4500_items() {
         clipboard: "",
         look: Look {
             themes: &themes,
-            theme: "excalidraw",
+            theme: "penta",
             appearance: Appearance::System,
         },
         recent: &[],

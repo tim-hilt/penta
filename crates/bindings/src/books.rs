@@ -1,21 +1,21 @@
 //! The Books surface of the UniFFI library (ADR-0007): the Library, the Reader's
 //! helpers (Book Search, Table of Contents, Jump) and Markup. The logic lives in
-//! `pkm-books`.
+//! `penta-books`.
 
-use pkm_base::highlight_colors::{HighlightColor, HighlightColors};
-use pkm_books::book_text::{self, Chunk, Found};
-use pkm_books::contents::{self, ContentsEntry, Entry, Position};
-use pkm_books::details::{Details, Format, Size};
-use pkm_books::epub;
-use pkm_books::jump;
-use pkm_books::library::{Book as CoreBook, DetailsPass};
-use pkm_books::library::{ImportError, ImportResult, PdfProblem};
-use pkm_books::listing::{Sort, SortKey};
-use pkm_books::markup::{
+use penta_base::highlight_colors::{HighlightColor, HighlightColors};
+use penta_books::book_text::{self, Chunk, Found};
+use penta_books::contents::{self, ContentsEntry, Entry, Position};
+use penta_books::details::{Details, Format, Size};
+use penta_books::epub;
+use penta_books::jump;
+use penta_books::library::{Book as CoreBook, DetailsPass};
+use penta_books::library::{ImportError, ImportResult, PdfProblem};
+use penta_books::listing::{Sort, SortKey};
+use penta_books::markup::{
     Anchor, EpubPosition, Highlight, Markup, PageComment, PageRects, Rect, Rgb,
 };
-use pkm_books::progress::{Place, ReadingProgress};
-use pkm_books::search::{Query, WordMatch};
+use penta_books::progress::{Place, ReadingProgress};
+use penta_books::search::{Query, WordMatch};
 use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -68,7 +68,7 @@ impl From<ImportError> for LibraryError {
 }
 
 // The core's types cross the FFI as remote types: declared here, defined (and
-// booked) once in `pkm-books`, which stays free of FFI concerns.
+// booked) once in `penta-books`, which stays free of FFI concerns.
 
 #[uniffi::remote(Enum)]
 pub enum Place {
@@ -197,7 +197,7 @@ pub struct Sort {
     pub reversed: bool,
 }
 
-/// A Book in the Library, see `pkm_books::library::Book`. Author and page count
+/// A Book in the Library, see `penta_books::library::Book`. Author and page count
 /// are none until they are read from its PDF; an EPUB's come with its Import,
 /// and its page count is always none.
 #[derive(uniffi::Record)]
@@ -245,7 +245,7 @@ pub enum WordMatch {
     FullWord,
 }
 
-/// What Book Search looks for, see `pkm_books::search::Query`.
+/// What Book Search looks for, see `penta_books::search::Query`.
 #[uniffi::remote(Record)]
 pub struct Query {
     pub text: String,
@@ -253,7 +253,7 @@ pub struct Query {
     pub word_match: WordMatch,
 }
 
-/// The text around a match, see `pkm_books::search::Excerpt`.
+/// The text around a match, see `penta_books::search::Excerpt`.
 #[derive(uniffi::Record)]
 pub struct SearchExcerpt {
     pub text: String,
@@ -262,7 +262,7 @@ pub struct SearchExcerpt {
     pub matched_end: u64,
 }
 
-/// A chunk of a Book's text, see `pkm_books::book_text::Chunk`.
+/// A chunk of a Book's text, see `penta_books::book_text::Chunk`.
 #[derive(uniffi::Record)]
 pub struct TextChunk {
     pub index: u32,
@@ -283,7 +283,7 @@ impl From<Chunk> for TextChunk {
 }
 
 /// A match of a Book Search over a whole Book's text, see
-/// `pkm_books::book_text::Found`.
+/// `penta_books::book_text::Found`.
 #[derive(uniffi::Record)]
 pub struct FoundMatch {
     /// The match's number, from 0 in reading order.
@@ -322,7 +322,7 @@ impl From<Found> for FoundMatch {
 }
 
 /// What a client's PDF engine reads out of an open PDF's pages (ADR-0003) for
-/// the Book Search, see `pkm_books::book_text::PdfPages`. Implemented
+/// the Book Search, see `penta_books::book_text::PdfPages`. Implemented
 /// by the client and called from the thread that searches, not the main one.
 #[uniffi::export(with_foreign)]
 pub trait PdfPages: Send + Sync {
@@ -355,7 +355,7 @@ impl book_text::PdfPages for Pages {
 }
 
 /// A Book's text as the Book Search searches it, see
-/// `pkm_books::book_text::BookText`.
+/// `penta_books::book_text::BookText`.
 #[derive(uniffi::Object)]
 pub struct BookText(Arc<book_text::BookText>);
 
@@ -413,7 +413,7 @@ impl BookText {
 }
 
 /// One Book Search over a `BookText`, see
-/// `pkm_books::book_text::Search`. The client asks it for the next chunk's
+/// `penta_books::book_text::Search`. The client asks it for the next chunk's
 /// matches until there are none; stopping earlier cancels the search.
 #[derive(uniffi::Object)]
 pub struct SearchSession(book_text::Search);
@@ -433,14 +433,14 @@ impl SearchSession {
     }
 }
 
-/// A file of an EPUB, see `pkm_books::epub::Resource`.
+/// A file of an EPUB, see `penta_books::epub::Resource`.
 #[derive(uniffi::Record)]
 pub struct EpubResource {
     pub bytes: Vec<u8>,
     pub media_type: String,
 }
 
-/// An EPUB opened for reading, see `pkm_books::epub::Epub`. Clients keep it
+/// An EPUB opened for reading, see `penta_books::epub::Epub`. Clients keep it
 /// open while the Reader shows the book, instead of opening it per file.
 #[derive(uniffi::Object)]
 pub struct EpubBook(Arc<epub::Epub>);
@@ -501,7 +501,7 @@ impl EpubBook {
     }
 }
 
-/// A Table of Contents, see `pkm_books::contents::TableOfContents`. Its entries
+/// A Table of Contents, see `penta_books::contents::TableOfContents`. Its entries
 /// come from an EPUB (`EpubBook.table_of_contents`) or, for a PDF, from its outline.
 #[derive(uniffi::Object)]
 pub struct TableOfContents(Arc<contents::TableOfContents>);
@@ -536,7 +536,7 @@ impl TableOfContents {
 }
 
 /// Where Back returns to and where a Book Search session started, for one
-/// book view, see `pkm_books::jump::JumpHistory`. Behind a lock, so each
+/// book view, see `penta_books::jump::JumpHistory`. Behind a lock, so each
 /// call is cheap enough for every scroll, and the observer is told about Back
 /// place changes outside it.
 #[derive(uniffi::Object)]
@@ -654,7 +654,7 @@ pub trait ImportProgress: Send + Sync {
     fn report(&self, copied: u64, total: u64);
 }
 
-/// Why a `PdfReader` refuses a PDF, see `pkm_books::library::PdfProblem`.
+/// Why a `PdfReader` refuses a PDF, see `penta_books::library::PdfProblem`.
 #[uniffi::remote(Error)]
 pub enum PdfProblem {
     Unreadable,
@@ -689,7 +689,7 @@ pub trait GalleryObserver: Send + Sync {
 /// Adapts the client's reader to the core's.
 struct Reader(Arc<dyn PdfReader>);
 
-impl pkm_books::library::PdfReader for Reader {
+impl penta_books::library::PdfReader for Reader {
     fn read(&self, path: &Path) -> Result<Details, PdfProblem> {
         let pdf = self.0.read(path.to_string_lossy().into_owned())?;
         Ok(Details {
@@ -703,16 +703,16 @@ impl pkm_books::library::PdfReader for Reader {
 /// Adapts the client's observer to the core's.
 struct Gallery(Arc<dyn GalleryObserver>);
 
-impl pkm_books::library::GalleryObserver for Gallery {
+impl penta_books::library::GalleryObserver for Gallery {
     fn gallery_changed(&self) {
         self.0.gallery_changed()
     }
 }
 
-/// The Library folder, see `pkm_books::library::Library`.
+/// The Library folder, see `penta_books::library::Library`.
 #[derive(uniffi::Object)]
 pub struct Library {
-    core: Arc<pkm_books::library::Library>,
+    core: Arc<penta_books::library::Library>,
     /// The pass that reads missing details on a background thread, see
     /// `read_missing_details`.
     details_pass: Mutex<Option<DetailsPass>>,
@@ -723,13 +723,13 @@ impl Library {
     #[uniffi::constructor]
     pub fn open(root: String) -> Result<Arc<Self>, LibraryError> {
         Ok(Arc::new(Self {
-            core: Arc::new(pkm_books::library::Library::open(root)?),
+            core: Arc::new(penta_books::library::Library::open(root)?),
             details_pass: Mutex::new(None),
         }))
     }
 
     /// Imports the File at `source`, reading a PDF with `reader`, see
-    /// `pkm_books::library::Library::import`.
+    /// `penta_books::library::Library::import`.
     pub fn import(
         &self,
         source: String,
@@ -783,7 +783,7 @@ impl Library {
 
     /// Stores `progress` as the Reading Progress of Book `id`, and says
     /// whether that changes what the Gallery for `sort` shows, see
-    /// `pkm_books::library::Library::save_progress`.
+    /// `penta_books::library::Library::save_progress`.
     pub fn save_progress(
         &self,
         id: String,
@@ -1008,7 +1008,7 @@ mod tests {
     #[test]
     fn the_library_lists_its_books_by_id_in_order() {
         let dir =
-            std::env::temp_dir().join(format!("pkm-books-ffi-listing-{}", std::process::id()));
+            std::env::temp_dir().join(format!("penta-books-ffi-listing-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let library = Library::open(dir.join("library").display().to_string()).unwrap();
         let mut ids = vec![];
@@ -1090,7 +1090,8 @@ mod tests {
 
     #[test]
     fn import_refuses_a_file_that_is_neither_a_pdf_nor_an_epub() {
-        let dir = std::env::temp_dir().join(format!("pkm-books-ffi-format-{}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("penta-books-ffi-format-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let source = dir.join("notes.txt");
         std::fs::write(&source, b"hello").unwrap();
@@ -1106,7 +1107,7 @@ mod tests {
     #[test]
     fn a_pdf_the_reader_refuses_is_refused_with_its_reason() {
         let dir =
-            std::env::temp_dir().join(format!("pkm-books-ffi-refused-{}", std::process::id()));
+            std::env::temp_dir().join(format!("penta-books-ffi-refused-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let source = dir.join("locked.pdf");
         std::fs::write(&source, b"%PDF-1.7 locked").unwrap();

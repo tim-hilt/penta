@@ -1,13 +1,13 @@
 //! Cloud Backing and Sync (ADR-0012) of the UniFFI library: sign-in, Connect,
-//! the Sync loop and its observer. The logic lives in `pkm-cloud`.
+//! the Sync loop and its observer. The logic lives in `penta-cloud`.
 
 use std::convert::Infallible;
 use std::fmt;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
-use pkm_cloud::folders;
-use pkm_cloud::{
+use penta_cloud::folders;
+use penta_cloud::{
     ConnectError, DirStorage, GoogleDriveStorage, Observer, OneDriveStorage, Progress, Status,
     Storage, SyncFolder, SyncLoop, SyncState, Timing, WebDavStorage,
 };
@@ -27,7 +27,7 @@ pub enum ConnectError {
 }
 
 /// Connects to the WebDAV server at `url` as `username` with `password`, which
-/// checks the server and creates the `pkm` folder under `url`, and the
+/// checks the server and creates the `penta` folder under `url`, and the
 /// folders of Drawings, Books, Bookmarks, Tasks, Notes, Tags, Colors, Filters and Themes in it, if they are missing. Blocks while it talks to the
 /// server, so call it off the main thread. Keeps nothing: the client keeps the credentials.
 #[uniffi::export]
@@ -39,12 +39,12 @@ pub fn connect_webdav(url: String, username: String, password: String) -> Result
 }
 
 /// Connects to iCloud Drive through `granted_directory`, the folder the user
-/// picked: it must be iCloud Drive's root. Creates `pkm` in it if
+/// picked: it must be iCloud Drive's root. Creates `penta` in it if
 /// missing and returns its path, which `CloudSync::start_icloud_drive` Syncs
 /// with. The client must have access to the folder while this and Sync run.
 #[uniffi::export]
 pub fn connect_icloud_drive(granted_directory: String) -> Result<String, ConnectError> {
-    pkm_cloud::icloud::connect(granted_directory.as_ref())
+    penta_cloud::icloud::connect(granted_directory.as_ref())
         .map(|folder| folder.to_string_lossy().into_owned())
 }
 
@@ -54,7 +54,7 @@ pub fn connect_icloud_drive(granted_directory: String) -> Result<String, Connect
 /// and do nothing else.
 #[derive(uniffi::Object)]
 pub struct GoogleDriveSignIn {
-    sign_in: Mutex<Option<pkm_cloud::gdrive::SignIn>>,
+    sign_in: Mutex<Option<penta_cloud::gdrive::SignIn>>,
     url: String,
     callback_scheme: String,
 }
@@ -73,7 +73,7 @@ impl GoogleDriveSignIn {
     /// Starts signing in with the app's Google OAuth client `client_id`.
     #[uniffi::constructor]
     pub fn start(client_id: String) -> Result<Arc<Self>, ConnectError> {
-        let sign_in = pkm_cloud::gdrive::SignIn::start(&client_id)?;
+        let sign_in = penta_cloud::gdrive::SignIn::start(&client_id)?;
         Ok(Arc::new(Self {
             url: sign_in.url().to_owned(),
             callback_scheme: sign_in.callback_scheme(),
@@ -92,7 +92,7 @@ impl GoogleDriveSignIn {
     }
 
     /// Finishes with the `redirect` URL the page ended at: creates
-    /// `My Drive/pkm` if missing. Refused consent is
+    /// `My Drive/penta` if missing. Refused consent is
     /// `AccessDenied`. Blocks while it talks to Google, so call it off the
     /// main thread. Keeps nothing: the client keeps the refresh token.
     pub fn finish(&self, redirect: String) -> Result<GoogleDriveAccount, ConnectError> {
@@ -116,7 +116,7 @@ impl GoogleDriveSignIn {
 /// and do nothing else.
 #[derive(uniffi::Object)]
 pub struct OneDriveSignIn {
-    sign_in: Mutex<Option<pkm_cloud::onedrive::SignIn>>,
+    sign_in: Mutex<Option<penta_cloud::onedrive::SignIn>>,
     url: String,
     callback_scheme: String,
 }
@@ -135,7 +135,7 @@ impl OneDriveSignIn {
     /// Starts signing in with the app's Microsoft OAuth client `client_id`.
     #[uniffi::constructor]
     pub fn start(client_id: String) -> Result<Arc<Self>, ConnectError> {
-        let sign_in = pkm_cloud::onedrive::SignIn::start(&client_id)?;
+        let sign_in = penta_cloud::onedrive::SignIn::start(&client_id)?;
         Ok(Arc::new(Self {
             url: sign_in.url().to_owned(),
             callback_scheme: sign_in.callback_scheme(),
@@ -154,7 +154,7 @@ impl OneDriveSignIn {
     }
 
     /// Finishes with the `redirect` URL the page ended at: creates
-    /// `Apps/pkm`. Refused consent is
+    /// `Apps/penta`. Refused consent is
     /// `AccessDenied`, a work or school account `UnsupportedAccount`. Blocks while it talks to Microsoft, so call it off the
     /// main thread. Keeps nothing: the client keeps the refresh token.
     pub fn finish(&self, redirect: String) -> Result<OneDriveAccount, ConnectError> {
@@ -368,7 +368,7 @@ impl CloudSync {
         Self::start_contexts(directories, storages, observer)
     }
 
-    /// Starts Syncing like `start_webdav`, with the `pkm` folder
+    /// Starts Syncing like `start_webdav`, with the `penta` folder
     /// that `connect_icloud_drive` returned. The client must have access to it
     /// (security scope) as long as this object lives.
     #[uniffi::constructor]
@@ -383,7 +383,7 @@ impl CloudSync {
         Self::start_contexts(directories, storages, observer)
     }
 
-    /// Starts Syncing like `start_webdav`, with `My Drive/pkm` of
+    /// Starts Syncing like `start_webdav`, with `My Drive/penta` of
     /// the Google account that `GoogleDriveSignIn::finish` returned the
     /// `refresh_token` of.
     #[uniffi::constructor]
@@ -405,7 +405,7 @@ impl CloudSync {
         Self::start_contexts(directories, storages, observer)
     }
 
-    /// Starts Syncing like `start_webdav`, with `Apps/pkm` of the
+    /// Starts Syncing like `start_webdav`, with `Apps/penta` of the
     /// OneDrive account that `OneDriveSignIn::finish` returned the
     /// `refresh_token` of.
     #[uniffi::constructor]

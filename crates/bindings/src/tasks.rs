@@ -1,10 +1,10 @@
 //! The Tasks surface of the UniFFI library (ADR-0007): the Tasks store. The
-//! logic lives in `pkm-tasks`.
+//! logic lives in `penta-tasks`.
 
 use std::sync::{Arc, Mutex};
 
-use pkm_base::tags::{Entry as TagEntry, Suggestions as TagSuggestions, Tags};
-use pkm_tasks::{
+use penta_base::tags::{Entry as TagEntry, Suggestions as TagSuggestions, Tags};
+use penta_tasks::{
     Blocker, Direction, Error, Filter, FilterSort, FilterSortKey, QuickAdd, QuickShortcut, Row,
     ShortcutMeaning, TagQuery, Task, Tasks,
 };
@@ -93,7 +93,7 @@ pub enum FilterSortKey {
     Priority,
 }
 
-/// How a Filter orders its Tasks, see `pkm_tasks::FilterSort`.
+/// How a Filter orders its Tasks, see `penta_tasks::FilterSort`.
 #[uniffi::remote(Enum)]
 pub enum FilterSort {
     Manual,
@@ -119,7 +119,7 @@ pub fn sort_with_key(sort: FilterSort, key: FilterSortKey) -> FilterSort {
     sort.with_key(key)
 }
 
-/// A Filter: a Title and a Query, see `pkm_tasks::Filter`.
+/// A Filter: a Title and a Query, see `penta_tasks::Filter`.
 #[uniffi::remote(Record)]
 pub struct Filter {
     pub id: String,
@@ -170,7 +170,7 @@ pub struct TagSuggestions {
     pub create: bool,
 }
 
-/// The Tasks a Filter shows under one heading, see `pkm_tasks::Group`.
+/// The Tasks a Filter shows under one heading, see `penta_tasks::Group`.
 #[derive(uniffi::Record)]
 pub struct ListedGroup {
     /// The Tag the Group is headed by; none for the Tasks of no Group.
@@ -179,7 +179,7 @@ pub struct ListedGroup {
 }
 
 /// A Task as the lists show it, one row of a flat list, see
-/// `pkm_tasks::Task` (named apart from Swift's `Task`).
+/// `penta_tasks::Task` (named apart from Swift's `Task`).
 #[derive(uniffi::Record)]
 pub struct ListedTask {
     pub id: String,
@@ -256,7 +256,7 @@ pub struct TagQuery {
     pub leave_out: Vec<String>,
 }
 
-/// The text of a Title field with Shortcuts in it, see `pkm_tasks::QuickAdd`.
+/// The text of a Title field with Shortcuts in it, see `penta_tasks::QuickAdd`.
 /// One per field; the object is shared, so it locks.
 #[derive(uniffi::Object)]
 pub struct TaskQuickAdd(Mutex<QuickAdd>);
@@ -356,7 +356,7 @@ impl TaskQuickAdd {
     }
 }
 
-/// The Tasks in a folder, see `pkm_tasks::Tasks`.
+/// The Tasks in a folder, see `penta_tasks::Tasks`.
 #[derive(uniffi::Object)]
 pub struct TaskStore(pub(crate) Tasks);
 
@@ -384,7 +384,7 @@ impl TaskStore {
     }
 
     /// Keeps a PNG, JPEG, GIF or WebP beside the Tasks; its reference. See
-    /// `pkm_tasks::Tasks::add_image`.
+    /// `penta_tasks::Tasks::add_image`.
     pub fn add_image(&self, bytes: Vec<u8>) -> Result<String, TasksError> {
         Ok(self.0.add_image(&bytes)?)
     }
@@ -395,13 +395,13 @@ impl TaskStore {
     }
 
     /// Deletes those of the Images that no Description shows any more. See
-    /// `pkm_tasks::Tasks::release_images`.
+    /// `penta_tasks::Tasks::release_images`.
     pub fn release_images(&self, references: Vec<String>) -> Result<(), TasksError> {
         Ok(self.0.release_images(&references)?)
     }
 
     /// Moves a Subtask before its sibling `before`, or after its last sibling;
-    /// its Parent stays. See `pkm_tasks::Tasks::move_subtask`.
+    /// its Parent stays. See `penta_tasks::Tasks::move_subtask`.
     pub fn move_subtask(
         &self,
         id: String,
@@ -656,27 +656,27 @@ impl TaskStore {
 /// the Query syntax can hold.
 #[uniffi::export]
 pub fn typed_query(text: String) -> String {
-    pkm_tasks::typed_query(&text)
+    penta_tasks::typed_query(&text)
 }
 
 /// The Tag being typed at the end of a Query `text`, to suggest Tags for; none
 /// if it doesn't end in one.
 #[uniffi::export]
 pub fn unfinished_query_tag(text: String) -> Option<String> {
-    pkm_tasks::unfinished_tag(&text).map(str::to_owned)
+    penta_tasks::unfinished_tag(&text).map(str::to_owned)
 }
 
 /// `text` without the characters a Tag can never contain, to refuse them as
 /// they are typed.
 #[uniffi::export]
 pub fn strip_forbidden_tag_characters(text: String) -> String {
-    pkm_base::tag::strip_forbidden(&text)
+    penta_base::tag::strip_forbidden(&text)
 }
 
 /// Whether `tag` is a complete, valid Tag.
 #[uniffi::export]
 pub fn is_valid_tag(tag: String) -> bool {
-    pkm_base::tag::is_valid(&tag)
+    penta_base::tag::is_valid(&tag)
 }
 
 #[cfg(test)]
@@ -703,7 +703,7 @@ mod tests {
 
     #[test]
     fn listed_tasks_carry_their_tags_in_their_tag_colors() {
-        let dir = std::env::temp_dir().join(format!("pkm-bindings-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("penta-bindings-{}", std::process::id()));
         let path = |name: &str| dir.join(name).to_string_lossy().into_owned();
         let store = TaskStore::open(path("Tasks")).unwrap();
         let task = store.create("t".into(), 4, vec![]).unwrap();
@@ -727,7 +727,7 @@ mod tests {
 
     #[test]
     fn deleting_a_tag_removes_it_from_every_task_and_forgets_it() {
-        let dir = std::env::temp_dir().join(format!("pkm-bindings-del-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("penta-bindings-del-{}", std::process::id()));
         let path = |name: &str| dir.join(name).to_string_lossy().into_owned();
         let store = TaskStore::open(path("Tasks")).unwrap();
         let task = store.create("t".into(), 4, vec![]).unwrap();
@@ -748,7 +748,8 @@ mod tests {
 
     #[test]
     fn a_filter_lists_its_tasks_as_listed_tasks_and_a_query_is_checked() {
-        let dir = std::env::temp_dir().join(format!("pkm-bindings-filter-{}", std::process::id()));
+        let dir =
+            std::env::temp_dir().join(format!("penta-bindings-filter-{}", std::process::id()));
         let path = |name: &str| dir.join(name).to_string_lossy().into_owned();
         let store = TaskStore::open(path("Tasks")).unwrap();
         store.create("t".into(), 4, vec!["work".into()]).unwrap();

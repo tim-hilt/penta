@@ -69,7 +69,7 @@ def write_atomically(path, text):
         raise
 
 
-# --- Front matter, as `pkm_base::front_matter` -----------------------------
+# --- Front matter, as `penta_base::front_matter` -----------------------------
 
 
 class Doc:
@@ -160,7 +160,7 @@ def unquote(text):
 
 
 def is_valid_tag(tag):
-    """The rules of `pkm-base`: a-z, 0-9, `-`, `/`; no leading, trailing or double `/`."""
+    """The rules of `penta-base`: a-z, 0-9, `-`, `/`; no leading, trailing or double `/`."""
     return re.fullmatch(r"[a-z0-9/-]+", tag) is not None and not tag.startswith("/") and not tag.endswith("/") and "//" not in tag
 
 

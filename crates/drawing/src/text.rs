@@ -12,7 +12,7 @@ use crate::geometry::{Geometry, Hole, TextAlign, TextStyle};
 use crate::linear;
 use crate::scene::{Element, ElementType, Scene, VerticalAlign};
 use crate::wrap;
-use pkm_base::json::Value;
+use penta_base::json::Value;
 
 /// Measures text for the core; supplied by the client, which owns the font.
 ///
@@ -693,7 +693,7 @@ mod tests {
         use std::sync::Arc;
 
         use crate::{Editor, TextAlign, TextEditor};
-        use pkm_base::json::Value;
+        use penta_base::json::Value;
 
         use crate::test_support as common;
         use common::{FixedWidth, editor_with, saved_elements, tap};
@@ -1155,7 +1155,7 @@ mod tests {
         use std::sync::Arc;
 
         use crate::{Editor, FontSize, Property, TextAlign, TextEditor, Tool};
-        use pkm_base::json::Value;
+        use penta_base::json::Value;
 
         use crate::test_support as common;
         use common::{FixedWidth, editor_with, saved_elements, tap};

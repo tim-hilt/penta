@@ -1,5 +1,5 @@
 //! Merging what two Devices have kept of the same Note (ADR-0021, ADR-0032).
-//! The Sync engine (`pkm-cloud`) asks for these bytes; the rules live here,
+//! The Sync engine (`penta-cloud`) asks for these bytes; the rules live here,
 //! beside the file format they decide about.
 //!
 //! Three-way against the file at the last Sync. The Title (like any other
@@ -13,10 +13,10 @@
 //! Image files (`store::images`) are Items too, but are transferred and never
 //! merged: an Image's file never changes after it is added.
 
-use pkm_base::front_matter::{Document, Value};
-use pkm_base::images::{is_image, is_image_file};
-use pkm_base::line_merge::{self, Side};
-use pkm_base::set_merge;
+use penta_base::front_matter::{Document, Value};
+use penta_base::images::{is_image, is_image_file};
+use penta_base::line_merge::{self, Side};
+use penta_base::set_merge;
 use std::cmp::Ordering;
 
 const UPDATED: &str = "updated";

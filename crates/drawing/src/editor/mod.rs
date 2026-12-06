@@ -45,8 +45,8 @@ use crate::transform_handles::{Handle, TransformBox};
 use crate::viewport::Viewport;
 use crate::z_order::{self, ZOrder};
 use crate::{image, merge, shape};
-use pkm_base::json::Value;
-use pkm_base::random::Entropy;
+use penta_base::json::Value;
+use penta_base::random::Entropy;
 
 mod commands;
 mod cursor;
@@ -1197,14 +1197,14 @@ mod tests {
                  "f2":{"id":"f2","mimeType":"image/png","dataURL":"data:image/png;base64,AQ=="}}}"#;
 
     fn drawing_ids(bytes: &[u8]) -> (Vec<String>, Vec<String>) {
-        let parsed = pkm_base::json::parse_bytes(bytes).unwrap();
+        let parsed = penta_base::json::parse_bytes(bytes).unwrap();
         let ids = |key: &str| -> Vec<String> {
             match parsed.get(key).unwrap() {
-                pkm_base::json::Value::Array(a) => a
+                penta_base::json::Value::Array(a) => a
                     .iter()
                     .map(|e| e.get("id").unwrap().as_str().unwrap().to_owned())
                     .collect(),
-                pkm_base::json::Value::Object(o) => o.iter().map(|(k, _)| k.to_owned()).collect(),
+                penta_base::json::Value::Object(o) => o.iter().map(|(k, _)| k.to_owned()).collect(),
                 _ => panic!("neither"),
             }
         };

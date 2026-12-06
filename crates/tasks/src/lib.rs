@@ -3,15 +3,15 @@
 //!
 //! Owns every Tasks rule; clients only render and forward input. The crate is
 //! plain Rust with no FFI concerns; foreign-language clients go through
-//! `pkm-bindings`.
+//! `penta-bindings`.
 
 mod query;
 mod quick_add;
 mod store;
 pub mod sync;
 
-pub use pkm_base::files::{DiskFiles, Files, Listed, MemoryFiles, Stamp};
-pub use pkm_search::Snippet;
+pub use penta_base::files::{DiskFiles, Files, Listed, MemoryFiles, Stamp};
+pub use penta_search::Snippet;
 pub use query::{Query, QueryError, typed as typed_query, unfinished_tag};
 pub use quick_add::{QuickAdd, QuickShortcut, ShortcutMeaning, TagQuery};
 pub use store::{

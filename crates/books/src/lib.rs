@@ -7,7 +7,7 @@
 //! doesn't draw them (`docs/adr/0005-core-parses-epubs.md`).
 //!
 //! The crate is plain Rust with no FFI concerns; foreign-language clients go
-//! through `pkm-bindings`.
+//! through `penta-bindings`.
 
 pub(crate) mod book_cache;
 pub mod book_text;

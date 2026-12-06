@@ -2,14 +2,14 @@
 //! Items, and how two versions of one Item become one. The engine decides
 //! when to merge; the Context decides how.
 
-use pkm_base::highlight_colors::Preferences;
-use pkm_base::tags::Tags;
-use pkm_base::themes;
-use pkm_bookmarks::sync as bookmarks;
-use pkm_books::sync as books;
-use pkm_drawing::{are_same_drawing, is_drawing, merge_drawings};
-use pkm_notes::sync as notes;
-use pkm_tasks::sync::{self as tasks, filters};
+use penta_base::highlight_colors::Preferences;
+use penta_base::tags::Tags;
+use penta_base::themes;
+use penta_bookmarks::sync as bookmarks;
+use penta_books::sync as books;
+use penta_drawing::{are_same_drawing, is_drawing, merge_drawings};
+use penta_notes::sync as notes;
+use penta_tasks::sync::{self as tasks, filters};
 use std::io;
 use std::path::Path;
 
@@ -91,7 +91,7 @@ fn transfer(base: Option<&[u8]>, local: &[u8], remote: &[u8]) -> Option<Vec<u8>>
 pub struct Drawings;
 
 impl Drawings {
-    /// The Context's folder on the Device and in the cloud (`pkm/Drawings`).
+    /// The Context's folder on the Device and in the cloud (`penta/Drawings`).
     pub const FOLDER: &str = "Drawings";
 }
 
@@ -119,7 +119,7 @@ impl Merge for Drawings {
 pub struct Books;
 
 impl Books {
-    /// The Context's folder on the Device and in the cloud (`pkm/Books`).
+    /// The Context's folder on the Device and in the cloud (`penta/Books`).
     pub const FOLDER: &str = "Books";
 }
 
@@ -164,7 +164,7 @@ impl Merge for Books {
 }
 
 /// The Books' state files: `.state/<id>.json` in the Books folder, merged by
-/// the Books merge hook (`pkm_books::sync`).
+/// the Books merge hook (`penta_books::sync`).
 pub struct BookStates;
 
 impl Merge for BookStates {
@@ -199,8 +199,8 @@ impl Merge for BookStates {
 pub struct Bookmarks;
 
 impl Bookmarks {
-    /// The Context's folder on the Device and in the cloud (`pkm/Bookmarks`).
-    pub const FOLDER: &str = pkm_bookmarks::Bookmarks::FOLDER;
+    /// The Context's folder on the Device and in the cloud (`penta/Bookmarks`).
+    pub const FOLDER: &str = penta_bookmarks::Bookmarks::FOLDER;
 }
 
 impl Merge for Bookmarks {
@@ -229,12 +229,12 @@ impl Merge for Bookmarks {
     }
 
     fn settle(&self, dir: &Path, changed: &[String]) -> io::Result<Vec<String>> {
-        pkm_bookmarks::Bookmarks::open(dir)?.settle(changed)
+        penta_bookmarks::Bookmarks::open(dir)?.settle(changed)
     }
 }
 
 /// The Bookmarks' state files: `.state/<id>.json` in the Bookmarks folder,
-/// merged like the Books' (`pkm_bookmarks::sync`).
+/// merged like the Books' (`penta_bookmarks::sync`).
 pub struct BookmarkStates;
 
 impl Merge for BookmarkStates {
@@ -267,8 +267,8 @@ impl Merge for BookmarkStates {
 pub struct Tasks;
 
 impl Tasks {
-    /// The Context's folder on the Device and in the cloud (`pkm/Tasks`).
-    pub const FOLDER: &str = pkm_tasks::Tasks::FOLDER;
+    /// The Context's folder on the Device and in the cloud (`penta/Tasks`).
+    pub const FOLDER: &str = penta_tasks::Tasks::FOLDER;
 }
 
 impl Merge for Tasks {
@@ -303,8 +303,8 @@ impl Merge for Tasks {
 pub struct Notes;
 
 impl Notes {
-    /// The Context's folder on the Device and in the cloud (`pkm/Notes`).
-    pub const FOLDER: &str = pkm_notes::Notes::FOLDER;
+    /// The Context's folder on the Device and in the cloud (`penta/Notes`).
+    pub const FOLDER: &str = penta_notes::Notes::FOLDER;
 }
 
 impl Merge for Notes {
@@ -339,7 +339,7 @@ impl Merge for Notes {
 pub struct TagsFile;
 
 impl TagsFile {
-    /// The folder on the Device and in the cloud (`pkm/Tags`).
+    /// The folder on the Device and in the cloud (`penta/Tags`).
     pub const FOLDER: &str = "Tags";
 }
 
@@ -372,7 +372,7 @@ impl Merge for TagsFile {
 pub struct ColorsFile;
 
 impl ColorsFile {
-    /// The folder on the Device and in the cloud (`pkm/Colors`).
+    /// The folder on the Device and in the cloud (`penta/Colors`).
     pub const FOLDER: &str = "Colors";
 }
 
@@ -404,8 +404,8 @@ impl Merge for ColorsFile {
 pub struct Filters;
 
 impl Filters {
-    /// The folder on the Device and in the cloud (`pkm/Filters`).
-    pub const FOLDER: &str = pkm_tasks::Tasks::FILTERS_FOLDER;
+    /// The folder on the Device and in the cloud (`penta/Filters`).
+    pub const FOLDER: &str = penta_tasks::Tasks::FILTERS_FOLDER;
 }
 
 impl Merge for Filters {
@@ -436,7 +436,7 @@ impl Merge for Filters {
 pub struct Themes;
 
 impl Themes {
-    /// The folder on the Device and in the cloud (`pkm/Themes`).
+    /// The folder on the Device and in the cloud (`penta/Themes`).
     pub const FOLDER: &str = "Themes";
 }
 

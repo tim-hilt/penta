@@ -1,11 +1,11 @@
-# Platform-independent logic. Depends only on `pkm-base` (ADR-0009, ADR-0017);
+# Platform-independent logic. Depends only on `penta-base` (ADR-0009, ADR-0017);
 # FFI lives in the bindings crate.
 [package]
-name = "pkm-drawing"
+name = "penta-drawing"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
 
 # JSON, base64, the clock and the random generator.
 [dependencies]
-pkm-base = { path = "../base" }
+penta-base = { path = "../base" }

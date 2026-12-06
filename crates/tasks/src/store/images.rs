@@ -2,10 +2,10 @@
 //! a Description as `![](<id>.<ext>)`.
 
 use super::Tasks;
-use pkm_base::images::{extension, is_image_file};
-use pkm_base::item_id::ItemId;
-use pkm_base::markdown::image_targets;
-use pkm_base::random::Entropy;
+use penta_base::images::{extension, is_image_file};
+use penta_base::item_id::ItemId;
+use penta_base::markdown::image_targets;
+use penta_base::random::Entropy;
 use std::collections::HashSet;
 use std::io;
 use std::path::PathBuf;

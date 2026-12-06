@@ -7,13 +7,13 @@ Spec: .scratch/cloud-backing/spec.md
 
 **Status:** in-review
 
-**What to build:** The user picks iCloud Drive in Settings and taps "Connect". The first time, the system's folder picker asks them to grant iCloud Drive itself (no paid Apple Developer membership, so no app container); the grant is kept and the Drawings Sync with `iCloud Drive/ExcalidrawNative` through the directory storage. iCloud Drive's not-yet-downloaded files are fetched when needed.
+**What to build:** The user picks iCloud Drive in Settings and taps "Connect". The first time, the system's folder picker asks them to grant iCloud Drive itself (no paid Apple Developer membership, so no app container); the grant is kept and the Drawings Sync with `iCloud Drive/penta` through the directory storage. iCloud Drive's not-yet-downloaded files are fetched when needed.
 
 - [x] One "Connect" button; cancelling the picker does nothing
 - [x] Granting any folder other than the iCloud Drive root is refused with an explanation
 - [x] iCloud Drive off or not signed in: "Turn on iCloud Drive in Settings" (in the wrong-folder message; see Comments)
 - [x] The grant is kept across launches (security-scoped bookmark) on iOS, iPadOS and macOS
-- [x] `ExcalidrawNative` is created in iCloud Drive if missing; the Connected row shows the iCloud Drive icon and the folder
+- [x] `penta` is created in iCloud Drive if missing; the Connected row shows the iCloud Drive icon and the folder
 - [x] A `.name.icloud` placeholder is treated as absent while the client is asked to download it; a later poll finds the file (directory storage tests)
 - [x] A lost grant shows "Access lost" with Reconnect
 - [ ] iCloud Drive's full storage shows "iCloud Drive is full"

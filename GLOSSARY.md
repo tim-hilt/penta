@@ -1,4 +1,4 @@
-# pkm
+# penta
 
 A personal knowledge management app combining Tasks, Notes, Drawings, Bookmarks and Books, native on Apple devices (later Android and Linux), with a web app for everywhere else, storing everything locally.
 
@@ -113,7 +113,7 @@ The user's setting for Dark mode: System (follow the system's appearance, the de
 _Avoid_: Theme, colour scheme
 
 **Theme**:
-A named look of the app's chrome and of the text in Tasks, Notes and Articles: a background and a text colour for Light and for Dark mode, everything else derived from them. The default is Excalidraw; the provided Themes cannot be changed or removed, a **Custom Theme** is made, edited and removed by the user. The chosen Theme is kept per Device; Custom Themes are shared by Cloud Backing. Never changes a Drawing, an export or a Book's pages.
+A named look of the app's chrome and of the text in Tasks, Notes and Articles: a background and a text colour for Light and for Dark mode, everything else derived from them. The default is Penta; the provided Themes cannot be changed or removed, a **Custom Theme** is made, edited and removed by the user. The chosen Theme is kept per Device; Custom Themes are shared by Cloud Backing. Never changes a Drawing, an export or a Book's pages.
 _Avoid_: Skin, colour scheme, palette
 
 **Preview card**:

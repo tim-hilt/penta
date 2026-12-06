@@ -11,7 +11,7 @@ import { MemoryWebDav } from "./MemoryWebDav";
 const generated = new URL("../../generated/", import.meta.url);
 let core: Core;
 beforeAll(async () => {
-  core = await loadCore(readFileSync(new URL("pkm_web_bg.wasm", generated)));
+  core = await loadCore(readFileSync(new URL("penta_web_bg.wasm", generated)));
 });
 
 const url = "https://dav.example/dav";
@@ -88,7 +88,7 @@ describe("the Tasks folders", () => {
     await createTask(browser, "Buy milk");
     await settle();
 
-    expect([...server.contents("pkm/Tasks").keys()]).toEqual([
+    expect([...server.contents("penta/Tasks").keys()]).toEqual([
       expect.stringMatching(/^[a-z0-9]{12}\.md$/),
     ]);
 
@@ -130,7 +130,7 @@ describe("the Tasks folders", () => {
     browser.cloud.localChange();
     await settle();
 
-    expect([...server.contents("pkm/Tags").keys()]).toEqual(["tags.json"]);
+    expect([...server.contents("penta/Tags").keys()]).toEqual(["tags.json"]);
 
     await sync(tablet);
     const store = (await TaskFiles.open(tablet.storage)).store;
@@ -147,7 +147,7 @@ describe("the Tasks folders", () => {
     browser.cloud.localChange();
     await settle();
 
-    expect([...server.contents("pkm/Filters").keys()]).toEqual(["aaaaaaaaaaaa.md"]);
+    expect([...server.contents("penta/Filters").keys()]).toEqual(["aaaaaaaaaaaa.md"]);
 
     await sync(tablet);
     expect(text(await tablet.storage.read("Filters/aaaaaaaaaaaa.md"))).toBe(filter);

@@ -2,7 +2,7 @@ import { userEvent } from "vitest/browser";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { loadCore } from "../core/Core";
 import { isApplePlatform } from "../drawings/input/KeyboardShortcuts";
-import wasmUrl from "../../generated/pkm_web_bg.wasm?url";
+import wasmUrl from "../../generated/penta_web_bg.wasm?url";
 import { DescriptionField } from "./DescriptionField";
 import { DescriptionImages, type ImageFiles } from "./DescriptionImages";
 import { caretOffset, placeCaret, selectRange } from "./TextCaret";

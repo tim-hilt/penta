@@ -101,10 +101,10 @@ A **Filter** is a Title plus a **Query** over Tags, such as `@work & !@in-review
   - `parse(text)` returns a Query or an error with its position and a short message.
   - A Query can say whether a set of Tags `matches`.
   - It lists the Tags it names, so the UI can mark unknown ones.
-  - Grammar: `or := and ('|' and)*`, `and := not ('&' not)*`, `not := '!' not | atom`, `atom := '@' tag | '(' or ')'`. Whitespace between tokens is ignored. Tags follow the rules in `pkm-base`.
+  - Grammar: `or := and ('|' and)*`, `and := not ('&' not)*`, `not := '!' not | atom`, `atom := '@' tag | '(' or ')'`. Whitespace between tokens is ignored. Tags follow the rules in `penta-base`.
   - A Query's text is stored as the user typed it and parsed on read.
   - The atom rule is the only place new terms would go later (such as Priority `p1`…`p4`, which reuses the Quick Add spelling), so saved Queries stay valid.
-- **Filter file** (ADR-0024): `Filters/<id>.md`, using `pkm-base` front matter.
+- **Filter file** (ADR-0024): `Filters/<id>.md`, using `penta-base` front matter.
   - `id` is a random ID made like an Item ID.
   - Other fields: `title`, `query`, `favorite` (`true`/`false`), `position` (a fractional key in the Filters list), `updated`, and `places`, a block list of `<task-id> <position>`.
   - An unreadable Query keeps its file. It is shown as an error in the Filters list and matches nothing until it is edited.
@@ -144,7 +144,7 @@ A **Filter** is a Title plus a **Query** over Tags, such as `@work & !@in-review
   - Task leaving and rejoining a Filter, match counts
   - Filter order, Favorites, Delete leaving Tasks untouched
   - Deleted Tag kept in a Query, refusals on save
-- **Merge hook** (prior art: `sync.rs` tests, `pkm-base` `tags.rs` merge tests): per-field rules, per-Task merge of `places`, symmetric results whichever side is local.
+- **Merge hook** (prior art: `sync.rs` tests, `penta-base` `tags.rs` merge tests): per-field rules, per-Task merge of `places`, symmetric results whichever side is local.
 - **Sync** (prior art: the cloud crate's integration Sync tests): the `Filters/` folder Syncs between two Devices.
 - **Apple** (prior art: `TasksModelTests.swift`, `AppNavigationTests.swift`):
   - the model's bar entries and Favorites order
@@ -159,7 +159,7 @@ A **Filter** is a Title plus a **Query** over Tags, such as `@work & !@in-review
 - Filters over the Backlog or Closed Tasks; Filters spanning other Contexts.
 - Nested Tag matching (`@work` matching `work/acme`); to be decided when Tag nesting is designed.
 - Pre-filling Quick Add with a Filter's Tags.
-- Linking to a Filter (`pkm://`), since a Filter is no Item.
+- Linking to a Filter (`penta://`), since a Filter is no Item.
 - A count badge on Favorites in the bar.
 - Fixing the Active reorder bug (its own ticket; see Prerequisites).
 

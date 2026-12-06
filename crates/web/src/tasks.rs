@@ -4,25 +4,25 @@
 //! memory: the client hands in the files it has saved when opening, and after
 //! each change saves the files `take_changes` names.
 
-use pkm_tasks::{Files, FilterSort, MemoryFiles, QuickAdd, Row, ShortcutMeaning, Tasks};
+use penta_tasks::{Files, FilterSort, MemoryFiles, QuickAdd, Row, ShortcutMeaning, Tasks};
 use std::path::Path;
 use std::sync::Arc;
 use wasm_bindgen::prelude::*;
 
 mirror_enum!(
     /// What a Sort orders by.
-    FilterSortKey in pkm_tasks::FilterSortKey { Manual, Priority }
+    FilterSortKey in penta_tasks::FilterSortKey { Manual, Priority }
 );
 
 mirror_enum!(
     /// Which end of a Sort key comes first.
-    Direction in pkm_tasks::Direction { Ascending, Descending }
+    Direction in penta_tasks::Direction { Ascending, Descending }
 );
 
 /// Every Sort key, in the order a menu lists them.
 #[wasm_bindgen(js_name = sortKeys)]
 pub fn sort_keys() -> Vec<FilterSortKey> {
-    pkm_tasks::FilterSortKey::ALL
+    penta_tasks::FilterSortKey::ALL
         .into_iter()
         .map(Into::into)
         .collect()
@@ -35,7 +35,7 @@ pub struct Blocker {
     pub title: String,
 }
 
-/// A Filter: a Title and a Query, see `pkm_tasks::Filter`.
+/// A Filter: a Title and a Query, see `penta_tasks::Filter`.
 #[wasm_bindgen(getter_with_clone)]
 pub struct Filter {
     pub id: String,
@@ -58,8 +58,8 @@ pub struct Filter {
     pub error: Option<String>,
 }
 
-impl From<pkm_tasks::Filter> for Filter {
-    fn from(f: pkm_tasks::Filter) -> Self {
+impl From<penta_tasks::Filter> for Filter {
+    fn from(f: penta_tasks::Filter) -> Self {
         Self {
             id: f.id,
             title: f.title,
@@ -108,8 +108,8 @@ pub struct TagEntry {
     pub relevance: f64,
 }
 
-impl From<pkm_base::tags::Entry> for TagEntry {
-    fn from(e: pkm_base::tags::Entry) -> Self {
+impl From<penta_base::tags::Entry> for TagEntry {
+    fn from(e: penta_base::tags::Entry) -> Self {
         Self {
             name: e.name,
             color: e.color,
@@ -149,7 +149,7 @@ pub struct TagQuery {
     pub leave_out: Vec<String>,
 }
 
-/// The text of a Title field with Shortcuts in it, see `pkm_tasks::QuickAdd`.
+/// The text of a Title field with Shortcuts in it, see `penta_tasks::QuickAdd`.
 /// One per field.
 #[wasm_bindgen]
 pub struct TaskQuickAdd(pub(crate) QuickAdd);
@@ -294,7 +294,7 @@ pub struct ListedTask {
     pub open_subtasks: u32,
     /// Whether it's Blocked by any Task.
     pub blocked: bool,
-    blocked_by: Vec<pkm_tasks::Blocker>,
+    blocked_by: Vec<penta_tasks::Blocker>,
     tags: Vec<TagEntry>,
 }
 
@@ -320,7 +320,7 @@ impl ListedTask {
 
 impl ListedTask {
     /// `row` with each of its Tags in the Tag Color `known` gives it.
-    fn new(row: Row, known: &pkm_base::tags::Tags) -> Self {
+    fn new(row: Row, known: &penta_base::tags::Tags) -> Self {
         let t = row.task;
         let tags = t.tags.into_iter().map(|name| TagEntry {
             color: known.color(&name).map(str::to_owned),
@@ -342,7 +342,7 @@ impl ListedTask {
     }
 }
 
-/// The Tasks of this Device, see `pkm_tasks::Tasks`.
+/// The Tasks of this Device, see `penta_tasks::Tasks`.
 #[wasm_bindgen]
 pub struct TaskStore {
     files: Arc<MemoryFiles>,
@@ -460,7 +460,7 @@ impl TaskStore {
     }
 
     /// Moves a Subtask before its sibling `before`, or after its last sibling;
-    /// its Parent stays. See `pkm_tasks::Tasks::move_subtask`.
+    /// its Parent stays. See `penta_tasks::Tasks::move_subtask`.
     #[wasm_bindgen(js_name = moveSubtask)]
     pub fn move_subtask(&self, id: &str, before: Option<String>) -> Result<(), JsError> {
         self.tasks
@@ -732,25 +732,25 @@ impl TaskStore {
 /// `text` without the characters a Tag can never contain.
 #[wasm_bindgen(js_name = stripForbiddenTagCharacters)]
 pub fn strip_forbidden_tag_characters(text: &str) -> String {
-    pkm_base::tag::strip_forbidden(text)
+    penta_base::tag::strip_forbidden(text)
 }
 
 /// Whether `tag` is a complete, valid Tag.
 #[wasm_bindgen(js_name = isValidTag)]
 pub fn is_valid_tag(tag: &str) -> bool {
-    pkm_base::tag::is_valid(tag)
+    penta_base::tag::is_valid(tag)
 }
 
 /// `text` as a Query may be typed: lowercase, without what neither a Tag nor
 /// the Query syntax can hold.
 #[wasm_bindgen(js_name = typedQuery)]
 pub fn typed_query(text: &str) -> String {
-    pkm_tasks::typed_query(text)
+    penta_tasks::typed_query(text)
 }
 
 /// The Tag being typed at the end of a Query `text`, to suggest Tags for; none
 /// if it doesn't end in one.
 #[wasm_bindgen(js_name = unfinishedQueryTag)]
 pub fn unfinished_query_tag(text: &str) -> Option<String> {
-    pkm_tasks::unfinished_tag(text).map(str::to_owned)
+    penta_tasks::unfinished_tag(text).map(str::to_owned)
 }

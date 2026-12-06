@@ -115,7 +115,7 @@ A Task's Title and Description are plain text. The user can't emphasise a word, 
 
 ## Implementation Decisions
 
-- **A deep Markdown module in `pkm-base`** (ADR-0028), hand-written with no dependencies, so that Notes can reuse it. It does no I/O, and its interface is:
+- **A deep Markdown module in `penta-base`** (ADR-0028), hand-written with no dependencies, so that Notes can reuse it. It does no I/O, and its interface is:
   - **parse a Description**: returns block spans (heading level, list item with marker and number shown, quote, code fence, Image with target, paragraph) and inline spans (emphasis, strong, code, link with target). Each span carries its own range and the ranges of its markers, so the clients can hide markers on rendered lines and show them on the raw line.
   - **parse a Title**: Inline formatting only. Everything else is literal.
   - **the raw range for a caret**: the line, or the whole fenced code block, that the caret is in.
@@ -134,7 +134,7 @@ A Task's Title and Description are plain text. The user can't emphasise a word, 
   - There is never a sweep of every unreferenced Image.
   - **reading an Image** by reference, for the clients to show.
 - **Sync**: the Tasks merge hook treats Image files as items that are transferred without merging, like Book Files (ADR-0020). Task files still merge three-way. A Description edited on two Devices keeps the newer one whole (ADR-0021).
-- **Bindings**: the Markdown module and the Image operations are exposed in `pkm-bindings` (UniFFI) and in the hand-written wasm bindings (ADR-0014).
+- **Bindings**: the Markdown module and the Image operations are exposed in `penta-bindings` (UniFFI) and in the hand-written wasm bindings (ADR-0014).
 - **Apple Description editor**: one shared `MarkdownEditor` wrapping `UITextView`/`NSTextView` (TextKit 2), styled from the parsed spans. Rendered lines hide markers, and the raw range shows them. Images are drawn as `NSTextAttachment`s. Paste and drop are handled. Rich text is pasted as plain text. Return, Tab, Shift-Tab, ⌘B, ⌘I and ⌘E go through the core edits. Links open on tap or click. The editor grows with its content. It replaces `DescriptionField` in every sheet.
 - **Apple Title**: the existing SwiftUI `QuickAddField` adds Inline formatting styles to its `AttributedString`, raw while focused, and handles ⌘B, ⌘I and ⌘E.
 - **Web Description editor**: a `contenteditable` element whose model is the Markdown string. After each edit it re-renders styled spans and `<img>` elements (blob URLs read from the Tasks folder) from the parsed spans, and restores the caret. Pasting inserts plain text. The keyboard handling is the same as on Apple. The web Title field gains the same Inline formatting.
@@ -143,7 +143,7 @@ A Task's Title and Description are plain text. The user can't emphasise a word, 
 ## Testing Decisions
 
 - **Test external behavior through the module interfaces only.** A test gives a text (and a caret, range or position), then checks the spans or edit that come back, never the parser's internals.
-- **Markdown module** (`pkm-base`, tests in the source file). Cover:
+- **Markdown module** (`penta-base`, tests in the source file). Cover:
   - every block and inline kind, and their marker ranges
   - unmatched markers and syntax outside the subset staying literal
   - Title parsing ignoring block syntax
@@ -155,15 +155,15 @@ A Task's Title and Description are plain text. The user can't emphasise a word, 
   - Image targets
   - rendered numbers from `1.` `1.` `1.` and from `3.`
   - UTF-16 ranges with emoji
-- **Quick Add** (`pkm-tasks`): Shortcuts inside Code stay text, Shortcuts inside emphasis count, and the Title keeps its markers. Prior art: the existing Quick Add tests.
-- **Tasks store** (`pkm-tasks`, on a temporary folder):
+- **Quick Add** (`penta-tasks`): Shortcuts inside Code stay text, Shortcuts inside emphasis count, and the Title keeps its markers. Prior art: the existing Quick Add tests.
+- **Tasks store** (`penta-tasks`, on a temporary folder):
   - add an Image (the file and its reference)
   - release Images that are still referenced or unreferenced
   - Close and Delete releasing Images, and Revert keeping them
   - an Image without a referencing Task surviving every operation but release
 
   Prior art: the store's Close tests.
-- **Sync**: Image files are items that are transferred, not merged. Prior art: the merge hook tests in `pkm-tasks`.
+- **Sync**: Image files are items that are transferred, not merged. Prior art: the merge hook tests in `penta-tasks`.
 - **Apple and web**: thin model tests only (`TasksModelTests`, `TasksModel.test.ts`) showing that the sheets call add and release Images. No parsing tests in the clients. Check by eye with `make screenshot SCREEN=task` in light and Dark mode on mac, ipad and iphone.
 
 ## Out of Scope

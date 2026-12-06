@@ -2,7 +2,7 @@
 
 Status: needs-triage
 
-`make test-ui SIM="iPad Pro (12.9-inch) (4th generation)" ONLY=pkmUITests/TasksUITests` fails in tests that pass on the iPhone. The causes are in the tests, not the app:
+`make test-ui SIM="iPad Pro (12.9-inch) (4th generation)" ONLY=pentaUITests/TasksUITests` fails in tests that pass on the iPhone. The causes are in the tests, not the app:
 
 - `testAChipAboveTheKeyboardCompletesTheAtWord`, `testASubtaskFieldShowsTheChipsToo`, `testATaskGetsTheTagsPickedAboveTheKeyboardAndItsShortcutTags`: the iPad keyboard has two "more" keys ("Multiple matching elements").
 - `testASubtasksParentOpensOnTopOrGoesBackWhenJustBelow`, `testAFilterIsPushedOnTheFiltersListAndBackLeavesIt`: `app.swipeDown` doesn't close the iPad's form sheet.

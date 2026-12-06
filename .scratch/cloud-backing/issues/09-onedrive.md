@@ -7,9 +7,9 @@ Spec: .scratch/cloud-backing/spec.md
 
 **Status:** done
 
-**What to build:** The user picks OneDrive and taps "Connect"; Microsoft's sign-in page opens, and after consent the Drawings Sync with `Apps/ExcalidrawNative`, using only `Files.ReadWrite.AppFolder`. Reuses the OAuth and HTTP groundwork from 08.
+**What to build:** The user picks OneDrive and taps "Connect"; Microsoft's sign-in page opens, and after consent the Drawings Sync with `Apps/penta`, using only `Files.ReadWrite.AppFolder`. Reuses the OAuth and HTTP groundwork from 08.
 
-Human prerequisite: an Azure app registration named "ExcalidrawNative" for personal Microsoft accounts. Leaf's registration is not reused.
+Human prerequisite: an Azure app registration named "penta" for personal Microsoft accounts. Leaf's registration is not reused.
 
 - [x] OAuth sign-in with `Files.ReadWrite.AppFolder`; cancelling does nothing
 - [x] Work and school accounts are refused with "not supported"

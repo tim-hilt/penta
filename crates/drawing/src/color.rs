@@ -865,7 +865,7 @@ mod tests {
         fn launch_screen_background_follows_the_appearance() {
             let path = concat!(
                 env!("CARGO_MANIFEST_DIR"),
-                "/../../apple/pkm/Resources/Assets.xcassets/LaunchBackground.colorset/Contents.json"
+                "/../../apple/penta/Resources/Assets.xcassets/LaunchBackground.colorset/Contents.json"
             );
             let file = std::fs::read_to_string(path).expect("colour set exists");
             // Components of each variant, in file order: light first, then dark.

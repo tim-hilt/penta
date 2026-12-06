@@ -12,9 +12,9 @@ use crate::draw_shape::new_element;
 use crate::history::Step;
 use crate::scene::Scene;
 use crate::style::Style;
-use pkm_base::clock::now_ms;
-use pkm_base::json::Value;
-use pkm_base::random::Entropy;
+use penta_base::clock::now_ms;
+use penta_base::json::Value;
+use penta_base::random::Entropy;
 
 /// Excalidraw's padding between images of a grid, in view points.
 const GRID_PADDING: f64 = 50.0;
@@ -153,7 +153,7 @@ mod tests {
     //! one undo step.
 
     use crate::{Editor, ImageFile, MagnifyEvent, Tool};
-    use pkm_base::json::{Value, parse};
+    use penta_base::json::{Value, parse};
 
     use crate::test_support as common;
     use common::saved_elements;

@@ -5,8 +5,8 @@ export interface HandedPage {
 }
 
 /** What the bookmarklet and the app say to each other (ADR-0033). */
-const kind = "pkm-save";
-const ready = "pkm-ready";
+const kind = "penta-save";
+const ready = "penta-ready";
 
 /** The most HTML taken from a tab; the same cap as a download. */
 const limit = 10_000_000;

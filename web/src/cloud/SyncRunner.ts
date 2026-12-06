@@ -1,4 +1,4 @@
-import type { SyncRequest, SyncRun, WebDavProtocol } from "../../generated/pkm_web.js";
+import type { SyncRequest, SyncRun, WebDavProtocol } from "../../generated/penta_web.js";
 import type { SyncFolder } from "./FileFolder";
 import type { SyncState } from "./SyncState";
 import { type Fetch, runExchange } from "./WebDavSender";

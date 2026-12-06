@@ -9,7 +9,7 @@ import { MemoryWebDav } from "./MemoryWebDav";
 const generated = new URL("../../generated/", import.meta.url);
 let core: Core;
 beforeAll(async () => {
-  core = await loadCore(readFileSync(new URL("pkm_web_bg.wasm", generated)));
+  core = await loadCore(readFileSync(new URL("penta_web_bg.wasm", generated)));
 });
 
 const url = "https://dav.example/dav";
@@ -32,12 +32,12 @@ const failure = async (promise: Promise<unknown>) => {
 };
 
 describe("Connect", () => {
-  it("connects and makes the Drawings folder in pkm", async () => {
+  it("connects and makes the Drawings folder in penta", async () => {
     const cloud = await open();
     await cloud.connect(url, "user", "secret");
     expect(cloud.connection).toEqual({ provider: "WebDAV", server: url });
-    expect(server.hasFolder("pkm")).toBe(true);
-    expect(server.hasFolder("pkm/Drawings")).toBe(true);
+    expect(server.hasFolder("penta")).toBe(true);
+    expect(server.hasFolder("penta/Drawings")).toBe(true);
   });
 
   it("keeps an existing folder and its Drawings", async () => {

@@ -9,7 +9,7 @@ import { MemoryWebDav } from "./MemoryWebDav";
 const generated = new URL("../../generated/", import.meta.url);
 let core: Core;
 beforeAll(async () => {
-  core = await loadCore(readFileSync(new URL("pkm_web_bg.wasm", generated)));
+  core = await loadCore(readFileSync(new URL("penta_web_bg.wasm", generated)));
 });
 
 const url = "https://dav.example/dav";
@@ -88,7 +88,7 @@ describe("the Books folder", () => {
     await browser.storage.write("Books/Emma.epub", bytes("PK\u0003\u0004one"));
     await settle();
 
-    expect(text(server.contents("pkm/Books").get("Emma.epub"))).toBe("PK\u0003\u0004one");
+    expect(text(server.contents("penta/Books").get("Emma.epub"))).toBe("PK\u0003\u0004one");
 
     await sync(tablet);
     expect(text(await tablet.storage.read("Books/Emma.epub"))).toBe("PK\u0003\u0004one");
@@ -111,7 +111,7 @@ describe("the Books folder", () => {
       const merged = JSON.parse(text(await device.storage.read("Books/.state/aaaaaaaaaaaa.json")));
       expect(merged.markup.highlights[0].comment).toBe("new");
     }
-    const onServer = JSON.parse(text(server.contents("pkm/Books").get("aaaaaaaaaaaa.json")));
+    const onServer = JSON.parse(text(server.contents("penta/Books").get("aaaaaaaaaaaa.json")));
     expect(onServer.markup.highlights[0].comment).toBe("new");
   });
 
@@ -126,7 +126,7 @@ describe("the Books folder", () => {
     await sync(tablet);
     await sync(browser);
 
-    expect(text(server.contents("pkm/Books").get("aaaaaaaaaaaa.json"))).toBe(text(good));
+    expect(text(server.contents("penta/Books").get("aaaaaaaaaaaa.json"))).toBe(text(good));
     expect(text(await tablet.storage.read("Books/.state/aaaaaaaaaaaa.json"))).toBe("{");
   });
 });
@@ -150,6 +150,6 @@ describe("the Colors folder", () => {
       const merged = JSON.parse(text(await device.storage.read("Colors/colors.json")));
       expect(Object.keys(merged.custom_colors)).toEqual(["0000000000001-a", "0000000000002-b"]);
     }
-    expect([...server.contents("pkm/Colors").keys()]).toEqual(["colors.json"]);
+    expect([...server.contents("penta/Colors").keys()]).toEqual(["colors.json"]);
   });
 });

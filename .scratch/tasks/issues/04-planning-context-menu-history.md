@@ -9,7 +9,7 @@ Spec: .scratch/tasks/spec.md
 
 **Status:** done
 
-- [x] `pkm-base` generates a Device ID once per Device; it is kept on the Device and never Synced
+- [x] `penta-base` generates a Device ID once per Device; it is kept on the Device and never Synced
 - [x] The store makes a Task Active and moves it to the Backlog, tested
 - [x] History lines `<time> <event> <id>` for `created`, `made-active` and `moved-to-backlog` are appended to `Tasks/.history/<device>-<yyyy-mm>.log` (tested, including the month rollover)
 - [x] History lines hold no Title, Tag or other content

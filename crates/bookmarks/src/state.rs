@@ -2,11 +2,11 @@
 //! in the Bookmark's hidden state file (Bookmarks ADR-0002): Reading Progress
 //! and Markup, anchored by UTF-16 offsets into the Article's stored Markdown,
 //! with the quoted text as fallback. Markup is the model Books share
-//! (`pkm_base::markup`, ADR-0034); `changes` records when it changed, for
+//! (`penta_base::markup`, ADR-0034); `changes` records when it changed, for
 //! merging by Sync.
 
-use pkm_base::json::{self, Value, number, object};
-use pkm_base::markup::{self, Located, MarkupChanges};
+use penta_base::json::{self, Value, number, object};
+use penta_base::markup::{self, Located, MarkupChanges};
 
 /// A passage of the Article: from UTF-16 offset `start` up to, not including, `end`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -24,7 +24,7 @@ pub struct Place {
 pub type Highlight = markup::Highlight<Anchor>;
 pub type PageComment = markup::PageComment<Place>;
 pub type Markup = markup::Markup<Anchor, Place>;
-pub use pkm_base::markup::Rgb;
+pub use penta_base::markup::Rgb;
 
 impl Located for Anchor {
     fn to_json(&self) -> Value {

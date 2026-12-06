@@ -1,13 +1,13 @@
 # The Books Context: PDFs and EPUBs, their Library, Markup and Reading Progress.
 [package]
-name = "pkm-books"
+name = "penta-books"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
 
 [dependencies]
 # JSON, SHA-256 and the random generator.
-pkm-base = { path = "../base" }
+penta-base = { path = "../base" }
 # Inflate only: reads the zip of an EPUB.
 miniz_oxide = { version = "0.9", default-features = false, features = ["with-alloc"] }
 # Reads the XML of an EPUB.

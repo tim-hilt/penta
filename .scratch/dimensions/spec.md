@@ -85,7 +85,7 @@ The Unit belongs to the Drawing and is one Scene pixel by default. The user sets
 - **Placement:**
   - box Dimensions sit a fixed screen distance outside the box: width below and height to the left, relative to the Element's own rotation;
   - a line's label sits at the middle of its path length, offset a fixed screen distance to the side, with no dimension line.
-- **The Unit** is stored as `appState.pkmUnit` (Scene pixels per unit) and written only once set; "Reset unit" removes it (ADR-0038). Cloud Backing already merges `appState` key by key, and the core already saves unknown `appState` keys unchanged. The Editor gets:
+- **The Unit** is stored as `appState.pentaUnit` (Scene pixels per unit) and written only once set; "Reset unit" removes it (ADR-0038). Cloud Backing already merges `appState` key by key, and the core already saves unknown `appState` keys unchanged. The Editor gets:
   - the current Unit;
   - whether it can be set, meaning the Selection is one Element or one Group;
   - the Selection's current measure in units, for pre-filling the dialog;
@@ -115,7 +115,7 @@ The Unit belongs to the Drawing and is one Scene pixel by default. The user sets
   - setting from an Element, a line and a Group, with invalid values rejected;
   - reset;
   - undo and redo of the Unit;
-  - `pkmUnit` absent until set and removed by reset;
+  - `pentaUnit` absent until set and removed by reset;
   - a merge of two Devices' Units;
   - exports and the Scene geometry never containing Dimensions.
 - Prior art:

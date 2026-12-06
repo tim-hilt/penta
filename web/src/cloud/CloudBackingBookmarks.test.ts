@@ -13,7 +13,7 @@ import { MemoryWebDav } from "./MemoryWebDav";
 const generated = new URL("../../generated/", import.meta.url);
 let core: Core;
 beforeAll(async () => {
-  core = await loadCore(readFileSync(new URL("pkm_web_bg.wasm", generated)));
+  core = await loadCore(readFileSync(new URL("penta_web_bg.wasm", generated)));
 });
 
 const url = "https://dav.example/dav";
@@ -111,7 +111,7 @@ describe("the Bookmarks folder", () => {
     await browser.bookmarks.saving;
     await settle();
 
-    const names = [...server.contents("pkm/Bookmarks").keys()];
+    const names = [...server.contents("penta/Bookmarks").keys()];
     expect(names).toContain(`${id}.md`);
     expect(names).toContain(`${id}.json`);
     expect(names.some((name) => name.endsWith(".png"))).toBe(true);
@@ -151,7 +151,7 @@ describe("the Bookmarks folder", () => {
     await settle();
     await sync(tablet);
     expect(tablet.bookmarks.all).toHaveLength(0);
-    expect([...server.contents("pkm/Bookmarks").keys()].filter((n) => n.endsWith(".md"))).toEqual(
+    expect([...server.contents("penta/Bookmarks").keys()].filter((n) => n.endsWith(".md"))).toEqual(
       [],
     );
   });

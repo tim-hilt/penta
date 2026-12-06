@@ -17,7 +17,7 @@ TAGS_FILE = os.path.join("Tags", "tags.json")
 
 
 def is_valid(tag):
-    """The rules of `pkm-base`: a-z, 0-9, `-`, `/`; no leading, trailing or double `/`."""
+    """The rules of `penta-base`: a-z, 0-9, `-`, `/`; no leading, trailing or double `/`."""
     return (
         re.fullmatch(r"[a-z0-9/-]+", tag) is not None
         and not tag.startswith("/")

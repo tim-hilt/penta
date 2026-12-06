@@ -13,7 +13,7 @@ use crate::frame::Frame;
 use crate::history::Step;
 use crate::scene::{Element, ElementType, Scene};
 use crate::selection::Selection;
-use pkm_base::random::Entropy;
+use penta_base::random::Entropy;
 
 /// Which edges or middles of the units are lined up with the Selection's.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -280,7 +280,7 @@ mod tests {
     //! `getSelectedElementsByGroup` (`groups.ts`) at the pinned commit.
 
     use crate::{Alignment, Distribution, Editor};
-    use pkm_base::json::Value;
+    use penta_base::json::Value;
 
     use crate::test_support as common;
     use common::{editor_with, num, saved_elements};

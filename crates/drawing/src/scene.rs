@@ -21,9 +21,9 @@ use crate::geometry::{ImageStatus, TextAlign};
 use crate::index_sync;
 use crate::linear;
 use crate::restore;
-use pkm_base::base64;
-use pkm_base::json::{self, Object, ParseError, Value};
-use pkm_base::random::Entropy;
+use penta_base::base64;
+use penta_base::json::{self, Object, ParseError, Value};
+use penta_base::random::Entropy;
 
 /// The kinds of Element the core understands. Elements of any other type
 /// (frames, embeds, types from newer Excalidraw versions) stay in the Scene
@@ -314,7 +314,7 @@ impl Handles {
 }
 
 /// The member of `appState` that holds the Unit.
-const UNIT_KEY: &str = "pkmUnit";
+const UNIT_KEY: &str = "pentaUnit";
 
 impl Scene {
     /// A Scene without Elements, with the members excalidraw.com exports.
@@ -328,7 +328,7 @@ impl Scene {
         let mut root = Object::new();
         root.insert("type".into(), Value::String("excalidraw".into()));
         root.insert("version".into(), Value::Number(2.0));
-        root.insert("source".into(), Value::String("pkm".into()));
+        root.insert("source".into(), Value::String("penta".into()));
         root.insert("elements".into(), Value::Array(Vec::new()));
         root.insert("appState".into(), Value::Object(app_state));
         root.insert("files".into(), Value::Object(Object::new()));
@@ -1327,7 +1327,7 @@ mod tests {
     use std::path::PathBuf;
 
     use crate::Editor;
-    use pkm_base::json::{Value, parse};
+    use penta_base::json::{Value, parse};
 
     fn fixture(path: &str) -> String {
         let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))

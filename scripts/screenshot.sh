@@ -68,11 +68,11 @@ if [ "$DEVICE" = mac ]; then
         exit 1
     fi
     # Signed ad hoc without the App Group, which needs a developer account; screenshots don't use it.
-    [ -n "${NOBUILD:-}" ] || xcodebuild -quiet -scheme pkm -destination 'platform=macOS' -derivedDataPath "$DERIVED" build \
+    [ -n "${NOBUILD:-}" ] || xcodebuild -quiet -scheme penta -destination 'platform=macOS' -derivedDataPath "$DERIVED" build \
         CODE_SIGN_IDENTITY=- CODE_SIGN_ENTITLEMENTS=
-    app="$DERIVED/Build/Products/Debug/pkm.app"
-    pkill -x 'pkm' 2>/dev/null || true
-    while pgrep -xq 'pkm'; do sleep 0.2; done # so its window isn't the one captured
+    app="$DERIVED/Build/Products/Debug/Penta.app"
+    pkill -x 'penta' 2>/dev/null || true
+    while pgrep -xq 'penta'; do sleep 0.2; done # so its window isn't the one captured
     caffeinate -u -t 1 # wakes the display: a sleeping one shows no windows
     open -n "$app" --args $LAUNCH_ARG
     # Capture just the app's window, so other windows never end up in the file.
@@ -85,26 +85,26 @@ if [ "$DEVICE" = mac ]; then
             const list = ObjC.deepUnwrap(ObjC.castRefToObject($.CGWindowListCopyWindowInfo(1, 0))) || [];
             let id = "";
             for (const w of Array.from(list)) {
-                if (w.kCGWindowOwnerName === "pkm" && w.kCGWindowLayer === 0 && (w.kCGWindowName || "").includes("'"$WINDOW_NAME"'")) { id = w.kCGWindowNumber; break; }
+                if (w.kCGWindowOwnerName === "Penta" && w.kCGWindowLayer === 0 && (w.kCGWindowName || "").includes("'"$WINDOW_NAME"'")) { id = w.kCGWindowNumber; break; }
             }
             id')
         [ -n "$window" ] && break
     done
     if [ -z "$window" ]; then
-        pkill -x 'pkm' || true
-        echo "error: no pkm window appeared on screen within 60 s" >&2
+        pkill -x 'penta' || true
+        echo "error: no penta window appeared on screen within 60 s" >&2
         exit 1
     fi
     sleep 3 # lets the window finish its first layout and render
     screencapture -x -o -l "$window" "$OUT"
-    pkill -x 'pkm' || true
+    pkill -x 'penta' || true
 else
     xcrun simctl list devices available | grep -qF "    $SIM (" || xcrun simctl create "$SIM" "$SIM" >/dev/null
-    [ -n "${NOBUILD:-}" ] || xcodebuild -quiet -scheme pkm -destination "platform=iOS Simulator,name=$SIM" -derivedDataPath "$DERIVED" build
+    [ -n "${NOBUILD:-}" ] || xcodebuild -quiet -scheme penta -destination "platform=iOS Simulator,name=$SIM" -derivedDataPath "$DERIVED" build
     xcrun simctl boot "$SIM" 2>/dev/null || true
     xcrun simctl bootstatus "$SIM" >/dev/null
-    [ -n "${NOBUILD:-}" ] || xcrun simctl install "$SIM" "$DERIVED/Build/Products/Debug-iphonesimulator/pkm.app"
-    xcrun simctl launch --terminate-running-process "$SIM" com.timhilt.pkm $LAUNCH_ARG >/dev/null
+    [ -n "${NOBUILD:-}" ] || xcrun simctl install "$SIM" "$DERIVED/Build/Products/Debug-iphonesimulator/Penta.app"
+    xcrun simctl launch --terminate-running-process "$SIM" com.timhilt.penta $LAUNCH_ARG >/dev/null
     # Waits until the screen has content and holds still for 2 s: the first launch after an
     # install stays blank for seconds, and sheets animate in. A blank screen compresses to
     # under 0.04 bytes a pixel, a drawn one to well over.

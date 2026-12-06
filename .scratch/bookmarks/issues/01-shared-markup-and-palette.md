@@ -7,7 +7,7 @@ Spec: .scratch/bookmarks/spec.md
 
 **Blocked by:** None (can start immediately)
 
-**What to build:** Bookmarks and Books are going to share one Markup model and one palette, so this prefactor makes that possible. Move the Markup model (Highlights, Comments, colors), its JSON and its merge, plus the Highlight Colors preferences (built-in colors, Custom Colors, Default Highlight Color), out of `pkm-books` into one place both Contexts can use: `pkm-base` or a small shared crate, without adding to `pkm-drawing`'s dependencies. Books keeps its own PDF and EPUB anchors. The palette moves out of the Books folder into a Synced file of its own beside the Context folders, as `Tags/tags.json` is, with its own merge hook. A one-off migration carries an existing Books palette over. Nothing changes for the user.
+**What to build:** Bookmarks and Books are going to share one Markup model and one palette, so this prefactor makes that possible. Move the Markup model (Highlights, Comments, colors), its JSON and its merge, plus the Highlight Colors preferences (built-in colors, Custom Colors, Default Highlight Color), out of `penta-books` into one place both Contexts can use: `penta-base` or a small shared crate, without adding to `penta-drawing`'s dependencies. Books keeps its own PDF and EPUB anchors. The palette moves out of the Books folder into a Synced file of its own beside the Context folders, as `Tags/tags.json` is, with its own merge hook. A one-off migration carries an existing Books palette over. Nothing changes for the user.
 
 - [x] The Books Markup and Preferences tests move with the code and pass unchanged
 - [x] A migration test: an old Books palette (Custom Colors, Default Highlight Color) shows up in the new file and is gone from the Books folder

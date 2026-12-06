@@ -6,10 +6,10 @@ use super::{
 };
 use super::{place, place_among, rows_of};
 use crate::query::{Query, QueryError};
-use pkm_base::clock::{iso8601, now_ms};
-use pkm_base::front_matter::{Document, Value};
-use pkm_base::item_id::ItemId;
-use pkm_base::random::Entropy;
+use penta_base::clock::{iso8601, now_ms};
+use penta_base::front_matter::{Document, Value};
+use penta_base::item_id::ItemId;
+use penta_base::random::Entropy;
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::io;
 use std::iter;
@@ -459,7 +459,7 @@ impl Tasks {
         let mut tags: Vec<String> = Vec::new();
         for word in text.split_whitespace() {
             let tag = word.strip_prefix('@').unwrap_or(word);
-            if !pkm_base::tag::is_valid(tag) {
+            if !penta_base::tag::is_valid(tag) {
                 return Err(Error::InvalidGroupByTag(word.to_owned()));
             }
             if !known.contains(tag) {

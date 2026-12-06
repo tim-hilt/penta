@@ -4,7 +4,7 @@
 //! Positions and ranges are in UTF-16 code units, which is how Swift's text
 //! views and JavaScript count.
 
-use pkm_base::markdown::{self, Inline};
+use penta_base::markdown::{self, Inline};
 
 /// What a Shortcut sets.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -305,7 +305,7 @@ fn meaning_of(word: &[u16]) -> Option<ShortcutMeaning> {
         return None;
     }
     let tag = String::from_utf16(tag).ok()?;
-    pkm_base::tag::is_valid(&tag).then_some(ShortcutMeaning::Tag(tag))
+    penta_base::tag::is_valid(&tag).then_some(ShortcutMeaning::Tag(tag))
 }
 
 /// The Priority a word sets: `p1` to `p4`, lowercase.

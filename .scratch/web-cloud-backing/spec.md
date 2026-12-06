@@ -9,7 +9,7 @@ The native app keeps a user's Drawings on their own WebDAV server through Cloud 
 
 ## Solution
 
-The web app gets Cloud Backing with WebDAV, the Cloud Provider a self-hoster already runs for the native app (and for Leaf): the same server, the same `ExcalidrawNative` folder, the same plain `.excalidraw` files and the same per-Element merge, so the web app is one more Device among the user's Devices. In Settings the user Connects with the server URL, username and password; the Drawings then Sync on their own while the tab is shown, exactly by the native app's rules, because the web app runs the same Sync code compiled to WebAssembly (ADR-0016). The server must allow the web app's site to call it (CORS); for rclone that is one flag, documented in the self-hosting guide.
+The web app gets Cloud Backing with WebDAV, the Cloud Provider a self-hoster already runs for the native app (and for Leaf): the same server, the same `penta` folder, the same plain `.excalidraw` files and the same per-Element merge, so the web app is one more Device among the user's Devices. In Settings the user Connects with the server URL, username and password; the Drawings then Sync on their own while the tab is shown, exactly by the native app's rules, because the web app runs the same Sync code compiled to WebAssembly (ADR-0016). The server must allow the web app's site to call it (CORS); for rclone that is one flag, documented in the self-hosting guide.
 
 ## User Stories
 
@@ -20,7 +20,7 @@ The web app gets Cloud Backing with WebDAV, the Cloud Provider a self-hoster alr
 3. As a self-hoster, I want an `http://` URL refused with the native app's explanation, so that my password never travels in plain text.
 4. As a self-hoster, I want to be told whether the server rejects my username or password or is not a WebDAV server, worded as in the native app, so that I know what to fix.
 5. As a self-hoster whose server doesn't allow the web app's site, I want the failure message to name that possibility next to an unreachable server or an untrusted certificate, so that I think of the CORS setting.
-6. As a self-hoster, I want the web app to use the `ExcalidrawNative` folder under my URL, as the native app does, so that all my Devices share the same Drawings and the server stays shared with other apps (Leaf).
+6. As a self-hoster, I want the web app to use the `penta` folder under my URL, as the native app does, so that all my Devices share the same Drawings and the server stays shared with other apps (Leaf).
 7. As a user, I want the Connected section to show WebDAV and the server, so that I can see where my Drawings go.
 8. As a user, I want the browser to remember the connection across visits, so that I don't type my password every time I open the web app.
 9. As a user, I want the browser's own password prompt never to appear, so that the app alone asks for credentials.

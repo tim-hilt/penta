@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { MemoryStorage } from "../storage/MemoryStorage";
-import { excalidraw, providedThemes } from "./Theme";
+import { penta, providedThemes } from "./Theme";
 import { ThemeStore } from "./ThemeStore";
 
 const text = (bytes: Uint8Array | undefined) => new TextDecoder().decode(bytes);
@@ -27,7 +27,7 @@ describe("the Custom Theme store", () => {
   it("saves a Custom Theme, trimming its name, and keeps it across a reload", async () => {
     const storage = new MemoryStorage();
     const store = await ThemeStore.open(storage);
-    const saved = store.save({ ...store.draft(excalidraw), name: "  Mine  " });
+    const saved = store.save({ ...store.draft(penta), name: "  Mine  " });
     await store.saving;
     expect(saved.name).toBe("Mine");
     expect((await ThemeStore.open(storage)).find(saved.id)).toEqual(saved);
@@ -37,7 +37,7 @@ describe("the Custom Theme store", () => {
     vi.useFakeTimers({ toFake: ["Date"], now: 1234 });
     const storage = new MemoryStorage();
     const store = await ThemeStore.open(storage);
-    const saved = store.save({ ...store.draft(excalidraw), name: "Mine" });
+    const saved = store.save({ ...store.draft(penta), name: "Mine" });
     await store.saving;
     vi.useRealTimers();
     expect(JSON.parse(text(await storage.read(`Themes/${saved.id}.json`)))).toEqual({
@@ -50,24 +50,24 @@ describe("the Custom Theme store", () => {
     const store = await ThemeStore.open(new MemoryStorage());
     const saved = vi.fn();
     store.onSaved = saved;
-    store.remove(store.save(store.draft(excalidraw)).id);
+    store.remove(store.save(store.draft(penta)).id);
     await store.saving;
     expect(saved).toHaveBeenCalledTimes(2);
   });
 
   it("replaces a saved Theme with the same id instead of adding one", async () => {
     const store = await ThemeStore.open(new MemoryStorage());
-    const saved = store.save(store.draft(excalidraw));
+    const saved = store.save(store.draft(penta));
     store.save({ ...saved, name: "Renamed" });
     expect(store.custom.map((t) => t.name)).toEqual(["Renamed"]);
   });
 
   it("suffixes a name taken by a provided or custom Theme, ignoring case", async () => {
     const store = await ThemeStore.open(new MemoryStorage());
-    const first = store.save({ ...store.draft(excalidraw), name: "mint" });
-    const second = store.save({ ...store.draft(excalidraw), name: "Mine" });
-    const third = store.save({ ...store.draft(excalidraw), name: "MINE" });
-    const fourth = store.save({ ...store.draft(excalidraw), name: "Mine" });
+    const first = store.save({ ...store.draft(penta), name: "mint" });
+    const second = store.save({ ...store.draft(penta), name: "Mine" });
+    const third = store.save({ ...store.draft(penta), name: "MINE" });
+    const fourth = store.save({ ...store.draft(penta), name: "Mine" });
     expect([first.name, second.name, third.name, fourth.name]).toEqual([
       "mint 2",
       "Mine",
@@ -78,19 +78,19 @@ describe("the Custom Theme store", () => {
 
   it("does not clash a Theme with its own name when it is saved again", async () => {
     const store = await ThemeStore.open(new MemoryStorage());
-    const saved = store.save({ ...store.draft(excalidraw), name: "Mine" });
+    const saved = store.save({ ...store.draft(penta), name: "Mine" });
     expect(store.save(saved).name).toBe("Mine");
   });
 
   it("calls a blank Theme 'Theme'", async () => {
     const store = await ThemeStore.open(new MemoryStorage());
-    expect(store.save({ ...store.draft(excalidraw), name: " " }).name).toBe("Theme");
+    expect(store.save({ ...store.draft(penta), name: " " }).name).toBe("Theme");
   });
 
   it("removes Custom Themes and their files, but never provided ones", async () => {
     const storage = new MemoryStorage();
     const store = await ThemeStore.open(storage);
-    const saved = store.save(store.draft(excalidraw));
+    const saved = store.save(store.draft(penta));
     store.remove(providedThemes[1]!.id);
     store.remove(saved.id);
     await store.saving;
@@ -103,7 +103,7 @@ describe("the Custom Theme store", () => {
     const storage = new MemoryStorage();
     const store = await ThemeStore.open(storage);
     const elsewhere = await ThemeStore.open(storage);
-    const saved = elsewhere.save({ ...elsewhere.draft(excalidraw), name: "Mine" });
+    const saved = elsewhere.save({ ...elsewhere.draft(penta), name: "Mine" });
     await elsewhere.saving;
     const changed = vi.fn();
     store.subscribe(changed);
@@ -129,7 +129,7 @@ describe("the Custom Theme store", () => {
     const store = await ThemeStore.open(new MemoryStorage());
     const changed = vi.fn();
     const stop = store.subscribe(changed);
-    const saved = store.save(store.draft(excalidraw));
+    const saved = store.save(store.draft(penta));
     stop();
     store.remove(saved.id);
     expect(changed).toHaveBeenCalledTimes(1);

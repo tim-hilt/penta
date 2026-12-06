@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { type Core, loadCore } from "../core/Core";
 import { DrawingStore } from "../drawings/gallery/DrawingStore";
-import { excalidraw } from "../settings/Theme";
+import { penta } from "../settings/Theme";
 import { ThemeSetting } from "../settings/ThemeSetting";
 import { ThemeStore } from "../settings/ThemeStore";
 import { MemoryStorage } from "../storage/MemoryStorage";
@@ -12,7 +12,7 @@ import { MemoryWebDav } from "./MemoryWebDav";
 const generated = new URL("../../generated/", import.meta.url);
 let core: Core;
 beforeAll(async () => {
-  core = await loadCore(readFileSync(new URL("pkm_web_bg.wasm", generated)));
+  core = await loadCore(readFileSync(new URL("penta_web_bg.wasm", generated)));
 });
 
 const url = "https://dav.example/dav";
@@ -67,14 +67,14 @@ async function sync({ cloud }: { cloud: CloudBacking }): Promise<void> {
 const settle = () => advance(10_000);
 
 describe("the Custom Themes", () => {
-  it("reach another Device, and a deletion there falls back to Excalidraw here", async () => {
+  it("reach another Device, and a deletion there falls back to Penta here", async () => {
     const browser = await device();
     const tablet = await device();
-    const mine = browser.themes.save({ ...browser.themes.draft(excalidraw), name: "Mine" });
+    const mine = browser.themes.save({ ...browser.themes.draft(penta), name: "Mine" });
     browser.setting.theme = mine;
     await browser.themes.saving;
     await settle();
-    expect([...server.contents("pkm/Themes").keys()]).toEqual([`${mine.id}.json`]);
+    expect([...server.contents("penta/Themes").keys()]).toEqual([`${mine.id}.json`]);
 
     await sync(tablet);
     expect(tablet.themes.custom).toEqual([mine]);
@@ -84,13 +84,13 @@ describe("the Custom Themes", () => {
     await settle();
     await sync(browser);
     expect(browser.themes.custom).toEqual([]);
-    expect(browser.setting.theme).toBe(excalidraw);
+    expect(browser.setting.theme).toBe(penta);
   });
 
   it("resolve edits on two Devices to the later one", async () => {
     const browser = await device();
     const tablet = await device();
-    const mine = browser.themes.save({ ...browser.themes.draft(excalidraw), name: "Mine" });
+    const mine = browser.themes.save({ ...browser.themes.draft(penta), name: "Mine" });
     await browser.themes.saving;
     await settle();
     await sync(tablet);

@@ -5,13 +5,13 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
-use pkm_base::json::{self, Value};
+use penta_base::json::{self, Value};
 
 use crate::fake_http::{Answer, FakeServer, Request, parse_query};
 use crate::gdrive::Hosts;
 use crate::percent::encode;
-use pkm_base::base64;
-use pkm_base::sha256::sha256;
+use penta_base::base64;
+use penta_base::sha256::sha256;
 
 pub(crate) const CLIENT_ID: &str = "123-abc.apps.googleusercontent.com";
 pub(crate) const REDIRECT: &str = "com.googleusercontent.apps.123-abc:/oauth2redirect";

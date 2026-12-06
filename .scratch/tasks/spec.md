@@ -111,7 +111,7 @@ Each Task is a plain Markdown file in the `Tasks` folder, readable outside the a
 69. As a user, I want a Task's file to keep its name when I change the Title, so that links and other tools don't break.
 70. As a user, I want Title, Priority, Tags and planning readable as plain properties at the top of the file, and the Description as its text, so that the file reads like a Note in Obsidian.
 71. As a user, I want properties other tools added to a Task's file kept when the app saves it, so that the app doesn't destroy their data.
-72. As a user with Cloud Backing, I want my Tasks Synced to `pkm/Tasks` like the other Contexts, so that all my Devices share them.
+72. As a user with Cloud Backing, I want my Tasks Synced to `penta/Tasks` like the other Contexts, so that all my Devices share them.
 73. As a user editing different fields of one Task on two Devices, I want both edits kept, so that Sync never loses my work.
 74. As a user adding different Tags to one Task on two Devices, I want both kept, so that Tags merge naturally.
 75. As a user editing the same field on two Devices, I want the newer edit to win, so that conflicts resolve predictably.
@@ -123,13 +123,13 @@ Each Task is a plain Markdown file in the `Tasks` folder, readable outside the a
 
 ### Links and platforms
 
-81. As a user, I want each Task to have a link (`/tasks/<id>`, `pkm://tasks/<id>`), so that I can open it directly, like other Items.
+81. As a user, I want each Task to have a link (`/tasks/<id>`, `penta://tasks/<id>`), so that I can open it directly, like other Items.
 82. As a user, I want Tasks in the Mac, iPad and iPhone apps with native controls, so that it feels like any other Apple app.
 83. As a user, I want Tasks in the web app, looking and working the same, so that I can reach them where the native app isn't installed.
 
 ## Implementation Decisions
 
-- **New crate `pkm-tasks`** over `pkm-base` (ADR-0017), with no other dependencies, and checked by the Makefile like `pkm-drawing`. It holds all the Tasks rules. Clients only render and forward input.
+- **New crate `penta-tasks`** over `penta-base` (ADR-0017), with no other dependencies, and checked by the Makefile like `penta-drawing`. It holds all the Tasks rules. Clients only render and forward input.
 - **One deep module, the Tasks store**, opened on a folder (like Books' Library). Its interface is the operations in the user's words:
   - list Active, list Backlog (Open Tasks as a tree, in manual order, with a Blocked flag)
   - get one Task
@@ -146,8 +146,8 @@ Each Task is a plain Markdown file in the `Tasks` folder, readable outside the a
 - **Task file** (ADR-0021): `Tasks/<id>.md`.
   - **Front matter keys:** `id`, `title`, `priority` (1–4), `state` (`active`, `backlog`, `done` or `rejected`), `parent`, `order`, `tags`, `blocked-by`, `updated` (UTC ISO 8601). The Description is the body.
   - **Subtask state:** an Open Subtask stores its top-level Task's `active` or `backlog`. Moving a top-level Task rewrites its Open Subtasks.
-- **Front matter in `pkm-base`**: a reader and writer for a YAML subset of scalars and block lists (`- item`) only, so Notes can reuse it. Unknown keys are kept on rewrite.
-- **Tag validation in `pkm-base`**, since Tags are app-wide. A Tag uses only `a-z`, `0-9`, `-` and `/`, is non-empty, has no leading or trailing `/` and no `//`, and has no length limit.
+- **Front matter in `penta-base`**: a reader and writer for a YAML subset of scalars and block lists (`- item`) only, so Notes can reuse it. Unknown keys are kept on rewrite.
+- **Tag validation in `penta-base`**, since Tags are app-wide. A Tag uses only `a-z`, `0-9`, `-` and `/`, is non-empty, has no leading or trailing `/` and no `//`, and has no length limit.
 - **Manual order:** a fractional order key among siblings, so a move rewrites only the moved Task. Equal keys tie-break by Item ID.
 - **Repair on read, never refuse** (ADR-0021):
   - an orphaned Subtask becomes top-level
@@ -164,7 +164,7 @@ Each Task is a plain Markdown file in the `Tasks` folder, readable outside the a
   It doesn't transfer unparseable files and keeps only one version. Cloud Backing Syncs the `Tasks` folder alongside the others.
 - **History** (ADR-0022): lines of `<time> <event> <id>`, with events `created`, `made-active`, `moved-to-backlog`, `done` and `rejected`.
   - Each Device appends to `Tasks/.history/<device>-<yyyy-mm>.log`, its own files only.
-  - This needs a **Device ID**: a random ID generated once per Device by `pkm-base`'s generator, kept on the Device and never Synced.
+  - This needs a **Device ID**: a random ID generated once per Device by `penta-base`'s generator, kept on the Device and never Synced.
   - The history files Sync as a separate Context folder that is transferred, never merged (like Book Files in ADR-0020).
 - **Revert**: a close is pending in the store, and nothing touches the files or the History until commit.
   - **Listing a pending close:** listing shows a pending Done Task in place, marked Done, and leaves a pending Rejected Task out.
@@ -172,7 +172,7 @@ Each Task is a plain Markdown file in the `Tasks` folder, readable outside the a
   - **Commit** happens on a new close, when the toast times out (about 5 s) or when the app goes to the background.
   - **Parents:** Closing a Parent is one pending change together with its Subtasks.
 - **Device cache**: the store remembers each file's id, `state`, Parent and Title until the file's modification date changes. Launch reads only changed files and holds only Open Tasks in memory. The cache is never Synced.
-- **Bindings**: a Tasks surface in `pkm-bindings` (UniFFI) beside Books, and in the hand-written wasm bindings for the web (ADR-0014). The web stores the folder in the Origin Private File System.
+- **Bindings**: a Tasks surface in `penta-bindings` (UniFFI) beside Books, and in the hand-written wasm bindings for the web (ADR-0014). The web stores the folder in the Origin Private File System.
 - **Task row** (Apple and web alike, after Todoist):
   - **Left:** a circle ring coloured by Priority: P1 red, P2 orange, P3 blue, P4 grey (system colours, so they work in light and Dark mode). Tapping or clicking it marks the Task Done and fills it with an inner dot inset from the ring. Tapping it again while the toast shows Reverts.
   - **Right, stacked:** the Title in the primary text colour; the Description in the secondary colour, on one line and truncated; the Tags in the tertiary colour, as names separated by spaces, with no icon.
@@ -183,17 +183,17 @@ Each Task is a plain Markdown file in the `Tasks` folder, readable outside the a
   - a Task sheet for editing
   - native context menus, a toast with Revert, and drag to reorder and move
 - **Web UI**: the same rows and flows, replacing the web shell's Tasks placeholder, with `/tasks` and `/tasks/<id>` routes (ADR-0018). The context menu opens on right click and on long press.
-- **Links**: `pkm://tasks/<id>` and `/tasks/<id>` open the Task. An unknown id lands on the Active list.
+- **Links**: `penta://tasks/<id>` and `/tasks/<id>` open the Task. An unknown id lands on the Active list.
 
 ## Testing Decisions
 
 - **Test behaviour through the Tasks store's interface only**, on a temporary folder: what listing shows after a sequence of operations (including pending Done and Rejected), which operations are refused, what the files and History contain after commit, and that Revert leaves both untouched. Don't test private helpers.
 - **The merge hook** is tested on bytes: base, local and remote in, merged bytes out. Cover per-field, set and tie-break cases, plus no base.
 - **Sync-made breakage** is tested by writing raw files into the folder (orphan, Parent cycle, missing Blocked by, mismatched Subtask state) and checking what listing shows.
-- **The front-matter reader and writer and Tag validation** are tested in `pkm-base`, including round-trips and that unknown keys are kept.
+- **The front-matter reader and writer and Tag validation** are tested in `penta-base`, including round-trips and that unknown keys are kept.
 - **The cache** is tested by checking that an unchanged folder is listed without reading Task files, and that a file changed outside the app is picked up.
-- **Rust tests live in the source files** (repo convention). Prior art: the `pkm-books` store and sync tests (Library on a temp folder, `sync::merge` on bytes) and `pkm-cloud`'s merge-hook tests.
-- **Apple and web**: thin view-model tests in the style of `apple/pkmTests` and the web's vitest suites. Check the row layout against the Todoist look with `make screenshot`, in light and Dark mode.
+- **Rust tests live in the source files** (repo convention). Prior art: the `penta-books` store and sync tests (Library on a temp folder, `sync::merge` on bytes) and `penta-cloud`'s merge-hook tests.
+- **Apple and web**: thin view-model tests in the style of `apple/pentaTests` and the web's vitest suites. Check the row layout against the Todoist look with `make screenshot`, in light and Dark mode.
 
 ## Out of Scope
 
@@ -210,5 +210,5 @@ Each Task is a plain Markdown file in the `Tasks` folder, readable outside the a
 
 ## Further Notes
 
-- Build order: `pkm-base` additions (front matter, Tag, Device ID), then the `pkm-tasks` store, merge hook and Sync wiring, then Apple, then web.
+- Build order: `penta-base` additions (front matter, Tag, Device ID), then the `penta-tasks` store, merge hook and Sync wiring, then Apple, then web.
 - Keep the wasm size in mind: report the `.wasm` growth (raw and `gzip -9`) when web support lands, as in ADR-0016.

@@ -69,7 +69,7 @@ The **Filters list** is the home of the Tasks Context everywhere, and every Filt
 
 36. As a user, I want each Device to remember its own last list, so that each opens where I left it.
 37. As a user whose last Filter was Deleted, I want the Filters list at launch, so that nothing breaks.
-38. As a user, I want `pkm://` links to a Task to open it over the shown Filter if it shows the Task, else over the first Filter in order that does, so that links work without Favorites.
+38. As a user, I want `penta://` links to a Task to open it over the shown Filter if it shows the Task, else over the first Filter in order that does, so that links work without Favorites.
 
 ### Web app
 
@@ -91,7 +91,7 @@ The **Filters list** is the home of the Tasks Context everywhere, and every Filt
 
 ## Implementation Decisions
 
-- **Tasks store (`pkm-tasks`):** Favorite goes: the `favorite` field of a listed Filter and setting it are removed. New Filter files are written without `favorite:`; existing files keep the line, read by nothing, until a rewrite drops or keeps it as the file layer does for unknown fields. Older Devices read a missing `favorite` as false. ADR-0024 gets an "Amended" note; no new ADR.
+- **Tasks store (`penta-tasks`):** Favorite goes: the `favorite` field of a listed Filter and setting it are removed. New Filter files are written without `favorite:`; existing files keep the line, read by nothing, until a rewrite drops or keeps it as the file layer does for unknown fields. Older Devices read a missing `favorite` as false. ADR-0024 gets an "Amended" note; no new ADR.
 - **Tasks models (Apple and web):** the bar, its entries and the "first Favorite" fallback go. The shown list is the Filters list or a Filter. Launch opens the Device's last list if it still exists, else the Filters list. A Deleted shown Filter falls back to the Filters list. A Task's home Filter (for links) is the shown Filter if it shows the Task, else the first Filter in order that does.
 - **Apple shell:** stays one native `TabView(.sidebarAdaptable)`.
   - Tasks becomes a `TabSection` whose header only folds (not selectable). Its children: a "Filters" tab, then one tab per Filter in order, with the count as its badge (none at 0). `sectionActions` gives the "+". Tabs get no reorder customization.

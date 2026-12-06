@@ -2,7 +2,7 @@
 
 Amends ADR-0001 (one Rust core) and ADR-0009 (no dependencies).
 
-Each Context's logic is its own crate (`pkm-drawing`, `pkm-books`). What they and `pkm-cloud` share lives once in `pkm-base`: the JSON reader and writer, base64, SHA-256, the clock and the random generator. `pkm-base` has no dependencies, and `pkm-drawing` depends only on it, so ADR-0009 holds for both (the Makefile checks it). `pkm-bindings` stays the only UniFFI library and XCFramework, since two Rust static libraries can't be linked into one app.
+Each Context's logic is its own crate (`penta-drawing`, `penta-books`). What they and `penta-cloud` share lives once in `penta-base`: the JSON reader and writer, base64, SHA-256, the clock and the random generator. `penta-base` has no dependencies, and `penta-drawing` depends only on it, so ADR-0009 holds for both (the Makefile checks it). `penta-bindings` stays the only UniFFI library and XCFramework, since two Rust static libraries can't be linked into one app.
 
 ## Considered Options
 
@@ -12,5 +12,5 @@ Each Context's logic is its own crate (`pkm-drawing`, `pkm-books`). What they an
 
 ## Consequences
 
-- `pkm-cloud` no longer depends on the `base64` crate; the wasm build shrank by 184 bytes.
-- Search's matching is the crate `pkm-search`, shared by `pkm-notes` and `pkm-bookmarks`. It depends on `unicode-normalization` to fold accents; `pkm-books` links it already, so the app doesn't grow.
+- `penta-cloud` no longer depends on the `base64` crate; the wasm build shrank by 184 bytes.
+- Search's matching is the crate `penta-search`, shared by `penta-notes` and `penta-bookmarks`. It depends on `unicode-normalization` to fold accents; `penta-books` links it already, so the app doesn't grow.

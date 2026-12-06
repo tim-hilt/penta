@@ -11,6 +11,6 @@ Spec: ../spec.md
 
 - [x] A Theme made on one Device appears on another
 - [x] Concurrent edits resolve to the latest; a deletion does not resurrect
-- [x] A Theme deleted elsewhere makes this Device fall back to Excalidraw
+- [x] A Theme deleted elsewhere makes this Device fall back to Penta
 - [x] The chosen Theme is not synced
 - [x] Rust tests in source cover round-trip, concurrent edit, deletion

@@ -16,8 +16,8 @@ use crate::input::{PointerEvent, PointerKind};
 use crate::path::Point;
 use crate::scene::Scene;
 use crate::style::Style;
-use pkm_base::json::{Object, Value};
-use pkm_base::random::Entropy;
+use penta_base::json::{Object, Value};
+use penta_base::random::Entropy;
 
 /// Excalidraw's `DEFAULT_STROKE_STREAMLINE`: how much a mouse stroke is
 /// smoothed.
@@ -207,7 +207,7 @@ mod tests {
     //! `App.tsx` (pointer down, move and up of a freedraw element).
 
     use crate::{Editor, Modifiers, PointerEvent, PointerKind, PointerPhase, Tool};
-    use pkm_base::json::Value;
+    use penta_base::json::Value;
 
     use PointerKind::{Finger, Mouse, Pencil};
     use PointerPhase::{Cancel, Down, Move, Up};

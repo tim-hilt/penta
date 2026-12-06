@@ -1,6 +1,6 @@
-# XcodeGen spec; `make apple-project` generates pkm.xcodeproj from it.
+# XcodeGen spec; `make apple-project` generates penta.xcodeproj from it.
 # Edit this file, never the generated project.
-name: pkm
+name: penta
 options:
   bundleIdPrefix: com.timhilt
   developmentLanguage: en
@@ -9,18 +9,18 @@ options:
     macOS: "27.0"
 targets:
   # One multiplatform target serves iOS, iPadOS and macOS.
-  pkm:
+  penta:
     type: application
     platform: auto
     supportedDestinations: [iOS, macOS]
     # Generated/ holds the Rust core's Swift bindings and XCFramework, built by
     # `make core-apple` (which `make apple-project` depends on).
-    sources: [pkm, Generated/pkmCore.swift]
+    sources: [penta, Generated/pentaCore.swift]
     dependencies:
-      - framework: Generated/pkmCoreFFI.xcframework
+      - framework: Generated/pentaCoreFFI.xcframework
         embed: false
       # The Share extension, embedded in the app.
-      - target: pkmShare
+      - target: pentaShare
     configFiles:
       Debug: Config/Signing.xcconfig
       Release: Config/Signing.xcconfig
@@ -29,10 +29,10 @@ targets:
       properties:
         # Drawings live in Documents, which Files (iOS) and Finder show.
         UIFileSharingEnabled: true
-        # `pkm://<context>[/<id>]` links open the app.
+        # `penta://<context>[/<id>]` links open the app.
         CFBundleURLTypes:
-          - CFBundleURLName: pkm
-            CFBundleURLSchemes: [pkm]
+          - CFBundleURLName: penta
+            CFBundleURLSchemes: [penta]
         # Open With (Finder) and Open in (Files) offer the app for `.excalidraw`
         # files and PNGs, without making it the default.
         CFBundleDocumentTypes:
@@ -65,25 +65,25 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_ID)
         # The bundle, executable and macOS menu bar show this name; the Swift
         # module keeps its space-free one.
-        PRODUCT_NAME: pkm
-        PRODUCT_MODULE_NAME: pkm
+        PRODUCT_NAME: Penta
+        PRODUCT_MODULE_NAME: penta
         CODE_SIGN_STYLE: Automatic
         DEVELOPMENT_TEAM: $(inherited)
         # Set from the latest git tag by `make apple-project` (scripts/version.sh).
         MARKETING_VERSION: "${MARKETING_VERSION}"
         CURRENT_PROJECT_VERSION: "1"
         SWIFT_VERSION: "6.0"
-        # User-facing strings live in pkm/Localizable.xcstrings.
+        # User-facing strings live in penta/Localizable.xcstrings.
         SWIFT_EMIT_LOC_STRINGS: YES
         LOCALIZATION_PREFERS_STRING_CATALOGS: YES
         STRING_CATALOG_GENERATE_SYMBOLS: NO
         GENERATE_INFOPLIST_FILE: YES
         # Assets.xcassets holds the launch colour and the accent colour (the
-        # global accent, Excalidraw's purple); the app has no icon set.
+        # global accent, forest green); the app has no icon set.
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         ASSETCATALOG_COMPILER_APPICON_NAME: ""
         INFOPLIST_FILE: Config/Info.plist
-        INFOPLIST_KEY_CFBundleDisplayName: pkm
+        INFOPLIST_KEY_CFBundleDisplayName: Penta
         INFOPLIST_KEY_LSSupportsOpeningDocumentsInPlace: YES
         INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone: UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight
         INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad: UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight
@@ -104,28 +104,28 @@ targets:
           SWIFT_OPTIMIZATION_LEVEL: -Osize
           DEAD_CODE_STRIPPING: YES
     scheme:
-      testTargets: [pkmTests]
+      testTargets: [pentaTests]
   # Saves the page of Safari's Share sheet (or the URL of another app) as a Bookmark. It
   # shares the app's Bookmarks code and the core, and Saves into the App Group, from which the
   # app takes the Bookmarks in; it must stay small, as an extension has little memory.
-  pkmShare:
+  pentaShare:
     type: app-extension
     platform: auto
     supportedDestinations: [iOS, macOS]
     sources:
-      - pkmShare
-      - Generated/pkmCore.swift
-      - pkm/Localizable.xcstrings
-      - pkm/Bookmarks/BookmarksModel.swift
-      - pkm/Bookmarks/PageDownloader.swift
-      - pkm/Bookmarks/SaveSheet.swift
-      - pkm/Bookmarks/SaveStage.swift
-      - pkm/Bookmarks/SharedPage.swift
-      - pkm/Bookmarks/ShareHandoff.swift
-      - pkm/Bookmarks/SVGRenderer.swift
-      - pkm/Tasks/MarkdownImages.swift
+      - pentaShare
+      - Generated/pentaCore.swift
+      - penta/Localizable.xcstrings
+      - penta/Bookmarks/BookmarksModel.swift
+      - penta/Bookmarks/PageDownloader.swift
+      - penta/Bookmarks/SaveSheet.swift
+      - penta/Bookmarks/SaveStage.swift
+      - penta/Bookmarks/SharedPage.swift
+      - penta/Bookmarks/ShareHandoff.swift
+      - penta/Bookmarks/SVGRenderer.swift
+      - penta/Tasks/MarkdownImages.swift
     dependencies:
-      - framework: Generated/pkmCoreFFI.xcframework
+      - framework: Generated/pentaCoreFFI.xcframework
         embed: false
     configFiles:
       Debug: Config/Signing.xcconfig
@@ -133,7 +133,7 @@ targets:
     info:
       path: Config/ShareInfo.plist
       properties:
-        CFBundleDisplayName: pkm
+        CFBundleDisplayName: Penta
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         NSExtension:
@@ -148,8 +148,8 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_ID).share
-        PRODUCT_NAME: pkmShare
-        PRODUCT_MODULE_NAME: pkmShare
+        PRODUCT_NAME: pentaShare
+        PRODUCT_MODULE_NAME: pentaShare
         CODE_SIGN_STYLE: Automatic
         DEVELOPMENT_TEAM: $(inherited)
         MARKETING_VERSION: "${MARKETING_VERSION}"
@@ -172,16 +172,16 @@ targets:
           SWIFT_OPTIMIZATION_LEVEL: -Osize
           DEAD_CODE_STRIPPING: YES
   # Run by `make test-ui` (iOS Simulator); not part of the unit-test scheme.
-  pkmUITests:
+  pentaUITests:
     type: bundle.ui-testing
     platform: auto
     supportedDestinations: [iOS, macOS]
-    sources: [pkmUITests]
+    sources: [pentaUITests]
     configFiles:
       Debug: Config/Signing.xcconfig
       Release: Config/Signing.xcconfig
     dependencies:
-      - target: pkm
+      - target: penta
     settings:
       base:
         GENERATE_INFOPLIST_FILE: YES
@@ -189,17 +189,17 @@ targets:
         ARCHS: arm64
         CODE_SIGN_STYLE: Automatic
         DEVELOPMENT_TEAM: $(inherited)
-        TEST_TARGET_NAME: pkm
-  pkmTests:
+        TEST_TARGET_NAME: penta
+  pentaTests:
     type: bundle.unit-test
     platform: auto
     supportedDestinations: [iOS, macOS]
-    sources: [pkmTests]
+    sources: [pentaTests]
     configFiles:
       Debug: Config/Signing.xcconfig
       Release: Config/Signing.xcconfig
     dependencies:
-      - target: pkm
+      - target: penta
     settings:
       base:
         GENERATE_INFOPLIST_FILE: YES
@@ -209,14 +209,14 @@ targets:
         DEVELOPMENT_TEAM: $(inherited)
         # The app's product name has a space, which the default test host
         # lacks; macOS app bundles keep the executable under Contents/MacOS.
-        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/pkm.app/pkm"
+        TEST_HOST: "$(BUILT_PRODUCTS_DIR)/Penta.app/Penta"
         BUNDLE_LOADER: "$(TEST_HOST)"
-        "TEST_HOST[sdk=macosx*]": "$(BUILT_PRODUCTS_DIR)/pkm.app/Contents/MacOS/pkm"
+        "TEST_HOST[sdk=macosx*]": "$(BUILT_PRODUCTS_DIR)/Penta.app/Contents/MacOS/Penta"
         "BUNDLE_LOADER[sdk=macosx*]": "$(TEST_HOST)"
 schemes:
-  pkmUITests:
+  pentaUITests:
     build:
       targets:
-        pkm: all
+        penta: all
     test:
-      targets: [pkmUITests]
+      targets: [pentaUITests]

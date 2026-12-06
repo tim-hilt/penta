@@ -23,7 +23,7 @@ use std::collections::HashMap;
 use std::fmt;
 
 use crate::index_sync;
-use pkm_base::json::{self, Object, Value};
+use penta_base::json::{self, Object, Value};
 
 /// Why bytes could not be merged: a side is not a Drawing.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -340,7 +340,7 @@ mod tests {
         //! `reconcileElements`, never recomputed with the merge's own rules.
 
         use crate::{are_same_drawing, merge_drawings};
-        use pkm_base::json::{Value, parse};
+        use penta_base::json::{Value, parse};
 
         fn element(id: &str, version: u32, nonce: u32, index: &str) -> String {
             format!(
@@ -670,7 +670,7 @@ mod tests {
         use std::sync::Arc;
 
         use crate::{Editor, Tool};
-        use pkm_base::json::Value;
+        use penta_base::json::Value;
 
         use crate::test_support as common;
         use common::{FixedWidth, editor_with, num, replay, saved_elements, tap};

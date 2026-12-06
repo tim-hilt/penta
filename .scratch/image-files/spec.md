@@ -45,8 +45,8 @@ Every file that leaves the app is an **Image File**: a PNG of the Drawing (or of
 19. As a user, I want Open… and Import… to accept a PNG that excalidraw.com exported with "Embed scene" (named plain `.png`), so that those files come in as Drawings too.
 20. As a user, I want Open… or Import… of a PNG with no Drawing in it refused with "*photo.png* has no Drawing in it", so that I know why nothing opened.
 21. As a user, I want a Drawing Opened from `arch.excalidraw.png` named "arch", so that the suffix doesn't end up in the Gallery.
-22. As a Mac user, I want "Open With → pkm" on an `.excalidraw.png` in Finder to Open it, without pkm becoming the default for PNGs, so that Preview stays my image viewer.
-23. As an iPhone or iPad user, I want "Open in pkm" or a share from Files on an `.excalidraw.png` to Open it in place, so that a project's Image File is kept in step.
+22. As a Mac user, I want "Open With → penta" on an `.excalidraw.png` in Finder to Open it, without penta becoming the default for PNGs, so that Preview stays my image viewer.
+23. As an iPhone or iPad user, I want "Open in penta" or a share from Files on an `.excalidraw.png` to Open it in place, so that a project's Image File is kept in step.
 24. As a user, I want opening an Image File that is already a Drawing's Disk File to open that Drawing, so that I never get two Drawings for one file.
 
 ### Keeping a Disk File in step

@@ -15,7 +15,7 @@ Spec: .scratch/context-edge-swipe/spec.md
 
 ## Answer
 
-Harness: `apple/pkmTests/GestureHarness.swift` (window, outcome) over `TouchSynthesizer.swift` (private `UITouch`/`UIEvent` setters plus an IOHID digitizer event, edge flag on touches within 20 pt of a side). It reaches UIKit: lists, navigation, edge pans. SwiftUI's own gestures (the Filter's rows) ignore its touches, so the Filter was probed with a throwaway edge recognizer in the app and XCUITest (real touches, 4 pt from the right edge).
+Harness: `apple/pentaTests/GestureHarness.swift` (window, outcome) over `TouchSynthesizer.swift` (private `UITouch`/`UIEvent` setters plus an IOHID digitizer event, edge flag on touches within 20 pt of a side). It reaches UIKit: lists, navigation, edge pans. SwiftUI's own gestures (the Filter's rows) ignore its touches, so the Filter was probed with a throwaway edge recognizer in the app and XCUITest (real touches, 4 pt from the right edge).
 
 Edge recognizer `UIScreenEdgePanGestureRecognizer`, its delegate answering `shouldBeRequiredToFailBy`:
 

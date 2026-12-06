@@ -14,7 +14,7 @@ use crate::binding::Attachments;
 use crate::history::Step;
 use crate::scene::{ElementType, Scene};
 use crate::selection::Selection;
-use pkm_base::random::Entropy;
+use penta_base::random::Entropy;
 
 /// A drag of the Selection by one pointer.
 #[derive(Debug)]
@@ -134,7 +134,7 @@ mod tests {
     //! out by hand in the comments.
 
     use crate::Editor;
-    use pkm_base::json::{Value, parse};
+    use penta_base::json::{Value, parse};
 
     use crate::test_support as common;
     use common::{editor_with, replay, tap};

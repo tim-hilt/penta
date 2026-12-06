@@ -4,11 +4,11 @@
 
 Builds on ADR-0019 (Item IDs) and ADR-0020 (a folder and merge hook per Context).
 
-Each Task is `Tasks/<id>.md`: a front matter of fixed keys (`id`, `title`, `priority`, `state` (`active`, `backlog`, `done` or `rejected`), `parent`, `position`, `tags`, `blocked-by`, `updated`) and the Description as the body. The front matter is a YAML subset of scalars and block lists (`- item`) only, read and written by `pkm-base` so that Notes can reuse it. The file is named by Item ID, so changing the Title never renames it. The merge hook merges three-way against the file at the last Sync: a field changed on one side takes that side, tags and blocked-by merge as sets, and a field changed on both sides takes the side with the newer `updated`.
+Each Task is `Tasks/<id>.md`: a front matter of fixed keys (`id`, `title`, `priority`, `state` (`active`, `backlog`, `done` or `rejected`), `parent`, `position`, `tags`, `blocked-by`, `updated`) and the Description as the body. The front matter is a YAML subset of scalars and block lists (`- item`) only, read and written by `penta-base` so that Notes can reuse it. The file is named by Item ID, so changing the Title never renames it. The merge hook merges three-way against the file at the last Sync: a field changed on one side takes that side, tags and blocked-by merge as sets, and a field changed on both sides takes the side with the newer `updated`.
 
 ## Considered Options
 
-- **JSON**: already in `pkm-base` and simplest to merge, but clunky to read or edit by hand, and Notes will be Markdown anyway.
+- **JSON**: already in `penta-base` and simplest to merge, but clunky to read or edit by hand, and Notes will be Markdown anyway.
 - **One file for all Tasks** (todo.txt): every change would conflict with every other.
 - **A change time per field**: merges without a base, but clutters a file meant for people.
 

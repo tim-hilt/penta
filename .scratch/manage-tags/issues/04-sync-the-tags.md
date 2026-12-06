@@ -14,7 +14,7 @@ Spec: .scratch/manage-tags/spec.md
 - [x]     - a Tag Deleted on one side is gone, even if its Tag Color changed on the other
 - [x]     - a Tag Color changed on both sides takes the newer `updated`
 - [x]     - without a base, both sides' Tags are kept and differing Tag Colors take the newer
-- [x] `Tags/` is a Sync folder with this merge hook on Apple and on the web, `pkm/Tags` with the Cloud Provider
+- [x] `Tags/` is a Sync folder with this merge hook on Apple and on the web, `penta/Tags` with the Cloud Provider
 - [x] Integration test with two Devices: Tags and Tag Colors Sync and merge
 - [x] Integration test: a Delete on one Device while the other adds the Tag to a Task, after which the Tag is back, grey, on that Task only
 - [x] The Manage Tags page and Tasks lists refresh after a Sync brings Tag changes

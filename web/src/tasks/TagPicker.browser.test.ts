@@ -1,7 +1,7 @@
 import { userEvent } from "vitest/browser";
 import { beforeAll, describe, expect, it } from "vitest";
 import { loadCore } from "../core/Core";
-import wasmUrl from "../../generated/pkm_web_bg.wasm?url";
+import wasmUrl from "../../generated/penta_web_bg.wasm?url";
 import { pickTagsDialog } from "./TagPicker";
 import type { TasksModel } from "./TasksModel";
 

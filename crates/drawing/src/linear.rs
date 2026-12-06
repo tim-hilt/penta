@@ -579,7 +579,7 @@ mod tests {
 
         use crate::{PartKind, Verb};
         use common::{assert_rough_elements_match_golden, editor_with_element, ops, text};
-        use pkm_base::json::Value;
+        use penta_base::json::Value;
 
         fn is_a(kind: &'static str) -> impl Fn(&Value) -> bool {
             move |element| text(element, "type") == kind

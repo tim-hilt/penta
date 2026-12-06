@@ -8,7 +8,7 @@ import { PageDownloader } from "./PageDownloader";
 
 const generated = new URL("../../generated/", import.meta.url);
 beforeAll(async () => {
-  await loadCore(readFileSync(new URL("pkm_web_bg.wasm", generated)));
+  await loadCore(readFileSync(new URL("penta_web_bg.wasm", generated)));
 });
 
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);

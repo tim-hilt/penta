@@ -10,7 +10,7 @@ Spec: .scratch/manage-tags/spec.md
 **Status:** done
 
 - [x] Python 3.9+, standard library only; runs on macOS and Linux
-- [x] Tag validity follows the same rules as `pkm-base` (a-z, 0-9, `-`, `/`; non-empty; no leading or trailing `/`; no `//`)
+- [x] Tag validity follows the same rules as `penta-base` (a-z, 0-9, `-`, `/`; non-empty; no leading or trailing `/`; no `//`)
 - [x] Writes every file through a temporary file and a rename
 - [x] Its usage text gives only the argument and what it changes
 - [x] `unittest` tests inside the script, run with `--test` on temporary folders:

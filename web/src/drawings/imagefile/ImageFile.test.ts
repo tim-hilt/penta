@@ -7,7 +7,7 @@ import { type Painter, makeImageFile, readDrawing } from "./ImageFile";
 const generated = new URL("../../../generated/", import.meta.url);
 let core: Core;
 beforeAll(async () => {
-  core = await loadCore(readFileSync(new URL("pkm_web_bg.wasm", generated)));
+  core = await loadCore(readFileSync(new URL("penta_web_bg.wasm", generated)));
 });
 
 const text = new TextEncoder();

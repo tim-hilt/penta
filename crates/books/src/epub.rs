@@ -1071,7 +1071,7 @@ pub(crate) mod fixtures {
     pub(crate) fn open(bytes: &[u8]) -> Result<super::Epub, super::Error> {
         static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
         let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        let path = std::env::temp_dir().join(format!("pkm-epub-{}-{n}.epub", std::process::id()));
+        let path = std::env::temp_dir().join(format!("penta-epub-{}-{n}.epub", std::process::id()));
         std::fs::write(&path, bytes).unwrap();
         let opened = super::Epub::open(&path);
         std::fs::remove_file(path).unwrap();

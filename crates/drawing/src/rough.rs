@@ -677,7 +677,7 @@ mod tests {
         use crate::test_support as common;
 
         use common::{Fixture, Op, Shape};
-        use pkm_base::json::Value;
+        use penta_base::json::Value;
 
         const FIXTURES: [&str; 5] = [
             "shapes",

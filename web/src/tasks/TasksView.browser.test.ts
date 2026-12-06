@@ -1,7 +1,7 @@
 import { userEvent } from "vitest/browser";
 import { beforeAll, describe, expect, it, vi } from "vitest";
 import { loadCore } from "../core/Core";
-import wasmUrl from "../../generated/pkm_web_bg.wasm?url";
+import wasmUrl from "../../generated/penta_web_bg.wasm?url";
 import { browserHistory } from "../navigation/browserHistory";
 import { Navigation } from "../navigation/Navigation";
 import { MemoryStorage } from "../storage/MemoryStorage";

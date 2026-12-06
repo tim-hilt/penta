@@ -697,7 +697,7 @@ mod tests {
 
     /// The `appState` of the saved Drawing, as JSON; empty if it has none.
     fn saved_app_state(editor: &Editor) -> String {
-        let saved = pkm_base::json::parse(&String::from_utf8(editor.save()).unwrap()).unwrap();
+        let saved = penta_base::json::parse(&String::from_utf8(editor.save()).unwrap()).unwrap();
         saved
             .get("appState")
             .map(|a| a.to_json())
@@ -716,7 +716,7 @@ mod tests {
     fn the_unit_is_one_scene_pixel_and_not_in_the_file_until_set() {
         let editor = selected(RECTANGLE);
         assert_eq!(editor.unit(), 1.0);
-        assert!(!saved_app_state(&editor).contains("pkmUnit"));
+        assert!(!saved_app_state(&editor).contains("pentaUnit"));
     }
 
     #[test]
@@ -730,7 +730,7 @@ mod tests {
 
         assert_eq!(editor.unit(), 25.0);
         assert_eq!(editor.selection_measure(), Some(4.0));
-        assert!(saved_app_state(&editor).contains("\"pkmUnit\":25"));
+        assert!(saved_app_state(&editor).contains("\"pentaUnit\":25"));
         assert!(editor.revision() > revision);
     }
 
@@ -803,7 +803,7 @@ mod tests {
         editor.reset_unit();
 
         assert_eq!(editor.unit(), 1.0);
-        assert!(!saved_app_state(&editor).contains("pkmUnit"));
+        assert!(!saved_app_state(&editor).contains("pentaUnit"));
         assert!(editor.revision() > revision);
     }
 
@@ -818,7 +818,7 @@ mod tests {
         editor.undo();
         assert_eq!(editor.unit(), 1.0);
         assert!(!editor.can_undo());
-        assert!(!saved_app_state(&editor).contains("pkmUnit"));
+        assert!(!saved_app_state(&editor).contains("pentaUnit"));
 
         editor.redo();
         assert_eq!(editor.unit(), 25.0);
@@ -851,7 +851,7 @@ mod tests {
         for unit in ["0", "-2", "\"x\""] {
             let mut editor = Editor::new();
             let file = format!(
-                r##"{{"type":"excalidraw","version":2,"elements":[],"appState":{{"pkmUnit":{unit}}},"files":{{}}}}"##
+                r##"{{"type":"excalidraw","version":2,"elements":[],"appState":{{"pentaUnit":{unit}}},"files":{{}}}}"##
             );
             editor.load(file.as_bytes()).unwrap();
             assert_eq!(editor.unit(), 1.0, "{unit}");

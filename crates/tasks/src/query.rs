@@ -13,7 +13,7 @@
 //! or not. The atom rule is the one place new
 //! terms would go.
 
-use pkm_base::tag;
+use penta_base::tag;
 use std::fmt;
 
 /// Characters of a Query that aren't part of a Tag.

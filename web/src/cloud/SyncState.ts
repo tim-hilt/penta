@@ -1,7 +1,7 @@
 import type { FileStorage } from "../storage/FileStorage";
 
 // One folder per Context folder (ADR-0020); never the `Cloud/state` that held
-// the state of the whole `pkm` folder before, whose names would delete Drawings.
+// the state of the whole `penta` folder before, whose names would delete Drawings.
 const text = new TextDecoder();
 const encode = (value: string) => new TextEncoder().encode(value);
 

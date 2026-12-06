@@ -95,7 +95,7 @@ The Title field becomes **Quick Add**, in the New Task, New Subtask and edit she
 
 ## Implementation Decisions
 
-- **One deep module in `pkm-tasks`: Quick Add.** It holds every Quick Add rule. The clients only draw the field, forward edits, cursor moves and taps, and render what it returns. It does no I/O.
+- **One deep module in `penta-tasks`: Quick Add.** It holds every Quick Add rule. The clients only draw the field, forward edits, cursor moves and taps, and render what it returns. It does no I/O.
 - **Quick Add is a value the client keeps per Title field**, with these operations:
   - **start empty** (create) or **start from a saved Title** (edit), where every Shortcut-like part of the saved Title starts Ignored.
   - **replace a range with text** (typing, deleting, pasting). Ignores after the range shift, and an Ignore the range touches is cleared. Line breaks become spaces.
@@ -106,22 +106,22 @@ The Title field becomes **Quick Add**, in the New Task, New Subtask and edit she
 - **Ranges and positions cross the bindings in UTF-16 code units**, since Swift's text views and JavaScript both count that way. The core converts.
 - **Matching rules** (exact, whole word separated by whitespace or the ends of the text):
   - Priority: `p1`–`p4`, lowercase only.
-  - Tag: `@` at the start of a word, then the rest of the word, which must be a valid Tag as checked by `pkm-base`.
+  - Tag: `@` at the start of a word, then the rest of the word, which must be a valid Tag as checked by `penta-base`.
   - The last Priority Shortcut by position wins. Earlier ones are plain text and aren't highlighted.
   - A Shortcut under the cursor isn't highlighted, but is part of the Title, Priority and Tags that the state reports.
 - **Title**: the text minus every Shortcut (highlighted or under the cursor), with whitespace runs collapsed to one space and the ends trimmed. An empty result is refused by the store as today.
-- **Tag suggestions in `pkm-base`'s Tags**: a lookup taking a query and Tags to leave out. It returns the Tags starting with the query, sorted, then those containing it elsewhere, sorted, and whether to offer "Create Tag" (the query is a valid Tag, not known and not left out). An empty query lists every known Tag with no Create row. It replaces the prefix-only lookup, so the edit sheet's Tag field uses it too. The store exposes it as it exposes the prefix lookup today, reading only the Tags file (ADR-0023).
-- **Store changes in `pkm-tasks`**:
+- **Tag suggestions in `penta-base`'s Tags**: a lookup taking a query and Tags to leave out. It returns the Tags starting with the query, sorted, then those containing it elsewhere, sorted, and whether to offer "Create Tag" (the query is a valid Tag, not known and not left out). An empty query lists every known Tag with no Create row. It replaces the prefix-only lookup, so the edit sheet's Tag field uses it too. The store exposes it as it exposes the prefix lookup today, reading only the Tags file (ADR-0023).
+- **Store changes in `penta-tasks`**:
   - **create** and **create Subtask** take a Priority and Tags as well as the Title, and write them in one file write, with one `created` History entry. New Tags are added to the Tags file.
   - **Committing in the edit sheet** applies Title, Priority and added Tags in one write with one `updated`.
-- **Bindings**: Quick Add and the suggestion lookup are exposed in `pkm-bindings` (UniFFI) and in the hand-written wasm bindings (ADR-0014), beside the existing Tasks surface.
+- **Bindings**: Quick Add and the suggestion lookup are exposed in `penta-bindings` (UniFFI) and in the hand-written wasm bindings (ADR-0014), beside the existing Tasks surface.
 - **Apple field**: SwiftUI `TextEditor` bound to an `AttributedString`, limited to one line, with the accent-tinted background on the highlighted ranges. A tap inside a highlight Ignores it. Return submits, or picks a suggestion when the list is open. The suggestion list shows below the field like the existing Tag field's. A `UITextView`/`NSTextView` wrapper is the fallback only if `TextEditor` can't report taps or cursor positions. Each Shortcut gets an accessibility label with its meaning and an "Ignore" action.
 - **Web field**: a `contenteditable` element with one line and no dependencies, with highlights as styled spans re-rendered from the Quick Add state while keeping the caret. The suggestion list matches the Apple one. Shortcuts get `aria` labels with their meaning, and Ignore is reachable as a button action.
 - **Sheets**: the New Task and New Subtask sheets add the Task with Quick Add's Title, Priority and Tags. The edit sheet saves Quick Add's Title on the typing pause, and applies Shortcuts on commit (Return, focus loss, closing the sheet), then starts a new Quick Add from the saved Title. Changing the Priority picker calls "Ignore the pending Priority".
 
 ## Testing Decisions
 
-- **Test through Quick Add's interface only**, in `pkm-tasks`. Each test is a sequence of operations (replace, move cursor, Ignore, pick) followed by a check of the reported state. Cover:
+- **Test through Quick Add's interface only**, in `penta-tasks`. Each test is a sequence of operations (replace, move cursor, Ignore, pick) followed by a check of the reported state. Cover:
   - each matching rule and non-match (`P1`, `p5`, `top1`, `me@mail.com`, `@Work`, `@a//b`)
   - the last Priority winning
   - Title cleanup and an all-Shortcut text
@@ -132,8 +132,8 @@ The Title field becomes **Quick Add**, in the New Task, New Subtask and edit she
   - picking a suggestion
   - Ignoring the pending Priority
   - UTF-16 positions with non-ASCII text (for example emoji before a Shortcut)
-- **Tag suggestions** are tested in `pkm-base` on a Tags value: the ordering, leaving out Tags, the Create row rules and the empty query. Prior art: the prefix lookup tests beside it.
-- **Store**: create and create Subtask with a Priority and Tags (the file contents, a single History entry, new Tags in the Tags file), and the commit of an edit as one write. Prior art: the existing `pkm-tasks` store tests on a temporary folder.
+- **Tag suggestions** are tested in `penta-base` on a Tags value: the ordering, leaving out Tags, the Create row rules and the empty query. Prior art: the prefix lookup tests beside it.
+- **Store**: create and create Subtask with a Priority and Tags (the file contents, a single History entry, new Tags in the Tags file), and the commit of an edit as one write. Prior art: the existing `penta-tasks` store tests on a temporary folder.
 - **Rust tests live in the source files** (repo convention).
 - **Apple and web**: thin model tests only (`TasksModelTests`, `TasksModel.test.ts`) that the sheets pass Quick Add's results to the store. No parsing tests in the clients. Check the field by eye with `make screenshot` in light and Dark mode.
 
@@ -149,6 +149,6 @@ The Title field becomes **Quick Add**, in the New Task, New Subtask and edit she
 
 ## Further Notes
 
-- Build order: the `pkm-base` suggestion lookup and the `pkm-tasks` Quick Add and store changes, then the bindings, then the Apple create sheets, then the Apple edit sheet, then the web.
+- Build order: the `penta-base` suggestion lookup and the `penta-tasks` Quick Add and store changes, then the bindings, then the Apple create sheets, then the Apple edit sheet, then the web.
 - Report the `.wasm` growth (raw and `gzip -9`) when web support lands, as in ADR-0016.
 - Terms: Quick Add, Shortcut and Ignore are in the Tasks glossary.

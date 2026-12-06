@@ -145,7 +145,7 @@ The Notes Context is a "Coming soon" placeholder. The user writes in Obsidian or
 
 ## Implementation Decisions
 
-- **`pkm-notes`, a new Context crate** over `pkm-base` (ADR-0017), with no other dependencies. Its store works on a Notes root, through the same file-access seam the Tasks store uses, so tests run on a temporary folder and the web on its storage. Its interface:
+- **`penta-notes`, a new Context crate** over `penta-base` (ADR-0017), with no other dependencies. Its store works on a Notes root, through the same file-access seam the Tasks store uses, so tests run on a temporary folder and the web on its storage. Its interface:
   - **list a Folder** (or the top level): its Folders by name, case-insensitively, then rows of its Notes newest `updated` first. A row has the Item ID, the Title, the row preview of the Body (from the Markdown module), the `updated` time and the Folder path.
   - **the Folder tree**: every Folder path, for the sidebar and "Move to…".
   - **create a Note** in a Folder; **read a Note** (Title, Body, Folder); **edit a Note** (Title and Body), which sets `updated`; **Delete a Note**, which releases its Images.
@@ -155,17 +155,17 @@ The Notes Context is a "Coming soon" placeholder. The user writes in Obsidian or
   - **Move a Note**: moves its file and the Images only it references, and sets `updated`.
   - **Search**: a query in, results out (Item ID, Title, Folder path, snippet with the match's range, whether the Title matched). It folds case and accents, matches substrings in the raw text, and orders Title matches first, then Body matches, each newest `updated` first. It reads the files on each call; an index comes only if measurements demand it.
   - **Images**: **add an Image** next to a Note, **read an Image**, **release Images**, all as in the Tasks store (ADR-0029) but scoped to the Note's directory.
-- **File format** (ADR-0030): `Notes/<Folder path>/<id>.md`, front matter `id`, `title` and `updated` through `pkm-base`'s front matter, then the Body. The Folder is the path, never a front matter key. Directories starting with `.` and files that are neither `.md` nor Images are ignored. A `.md` file without an `id` is out of scope; it is skipped, not repaired.
+- **File format** (ADR-0030): `Notes/<Folder path>/<id>.md`, front matter `id`, `title` and `updated` through `penta-base`'s front matter, then the Body. The Folder is the path, never a front matter key. Directories starting with `.` and files that are neither `.md` nor Images are ignored. A `.md` file without an `id` is out of scope; it is skipped, not repaired.
 - **The Title is a Title without Quick Add**: Notes parse it with the Markdown module's Title parse only. No Shortcuts are found in it.
-- **Line merge in `pkm-base`** (ADR-0032): a three-way merge of texts by line, given the base, the two sides and which side is newer. Non-overlapping changes are all kept, and overlapping hunks take the newer side. It is Notes-agnostic, so Descriptions can use it later.
-- **The Notes merge hook** in `pkm-cloud`: Notes merge three-way. `title` and the path take the side changed since the base, or the newer `updated` when both changed. The Body uses the line merge. Images transfer unmerged. Without a base, the newer side wins whole.
+- **Line merge in `penta-base`** (ADR-0032): a three-way merge of texts by line, given the base, the two sides and which side is newer. Non-overlapping changes are all kept, and overlapping hunks take the newer side. It is Notes-agnostic, so Descriptions can use it later.
+- **The Notes merge hook** in `penta-cloud`: Notes merge three-way. `title` and the path take the side changed since the base, or the newer `updated` when both changed. The Body uses the line merge. Images transfer unmerged. Without a base, the newer side wins whole.
 - **Nested paths in Sync** (ADR-0031):
   - The storage interface takes `/`-separated paths relative to its Context folder, lists recursively, and creates and lists empty directories. Each Cloud Provider walks subdirectories itself, WebDAV at Depth 1 per directory. The directory storage, iCloud Drive, WebDAV, Google Drive and OneDrive all implement it.
   - The merge hook gains whether its Context has directories (false by default) and the identity of an Item's bytes (none by default; the Item ID for Notes, the file name for Images). Contexts without them Sync exactly as before.
   - The step machine pairs Items by identity rather than path when the hook gives one. It treats the path as a three-way field against the path remembered at the last Sync, Syncs directories as entries of their own (created, renamed by the Moves inside them, Deleted), and removes a directory left empty by Moves it applied.
   - A Folder deleted on one side Deletes the paired Notes beneath it that the other side only edited. Notes that side created there, or Moved there since the last Sync, are put at the top level instead.
   - The Sync state remembers each Item's path, keyed safely for paths with `/`, on Apple and the web alike.
-- **Bindings**: the Notes store and Search are exposed in `pkm-bindings` (UniFFI) and in the hand-written wasm bindings (ADR-0014). The web stores `Notes/` with its directories in the Origin Private File System. The web Sync runner lists, reads and writes nested paths.
+- **Bindings**: the Notes store and Search are exposed in `penta-bindings` (UniFFI) and in the hand-written wasm bindings (ADR-0014). The web stores `Notes/` with its directories in the Origin Private File System. The web Sync runner lists, reads and writes nested paths.
 - **Apple**:
   - `NotesView` shows the tree of Folders and Notes beside the editor, and on iPhone pushes the top level, each Folder and the editor on a stack. It replaces the Notes placeholder tab.
   - The editor reuses `MarkdownEditor` with an `ImageSource` on the Note's directory, and the Inline-formatting Title field without Quick Add.
@@ -177,8 +177,8 @@ The Notes Context is a "Coming soon" placeholder. The user writes in Obsidian or
 ## Testing Decisions
 
 - **Test external behaviour through the module interfaces only**: give a store, a text or two Device folders, then check what the interface returns and which files exist. Never check internals.
-- **Line merge** (`pkm-base`, tests in the source file): changes to different lines on both sides kept, the same lines taking the newer side, insertions at one spot from both sides, a deletion against an edit, an empty base, line endings preserved. Prior art: the front matter and Markdown module tests.
-- **Notes store** (`pkm-notes`, on a temporary folder):
+- **Line merge** (`penta-base`, tests in the source file): changes to different lines on both sides kept, the same lines taking the newer side, insertions at one spot from both sides, a deletion against an edit, an empty base, line endings preserved. Prior art: the front matter and Markdown module tests.
+- **Notes store** (`penta-notes`, on a temporary folder):
   - create, edit, read and Delete Notes; discard if empty
   - listing order of Folders and Notes; rows with an empty Title
   - Folder create, rename, Move and Delete, with every refusal: bad names, case-insensitive clashes, Moves into a descendant
@@ -188,7 +188,7 @@ The Notes Context is a "Coming soon" placeholder. The user writes in Obsidian or
   - ignored files and hidden directories
 
   Prior art: the Tasks store tests and their Images tests.
-- **Sync, end to end** (`pkm-cloud`): two Device folders against one directory storage, Synced with `sync_folders`, is the main seam. Cover:
+- **Sync, end to end** (`penta-cloud`): two Device folders against one directory storage, Synced with `sync_folders`, is the main seam. Cover:
   - a Note, an empty Folder and an Image reaching the other Device
   - a Move against an edit
   - two different Moves of one Note

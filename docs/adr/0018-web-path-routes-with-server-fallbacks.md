@@ -1,6 +1,6 @@
 # Web path routes, with server and service worker fallbacks
 
-The web app routes by path (`/drawings`), not by hash (`/#/drawings`), so that its addresses are the ones in the spec and match `pkm://drawings` on Apple devices.
+The web app routes by path (`/drawings`), not by hash (`/#/drawings`), so that its addresses are the ones in the spec and match `penta://drawings` on Apple devices.
 
 A path has no file behind it, so every layer that answers a request falls back to `index.html`:
 

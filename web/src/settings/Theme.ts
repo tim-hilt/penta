@@ -58,10 +58,10 @@ export function derive({ background, text }: Variant): Steps {
   };
 }
 
-/** The default Theme. Its chrome keeps Excalidraw's hand-picked colours (see `ChromeColors`); these are its page and text. */
-export const excalidraw: Theme = {
-  id: "excalidraw",
-  name: "Excalidraw",
+/** The default Theme. Its chrome has hand-picked colours (see `ChromeColors`); these are its page and text. */
+export const penta: Theme = {
+  id: "penta",
+  name: "Penta",
   light: { background: "#ffffff", text: "#1b1b1f" },
   dark: { background: "#121212", text: "#e3e3e8" },
 };
@@ -73,9 +73,9 @@ const theme = (name: string, light: [string, string], dark: [string, string]): T
   dark: { background: dark[0], text: dark[1] },
 });
 
-/** Excalidraw, then the provided Themes. */
+/** Penta, then the provided Themes. */
 export const providedThemes: readonly Theme[] = [
-  excalidraw,
+  penta,
   theme("Butter", ["#e8de94", "#23505a"], ["#2b5f67", "#f4e66a"]),
   theme("Amber", ["#eb9f66", "#14213d"], ["#14213d", "#fca311"]),
   theme("Mint", ["#b3e6cb", "#1d2b2a"], ["#1f2428", "#7ee8b0"]),

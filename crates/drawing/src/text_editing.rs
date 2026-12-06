@@ -29,8 +29,8 @@ use crate::style::Style;
 use crate::text::{self, TextMeasurer};
 use crate::viewport::Viewport;
 use crate::wrap;
-use pkm_base::json::{Object, Value};
-use pkm_base::random::Entropy;
+use penta_base::json::{Object, Value};
+use penta_base::random::Entropy;
 
 /// Excalifont, the font family of every new text.
 const FONT_FAMILY: f64 = 5.0;
@@ -563,7 +563,7 @@ mod tests {
 
     use crate::scene::LineStyle;
     use crate::{Editor, FontSize, Property, TextAlign, TextEditor, Tool};
-    use pkm_base::json::Value;
+    use penta_base::json::Value;
 
     use crate::test_support as common;
     use common::{FixedWidth, editor_with, replay, saved_elements, tap};

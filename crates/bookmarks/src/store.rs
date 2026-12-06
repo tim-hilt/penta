@@ -9,16 +9,16 @@ use crate::extract::Details;
 use crate::images;
 use crate::state::{Anchor, Highlight, Markup, PageComment, Place, Rgb, State};
 use crate::sync::UPDATED;
-use pkm_base::clock::{iso8601, now_ms};
-use pkm_base::files::{DiskFiles, Files};
-use pkm_base::front_matter::{Document, Value};
-use pkm_base::images::{extension, is_image_file};
-use pkm_base::item_id::ItemId;
-use pkm_base::markup::MarkupChanges;
-use pkm_base::random::Entropy;
-use pkm_base::tag;
-use pkm_base::tag_store::TagStore;
-use pkm_search::{Needle, Snippet, start_of};
+use penta_base::clock::{iso8601, now_ms};
+use penta_base::files::{DiskFiles, Files};
+use penta_base::front_matter::{Document, Value};
+use penta_base::images::{extension, is_image_file};
+use penta_base::item_id::ItemId;
+use penta_base::markup::MarkupChanges;
+use penta_base::random::Entropy;
+use penta_base::tag;
+use penta_base::tag_store::TagStore;
+use penta_search::{Needle, Snippet, start_of};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs;
 use std::io;
@@ -982,7 +982,7 @@ fn new_id() -> String {
 mod tests {
     use super::*;
     use crate::article::read_article;
-    use pkm_base::tags::Tags;
+    use penta_base::tags::Tags;
 
     const PNG: &[u8] = b"\x89PNG\r\n\x1a\n rest";
 
@@ -994,7 +994,7 @@ mod tests {
             let id = ItemId::new(&mut Entropy::from_system());
             Self(
                 std::env::temp_dir()
-                    .join(format!("pkm-bookmarks-{id}"))
+                    .join(format!("penta-bookmarks-{id}"))
                     .join("Bookmarks"),
             )
         }

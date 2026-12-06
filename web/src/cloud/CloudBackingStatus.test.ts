@@ -9,7 +9,7 @@ import { MemoryWebDav } from "./MemoryWebDav";
 const generated = new URL("../../generated/", import.meta.url);
 let core: Core;
 beforeAll(async () => {
-  core = await loadCore(readFileSync(new URL("pkm_web_bg.wasm", generated)));
+  core = await loadCore(readFileSync(new URL("penta_web_bg.wasm", generated)));
 });
 
 const url = "https://dav.example/dav";
@@ -72,7 +72,7 @@ describe("status", () => {
 
   it("counts the Drawings that transfer, and clears the progress after", async () => {
     for (const name of ["A", "B", "C"])
-      server.put("pkm/Drawings", `${name}.excalidraw`, drawing(name));
+      server.put("penta/Drawings", `${name}.excalidraw`, drawing(name));
     const { cloud, progress } = await device();
     await cloud.connect(url, "user", "secret");
     await advance(0);
@@ -104,7 +104,7 @@ describe("access lost", () => {
     await advance(0);
     expect(cloud.syncReport.status).toBe("upToDate");
     expect(cloud.hasProblem).toBe(false);
-    expect(server.contents("pkm/Drawings").has("Sketch.excalidraw")).toBe(true);
+    expect(server.contents("penta/Drawings").has("Sketch.excalidraw")).toBe(true);
   });
 });
 
@@ -114,18 +114,18 @@ describe("full", () => {
     await cloud.connect(url, "user", "secret");
     await advance(0);
     server.full = true;
-    server.put("pkm/Drawings", "Remote.excalidraw", drawing("R"));
+    server.put("penta/Drawings", "Remote.excalidraw", drawing("R"));
     await store.add(drawing("A"), "Local");
     await advance(5_000);
     expect(cloud.syncReport.status).toBe("full");
     expect(cloud.hasProblem).toBe(true);
     expect((await store.list()).map((e) => e.name).sort()).toEqual(["Local", "Remote"]);
-    expect(server.contents("pkm/Drawings").has("Local.excalidraw")).toBe(false);
+    expect(server.contents("penta/Drawings").has("Local.excalidraw")).toBe(false);
 
     server.full = false;
     await advance(10_000);
     expect(cloud.syncReport.status).toBe("upToDate");
-    expect(server.contents("pkm/Drawings").has("Local.excalidraw")).toBe(true);
+    expect(server.contents("penta/Drawings").has("Local.excalidraw")).toBe(true);
   });
 });
 

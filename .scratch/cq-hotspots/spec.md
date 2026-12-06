@@ -167,7 +167,7 @@ The user sees no change, except that the drift bugs listed above are fixed by po
 - Source: `cq hotspots`, `cq coupling` and `cq functions` (by cyclomatic, cognitive, nesting and lines of code), run on `bf7c5e5`.
 - `cq` caveats, for whoever re-runs it:
   - The Tasks store's score is inflated by its inline tests (about 1,560 of 2,723 lines).
-  - The coupling report still lists deleted paths (`ExcalidrawNative`, `WorkingTitle`, `crates/core`).
+  - The coupling report still lists deleted paths (`penta`, `WorkingTitle`, `crates/core`).
   - `ReaderContent.swift` reports parse errors on a nested `#if`, so its numbers can't be trusted.
   - The knowledge report is meaningless with one author.
 - Success check: after all six points, `crates/web` ↔ `Core.ts` and the client Tasks models ↔ the Tasks bindings should drop well below today's coupling of about 0.7. `parseSvgPath` and `SVGPathData` should be gone from `cq functions`.

@@ -1,11 +1,11 @@
 //! The Drawing surface of the UniFFI library: the Editor, Geometry, input and
-//! property value types and Drawing helpers. The logic lives in `pkm-drawing`.
+//! property value types and Drawing helpers. The logic lives in `penta-drawing`.
 
 use std::sync::{Arc, Mutex, MutexGuard};
 
-use pkm_base::item_id::ItemId;
-use pkm_drawing::scene::{FillPattern, LineStyle};
-use pkm_drawing::{
+use penta_base::item_id::ItemId;
+use penta_drawing::scene::{FillPattern, LineStyle};
+use penta_drawing::{
     Alignment, Command, ContextMenu, Cursor, DimensionLabel, Distribution, Edges, ExportScope,
     FontSize, ImageFile, MagnifyEvent, Modifiers, PencilDoubleTap, PointerButton, PointerEvent,
     PointerKind, PointerPhase, Properties, Property, ScrollEvent, Sections, Shortcut, Sloppiness,
@@ -18,14 +18,14 @@ use crate::{LoadError, Measurer, TextMeasurer};
 /// none. Bytes that are not a Drawing are no Drawing's.
 #[uniffi::export]
 pub fn are_same_drawing(a: Vec<u8>, b: Vec<u8>) -> bool {
-    pkm_drawing::are_same_drawing(&a, &b).unwrap_or(false)
+    penta_drawing::are_same_drawing(&a, &b).unwrap_or(false)
 }
 
 /// The Item ID of the Drawing `bytes`, or `nil` if they hold none (or are no
 /// Drawing).
 #[uniffi::export]
 pub fn drawing_item_id(bytes: Vec<u8>) -> Option<String> {
-    pkm_drawing::item_id::of(&bytes).map(|id| id.to_string())
+    penta_drawing::item_id::of(&bytes).map(|id| id.to_string())
 }
 
 /// The Drawing `bytes` with `item_id` as its Item ID, everything else as it
@@ -35,16 +35,16 @@ pub fn drawing_with_item_id(bytes: Vec<u8>, item_id: String) -> Result<Vec<u8>, 
     let invalid = |message: String| LoadError::Invalid { message };
     let id =
         ItemId::parse(&item_id).ok_or_else(|| invalid(format!("not an Item ID: {item_id}")))?;
-    pkm_drawing::item_id::with(&bytes, &id).map_err(|e| invalid(e.to_string()))
+    penta_drawing::item_id::with(&bytes, &id).map_err(|e| invalid(e.to_string()))
 }
 
-/// Whether `bytes` are a Drawing file; see [`pkm_drawing::is_drawing`].
+/// Whether `bytes` are a Drawing file; see [`penta_drawing::is_drawing`].
 #[uniffi::export]
 pub fn is_drawing(bytes: Vec<u8>) -> bool {
-    pkm_drawing::is_drawing(&bytes)
+    penta_drawing::is_drawing(&bytes)
 }
 
-/// The Drawing found in an Image File; see [`pkm_drawing::Embedded`].
+/// The Drawing found in an Image File; see [`penta_drawing::Embedded`].
 #[derive(Debug, uniffi::Enum)]
 pub enum EmbeddedDrawing {
     /// zlib-deflated `.excalidraw` document.
@@ -54,24 +54,24 @@ pub enum EmbeddedDrawing {
 }
 
 /// `png` with the deflated Drawing embedded, `nil` if `png` is no PNG; see
-/// [`pkm_drawing::embed_drawing`].
+/// [`penta_drawing::embed_drawing`].
 #[uniffi::export]
 pub fn embed_drawing(png: Vec<u8>, deflated: Vec<u8>) -> Option<Vec<u8>> {
-    pkm_drawing::embed_drawing(&png, &deflated)
+    penta_drawing::embed_drawing(&png, &deflated)
 }
 
 /// The Drawing embedded in `png`, `nil` if there is none; see
-/// [`pkm_drawing::extract_drawing`].
+/// [`penta_drawing::extract_drawing`].
 #[uniffi::export]
 pub fn extract_drawing(png: Vec<u8>) -> Option<EmbeddedDrawing> {
-    Some(match pkm_drawing::extract_drawing(&png)? {
-        pkm_drawing::Embedded::Compressed(bytes) => EmbeddedDrawing::Compressed { bytes },
-        pkm_drawing::Embedded::Plain(bytes) => EmbeddedDrawing::Plain { bytes },
+    Some(match penta_drawing::extract_drawing(&png)? {
+        penta_drawing::Embedded::Compressed(bytes) => EmbeddedDrawing::Compressed { bytes },
+        penta_drawing::Embedded::Plain(bytes) => EmbeddedDrawing::Plain { bytes },
     })
 }
 
 /// What one exchange between a Drawing and its Disk File decided; see
-/// [`pkm_drawing::DiskExchange`].
+/// [`penta_drawing::DiskExchange`].
 #[derive(Debug, uniffi::Enum)]
 pub enum DiskExchange {
     /// Write `app` and `disk` where they are present; keep `last_exchanged`
@@ -89,15 +89,15 @@ pub enum DiskExchange {
 
 /// Decides one exchange of the Drawing `app` with its Disk File `disk`
 /// (`nil` if gone), given the bytes at the `last_exchanged`; see
-/// [`pkm_drawing::exchange_with_disk_file`].
+/// [`penta_drawing::exchange_with_disk_file`].
 #[uniffi::export]
 pub fn exchange_with_disk_file(
     app: Vec<u8>,
     disk: Option<Vec<u8>>,
     last_exchanged: Option<Vec<u8>>,
 ) -> DiskExchange {
-    match pkm_drawing::exchange_with_disk_file(&app, disk.as_deref(), last_exchanged.as_deref()) {
-        pkm_drawing::DiskExchange::Exchanged {
+    match penta_drawing::exchange_with_disk_file(&app, disk.as_deref(), last_exchanged.as_deref()) {
+        penta_drawing::DiskExchange::Exchanged {
             app,
             disk,
             last_exchanged,
@@ -106,8 +106,8 @@ pub fn exchange_with_disk_file(
             disk,
             last_exchanged,
         },
-        pkm_drawing::DiskExchange::TieEnded => DiskExchange::TieEnded,
-        pkm_drawing::DiskExchange::NotADrawing => DiskExchange::NotADrawing,
+        penta_drawing::DiskExchange::TieEnded => DiskExchange::TieEnded,
+        penta_drawing::DiskExchange::NotADrawing => DiskExchange::NotADrawing,
     }
 }
 
@@ -129,7 +129,7 @@ pub enum ExportScope {
 }
 
 /// An image export for the client to rasterise; see
-/// [`pkm_drawing::Export`].
+/// [`penta_drawing::Export`].
 #[derive(uniffi::Record)]
 pub struct Export {
     pub geometry: Arc<Geometry>,
@@ -253,7 +253,7 @@ pub enum Distribution {
 }
 
 // The properties panel's options and values; see
-// [`pkm_drawing::Property`].
+// [`penta_drawing::Property`].
 
 #[uniffi::remote(Enum)]
 pub enum FillPattern {
@@ -349,16 +349,16 @@ pub struct Shortcut {
 }
 
 /// How Excalidraw shows a CSS colour in its dark theme, for swatches; see
-/// [`pkm_drawing::dark_mode_color`].
+/// [`penta_drawing::dark_mode_color`].
 #[uniffi::export]
 pub fn dark_mode_color(css: String) -> String {
-    pkm_drawing::dark_mode_color(&css)
+    penta_drawing::dark_mode_color(&css)
 }
 
-/// Every keyboard shortcut; see [`pkm_drawing::shortcuts`].
+/// Every keyboard shortcut; see [`penta_drawing::shortcuts`].
 #[uniffi::export]
 pub fn shortcuts() -> Vec<Shortcut> {
-    pkm_drawing::shortcuts()
+    penta_drawing::shortcuts()
 }
 
 #[uniffi::remote(Record)]
@@ -392,7 +392,7 @@ pub struct Sections {
 }
 
 /// The text view to show over the Canvas while a text is edited, in view
-/// coordinates; see [`pkm_drawing::TextEditor`].
+/// coordinates; see [`penta_drawing::TextEditor`].
 #[uniffi::remote(Record)]
 pub struct TextEditor {
     pub text: String,
@@ -411,14 +411,14 @@ pub struct TextEditor {
     pub fixed_width: bool,
 }
 
-/// Which menu a long-press opens; see [`pkm_drawing::ContextMenu`].
+/// Which menu a long-press opens; see [`penta_drawing::ContextMenu`].
 #[uniffi::remote(Enum)]
 pub enum ContextMenu {
     Element { can_group: bool, can_ungroup: bool },
     Canvas,
 }
 
-/// An image to paste or drop; see [`pkm_drawing::ImageFile`].
+/// An image to paste or drop; see [`penta_drawing::ImageFile`].
 #[uniffi::remote(Record)]
 pub struct ImageFile {
     pub file_id: String,
@@ -428,7 +428,7 @@ pub struct ImageFile {
     pub height: u32,
 }
 
-/// What the Canvas shows; see [`pkm_drawing::Viewport`]. Small and
+/// What the Canvas shows; see [`penta_drawing::Viewport`]. Small and
 /// cheap enough to read after every input event.
 #[derive(uniffi::Record)]
 pub struct ViewportState {
@@ -439,8 +439,8 @@ pub struct ViewportState {
     pub zoom: f64,
 }
 
-impl From<pkm_drawing::Viewport> for ViewportState {
-    fn from(viewport: pkm_drawing::Viewport) -> Self {
+impl From<penta_drawing::Viewport> for ViewportState {
+    fn from(viewport: penta_drawing::Viewport) -> Self {
         let (origin_x, origin_y) = viewport.origin();
         Self {
             origin_x,
@@ -450,17 +450,17 @@ impl From<pkm_drawing::Viewport> for ViewportState {
     }
 }
 
-/// Handle to the core's editor; see [`pkm_drawing::Editor`].
+/// Handle to the core's editor; see [`penta_drawing::Editor`].
 ///
 /// UniFFI objects are shared, so the editor sits behind a lock; clients drive
 /// it from one thread and never contend for it.
 #[derive(uniffi::Object)]
 pub struct Editor {
-    inner: Mutex<pkm_drawing::Editor>,
+    inner: Mutex<penta_drawing::Editor>,
 }
 
 impl Editor {
-    fn editor(&self) -> MutexGuard<'_, pkm_drawing::Editor> {
+    fn editor(&self) -> MutexGuard<'_, penta_drawing::Editor> {
         // A panic while holding the lock cannot leave the editor half-edited
         // in a way that matters more than carrying on does.
         self.inner.lock().unwrap_or_else(|e| e.into_inner())
@@ -472,12 +472,12 @@ impl Editor {
     #[uniffi::constructor]
     pub fn new() -> Self {
         Self {
-            inner: Mutex::new(pkm_drawing::Editor::new()),
+            inner: Mutex::new(penta_drawing::Editor::new()),
         }
     }
 
     /// Replaces the Scene with the Drawing in `bytes` (a `.excalidraw` file's
-    /// content); see [`pkm_drawing::Editor::load`].
+    /// content); see [`penta_drawing::Editor::load`].
     pub fn load(&self, bytes: Vec<u8>) -> Result<(), LoadError> {
         Ok(self.editor().load(&bytes)?)
     }
@@ -489,7 +489,7 @@ impl Editor {
 
     /// Merges `bytes`, the Drawing as Sync rewrote its file, into the open
     /// Scene without reloading; see
-    /// [`pkm_drawing::Editor::merge_synced`].
+    /// [`penta_drawing::Editor::merge_synced`].
     pub fn merge_synced(&self, bytes: Vec<u8>) -> Result<(), LoadError> {
         self.editor()
             .merge_synced(&bytes)
@@ -504,7 +504,7 @@ impl Editor {
     }
 
     /// Hands the core the client's way to measure text; see
-    /// [`pkm_drawing::Editor::set_text_measurer`]. Call it before
+    /// [`penta_drawing::Editor::set_text_measurer`]. Call it before
     /// reading geometry that has labels in it.
     pub fn set_text_measurer(&self, measurer: Arc<dyn TextMeasurer>) {
         self.editor()
@@ -518,7 +518,7 @@ impl Editor {
     }
 
     /// Shows the Scene from the given viewport, e.g. the one a Drawing was
-    /// left at; see [`pkm_drawing::Editor::set_viewport`]. Not a change
+    /// left at; see [`penta_drawing::Editor::set_viewport`]. Not a change
     /// of the Scene.
     pub fn set_viewport(&self, viewport: ViewportState) {
         self.editor()
@@ -577,7 +577,7 @@ impl Editor {
     }
 
     /// Shows colours dark (the system appearance); see
-    /// [`pkm_drawing::Editor::set_dark_mode`]. It does not change
+    /// [`penta_drawing::Editor::set_dark_mode`]. It does not change
     /// `revision`: redraw after calling it.
     pub fn set_dark_mode(&self, on: bool) {
         self.editor().set_dark_mode(on);
@@ -589,7 +589,7 @@ impl Editor {
     }
 
     /// The colour of the Canvas as `0xRRGGBBAA`, as displayed; see
-    /// [`pkm_drawing::Editor::canvas_color`].
+    /// [`penta_drawing::Editor::canvas_color`].
     pub fn canvas_color(&self) -> u32 {
         self.editor().canvas_color()
     }
@@ -627,7 +627,7 @@ impl Editor {
     }
 
     /// The Drawing's Unit: Scene pixels per unit of Dimensions, one until
-    /// set. See [`pkm_drawing::Editor::unit`].
+    /// set. See [`penta_drawing::Editor::unit`].
     pub fn unit(&self) -> f64 {
         self.editor().unit()
     }
@@ -673,7 +673,7 @@ impl Editor {
     }
 
     /// Takes back the latest change to the Scene; see
-    /// [`pkm_drawing::Editor::undo`].
+    /// [`penta_drawing::Editor::undo`].
     pub fn undo(&self) {
         self.editor().undo();
     }
@@ -701,134 +701,134 @@ impl Editor {
     }
 
     /// What the properties panel shows; see
-    /// [`pkm_drawing::Editor::properties`]. Read it after forwarding
+    /// [`penta_drawing::Editor::properties`]. Read it after forwarding
     /// input or a command.
     pub fn properties(&self) -> Properties {
         self.editor().properties()
     }
 
     /// Whether the properties panel is shown; see
-    /// [`pkm_drawing::Editor::shows_properties`]. Read it with
+    /// [`penta_drawing::Editor::shows_properties`]. Read it with
     /// [`Editor::properties`].
     pub fn shows_properties(&self) -> bool {
         self.editor().shows_properties()
     }
 
     /// Sets a property on the Selection and as the style of the next Element;
-    /// see [`pkm_drawing::Editor::set_property`].
+    /// see [`penta_drawing::Editor::set_property`].
     pub fn set_property(&self, property: Property) {
         self.editor().set_property(property);
     }
 
     /// The text view to show over the Canvas, `None` if no text is being
-    /// edited; see [`pkm_drawing::Editor::text_editor`]. Read it with
+    /// edited; see [`penta_drawing::Editor::text_editor`]. Read it with
     /// the viewport after forwarding input or a command.
     pub fn text_editor(&self) -> Option<TextEditor> {
         self.editor().text_editor()
     }
 
     /// Tells the core what the text view says now; see
-    /// [`pkm_drawing::Editor::set_editing_text`].
+    /// [`penta_drawing::Editor::set_editing_text`].
     pub fn set_editing_text(&self, text: String) {
         self.editor().set_editing_text(&text);
     }
 
     /// Ends the editing of the text and keeps it; see
-    /// [`pkm_drawing::Editor::commit_text`].
+    /// [`penta_drawing::Editor::commit_text`].
     pub fn commit_text(&self) {
         self.editor().commit_text();
     }
 
     /// Opens the text view on the text of the Selection (Enter on a Mac):
     /// the label of a selected shape, which is made if it has none, or a
-    /// selected text; see [`pkm_drawing::Editor::edit_selected_text`].
+    /// selected text; see [`penta_drawing::Editor::edit_selected_text`].
     pub fn edit_selected_text(&self) {
         self.editor().edit_selected_text();
     }
 
     /// Ends the editing of the text and keeps it as it was; see
-    /// [`pkm_drawing::Editor::cancel_text`].
+    /// [`penta_drawing::Editor::cancel_text`].
     pub fn cancel_text(&self) {
         self.editor().cancel_text();
     }
 
     /// Duplicates the Selection and selects the copies; see
-    /// [`pkm_drawing::Editor::duplicate`].
+    /// [`penta_drawing::Editor::duplicate`].
     pub fn duplicate(&self) {
         self.editor().duplicate();
     }
 
     /// The text to put on the clipboard for copying the Selection, `None`
     /// with nothing selected; see
-    /// [`pkm_drawing::Editor::copy_selection`].
+    /// [`penta_drawing::Editor::copy_selection`].
     pub fn copy_selection(&self) -> Option<String> {
         self.editor().copy_selection()
     }
 
     /// Copies the Selection and deletes it; see
-    /// [`pkm_drawing::Editor::cut_selection`].
+    /// [`penta_drawing::Editor::cut_selection`].
     pub fn cut_selection(&self) -> Option<String> {
         self.editor().cut_selection()
     }
 
     /// Pastes Excalidraw clipboard JSON in the middle of the view, returns
-    /// whether `text` was one; see [`pkm_drawing::Editor::paste`].
+    /// whether `text` was one; see [`penta_drawing::Editor::paste`].
     pub fn paste(&self, text: String) -> bool {
         self.editor().paste(&text)
     }
 
     /// Pastes Excalidraw clipboard JSON around the point `(x, y)` of the
-    /// view; see [`pkm_drawing::Editor::paste_at`].
+    /// view; see [`penta_drawing::Editor::paste_at`].
     pub fn paste_at(&self, text: String, x: f64, y: f64) -> bool {
         self.editor().paste_at(&text, x, y)
     }
 
     /// Puts pasted images in the middle of the view; see
-    /// [`pkm_drawing::Editor::insert_images`].
+    /// [`penta_drawing::Editor::insert_images`].
     pub fn insert_images(&self, images: Vec<ImageFile>) {
         self.editor().insert_images(images);
     }
 
     /// Puts dropped images around the point `(x, y)` of the view; see
-    /// [`pkm_drawing::Editor::insert_images_at`].
+    /// [`penta_drawing::Editor::insert_images_at`].
     pub fn insert_images_at(&self, images: Vec<ImageFile>, x: f64, y: f64) {
         self.editor().insert_images_at(images, x, y);
     }
 
     /// Deletes the Selection; see
-    /// [`pkm_drawing::Editor::delete_selection`].
+    /// [`penta_drawing::Editor::delete_selection`].
     pub fn delete_selection(&self) {
         self.editor().delete_selection();
     }
 
-    /// Groups the Selection; see [`pkm_drawing::Editor::group`].
+    /// Groups the Selection; see [`penta_drawing::Editor::group`].
     pub fn group(&self) {
         self.editor().group();
     }
 
     /// Dissolves the groups that are selected; see
-    /// [`pkm_drawing::Editor::ungroup`].
+    /// [`penta_drawing::Editor::ungroup`].
     pub fn ungroup(&self) {
         self.editor().ungroup();
     }
 
-    /// Carries out `command`; see [`pkm_drawing::Editor::perform`].
+    /// Carries out `command`; see [`penta_drawing::Editor::perform`].
     pub fn perform(&self, command: Command) {
         self.editor().perform(command);
     }
 
     /// Moves the Selection in z-order; see
-    /// [`pkm_drawing::Editor::move_in_z_order`].
+    /// [`penta_drawing::Editor::move_in_z_order`].
     pub fn move_in_z_order(&self, how: ZOrder) {
         self.editor().move_in_z_order(how);
     }
 
-    /// Lines up the Selection; see [`pkm_drawing::Editor::align`].
+    /// Lines up the Selection; see [`penta_drawing::Editor::align`].
     pub fn align(&self, how: Alignment) {
         self.editor().align(how);
     }
 
-    /// Spaces the Selection evenly; see [`pkm_drawing::Editor::distribute`].
+    /// Spaces the Selection evenly; see [`penta_drawing::Editor::distribute`].
     pub fn distribute(&self, how: Distribution) {
         self.editor().distribute(how);
     }
@@ -840,7 +840,7 @@ impl Editor {
     }
 
     /// The selection frames to draw over the Scene, in Scene coordinates and
-    /// for the current zoom; see [`pkm_drawing::Editor::overlay`].
+    /// for the current zoom; see [`penta_drawing::Editor::overlay`].
     pub fn overlay(&self) -> Arc<Geometry> {
         Arc::new(Geometry {
             inner: self.editor().overlay(),
@@ -849,7 +849,7 @@ impl Editor {
 
     /// The Dimensions of the resize or drawing in progress, if shown; ask again when
     /// [`Editor::overlay_revision`] moves. See
-    /// [`pkm_drawing::Editor::dimensions`].
+    /// [`penta_drawing::Editor::dimensions`].
     pub fn dimensions(&self) -> Option<Dimensions> {
         self.editor().dimensions().map(|d| Dimensions {
             geometry: Arc::new(Geometry { inner: d.geometry }),
@@ -860,20 +860,20 @@ impl Editor {
     }
 
     /// A step of a finger, Pencil or mouse; see
-    /// [`pkm_drawing::Editor::pointer`].
+    /// [`penta_drawing::Editor::pointer`].
     pub fn pointer(&self, event: PointerEvent) {
         self.editor().pointer(event);
     }
 
     /// A finger or mouse held at a view point; see
-    /// [`pkm_drawing::Editor::long_press`]. `None` if the press
+    /// [`penta_drawing::Editor::long_press`]. `None` if the press
     /// means nothing.
     pub fn long_press(&self, x: f64, y: f64, kind: PointerKind) -> Option<ContextMenu> {
         self.editor().long_press(x, y, kind)
     }
 
     /// A mouse or Pencil hovers at a view point; see
-    /// [`pkm_drawing::Editor::hover`].
+    /// [`penta_drawing::Editor::hover`].
     pub fn hover(&self, x: f64, y: f64, kind: PointerKind, modifiers: Modifiers) {
         self.editor().hover(x, y, kind, modifiers);
     }
@@ -884,13 +884,13 @@ impl Editor {
     }
 
     /// The mouse cursor at the view point `(x, y)`; see
-    /// [`pkm_drawing::Editor::cursor`].
+    /// [`penta_drawing::Editor::cursor`].
     pub fn cursor(&self, x: f64, y: f64) -> Cursor {
         self.editor().cursor(x, y)
     }
 
     /// The space bar went down (`true`) or up; see
-    /// [`pkm_drawing::Editor::set_pan_key`].
+    /// [`penta_drawing::Editor::set_pan_key`].
     pub fn set_pan_key(&self, held: bool) {
         self.editor().set_pan_key(held);
     }
@@ -913,19 +913,19 @@ impl Editor {
     }
 
     /// The id of the image file of the Selection if it is exactly one image;
-    /// see [`pkm_drawing::Editor::selected_image`].
+    /// see [`penta_drawing::Editor::selected_image`].
     pub fn selected_image(&self) -> Option<String> {
         self.editor().selected_image()
     }
 
     /// The `.excalidraw` document of `scope`, `None` if the Selection is
-    /// empty; see [`pkm_drawing::Editor::drawing_of`].
+    /// empty; see [`penta_drawing::Editor::drawing_of`].
     pub fn drawing_of(&self, scope: ExportScope) -> Option<Vec<u8>> {
         self.editor().drawing_of(scope)
     }
 
     /// What a PNG export of `scope` shows, `None` if nothing; see
-    /// [`pkm_drawing::Editor::export`].
+    /// [`penta_drawing::Editor::export`].
     pub fn export(&self, scope: ExportScope) -> Option<Export> {
         let export = self.editor().export(scope)?;
         Some(Export {
@@ -939,7 +939,7 @@ impl Editor {
         })
     }
 
-    /// The paths to draw for the Scene; see [`pkm_drawing::Editor::geometry`].
+    /// The paths to draw for the Scene; see [`penta_drawing::Editor::geometry`].
     pub fn geometry(&self) -> Arc<Geometry> {
         Arc::new(Geometry {
             inner: self.editor().geometry(),
@@ -969,25 +969,25 @@ pub struct DimensionLabel {
 }
 
 /// Zero-copy geometry (ADR-0007): the format is documented in
-/// [`pkm_drawing::geometry`].
+/// [`penta_drawing::geometry`].
 ///
 /// Only sizes and buffer addresses cross UniFFI; the data itself stays where
 /// it is and the client reads it in place. An address is valid exactly as long
 /// as the client holds this object, and the buffers never change.
 #[derive(uniffi::Object)]
 pub struct Geometry {
-    inner: pkm_drawing::Geometry,
+    inner: penta_drawing::Geometry,
 }
 
 #[uniffi::export]
 impl Geometry {
     /// Tells whether cached per-Element results are still valid; see
-    /// [`pkm_drawing::Geometry::generation`].
+    /// [`penta_drawing::Geometry::generation`].
     pub fn generation(&self) -> u64 {
         self.inner.generation()
     }
 
-    /// Number of [`pkm_drawing::Part`] records at `parts_address`.
+    /// Number of [`penta_drawing::Part`] records at `parts_address`.
     pub fn part_count(&self) -> u64 {
         self.inner.parts().len() as u64
     }
@@ -995,7 +995,7 @@ impl Geometry {
     /// Size in bytes of one part record, so clients can check that their
     /// mirror of the record has the same layout.
     pub fn part_stride(&self) -> u64 {
-        size_of::<pkm_drawing::Part>() as u64
+        size_of::<penta_drawing::Part>() as u64
     }
 
     pub fn parts_address(&self) -> u64 {
@@ -1020,7 +1020,7 @@ impl Geometry {
         self.inner.coords().as_ptr() as u64
     }
 
-    /// Number of [`pkm_drawing::TextLine`] records at
+    /// Number of [`penta_drawing::TextLine`] records at
     /// `text_lines_address`.
     pub fn text_line_count(&self) -> u64 {
         self.inner.text_lines().len() as u64
@@ -1028,7 +1028,7 @@ impl Geometry {
 
     /// Size in bytes of one text line record; see `part_stride`.
     pub fn text_line_stride(&self) -> u64 {
-        size_of::<pkm_drawing::TextLine>() as u64
+        size_of::<penta_drawing::TextLine>() as u64
     }
 
     pub fn text_lines_address(&self) -> u64 {
@@ -1044,14 +1044,14 @@ impl Geometry {
         self.inner.text().as_ptr() as u64
     }
 
-    /// Number of [`pkm_drawing::Image`] records at `images_address`.
+    /// Number of [`penta_drawing::Image`] records at `images_address`.
     pub fn image_count(&self) -> u64 {
         self.inner.images().len() as u64
     }
 
     /// Size in bytes of one image record; see `part_stride`.
     pub fn image_stride(&self) -> u64 {
-        size_of::<pkm_drawing::Image>() as u64
+        size_of::<penta_drawing::Image>() as u64
     }
 
     pub fn images_address(&self) -> u64 {
@@ -1116,10 +1116,10 @@ mod tests {
         // SAFETY: the addresses come from `geometry`, which is alive and
         // whose buffers hold at least the counts reported above.
         unsafe {
-            let parts = geometry.parts_address() as *const pkm_drawing::Part;
+            let parts = geometry.parts_address() as *const penta_drawing::Part;
             assert_eq!((*parts).width, 2.0);
             let verbs = geometry.verbs_address() as *const u8;
-            assert_eq!(*verbs, pkm_drawing::Verb::Move as u8);
+            assert_eq!(*verbs, penta_drawing::Verb::Move as u8);
             let coords = geometry.coords_address() as *const f32;
             assert_eq!(*coords, 10.0);
         }
@@ -1156,7 +1156,7 @@ mod tests {
         // SAFETY: the addresses come from `geometry`, which is alive and
         // whose buffers hold at least the counts reported above.
         unsafe {
-            let lines = geometry.text_lines_address() as *const pkm_drawing::TextLine;
+            let lines = geometry.text_lines_address() as *const penta_drawing::TextLine;
             let second = *lines.add(1);
             let text = std::slice::from_raw_parts(
                 (geometry.text_address() as *const u8).add(second.text_start as usize),
@@ -1186,7 +1186,7 @@ mod tests {
         // SAFETY: the addresses come from `geometry`, which is alive and
         // whose buffers hold at least the counts reported above.
         unsafe {
-            let image = *(geometry.images_address() as *const pkm_drawing::Image);
+            let image = *(geometry.images_address() as *const penta_drawing::Image);
             assert_eq!((image.x, image.width), (1.0, 30.0));
             let id = std::slice::from_raw_parts(
                 (geometry.file_ids_address() as *const u8).add(image.file_id_start as usize),

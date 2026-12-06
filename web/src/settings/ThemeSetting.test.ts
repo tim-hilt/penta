@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { SettingsStorage } from "../drawings/chrome/DrawingSettings";
-import { excalidraw, providedThemes } from "./Theme";
+import { penta, providedThemes } from "./Theme";
 import { MemoryStorage } from "../storage/MemoryStorage";
 import { ThemeSetting } from "./ThemeSetting";
 import { ThemeStore } from "./ThemeStore";
@@ -18,8 +18,8 @@ const open = async (storage = memory(), files = new MemoryStorage()) =>
   new ThemeSetting(storage, await ThemeStore.open(files));
 
 describe("the Theme setting", () => {
-  it("is Excalidraw until the user picks one", async () => {
-    expect((await open()).theme).toBe(excalidraw);
+  it("is Penta until the user picks one", async () => {
+    expect((await open()).theme).toBe(penta);
   });
 
   it("keeps a picked Theme per Device", async () => {
@@ -28,10 +28,10 @@ describe("the Theme setting", () => {
     expect((await open(storage)).theme).toBe(providedThemes[3]);
   });
 
-  it("is Excalidraw when an unknown id is stored", async () => {
+  it("is Penta when an unknown id is stored", async () => {
     const storage = memory();
     storage.setItem("theme", "gone");
-    expect((await open(storage)).theme).toBe(excalidraw);
+    expect((await open(storage)).theme).toBe(penta);
   });
 
   it("tells subscribers of a change, until they stop", async () => {
@@ -49,7 +49,7 @@ describe("the Theme setting with Custom Themes", () => {
   const custom = async () => {
     const [storage, files] = [memory(), new MemoryStorage()];
     const setting = await open(storage, files);
-    const theme = setting.store.save(setting.store.draft(excalidraw));
+    const theme = setting.store.save(setting.store.draft(penta));
     await setting.store.saving;
     return { storage, files, setting, theme };
   };
@@ -60,13 +60,13 @@ describe("the Theme setting with Custom Themes", () => {
     expect((await open(storage, files)).theme).toEqual(theme);
   });
 
-  it("falls back to Excalidraw, telling subscribers, when the chosen Theme is deleted", async () => {
+  it("falls back to Penta, telling subscribers, when the chosen Theme is deleted", async () => {
     const { setting, theme } = await custom();
     setting.theme = theme;
     const changed = vi.fn();
     setting.subscribe(changed);
     setting.store.remove(theme.id);
-    expect(setting.theme).toBe(excalidraw);
+    expect(setting.theme).toBe(penta);
     expect(changed).toHaveBeenCalled();
   });
 
@@ -77,15 +77,15 @@ describe("the Theme setting with Custom Themes", () => {
     setting.preview(theme);
     expect(setting.theme).toBe(theme);
     setting.preview(null);
-    expect(setting.theme).toBe(excalidraw);
+    expect(setting.theme).toBe(penta);
     expect(changed).toHaveBeenCalledTimes(2);
   });
 
-  it("falls back to Excalidraw when another Device deleted the chosen Theme", async () => {
+  it("falls back to Penta when another Device deleted the chosen Theme", async () => {
     const { files, setting, theme } = await custom();
     setting.theme = theme;
     await files.remove(`Themes/${theme.id}.json`);
     await setting.store.reload();
-    expect(setting.theme).toBe(excalidraw);
+    expect(setting.theme).toBe(penta);
   });
 });

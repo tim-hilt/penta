@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { type HandedPage, type SaveWindow, bookmarklet, listenForHandedPages } from "./Bookmarklet";
 
-const message = { type: "pkm-save", address: "https://example.com/a", html: "<p>Hi</p>" };
+const message = { type: "penta-save", address: "https://example.com/a", html: "<p>Hi</p>" };
 
 function opened() {
   const events = new EventTarget();
@@ -22,19 +22,19 @@ function opened() {
 describe("the Save route", () => {
   it("says it is ready, then accepts the bookmarklet's message", () => {
     const { post, pages, sent } = opened();
-    expect(sent).toEqual(["pkm-ready"]);
+    expect(sent).toEqual(["penta-ready"]);
     post(message);
     expect(pages).toEqual([{ address: message.address, html: message.html }]);
   });
 
   it("ignores other shapes", () => {
     const { post, pages } = opened();
-    post("pkm-save");
+    post("penta-save");
     post(null);
     post({ ...message, type: "other" });
     post({ ...message, html: 1 });
     post({ ...message, extra: true });
-    post({ type: "pkm-save", address: message.address });
+    post({ type: "penta-save", address: message.address });
     post({ ...message, address: "" });
     expect(pages).toEqual([]);
   });
@@ -56,9 +56,9 @@ describe("the Save route", () => {
 
 describe("the bookmarklet", () => {
   it("is a javascript: address for the app's origin", () => {
-    const source = bookmarklet("https://pkm.example");
+    const source = bookmarklet("https://penta.example");
     expect(source.startsWith("javascript:")).toBe(true);
-    expect(source).toContain('"https://pkm.example"');
+    expect(source).toContain('"https://penta.example"');
     expect(() => new Function(source.slice("javascript:".length))).not.toThrow();
   });
 });

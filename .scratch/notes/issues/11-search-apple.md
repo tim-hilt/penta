@@ -16,6 +16,6 @@ Spec: .scratch/notes/spec.md
 - [x] `make check` passes
 
 **Implementation notes:**
-- Core: `crates/notes/src/search.rs` (matching, snippets) and `Notes::search`; adds `unicode-normalization` to `pkm-notes` (Makefile dependency check and ADR-0017 amended).
+- Core: `crates/notes/src/search.rs` (matching, snippets) and `Notes::search`; adds `unicode-normalization` to `penta-notes` (Makefile dependency check and ADR-0017 amended).
 - Eye check: ipad and iphone done (search shows top right on iPad, in the pushed Notes list on iPhone). Mac not checked: the screen was locked; check by eye.
 - A blank query finds nothing; the query is trimmed. A Title-only match's snippet is the Body's start with an empty range.

@@ -1,11 +1,11 @@
 //! Merging what two Devices have kept of the same Book: its state file. The
-//! Sync engine (`pkm-cloud`) asks for these bytes; the rules live here, beside
+//! Sync engine (`penta-cloud`) asks for these bytes; the rules live here, beside
 //! the files they decide about.
 //!
 //! Bytes that are no state are no Item: `merge` and `same_item` say none, so
 //! Sync leaves them as they are instead of overwriting them. That includes the
 //! Preferences older versions kept here: they now live in their own file
-//! (`pkm_base::highlight_colors`, ADR-0034).
+//! (`penta_base::highlight_colors`, ADR-0034).
 
 use crate::state::BookState;
 

@@ -2,24 +2,24 @@
 # the HTTP client (ADR-0012). Adapted from an earlier reader app. Kept out of the
 # core, which has no dependencies (ADR-0009).
 [package]
-name = "pkm-cloud"
+name = "penta-cloud"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
 
 [dependencies]
 # JSON, base64 and SHA-256.
-pkm-base = { path = "../base" }
+penta-base = { path = "../base" }
 # The merge of concurrent changes.
-pkm-drawing = { path = "../drawing" }
+penta-drawing = { path = "../drawing" }
 # The merge of Book state files.
-pkm-books = { path = "../books" }
+penta-books = { path = "../books" }
 # The merge of Bookmark files and their state files.
-pkm-bookmarks = { path = "../bookmarks" }
+penta-bookmarks = { path = "../bookmarks" }
 # The merge of Task files.
-pkm-tasks = { path = "../tasks" }
+penta-tasks = { path = "../tasks" }
 # The merge of Note files.
-pkm-notes = { path = "../notes" }
+penta-notes = { path = "../notes" }
 # The PROPFIND answers of a WebDAV server.
 quick-xml = "0.42"
 

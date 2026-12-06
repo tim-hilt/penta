@@ -18,8 +18,8 @@ use crate::history::Step;
 use crate::restore;
 use crate::scene::{Element, ElementType, Scene};
 use crate::selection::Selection;
-use pkm_base::json::{Object, Value, parse};
-use pkm_base::random::Entropy;
+use penta_base::json::{Object, Value, parse};
+use penta_base::random::Entropy;
 
 /// The `type` of what Excalidraw puts on the clipboard.
 const CLIPBOARD: &str = "excalidraw/clipboard";
@@ -194,7 +194,7 @@ mod tests {
     //! an arrow bound to both, with `serializeAsClipboardJSON`.
 
     use crate::{Editor, ImageFile};
-    use pkm_base::json::{Value, parse};
+    use penta_base::json::{Value, parse};
 
     use crate::test_support as common;
     use common::{editor_with, saved_elements};

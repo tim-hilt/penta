@@ -2,9 +2,9 @@
 
 Builds on ADR-0003 (plain Excalidraw files) and ADR-0009 (no dependencies).
 
-Every Item gets an Item ID for life: 12 lowercase base32 characters (`a-z`, `2-7`, 60 bits) from `pkm-base`'s random generator, which also parses them. A Drawing keeps its Item ID in a top-level `"id"` property of its `.excalidraw` file, so it survives renames, edits and Sync with nothing recorded beside the file. Excalidraw ignores properties it does not know, so the file still opens on excalidraw.com.
+Every Item gets an Item ID for life: 12 lowercase base32 characters (`a-z`, `2-7`, 60 bits) from `penta-base`'s random generator, which also parses them. A Drawing keeps its Item ID in a top-level `"id"` property of its `.excalidraw` file, so it survives renames, edits and Sync with nothing recorded beside the file. Excalidraw ignores properties it does not know, so the file still opens on excalidraw.com.
 
-Both clients list Drawings through their store, which keeps the rules in one place: a Drawing without an Item ID (dropped in, or re-saved by excalidraw.com, which drops the property) gets one written, and of several Drawings with the same one (a copy made in Finder) all but the oldest get a new one (`pkm_base::item_id::claim`). A file that is no Drawing cannot hold one and is found by its name. Clients open and track Drawings by Item ID; the name stays the file name.
+Both clients list Drawings through their store, which keeps the rules in one place: a Drawing without an Item ID (dropped in, or re-saved by excalidraw.com, which drops the property) gets one written, and of several Drawings with the same one (a copy made in Finder) all but the oldest get a new one (`penta_base::item_id::claim`). A file that is no Drawing cannot hold one and is found by its name. Clients open and track Drawings by Item ID; the name stays the file name.
 
 ## Considered Options
 

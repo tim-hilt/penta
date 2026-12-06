@@ -45,7 +45,7 @@ iPad and Mac keep the SwiftUI tab view and sidebar unchanged.
 28. As an iPhone user, I want no Context swipe while a Drawing or a Book is open full screen, or a sheet is up, so that the Canvas and the Reader keep every gesture.
 29. As an iPhone user, I want each Context to keep its pushed screens, its scroll position and its edits while I visit another, so that switching back loses nothing.
 30. As an iPhone user, I want the app to open on the Context I used last, as today, so that launching continues where I left off.
-31. As an iPhone user, I want links (`pkm://<context>/<id>`) and the Command Menu to switch Context and open the Item as today, so that every way in still works.
+31. As an iPhone user, I want links (`penta://<context>/<id>`) and the Command Menu to switch Context and open the Item as today, so that every way in still works.
 32. As an iPhone user, I want Settings to open as a sheet over the tabs as today, so that nothing moves.
 33. As an iPhone user, I want the Theme, Appearance and accent colours to apply to every Context, including the one sliding in, so that the preview doesn't flash another look.
 34. As an iPhone user, I want the tab labels to show in the Theme's text colour when unselected, as today, so that a Theme still covers the tab bar.

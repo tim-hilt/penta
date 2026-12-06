@@ -9,12 +9,12 @@ Every file that leaves the app is an Image File. That covers Export, Save As, Sa
 - **Image Files in the app and the cloud too**: a picture would be drawn on every autosave of every Drawing, every Sync merge would have to unpack the PNG, and uploads would get bigger.
 - **Turning existing `.excalidraw` Disk Files into Image Files**: the app would rename files in the user's project.
 - **Writing the Drawing into the PNG uncompressed, or compressing it in the core**: uncompressed files with embedded pictures get large, and a deflate written in the core is code that both platforms already ship (the Compression framework on Apple, `CompressionStream` in the browser). So the core only reads and writes the PNG chunk, and each client compresses and decompresses.
-- **A suffix of our own (e.g. `.pkm.png`)**: VS Code's Excalidraw extension would only see a picture. Only the domain term is our own (Image File), so the suffix can change later without changing the term.
+- **A suffix of our own (e.g. `.penta.png`)**: VS Code's Excalidraw extension would only see a picture. Only the domain term is our own (Image File), so the suffix can change later without changing the term.
 
 ## Consequences
 
 - A Disk File gets a new picture whenever its Scene changes, including after an outside edit is merged in. Comparing two files compares only the embedded Elements, never the pixels.
 - The picture is always light mode at 2x, on white paper, as Export draws it (ADR-0010). An empty Drawing gets a small blank white picture.
-- The system knows a file's type only by its last extension, so on Apple pkm is registered as an editor (never the default) for every PNG. A PNG with no Drawing in it is refused when Opened or Imported.
+- The system knows a file's type only by its last extension, so on Apple penta is registered as an editor (never the default) for every PNG. A PNG with no Drawing in it is refused when Opened or Imported.
 - A PNG with a Drawing in it that is pasted or dropped onto the Canvas brings in its Elements, not a picture.
 - If a platform or app removes the `tEXt` chunk (some clipboards, saving to Photos), only the picture is left.

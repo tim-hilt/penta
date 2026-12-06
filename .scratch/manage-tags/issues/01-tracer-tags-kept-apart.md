@@ -9,7 +9,7 @@ Spec: .scratch/manage-tags/spec.md
 
 **Status:** in-review
 
-- [x] `pkm-base` Tags module, tested:
+- [x] `penta-base` Tags module, tested:
 - [x]     - lists Tags alphabetically
 - [x]     - finds Tags by prefix
 - [x]     - adds Tags, leaving a known one as it is

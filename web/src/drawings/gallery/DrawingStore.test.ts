@@ -10,7 +10,7 @@ const text = (data: Uint8Array) => new TextDecoder().decode(data);
 const generated = new URL("../../../generated/", import.meta.url);
 let core: Core;
 beforeAll(async () => {
-  core = await loadCore(readFileSync(new URL("pkm_web_bg.wasm", generated)));
+  core = await loadCore(readFileSync(new URL("penta_web_bg.wasm", generated)));
 });
 
 let storage: MemoryStorage;

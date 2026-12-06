@@ -1,6 +1,6 @@
 {
-  "name": "pkm",
-  "short_name": "Excalidraw",
+  "name": "Penta",
+  "short_name": "Penta",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

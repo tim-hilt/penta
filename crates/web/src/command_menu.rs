@@ -1,4 +1,4 @@
-//! The Command Menu surface of the wasm exports, see `pkm_command_menu`.
+//! The Command Menu surface of the wasm exports, see `penta_command_menu`.
 //!
 //! A search outlives no store: each call is handed the stores as they are now
 //! (a Sync may have replaced them), and the client drops a search that the
@@ -7,12 +7,12 @@
 use crate::bookmarks::BookmarkStore;
 use crate::notes::NoteStore;
 use crate::tasks::{TaskQuickAdd, TaskStore};
-use pkm_command_menu::{
+use penta_command_menu::{
     Appearance, Command, CommandMenu, Context, DiskFiles, Drawing, Entry, Look, Search, Theme,
 };
 use wasm_bindgen::prelude::*;
 
-/// A row of the list: an Item found or a Command to run, see `pkm_command_menu::Entry`.
+/// A row of the list: an Item found or a Command to run, see `penta_command_menu::Entry`.
 #[wasm_bindgen(getter_with_clone)]
 pub struct CommandRow {
     /// `item`, or the Command: `new-task`, `new-note`, `new-drawing`, `save-bookmark`, `open-file`, `import-file`, `save-as`, `save-copy`, `go-to`, `settings`, `filter`, `theme` or `appearance`.
@@ -113,7 +113,7 @@ fn appearance_name(appearance: Appearance) -> &'static str {
     }
 }
 
-/// One query of the Command Menu, see `pkm_command_menu::Search`.
+/// One query of the Command Menu, see `penta_command_menu::Search`.
 #[wasm_bindgen]
 pub struct CommandSearch {
     search: Search,

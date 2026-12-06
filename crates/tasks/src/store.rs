@@ -10,16 +10,16 @@ use filters::shown_in;
 pub use filters::{Direction, Filter, FilterSort, FilterSortKey};
 
 use crate::query::QueryError;
-use pkm_base::clock::{iso8601, now_ms};
-use pkm_base::files::{DiskFiles, Files, Stamp};
-use pkm_base::front_matter::{Document, Value};
-use pkm_base::item_id::ItemId;
-use pkm_base::markdown::image_targets;
-use pkm_base::random::Entropy;
-use pkm_base::tag;
-use pkm_base::tag_store::TagStore;
-use pkm_base::tags::{Suggestions, Tags};
-use pkm_search::{Needle, Snippet, start_of};
+use penta_base::clock::{iso8601, now_ms};
+use penta_base::files::{DiskFiles, Files, Stamp};
+use penta_base::front_matter::{Document, Value};
+use penta_base::item_id::ItemId;
+use penta_base::markdown::image_targets;
+use penta_base::random::Entropy;
+use penta_base::tag;
+use penta_base::tag_store::TagStore;
+use penta_base::tags::{Suggestions, Tags};
+use penta_search::{Needle, Snippet, start_of};
 use std::cmp::Ordering;
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fs;
@@ -1159,7 +1159,8 @@ mod tests {
     impl Scratch {
         pub(super) fn new() -> Self {
             let mut entropy = Entropy::from_system();
-            let dir = std::env::temp_dir().join(format!("pkm-tasks-{}", ItemId::new(&mut entropy)));
+            let dir =
+                std::env::temp_dir().join(format!("penta-tasks-{}", ItemId::new(&mut entropy)));
             Self(dir.join("Tasks"))
         }
 
@@ -1524,7 +1525,7 @@ mod tests {
         file.set_scalar("due", "2030-05-01");
         file.set(
             "aliases",
-            pkm_base::front_matter::Value::List(vec!["a".into(), "b".into()]),
+            penta_base::front_matter::Value::List(vec!["a".into(), "b".into()]),
         );
         fs::write(&path, file.render()).unwrap();
 
@@ -2604,7 +2605,7 @@ mod tests {
 
     #[test]
     fn tasks_live_on_any_files() {
-        let files = Arc::new(pkm_base::files::MemoryFiles::default());
+        let files = Arc::new(penta_base::files::MemoryFiles::default());
         let tasks = Tasks::open_in(files.clone(), "Tasks");
         let task = tasks.create("Buy milk", 4, &[]).unwrap();
         tasks.add_tag(&task.id, "home").unwrap();
@@ -2623,7 +2624,7 @@ mod tests {
     /// `MemoryFiles` that counts the reads of each path, and can fail the next read of one.
     #[derive(Debug, Default)]
     struct CountingFiles {
-        inner: pkm_base::files::MemoryFiles,
+        inner: penta_base::files::MemoryFiles,
         reads: Mutex<HashMap<PathBuf, usize>>,
         failing: Mutex<Option<PathBuf>>,
     }
@@ -2654,7 +2655,7 @@ mod tests {
         fn remove(&self, path: &Path) -> io::Result<()> {
             self.inner.remove(path)
         }
-        fn list(&self, folder: &Path) -> io::Result<Vec<pkm_base::files::Listed>> {
+        fn list(&self, folder: &Path) -> io::Result<Vec<penta_base::files::Listed>> {
             self.inner.list(folder)
         }
         fn list_folders(&self, folder: &Path) -> io::Result<Vec<String>> {

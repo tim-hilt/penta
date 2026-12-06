@@ -4,7 +4,7 @@
 //! the files it has saved when opening, and after each change saves the files
 //! `take_changes` names.
 
-use pkm_notes::{MemoryFiles, Notes};
+use penta_notes::{MemoryFiles, Notes};
 use std::path::Path;
 use std::sync::Arc;
 use wasm_bindgen::prelude::*;
@@ -13,7 +13,7 @@ use wasm_bindgen::prelude::*;
 /// up to `end`; `undefined` if it is not there or blank.
 #[wasm_bindgen(js_name = firstMatch)]
 pub fn first_match(text: &str, query: &str) -> Option<crate::bookmarks::ArticleMatch> {
-    let range = pkm_search::Needle::new(query)?
+    let range = penta_search::Needle::new(query)?
         .find_all(text)
         .into_iter()
         .next()?;
@@ -23,7 +23,7 @@ pub fn first_match(text: &str, query: &str) -> Option<crate::bookmarks::ArticleM
     })
 }
 
-/// A Note's Title and Body as typed, see `pkm_notes::Note`.
+/// A Note's Title and Body as typed, see `penta_notes::Note`.
 #[wasm_bindgen(getter_with_clone)]
 pub struct Note {
     pub id: String,
@@ -33,8 +33,8 @@ pub struct Note {
     pub tags: Vec<String>,
 }
 
-impl From<pkm_notes::Note> for Note {
-    fn from(note: pkm_notes::Note) -> Self {
+impl From<penta_notes::Note> for Note {
+    fn from(note: penta_notes::Note) -> Self {
         Self {
             id: note.id,
             title: note.title,
@@ -44,7 +44,7 @@ impl From<pkm_notes::Note> for Note {
     }
 }
 
-/// A Note as one row of the list, see `pkm_notes::Row`.
+/// A Note as one row of the list, see `penta_notes::Row`.
 #[wasm_bindgen(getter_with_clone)]
 pub struct ListedNote {
     pub id: String,
@@ -56,8 +56,8 @@ pub struct ListedNote {
     pub tags: Vec<String>,
 }
 
-impl From<pkm_notes::Row> for ListedNote {
-    fn from(row: pkm_notes::Row) -> Self {
+impl From<penta_notes::Row> for ListedNote {
+    fn from(row: penta_notes::Row) -> Self {
         Self {
             id: row.id,
             title: row.title,
@@ -68,7 +68,7 @@ impl From<pkm_notes::Row> for ListedNote {
     }
 }
 
-/// The Notes, see `pkm_notes::Notes`.
+/// The Notes, see `penta_notes::Notes`.
 #[wasm_bindgen]
 pub struct NoteStore {
     files: Arc<MemoryFiles>,
@@ -124,7 +124,7 @@ impl NoteStore {
     /// What the file at `path` holds now; none if there is no such file.
     #[wasm_bindgen(js_name = fileBytes)]
     pub fn file_bytes(&self, path: &str) -> Option<Vec<u8>> {
-        use pkm_notes::Files;
+        use penta_notes::Files;
         self.files.read_bytes(Path::new(path)).ok()
     }
 

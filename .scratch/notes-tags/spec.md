@@ -83,7 +83,7 @@ Notes have no Folders. They are organised by the app-wide Tags only, like Bookma
 ## Implementation Decisions
 
 - **File format** (ADR-0035, superseding ADR-0030's Folders): each Note is `Notes/<id>.md`. Its front matter holds `id`, `title`, `updated` and, when it has any, `tags` (a list, in the order added, no duplicates). Its Images sit beside it as `Notes/<random-id>.<ext>` (ADR-0029). Directories inside `Notes/` are ignored by the store and by Sync.
-- **Notes store (`pkm-notes`)**: the Folder module and every Folder operation go: `folders`, `create_folder`, `rename_folder`, `move_note`, `move_folder`, `delete_folder`, `count`, and `FolderError`. Changes and additions:
+- **Notes store (`penta-notes`)**: the Folder module and every Folder operation go: `folders`, `create_folder`, `rename_folder`, `move_note`, `move_folder`, `delete_folder`, `count`, and `FolderError`. Changes and additions:
   - **create** takes the Tags to start with (empty or the narrowed Tag) instead of a Folder.
   - **list** returns all Notes, newest-changed first, optionally narrowed to exactly one Tag (as Bookmarks' `list_tagged`). Rows carry their Tags.
   - **read** returns the Note's Tags.
@@ -93,8 +93,8 @@ Notes have no Folders. They are organised by the app-wide Tags only, like Bookma
   - **search** is unchanged and ignores narrowing.
   - **discard_if_empty** still discards a Note with empty Title and Body, whatever its Tags.
   - **Images** are looked up beside the flat Note. Their reference counting covers all Notes, not one Folder's.
-- **Notes merge (`pkm-notes` sync)**: `tags` merges as a set against the base, as Tasks' `sets` do. Added on either side means kept, Removed on either side means gone. Without a base, the sides are united. Other properties and the Body merge as today (ADR-0032).
-- **Flat Sync (`pkm-cloud`)**: the nested-path support of ADR-0031 is removed. That covers:
+- **Notes merge (`penta-notes` sync)**: `tags` merges as a set against the base, as Tasks' `sets` do. Added on either side means kept, Removed on either side means gone. Without a base, the sides are united. Other properties and the Body merge as today (ADR-0032).
+- **Flat Sync (`penta-cloud`)**: the nested-path support of ADR-0031 is removed. That covers:
   - the merge hook's `has_directories`;
   - storages and Cloud Providers walking subdirectories and keeping empty directories (WebDAV back to one Depth 1 listing);
   - the local directory walk;
@@ -102,8 +102,8 @@ Notes have no Folders. They are organised by the app-wide Tags only, like Bookma
   - the paths recorded in the Sync state.
 
   Notes Sync like Bookmarks and Tasks: flat files, paired by name, merged by the Notes hook. Subdirectories of the cloud `Notes/` folder are left alone, as Drawings' are.
-- **Bindings (`pkm-bindings`, UniFFI)**: Notes drop the Folder types and functions and gain the Tag calls above. `ListedNote` and `Note` carry `tags`.
-- **Web bindings (`pkm-web`)**: the same changes, in the `addTag` / `removeTag` / `removeTagEverywhere` style of Bookmarks.
+- **Bindings (`penta-bindings`, UniFFI)**: Notes drop the Folder types and functions and gain the Tag calls above. `ListedNote` and `Note` carry `tags`.
+- **Web bindings (`penta-web`)**: the same changes, in the `addTag` / `removeTag` / `removeTagEverywhere` style of Bookmarks.
 - **Web Sync**: `FileFolder` loses its `nested` mode, and the web runner and Sync state handle flat Notes only.
 - **Delete a Tag**: wherever Bookmarks' `removeTagEverywhere` is called before Tasks' `deleteTag`, Notes' is called too. On Apple that is Manage Tags, on the web `tasks.onTagDeleted`. Tasks' `deleteTag` stays last because it forgets the Tag.
 - **Apple (`NotesView`, `NotesModel`)**:
@@ -133,14 +133,14 @@ Notes have no Folders. They are organised by the app-wide Tags only, like Bookma
 
   Prior art: Bookmarks store Tag tests (`list_tagged`, `remove_tag_everywhere`) and the existing Notes store tests.
 - **Notes merge** (Rust, bytes in, bytes out): Tags added on both sides united, a Remove against an add elsewhere, Tags against a Body edit, no base. Prior art: Tasks' `tags_and_blocked_by_added_on_two_devices_are_both_kept` and the Notes merge tests.
-- **Sync, end to end** (`pkm-cloud`, two Device folders against a directory storage):
+- **Sync, end to end** (`penta-cloud`, two Device folders against a directory storage):
   - a tagged Note with an Image reaching the other Device;
   - Tags changed on both Devices;
   - a stray subdirectory left alone;
   - the other Contexts Syncing unchanged.
 
   The nested-path tests (storage conformance, WebDAV walk, Moves, Delete a Folder) are deleted with the code they test. Prior art: the Notes and Bookmarks multi-Device Sync tests.
-- **Bindings**: one test each that a tagged Note round-trips through UniFFI and `pkm-web`. Prior art: `a_note_written_through_the_bindings_is_listed`.
+- **Bindings**: one test each that a tagged Note round-trips through UniFFI and `penta-web`. Prior art: `a_note_written_through_the_bindings_is_listed`.
 - **Web model** (Vitest): narrowing, create while narrowed, Tags row add/remove, Search ignoring narrowing, Delete a Tag reaching Notes. Prior art: `NotesModel.test.ts`, `BookmarksModel` tests, `TasksModel.test.ts` `deleteTag`.
 - **Apple model** (XCTest): the same model behaviour. Prior art: `BookmarksModelTests`, `NotesModel` tests.
 - **Screens**: check the Notes list and editor by eye with `make screenshot` on mac, ipad and iphone.

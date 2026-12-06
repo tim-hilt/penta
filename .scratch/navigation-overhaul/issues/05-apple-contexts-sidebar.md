@@ -11,7 +11,7 @@ Spec: .scratch/navigation-overhaul/spec.md
 
 - [x] Contexts in the fixed order with their symbols; last Context remembered per Device
 - [x] An open Drawing or Book still fills the window; going back returns to its Context
-- [x] `pkm://` links and ⌘1–⌘5 still work
+- [x] `penta://` links and ⌘1–⌘5 still work
 - [x] `SettingsButton` removed from Tasks, Drawings, Books and Coming soon; the Settings sheet removed on iOS
 - [x] `AppNavigationTests` cover selection, the Settings destination and links; UI tests reaching Contexts via tabs updated
 - [x] `make screenshot` checked on iphone, ipad and mac

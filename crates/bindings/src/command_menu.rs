@@ -1,10 +1,10 @@
 //! The Command Menu surface of the UniFFI library: finds Items across the
-//! Contexts as the user types. The rules live in `pkm-command-menu`.
+//! Contexts as the user types. The rules live in `penta-command-menu`.
 
 use crate::bookmarks::BookmarkStore;
 use crate::notes::NoteStore;
 use crate::tasks::{TaskQuickAdd, TaskStore};
-use pkm_command_menu::{
+use penta_command_menu::{
     Appearance, Book, Command, CommandMenu, Context, DiskFiles, Drawing, Entry, Look, Row, Search,
     Theme,
 };
@@ -79,7 +79,7 @@ pub struct CommandBook {
     pub changed: String,
 }
 
-/// The Appearance setting, as in `pkm_command_menu`.
+/// The Appearance setting, as in `penta_command_menu`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
 pub enum CommandAppearance {
     System,
@@ -121,7 +121,7 @@ pub struct CommandRecent {
     pub id: String,
 }
 
-/// What the client does when a Command row is run; see `pkm_command_menu::Command`.
+/// What the client does when a Command row is run; see `penta_command_menu::Command`.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
 pub enum CommandAction {
     /// The title is Quick Add's, without Shortcuts; blank opens the New Task sheet.
@@ -182,7 +182,7 @@ pub enum CommandRow {
     },
 }
 
-/// An Item found, as one row; see `pkm_command_menu::Row`.
+/// An Item found, as one row; see `penta_command_menu::Row`.
 #[derive(uniffi::Record)]
 pub struct CommandItem {
     pub context: CommandContext,
@@ -214,7 +214,7 @@ impl From<Row> for CommandItem {
     }
 }
 
-/// One query of the Command Menu, see `pkm_command_menu::Search`. Names match
+/// One query of the Command Menu, see `penta_command_menu::Search`. Names match
 /// at once; `step` scans the texts in slices, so that a client can drop the
 /// search between them when the next keystroke makes it stale.
 #[derive(uniffi::Object)]
@@ -413,7 +413,7 @@ mod tests {
 
     fn stores(name: &str) -> (Arc<TaskStore>, Arc<NoteStore>, Arc<BookmarkStore>) {
         let dir =
-            std::env::temp_dir().join(format!("pkm-bindings-menu-{name}-{}", std::process::id()));
+            std::env::temp_dir().join(format!("penta-bindings-menu-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let open = |folder: &str| dir.join(folder).to_string_lossy().into_owned();
         (
@@ -578,9 +578,9 @@ mod tests {
         assert_eq!(actions("go to books", ""), [books]);
         assert_eq!(actions("import", "")[..1], [CommandAction::ImportBook]);
         assert_eq!(
-            actions("save", "https://pkm.app/x")[0],
+            actions("save", "https://penta.app/x")[0],
             CommandAction::SaveBookmark {
-                address: "https://pkm.app/x".into()
+                address: "https://penta.app/x".into()
             }
         );
         assert_eq!(

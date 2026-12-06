@@ -5,15 +5,15 @@ Status: ready-for-agent
 
 ## Problem Statement
 
-pkm is meant to hold Tasks, Notes, Drawings, Bookmarks and Books, but the app is still only a Drawing app: it opens on the Gallery, has no way to reach any other Context, and its code, folders and Sync assume Drawings are all there is. The user's Books live in a separate app (Leaf) with its own Library, its own Cloud Backing and its own Connect, its files hidden away where Files and Finder can't show them. Nothing in either app can be linked to: a Drawing is known only by its name, which changes when it is renamed, and the web app has no URLs beyond its start page.
+penta is meant to hold Tasks, Notes, Drawings, Bookmarks and Books, but the app is still only a Drawing app: it opens on the Gallery, has no way to reach any other Context, and its code, folders and Sync assume Drawings are all there is. The user's Books live in a separate app (Leaf) with its own Library, its own Cloud Backing and its own Connect, its files hidden away where Files and Finder can't show them. Nothing in either app can be linked to: a Drawing is known only by its name, which changes when it is renamed, and the web app has no URLs beyond its start page.
 
 ## Solution
 
 One app with five Contexts in a fixed order: Tasks, Notes, Drawings, Bookmarks, Books. On iPhone they are a tab bar; on iPad a tab bar that expands into a sidebar; on Mac a sidebar; in the web app a sidebar, or a bottom tab bar at phone widths. Drawings works as today, and Books is the full former Leaf reader (Gallery, Reader, Markup, Document Search, Cloud Backing). Tasks, Notes and Bookmarks show a native "Coming soon" placeholder. Opening a Drawing or a Book fills the whole window for focused work; going back returns to its Context.
 
-Every Item gets a random **Item ID** for life, and every Context and Item has a link: `/<context>/<id>` in the web app's address bar, `pkm://<context>/<id>` on Apple devices.
+Every Item gets a random **Item ID** for life, and every Context and Item has a link: `/<context>/<id>` in the web app's address bar, `penta://<context>/<id>` on Apple devices.
 
-Each Context keeps its Items as plain, visible files in its own folder (`Drawings/`, `Books/`) in Documents, and in `pkm/<Context>/` with the Cloud Provider. One Connect covers the whole app, and one Sync engine Syncs every Context folder, each with its own merge rule. A Delete wins over edits made elsewhere at the same time, in every Context.
+Each Context keeps its Items as plain, visible files in its own folder (`Drawings/`, `Books/`) in Documents, and in `penta/<Context>/` with the Cloud Provider. One Connect covers the whole app, and one Sync engine Syncs every Context folder, each with its own merge rule. A Delete wins over edits made elsewhere at the same time, in every Context.
 
 ## User Stories
 
@@ -58,7 +58,7 @@ Each Context keeps its Items as plain, visible files in its own folder (`Drawing
 28. As a web app user, I want a link I open in a new tab to work even on my first visit, so that links I shared with myself are reliable.
 29. As a web app user, I want links to keep working offline once the app is cached, so that links don't depend on the network.
 30. As a web app user, I want a link to an Item that doesn't exist (deleted, or not Synced yet) to land on its Context's Gallery, so that a dead link isn't a dead end.
-31. As an Apple user, I want `pkm://<context>` and `pkm://<context>/<id>` to open the app on that Context or Item, so that links work across my Apple devices too.
+31. As an Apple user, I want `penta://<context>` and `penta://<context>/<id>` to open the app on that Context or Item, so that links work across my Apple devices too.
 32. As a user, I want links to keep working after I rename a Drawing, so that renaming never breaks anything.
 
 ### Item IDs
@@ -84,7 +84,7 @@ Each Context keeps its Items as plain, visible files in its own folder (`Drawing
 ### Cloud Backing
 
 47. As a user, I want to Connect one Cloud Provider for the whole app, so that all my Contexts are backed up with one sign-in.
-48. As a user, I want each Context in its own folder with the Cloud Provider (`pkm/Drawings`, `pkm/Books`), so that the cloud looks like my Device.
+48. As a user, I want each Context in its own folder with the Cloud Provider (`penta/Drawings`, `penta/Books`), so that the cloud looks like my Device.
 49. As a user, I want my Drawings in the cloud to stay plain `.excalidraw` files and my Books plain PDFs and EPUBs, so that I can use them from other tools.
 50. As a user, I want Highlights, Comments and Reading Progress made on different Devices merged, so that nothing is lost.
 51. As a user, I want my Reading Progress to come from the Device I read on most recently, so that I continue where I actually stopped.
@@ -117,16 +117,16 @@ Each Context keeps its Items as plain, visible files in its own folder (`Drawing
 
 ### Crates
 
-- **`pkm-base`** (new, no dependencies): the JSON reader and writer of ADR-0009, base64, SHA-256 and the random generator (today's SplitMix64 seeded from std's `RandomState` and the clock), plus the Item ID: `ItemId::new()` returns 12 lowercase base32 characters (60 bits); parsing accepts exactly that shape. Every other crate takes these from here; copies elsewhere are removed.
-- **`pkm-core` becomes `pkm-drawing`**, unchanged in behaviour. The Drawings glossary and the Drawing-only ADRs (0002–0010, 0013) move beside it, keeping their numbers; references to them are updated.
-- **`pkm-books`** (new): the former Leaf core, copied without history. Its Automerge sync, Library document, chunks, its own Cloud Providers, OAuth and storage interface are dropped; its file layout is replaced (see Books storage). Dependencies: automerge, serde_json, sha2, base64, hex and getrandom go (`pkm-base` covers them); quick-xml, miniz_oxide and unicode-normalization stay, each with a one-line reason in its manifest. Its glossary and still-valid ADRs (native PDF rendering, the core parsing EPUBs, EPUB positions by text offset, Document Search matches in the core, reading order in the core, Import reading through a reader, system TLS on Apple, dark pages by post-processing, Document details on the Device, Reading Progress without history) move beside it, renumbered from 0001, with no mention of Leaf. Renames: Document → Book, Note → Comment, Theme → Appearance, Remove → Delete; cloud terms are dropped (they are app-wide).
-- **`pkm-cloud`** is the single place for cloud concerns: storage interface, Cloud Providers, OAuth and credentials, schedule and status, and the one Sync engine.
-- **`pkm-bindings`** is the only UniFFI library and XCFramework (two Rust static libraries can't be linked into one app); it exposes the drawing, books, base and cloud surfaces. The web bindings depend on base, drawing, books (merge only) and cloud without `native`.
-- The ADR-0009 "no dependencies" check in the Makefile applies to `pkm-base` and `pkm-drawing`.
+- **`penta-base`** (new, no dependencies): the JSON reader and writer of ADR-0009, base64, SHA-256 and the random generator (today's SplitMix64 seeded from std's `RandomState` and the clock), plus the Item ID: `ItemId::new()` returns 12 lowercase base32 characters (60 bits); parsing accepts exactly that shape. Every other crate takes these from here; copies elsewhere are removed.
+- **`penta-core` becomes `penta-drawing`**, unchanged in behaviour. The Drawings glossary and the Drawing-only ADRs (0002–0010, 0013) move beside it, keeping their numbers; references to them are updated.
+- **`penta-books`** (new): the former Leaf core, copied without history. Its Automerge sync, Library document, chunks, its own Cloud Providers, OAuth and storage interface are dropped; its file layout is replaced (see Books storage). Dependencies: automerge, serde_json, sha2, base64, hex and getrandom go (`penta-base` covers them); quick-xml, miniz_oxide and unicode-normalization stay, each with a one-line reason in its manifest. Its glossary and still-valid ADRs (native PDF rendering, the core parsing EPUBs, EPUB positions by text offset, Document Search matches in the core, reading order in the core, Import reading through a reader, system TLS on Apple, dark pages by post-processing, Document details on the Device, Reading Progress without history) move beside it, renumbered from 0001, with no mention of Leaf. Renames: Document → Book, Note → Comment, Theme → Appearance, Remove → Delete; cloud terms are dropped (they are app-wide).
+- **`penta-cloud`** is the single place for cloud concerns: storage interface, Cloud Providers, OAuth and credentials, schedule and status, and the one Sync engine.
+- **`penta-bindings`** is the only UniFFI library and XCFramework (two Rust static libraries can't be linked into one app); it exposes the drawing, books, base and cloud surfaces. The web bindings depend on base, drawing, books (merge only) and cloud without `native`.
+- The ADR-0009 "no dependencies" check in the Makefile applies to `penta-base` and `penta-drawing`.
 
 ### The Sync engine across Contexts
 
-- The engine Syncs a set of Context folders. Each local Context folder is matched with `pkm/<Context>/` at the Cloud Provider. Each Context supplies a **merge hook**: given the base (last-Synced bytes), local and remote bytes of a file, it returns the merged bytes, or says the file is opaque (never merged: Book Files, which are never edited in the app). Drawings: today's per-Element merge (ADR-0011). Books: the state merge below.
+- The engine Syncs a set of Context folders. Each local Context folder is matched with `penta/<Context>/` at the Cloud Provider. Each Context supplies a **merge hook**: given the base (last-Synced bytes), local and remote bytes of a file, it returns the merged bytes, or says the file is opaque (never merged: Book Files, which are never edited in the app). Drawings: today's per-Element merge (ADR-0011). Books: the state merge below.
 - **A Delete wins** in every Context: a Device that finds a file missing in the cloud that it had at its last Sync deletes its local copy, even if it changed it since. A local file without Sync state (never Synced) is uploaded. This replaces "edit wins over delete"; the tests asserting the old rule are rewritten to the new one.
 - Everything else in the engine stays: step machine (ADR-0016), stamps, first meeting with the next free name, healing lost writes, idle polls costing one listing per folder.
 - Sync state is kept per Context folder. Progress and status report all folders together.
@@ -148,7 +148,7 @@ Each Context keeps its Items as plain, visible files in its own folder (`Drawing
 ### Apple shell
 
 - The window's root is a `TabView` with `.tabViewStyle(.sidebarAdaptable)` and five tabs in the fixed order, SF Symbols `checklist`, `note.text`, `scribble.variable`, `bookmark`, `books.vertical`, with system defaults per platform.
-- **One navigation model** owns the selected Context, the open Item per Context, the last Context (user defaults, per Device) and links: it turns `pkm://<context>[/<id>]` into state and back. `onOpenURL` feeds it; an unknown Context is ignored, an unknown Item ID shows the Context's Gallery.
+- **One navigation model** owns the selected Context, the open Item per Context, the last Context (user defaults, per Device) and links: it turns `penta://<context>[/<id>]` into state and back. `onOpenURL` feeds it; an unknown Context is ignored, an unknown Item ID shows the Context's Gallery.
 - An open Drawing or Book covers the whole window (the tab bar and sidebar hidden); back returns to the Context.
 - A "Go" menu on Mac lists the five Contexts with ⌘1–⌘5, disabled while an Item is open.
 - Settings: a gear in the root toolbar of every Context on iPhone and iPad; `Settings` scene on Mac. One Settings view holds Cloud Backing, Appearance and a Books section (Page Style, Page Colors, Highlight Colors).
@@ -170,7 +170,7 @@ Each Context keeps its Items as plain, visible files in its own folder (`Drawing
 
 ### ADRs to write
 
-- Contexts are crates over a shared `pkm-base`; one bindings library (amends ADR-0001, ADR-0009).
+- Contexts are crates over a shared `penta-base`; one bindings library (amends ADR-0001, ADR-0009).
 - One visible folder per Context and one Sync engine with per-Context merge hooks; a Delete wins (supersedes parts of ADR-0003 and ADR-0011).
 - Item IDs: random, 12 base32 characters; in the Drawing's JSON, in the Book's state file.
 - Web path routes with `httpd` and service worker fallbacks rather than hash routes.
@@ -178,8 +178,8 @@ Each Context keeps its Items as plain, visible files in its own folder (`Drawing
 ## Testing Decisions
 
 - Tests check behaviour seen from outside: files on each Device and in the cloud, what a Context or the navigation model shows, which Item is open. Not how state is stored inside, or the order of a step's requests. Written test-first.
-- **Seam 1, existing: `pkm-cloud`'s multi-Device Sync integration tests** over a shared directory storage, extended to several Context folders: one-sided changes per folder, Drawing merges unchanged, Delete winning over a concurrent edit (rewritten from the old rule), never-Synced files uploaded, Books state merges (Highlights, Comments, Reading Progress, preferences), double imports merged into the lower Item ID, Book Files transferred but never merged, idle polls costing one listing per folder. Prior art: the existing sync and problems tests.
-- **Seam 2, existing: each Rust crate's tests** inside its source files: Item ID shape and uniqueness in `pkm-base`; Drawing ID assignment and duplicate handling in `pkm-drawing`'s Drawing listing; Book matching (name, hash, new), Import dedupe and name collisions in `pkm-books`. Leaf's core tests come along, adapted to the new layout; the existing core integration tests run unchanged after the rename.
+- **Seam 1, existing: `penta-cloud`'s multi-Device Sync integration tests** over a shared directory storage, extended to several Context folders: one-sided changes per folder, Drawing merges unchanged, Delete winning over a concurrent edit (rewritten from the old rule), never-Synced files uploaded, Books state merges (Highlights, Comments, Reading Progress, preferences), double imports merged into the lower Item ID, Book Files transferred but never merged, idle polls costing one listing per folder. Prior art: the existing sync and problems tests.
+- **Seam 2, existing: each Rust crate's tests** inside its source files: Item ID shape and uniqueness in `penta-base`; Drawing ID assignment and duplicate handling in `penta-drawing`'s Drawing listing; Book matching (name, hash, new), Import dedupe and name collisions in `penta-books`. Leaf's core tests come along, adapted to the new layout; the existing core integration tests run unchanged after the rename.
 - **Seam 3, new: the navigation model, once per client.** Swift unit tests and Vitest tests drive it with links and user actions and check the selected Context, the open Item, History entries (web), the last Context restored at launch, unknown Contexts and Item IDs, and ⌘1–⌘5 availability (Mac). Prior art: `NavigationTests.swift`, `Gallery.test.ts`, `OpenDrawing.test.ts`.
 - **Existing app tests**: the Drawing store and Gallery tests on both clients cover Item IDs and the `Drawings` folder; the XCUITest Gallery flow starts in Drawings via its tab; Leaf's Swift tests move with the Books client. `make screenshot` opens the sample Drawing as today.
 
@@ -199,4 +199,4 @@ Each Context keeps its Items as plain, visible files in its own folder (`Drawing
 
 - Glossary terms used here are defined in the root glossary (Context, Item, Item ID, Delete, Link) and the Drawings glossary; the Books glossary arrives with the copied core.
 - Bundle ID changed with the rename, so Apple devices start with empty containers; no migration code is needed there.
-- Suggested delivery order: process; crates (`pkm-base`, rename, glossary and ADR moves); Item IDs for Drawings; Context folders and the Sync engine with Delete winning; Apple shell; web shell; copying the Books core; Books storage; Books Sync; Books client on Apple. The Sync engine change and the Books copy are the riskiest: land each alone with the existing tests green before and after.
+- Suggested delivery order: process; crates (`penta-base`, rename, glossary and ADR moves); Item IDs for Drawings; Context folders and the Sync engine with Delete winning; Apple shell; web shell; copying the Books core; Books storage; Books Sync; Books client on Apple. The Sync engine change and the Books copy are the riskiest: land each alone with the existing tests green before and after.

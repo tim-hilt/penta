@@ -7,7 +7,7 @@ Spec: .scratch/bookmarks/spec.md
 
 **Blocked by:** 04, 05, 11
 
-**What to build:** The `pkm-bookmarks` store, extraction and Save in the hand-written wasm bindings. The web Bookmarks view replaces the placeholder and works like the Apple app:
+**What to build:** The `penta-bookmarks` store, extraction and Save in the hand-written wasm bindings. The web Bookmarks view replaces the placeholder and works like the Apple app:
 - an empty state, and an Add button with a Save dialog: pasting an Address downloads the page and its images through the CGI script; the dialog has the Title, Tags and Article toggle
 - the list newest Saved first, with Tags, Tag narrowing and the Article mark; tap → Reader or Open Page
 - the Reader shows the Article with images, read-only, in Markdown styling built like `DescriptionField`'s rendering, following Appearance

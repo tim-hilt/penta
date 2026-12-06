@@ -6,7 +6,7 @@ import { TaskFiles } from "./TaskFiles";
 
 const generated = new URL("../../generated/", import.meta.url);
 beforeAll(async () => {
-  await loadCore(readFileSync(new URL("pkm_web_bg.wasm", generated)));
+  await loadCore(readFileSync(new URL("penta_web_bg.wasm", generated)));
 });
 
 const titles = (files: TaskFiles) => {

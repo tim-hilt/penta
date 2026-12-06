@@ -82,7 +82,7 @@ Tags are kept apart from the Items in one Synced file (ADR-0023). A Tag lives fr
 
 ## Implementation Decisions
 
-- **Tags module in `pkm-base`** (deep module, next to the existing Tag validation). It owns the Tags file and offers:
+- **Tags module in `penta-base`** (deep module, next to the existing Tag validation). It owns the Tags file and offers:
   - listing every Tag with its Tag Color, alphabetically
   - listing the Tags starting with a prefix
   - the Tag Color of a Tag
@@ -92,7 +92,7 @@ Tags are kept apart from the Items in one Synced file (ADR-0023). A Tag lives fr
   - the merge of two versions of the Tags file
 
   It knows nothing about Items.
-- **Tags file:** `Tags/tags.json`, beside the Context folders (Documents on Apple, the Origin Private File System on the web, `pkm/Tags` in the cloud), written with `pkm-base`'s own JSON. The shape is one object per Tag name with an optional `color` (`#rrggbb`, sRGB) and an `updated` time in the same format as a Task's `updated`. No `color` means Default:
+- **Tags file:** `Tags/tags.json`, beside the Context folders (Documents on Apple, the Origin Private File System on the web, `penta/Tags` in the cloud), written with `penta-base`'s own JSON. The shape is one object per Tag name with an optional `color` (`#rrggbb`, sRGB) and an `updated` time in the same format as a Task's `updated`. No `color` means Default:
 
   ```json
   { "tags": { "home": { "updated": "…" }, "work": { "color": "#d0021b", "updated": "…" } } }
@@ -128,7 +128,7 @@ Tags are kept apart from the Items in one Synced file (ADR-0023). A Tag lives fr
   - `.task-tags` draws each Tag in its own span and color.
 - **Migration script** `scripts/migrations/migrate-tags.py`:
   - Python 3.9+, standard library only. Invocation: `python3 scripts/migrations/migrate-tags.py <folder holding Tasks/>`.
-  - Reads every `Tasks/*.md` front matter. Removes invalid Tags from `tags:` (same rules as `pkm-base`), updating only `tags` and `updated` in changed files. Adds every valid Tag, grey, to `Tags/tags.json`, keeping existing entries.
+  - Reads every `Tasks/*.md` front matter. Removes invalid Tags from `tags:` (same rules as `penta-base`), updating only `tags` and `updated` in changed files. Adds every valid Tag, grey, to `Tags/tags.json`, keeping existing entries.
   - Writes through a temporary file and rename, and prints the counts.
   - It is independent of the app: no shared fixtures, not part of `make check`, and its usage text describes only its argument and effect.
   - It is deleted in a later release.
@@ -136,7 +136,7 @@ Tags are kept apart from the Items in one Synced file (ADR-0023). A Tag lives fr
 ## Testing Decisions
 
 - Good tests drive the public interface and assert observable results (listed Tags, file contents after a merge, a Task's Tags after Delete), never internal structure.
-- **`pkm-base` Tags module** (unit tests in the source file, prior art: `tag.rs`, `front_matter.rs`, `json.rs`):
+- **`penta-base` Tags module** (unit tests in the source file, prior art: `tag.rs`, `front_matter.rs`, `json.rs`):
   - listing, sorting, prefix lookup
   - setting and resetting Tag Colors
   - forgetting, and adding an already-known Tag
@@ -168,7 +168,7 @@ Tags are kept apart from the Items in one Synced file (ADR-0023). A Tag lives fr
 - Domain terms (Tag, Tag Color, Delete a Tag, Remove) are in the App glossary.
 - Migration on the user's setup:
   1. Quit the app.
-  2. Run the script on the Raspberry Pi against the WebDAV `pkm` folder.
+  2. Run the script on the Raspberry Pi against the WebDAV `penta` folder.
   3. Update the app and Sync.
 
   Devices without Cloud Backing pick up Tags as they read Tasks carrying them.

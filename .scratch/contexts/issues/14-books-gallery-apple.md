@@ -7,7 +7,7 @@ Spec: .scratch/contexts/spec.md
 
 **Status:** done
 
-**What to build:** The Books tab shows the Books Gallery from the former Leaf client: Covers, sort by Date Imported or Title, Library Search, Import ("+", the File menu and drop), Delete after confirming, Reading Progress on Covers. The Swift code sits in the Books folder of the client, on `pkm-bindings`, using the app's Appearance. Its own Cloud Backing UI is removed. Opening a Book shows a temporary stub until the Reader arrives.
+**What to build:** The Books tab shows the Books Gallery from the former Leaf client: Covers, sort by Date Imported or Title, Library Search, Import ("+", the File menu and drop), Delete after confirming, Reading Progress on Covers. The Swift code sits in the Books folder of the client, on `penta-bindings`, using the app's Appearance. Its own Cloud Backing UI is removed. Opening a Book shows a temporary stub until the Reader arrives.
 
 - [x] The Books tab lists Books with Covers; sort and Library Search work
 - [x] Import by "+", menu and drop; importing a present File shows the existing Book

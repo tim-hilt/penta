@@ -1,8 +1,8 @@
 //! The Bookmarks surface of the UniFFI library (ADR-0007): the Bookmarks store
-//! and the extraction of a page's details. The logic lives in `pkm-bookmarks`.
+//! and the extraction of a page's details. The logic lives in `penta-bookmarks`.
 
-use pkm_base::markup::Rgb;
-use pkm_bookmarks::{
+use penta_base::markup::Rgb;
+use penta_bookmarks::{
     Anchor, Article, ArticleProgress, Bookmark, Bookmarks, Details, Highlight, Markup, PageComment,
     Place, Saved,
 };
@@ -29,7 +29,7 @@ impl From<std::io::Error> for BookmarksError {
     }
 }
 
-/// A Bookmark and its details, see `pkm_bookmarks::Bookmark`.
+/// A Bookmark and its details, see `penta_bookmarks::Bookmark`.
 #[uniffi::remote(Record)]
 pub struct Bookmark {
     pub id: String,
@@ -46,7 +46,7 @@ pub struct Bookmark {
     pub progress: Option<ArticleProgress>,
 }
 
-/// Where an Article was left, see `pkm_bookmarks::ArticleProgress`.
+/// Where an Article was left, see `penta_bookmarks::ArticleProgress`.
 #[uniffi::remote(Record)]
 pub struct ArticleProgress {
     pub offset: u64,
@@ -54,7 +54,7 @@ pub struct ArticleProgress {
     pub percent: u8,
 }
 
-/// The text of a page, see `pkm_bookmarks::Article`.
+/// The text of a page, see `penta_bookmarks::Article`.
 #[uniffi::remote(Record)]
 pub struct Article {
     pub markdown: String,
@@ -70,16 +70,16 @@ pub struct ArticleLink {
     pub address: String,
 }
 
-/// An Article as the Reader shows it, see `pkm_bookmarks::ArticleText`. Offsets are UTF-16.
+/// An Article as the Reader shows it, see `penta_bookmarks::ArticleText`. Offsets are UTF-16.
 #[derive(uniffi::Object)]
-pub struct ArticleText(pkm_bookmarks::ArticleText);
+pub struct ArticleText(penta_bookmarks::ArticleText);
 
 #[uniffi::export]
 impl ArticleText {
     /// The Article Text of the Article `article`, the Markdown of `BookmarkStore.read_article`.
     #[uniffi::constructor]
     pub fn new(article: String) -> Self {
-        Self(pkm_bookmarks::ArticleText::new(&article))
+        Self(penta_bookmarks::ArticleText::new(&article))
     }
 
     /// The Article with each link reduced to its text.
@@ -127,7 +127,7 @@ pub struct ArticleRange {
     pub end: u64,
 }
 
-/// What a page says about itself, see `pkm_bookmarks::Details`.
+/// What a page says about itself, see `penta_bookmarks::Details`.
 #[uniffi::remote(Record)]
 pub struct Details {
     pub title: String,
@@ -138,7 +138,7 @@ pub struct Details {
     pub published: String,
 }
 
-/// What Saving gave, see `pkm_bookmarks::Saved`.
+/// What Saving gave, see `penta_bookmarks::Saved`.
 #[uniffi::remote(Record)]
 pub struct Saved {
     pub bookmark: Bookmark,
@@ -211,29 +211,29 @@ impl From<Markup> for ArticleMarkup {
 /// `html` where the download failed, for the Details of the Address alone.
 #[uniffi::export]
 pub fn extract_details(html: String, address: String) -> Details {
-    pkm_bookmarks::extract(&html, &address)
+    penta_bookmarks::extract(&html, &address)
 }
 
 /// The Article of the page at `address` whose HTML is `html`; empty where the page has no text.
 #[uniffi::export]
 pub fn read_article(html: String, address: String) -> Article {
-    pkm_bookmarks::read_article(&html, &address)
+    penta_bookmarks::read_article(&html, &address)
 }
 
 /// The Address `address` stands for, without tracking parameters and `#` part;
 /// none if it is no `http` or `https` address.
 #[uniffi::export]
 pub fn normalise_address(address: String) -> Option<String> {
-    pkm_bookmarks::normalise(&address)
+    penta_bookmarks::normalise(&address)
 }
 
 /// Whether the Address names a PDF or EPUB, which has no page to download.
 #[uniffi::export]
 pub fn is_document_address(address: String) -> bool {
-    pkm_bookmarks::is_document(&address)
+    penta_bookmarks::is_document(&address)
 }
 
-/// The Bookmarks in a folder, see `pkm_bookmarks::Bookmarks`.
+/// The Bookmarks in a folder, see `penta_bookmarks::Bookmarks`.
 #[derive(uniffi::Object)]
 pub struct BookmarkStore(pub(crate) Bookmarks);
 
@@ -434,7 +434,7 @@ mod tests {
     #[test]
     fn a_page_saved_through_the_bindings_is_listed() {
         let dir =
-            std::env::temp_dir().join(format!("pkm-bindings-bookmarks-{}", std::process::id()));
+            std::env::temp_dir().join(format!("penta-bindings-bookmarks-{}", std::process::id()));
         let store =
             BookmarkStore::open(dir.join("Bookmarks").to_string_lossy().into_owned()).unwrap();
         let address = "https://example.com/a?utm_source=x".to_owned();

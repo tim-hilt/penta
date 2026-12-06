@@ -1,9 +1,9 @@
 //! The Notes surface of the UniFFI library (ADR-0007): the Notes store. The
-//! logic lives in `pkm-notes`.
+//! logic lives in `penta-notes`.
 
-use pkm_base::markdown::TextRange;
-use pkm_notes::{Note, Notes, Row};
-use pkm_search::Needle;
+use penta_base::markdown::TextRange;
+use penta_notes::{Note, Notes, Row};
+use penta_search::Needle;
 
 /// Where Search first finds `query` in `text` (ignoring case and accents), in UTF-16 units of
 /// `text` as written; `None` if it is not there or blank. Where a Note opens when found by its Body.
@@ -36,7 +36,7 @@ impl From<std::io::Error> for NotesError {
     }
 }
 
-/// A Note's Title and Body as typed, see `pkm_notes::Note`.
+/// A Note's Title and Body as typed, see `penta_notes::Note`.
 #[uniffi::remote(Record)]
 pub struct Note {
     pub id: String,
@@ -46,7 +46,7 @@ pub struct Note {
     pub tags: Vec<String>,
 }
 
-/// A Note as one row of the list, see `pkm_notes::Row` (named apart from
+/// A Note as one row of the list, see `penta_notes::Row` (named apart from
 /// the Tasks' rows).
 #[derive(uniffi::Record)]
 pub struct ListedNote {
@@ -71,7 +71,7 @@ impl From<Row> for ListedNote {
     }
 }
 
-/// The Notes in a folder, see `pkm_notes::Notes`.
+/// The Notes in a folder, see `penta_notes::Notes`.
 #[derive(uniffi::Object)]
 pub struct NoteStore(pub(crate) Notes);
 
@@ -167,7 +167,7 @@ mod tests {
 
     #[test]
     fn a_note_written_through_the_bindings_is_listed() {
-        let dir = std::env::temp_dir().join(format!("pkm-bindings-notes-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("penta-bindings-notes-{}", std::process::id()));
         let store = NoteStore::open(dir.join("Notes").to_string_lossy().into_owned()).unwrap();
         let note = store.create(vec!["work".into()]).unwrap();
         store

@@ -1,4 +1,4 @@
-//! Markup of a Book: the shared model (`pkm_base::markup`, ADR-0034) with
+//! Markup of a Book: the shared model (`penta_base::markup`, ADR-0034) with
 //! this Context's anchors.
 //!
 //! The anchor of a PDF Highlight is a list of pages with their rectangles in PDF
@@ -8,9 +8,9 @@
 
 use crate::json::{number, object};
 use crate::progress::Place;
-use pkm_base::json::Value;
-pub use pkm_base::markup::Rgb;
-use pkm_base::markup::{self, Located};
+use penta_base::json::Value;
+pub use penta_base::markup::Rgb;
+use penta_base::markup::{self, Located};
 
 /// A rectangle in PDF page space.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -242,7 +242,7 @@ mod tests {
     }
 
     fn read(json: &str) -> Markup {
-        Markup::from_json(&pkm_base::json::parse(json).unwrap())
+        Markup::from_json(&penta_base::json::parse(json).unwrap())
     }
 
     fn round_trip(markup: &Markup) -> Markup {
@@ -303,7 +303,7 @@ mod tests {
         assert_eq!(read("7"), Markup::default());
     }
 
-    /// What `to_json` wrote before `pkm-base` replaced serde_json: keys sorted,
+    /// What `to_json` wrote before `penta-base` replaced serde_json: keys sorted,
     /// compact. Saved Books carry it, so it must keep reading and writing.
     const MARKUP_JSON: &str = r#"{"highlights":[{"anchor":{"pdf":[{"page_index":2,"rects":[1.5,2.5,30.25,4.75]}]},"color":16771900,"comment":"why \"not\"\né","created":1,"id":"a","quoted_text":"quoted — “text”"},{"anchor":{"epub":{"end_offset":3,"end_spine":2,"start_offset":10,"start_spine":1}},"color":16771900,"created":2,"id":"b","quoted_text":"quoted — “text”"}],"page_comments":[{"created":3,"id":"c","place":{"pdf":{"page_index":4,"x":10.5,"y":20.25}},"text":"spot"},{"created":4,"id":"d","place":{"epub":{"offset":99,"spine":3}},"text":"epub spot"}]}"#;
 

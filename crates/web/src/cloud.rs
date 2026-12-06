@@ -5,8 +5,8 @@ use std::io;
 use std::sync::Arc;
 use wasm_bindgen::prelude::*;
 
-use pkm_cloud::ConnectError;
-use pkm_cloud::webdav_protocol::{Exchange, HttpAnswer, HttpRequest, Turn, WebDav};
+use penta_cloud::ConnectError;
+use penta_cloud::webdav_protocol::{Exchange, HttpAnswer, HttpRequest, Turn, WebDav};
 
 /// A request for the client to send with `fetch`.
 #[wasm_bindgen]
@@ -214,14 +214,14 @@ pub struct SyncFolder {
     cloud: &'static str,
     local: &'static str,
     state: &'static str,
-    tells: &'static [pkm_cloud::folders::Context],
+    tells: &'static [penta_cloud::folders::Context],
     protocol: Option<WebDavProtocol>,
     run: Option<SyncRun>,
 }
 
 #[wasm_bindgen]
 impl SyncFolder {
-    /// The `pkm/<name>` folder on the server. Folders may share one.
+    /// The `penta/<name>` folder on the server. Folders may share one.
     #[wasm_bindgen(getter)]
     pub fn cloud(&self) -> String {
         self.cloud.to_owned()
@@ -262,8 +262,8 @@ impl SyncFolder {
     }
 }
 
-fn context_name(context: pkm_cloud::folders::Context) -> &'static str {
-    use pkm_cloud::folders::Context as C;
+fn context_name(context: penta_cloud::folders::Context) -> &'static str {
+    use penta_cloud::folders::Context as C;
     match context {
         C::Drawings => "drawings",
         C::Books => "books",
@@ -284,7 +284,7 @@ pub fn sync_folders(
     password: &str,
     now_ms: f64,
 ) -> Result<Vec<SyncFolder>, JsError> {
-    pkm_cloud::folders::FOLDERS
+    penta_cloud::folders::FOLDERS
         .iter()
         .map(|folder| {
             let protocol = WebDav::new(url, username, password, folder.cloud)
@@ -303,7 +303,7 @@ pub fn sync_folders(
 
 #[wasm_bindgen]
 impl WebDavProtocol {
-    /// Checks the server and makes its `pkm/<folder>` folder.
+    /// Checks the server and makes its `penta/<folder>` folder.
     pub fn connect(&self) -> DavExchange {
         DavExchange::new(self.0.connect(), DavOutcome::connect)
     }
@@ -340,8 +340,8 @@ impl WebDavProtocol {
 
 // ---- The Sync step and its schedule (ADR-0016) ----
 
-use pkm_cloud::step::{LocalFile, Marks, Synced};
-use pkm_cloud::{Blob, Next, Request, Response, Schedule, Status, StepOutcome, SyncStep, Timing};
+use penta_cloud::step::{LocalFile, Marks, Synced};
+use penta_cloud::{Blob, Next, Request, Response, Schedule, Status, StepOutcome, SyncStep, Timing};
 use std::time::Duration;
 
 /// What a Sync step asks the client to do; `kind` says which request it is
@@ -615,7 +615,7 @@ impl SyncRun {
 }
 
 impl SyncRun {
-    fn with_merge(now_ms: f64, merge: Arc<dyn pkm_cloud::Merge>) -> SyncRun {
+    fn with_merge(now_ms: f64, merge: Arc<dyn penta_cloud::Merge>) -> SyncRun {
         SyncRun {
             step: SyncStep::new(now_ms as u64, merge),
             outcome: None,

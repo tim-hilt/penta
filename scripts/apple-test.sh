@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # Usage: scripts/apple-test.sh <xcodebuild args>, e.g. -destination ... -only-testing:...
-# Runs the SCHEME (default pkm) scheme's tests and prints only compile errors and test
+# Runs the SCHEME (default penta) scheme's tests and prints only compile errors and test
 # output; the full log stays in $LOG. A test that runs over a minute fails (a hang
 # would otherwise stall the run).
 set -uo pipefail
-LOG=${LOG:-/tmp/pkm-test.log}
+LOG=${LOG:-/tmp/penta-test.log}
 
 cd "$(dirname "$0")/../apple" || exit 1
-xcodebuild -allowProvisioningUpdates -scheme "${SCHEME:-pkm}" test -collect-test-diagnostics never \
+xcodebuild -allowProvisioningUpdates -scheme "${SCHEME:-penta}" test -collect-test-diagnostics never \
   -test-timeouts-enabled YES -default-test-execution-time-allowance 60 "$@" >"$LOG" 2>&1
 status=$?
 

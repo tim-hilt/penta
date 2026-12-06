@@ -7,7 +7,7 @@ Spec: .scratch/bookmarks/spec.md
 
 **Blocked by:** 04, 05, 06, 07
 
-**What to build:** Cloud Backing Syncs a `Bookmarks` Context folder (`pkm/Bookmarks` with the Cloud Provider) with a merge hook of its own:
+**What to build:** Cloud Backing Syncs a `Bookmarks` Context folder (`penta/Bookmarks` with the Cloud Provider) with a merge hook of its own:
 - `.md` files merge per field: Title and Tags take the side changed since the base, or the newer change; Drop Article wins over a body on the other side
 - state files merge as Books' do, per Highlight and Comment, with deletions recorded; Reading Progress follows the latest reading
 - images transfer unmerged; Delete wins over edits elsewhere

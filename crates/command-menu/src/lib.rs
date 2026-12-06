@@ -3,13 +3,13 @@
 //! Names (Titles, Drawing names) match at once; text matches follow as the
 //! scan of the files goes on in slices (`Search::step`), so that a client can
 //! yield to input between them and drop a `Search` the next keystroke makes
-//! stale. Matching is `pkm-search`'s. Owns every rule; clients draw the rows
+//! stale. Matching is `penta-search`'s. Owns every rule; clients draw the rows
 //! and run the Commands.
 
-use pkm_bookmarks::{Bookmarks, normalise};
-use pkm_notes::Notes;
-use pkm_search::{Needle, Snippet, start_of};
-use pkm_tasks::{QuickAdd, Tasks};
+use penta_bookmarks::{Bookmarks, normalise};
+use penta_notes::Notes;
+use penta_search::{Needle, Snippet, start_of};
+use penta_tasks::{QuickAdd, Tasks};
 use std::cmp::Reverse;
 use std::io;
 
@@ -217,7 +217,7 @@ pub struct Search {
 const MAX_COMMANDS: usize = 3;
 
 /// The Address that `text` is, if it is one: with a scheme, or a host with a
-/// dot (`pkm.app/x`), so that plain words are not.
+/// dot (`penta.app/x`), so that plain words are not.
 fn address_of(text: &str) -> Option<String> {
     let text = text.trim();
     if text.contains("://") {
@@ -603,9 +603,9 @@ mod benchmarks;
 #[cfg(test)]
 mod tests {
     use super::*;
-    use pkm_bookmarks::MemoryFiles as BookmarkFiles;
-    use pkm_notes::MemoryFiles as NoteFiles;
-    use pkm_tasks::MemoryFiles as TaskFiles;
+    use penta_bookmarks::MemoryFiles as BookmarkFiles;
+    use penta_notes::MemoryFiles as NoteFiles;
+    use penta_tasks::MemoryFiles as TaskFiles;
     use std::path::Path;
     use std::sync::Arc;
 
@@ -643,7 +643,7 @@ mod tests {
                 books: None,
                 context: Context::Tasks,
                 clipboard: "",
-                themes: ["excalidraw", "dark-sky", "mono"]
+                themes: ["penta", "dark-sky", "mono"]
                     .map(|id| Theme {
                         id: id.into(),
                         name: id.replace('-', " "),
@@ -710,7 +710,7 @@ mod tests {
                 clipboard: self.clipboard,
                 look: Look {
                     themes: &self.themes,
-                    theme: "excalidraw",
+                    theme: "penta",
                     appearance: self.appearance,
                 },
                 recent: &self.recent,
@@ -1124,7 +1124,7 @@ mod tests {
             [(Command::Theme("dark-sky".into()), "dark sky".to_owned())]
         );
         assert_eq!(marked(&f, "dark sky"), [("dark sky".to_owned(), false)]);
-        assert_eq!(marked(&f, "excal"), [("excalidraw".to_owned(), true)]);
+        assert_eq!(marked(&f, "pent"), [("penta".to_owned(), true)]);
     }
 
     #[test]

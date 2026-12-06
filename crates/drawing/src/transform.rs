@@ -36,8 +36,8 @@ use crate::scene::{Element, ElementType, Scene};
 use crate::selection::Selection;
 use crate::text::{self, TextMeasurer};
 use crate::transform_handles::{Handle, TransformBox};
-use pkm_base::json::{Object, Value};
-use pkm_base::random::Entropy;
+use penta_base::json::{Object, Value};
+use penta_base::random::Entropy;
 
 /// Excalidraw's `SHIFT_LOCKING_ANGLE`: the angle a snapped rotation is a
 /// multiple of.
@@ -1070,7 +1070,7 @@ mod tests {
     //! rules for resizing and rotating (`resizeElements.ts`).
 
     use crate::{Editor, PartKind};
-    use pkm_base::json::{Value, parse};
+    use penta_base::json::{Value, parse};
 
     use crate::test_support as common;
     use common::{FixedWidth, editor_with, replay, tap};

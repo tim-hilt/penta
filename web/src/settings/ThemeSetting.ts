@@ -1,5 +1,5 @@
 import type { SettingsStorage } from "../drawings/chrome/DrawingSettings";
-import { excalidraw, type Theme } from "./Theme";
+import { penta, type Theme } from "./Theme";
 import type { ThemeStore } from "./ThemeStore";
 
 /** Where the chosen Theme's id is kept in the settings. */
@@ -7,7 +7,7 @@ const key = "theme";
 
 /**
  * The chosen Theme, kept per Device in the browser's local storage like the
- * Appearance. Excalidraw until one is chosen, or when the stored id is unknown
+ * Appearance. Penta until one is chosen, or when the stored id is unknown
  * or its Custom Theme was deleted, here or on another Device. A Theme can be previewed over the choice
  * (live editing) without keeping it.
  */
@@ -28,7 +28,7 @@ export class ThemeSetting {
 
   /** The chosen Theme, whatever is previewed. */
   get chosen(): Theme {
-    return this.store.find(this.storage.getItem(key)) ?? excalidraw;
+    return this.store.find(this.storage.getItem(key)) ?? penta;
   }
 
   set theme(theme: Theme) {

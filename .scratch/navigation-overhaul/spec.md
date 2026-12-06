@@ -47,7 +47,7 @@ The web app has the same issues: a bottom Context tab bar at phone widths, and S
 9. As a user, I want the Contexts in the sidebar in the fixed order (Tasks, Notes, Drawings, Bookmarks, Books) with their symbols, so that I find them where I expect.
 10. As a user opening a Drawing or a Book, I want it to fill the whole window as today, with no sidebar, so that I can work without distraction.
 11. As a user, I want going back from a Drawing or a Book to return to its Context, so that I continue where I was.
-12. As a user, I want `pkm://` links to switch to their Context and open the Item, so that links work as before.
+12. As a user, I want `penta://` links to switch to their Context and open the Item, so that links work as before.
 13. As a user, I want the last Context remembered per Device, so that each Device opens where I left it.
 14. As a Mac user, I want ⌘1–⌘5 to keep switching Contexts, so that my shortcuts keep working.
 
@@ -142,7 +142,7 @@ The web app has the same issues: a bottom Context tab bar at phone widths, and S
   - The line with the Tags gains, before the Tags:
     - **for a Parent:** a Subtask symbol and "Done/total" over its direct Subtasks, counting Open and Done, not Rejected
     - **for a Subtask:** an arrow symbol and its direct Parent's Title, faded and truncated
-- **Tasks store (`pkm-tasks`), interface changes:**
+- **Tasks store (`penta-tasks`), interface changes:**
   - **Listing** returns each list's Open Tasks as a flat sequence in manual order. Each row has its Blocked flag, its Parent's Item ID and Title (if any), and its Subtasks' Done and total counts. Closed Tasks, Subtasks included, are not listed, except a pending Done shown in place as today. Depth and the tree walk go.
   - **Move** becomes a position in the list only: before a given Task, or at the end. It never changes the Parent.
   - **Set Parent** is a separate operation: a Task or none.

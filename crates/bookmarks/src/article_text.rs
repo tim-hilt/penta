@@ -4,7 +4,7 @@
 //! the Article Text. All offsets are UTF-16 code units. Everything but links
 //! (images, headings, lists, emphasis, code, quotes) stays Markdown.
 
-use pkm_base::markdown::parse_description;
+use penta_base::markdown::parse_description;
 
 /// A link in the Article Text: where its text is, and where it leads.
 #[derive(Debug, Clone, PartialEq, Eq)]

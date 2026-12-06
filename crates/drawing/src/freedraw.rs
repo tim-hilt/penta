@@ -208,7 +208,7 @@ mod tests {
             Fixture, NON_ZERO, Shape, assert_part_matches_set, editor_with_element,
             editor_with_fixture, num, opaque, ops, parts_of, text,
         };
-        use pkm_base::json::Value;
+        use penta_base::json::Value;
 
         /// Checks every freedraw Element of the `freedraw` fixture that `keep`
         /// accepts against Excalidraw's output. Returns how many were checked.

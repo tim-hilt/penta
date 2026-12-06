@@ -10,7 +10,7 @@ import type { ItemRef } from "./RecentItems";
 
 const generated = new URL("../../generated/", import.meta.url);
 beforeAll(async () => {
-  await loadCore(readFileSync(new URL("pkm_web_bg.wasm", generated)));
+  await loadCore(readFileSync(new URL("penta_web_bg.wasm", generated)));
 });
 
 let tasks: TaskFiles;
@@ -47,10 +47,10 @@ beforeEach(async () => {
       context: () => "notes",
       look: () => ({
         themes: [
-          { id: "excalidraw", name: "Excalidraw" },
+          { id: "penta", name: "Penta" },
           { id: "midnight", name: "Midnight" },
         ],
-        theme: "excalidraw",
+        theme: "penta",
         appearance: "system",
       }),
       clipboard: () => Promise.resolve(clipboard),
@@ -361,8 +361,8 @@ describe("the Command Menu", () => {
 
     it("mark the current Theme and Appearance", () => {
       menu.open();
-      type("excal");
-      expect(menu.rows[0]).toMatchObject({ label: "Excalidraw", current: true });
+      type("pent");
+      expect(menu.rows[0]).toMatchObject({ label: "Penta", current: true });
       type("midn");
       expect(menu.rows[0]).toMatchObject({ label: "Midnight", current: false });
       type("appearance");

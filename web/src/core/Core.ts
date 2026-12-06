@@ -65,7 +65,7 @@ import init, {
   SyncFolder,
   SyncSchedule,
   syncFolders,
-} from "../../generated/pkm_web.js";
+} from "../../generated/penta_web.js";
 import { type TextMeasurer } from "../drawings/text/Excalifont";
 import {
   type GeometryBuffers,
@@ -80,7 +80,7 @@ export type {
   ArticleMatch,
   Details,
   Palette,
-} from "../../generated/pkm_web.js";
+} from "../../generated/penta_web.js";
 
 export {
   Alignment,

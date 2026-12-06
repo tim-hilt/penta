@@ -9,7 +9,7 @@ Spec: .scratch/quick-add/spec.md
 
 **Status:** done
 
-- [x] `pkm-tasks` has a Quick Add module with no I/O: start empty, replace a range with text, move the cursor, and read the text, highlighted Shortcuts (range and meaning), Title, Priority and Tags
+- [x] `penta-tasks` has a Quick Add module with no I/O: start empty, replace a range with text, move the cursor, and read the text, highlighted Shortcuts (range and meaning), Title, Priority and Tags
 - [x] Matching, last-Priority-wins, Title cleanup (Shortcuts removed, whitespace collapsed, trimmed), line breaks turned into spaces, and the cursor rule (not highlighted under the cursor, but counted) are tested through its interface
 - [x] Positions cross the interface in UTF-16 code units, tested with non-ASCII text before a Shortcut
 - [x] Store create and create Subtask take a Priority and Tags as well as the Title, in one write with one `created` History entry, new Tags added to the Tags file (tested)

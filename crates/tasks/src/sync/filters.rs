@@ -6,7 +6,7 @@
 
 use super::{Kind, merge_kind};
 use crate::store::is_filter;
-use pkm_base::front_matter::Document;
+use penta_base::front_matter::Document;
 
 const FILTER: Kind = Kind {
     parse,

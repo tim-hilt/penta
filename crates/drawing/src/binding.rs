@@ -35,8 +35,8 @@ use crate::input::PointerKind;
 use crate::outline::Outline;
 use crate::path::Point;
 use crate::scene::{Element, ElementType, Scene};
-use pkm_base::json::{Object, Value};
-use pkm_base::random::Entropy;
+use penta_base::json::{Object, Value};
+use penta_base::random::Entropy;
 
 /// Excalidraw's `BASE_BINDING_GAP`; the stroke of the shape adds to it.
 const BASE_GAP: f64 = 5.0;
@@ -579,7 +579,7 @@ mod tests {
     //! stroke width, so a shape with a stroke width of 2 has a gap of 6.
 
     use crate::{Editor, Modifiers, PartKind, PointerKind, ScrollEvent, Tool};
-    use pkm_base::json::Value;
+    use penta_base::json::Value;
 
     use crate::test_support as common;
     use common::{editor_with, ops, replay, saved_elements, saved_points, tap};

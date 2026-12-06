@@ -1,6 +1,6 @@
 # Test inventory of the copied core (ticket 11)
 
-Before: the former core had 544 tests (`cargo test -p <core> -- --list`). After: `pkm-books` has 255 (254 run, 1 ignored timing test as before).
+Before: the former core had 544 tests (`cargo test -p <core> -- --list`). After: `penta-books` has 255 (254 run, 1 ignored timing test as before).
 
 | Module | Before | Kept (renamed) | Dropped | Reason |
 |---|---|---|---|---|
@@ -370,7 +370,7 @@ Before: the former core had 544 tests (`cargo test -p <core> -- --list`). After:
 - webdav::tests::webdav_storage::listing_gives_names_and_sizes_of_the_blobs_directly_in_a_directory
 - webdav::tests::webdav_storage::putting_again_replaces_the_blob
 
-## New tests (in `pkm-books`)
+## New tests (in `penta-books`)
 
 - book_cache::tests::a_forgotten_value_is_read_again
 - book_cache::tests::a_value_is_read_once

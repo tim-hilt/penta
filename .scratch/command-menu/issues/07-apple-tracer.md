@@ -7,7 +7,7 @@ Spec: ../spec.md
 
 **Blocked by:** 01
 
-**What to build:** The Command Menu is exposed through UniFFI. On the Mac and iPad, a "Command Menu" item with ⌘K in the Go menu opens a floating panel about 600 pt wide over a dimmed window, from anywhere (Drawing, Reader, Task sheet included). Typing finds Items as on the web; the search runs on a background task cancelled by the next keystroke. Opening an Item goes through the `pkm://` routing and closes the panel.
+**What to build:** The Command Menu is exposed through UniFFI. On the Mac and iPad, a "Command Menu" item with ⌘K in the Go menu opens a floating panel about 600 pt wide over a dimmed window, from anywhere (Drawing, Reader, Task sheet included). Typing finds Items as on the web; the search runs on a background task cancelled by the next keystroke. Opening an Item goes through the `penta://` routing and closes the panel.
 
 - [x] ⌘K opens and closes the panel; Escape and a click outside close it; it opens empty, field focused
 - [x] Arrow keys and Return open an Item; a click or tap does too

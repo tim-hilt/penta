@@ -1,7 +1,7 @@
 # Terminal-only build entry points; no Xcode GUI needed.
-SWIFT_SRC := apple/pkm apple/pkmShare apple/pkmTests apple/pkmUITests
-XCODEBUILD := cd apple && xcodebuild -quiet -allowProvisioningUpdates -scheme pkm
-# ONLY="pkmUITests/TasksUITests pkmTests/FooTests/testBar" runs just those tests.
+SWIFT_SRC := apple/penta apple/pentaShare apple/pentaTests apple/pentaUITests
+XCODEBUILD := cd apple && xcodebuild -quiet -allowProvisioningUpdates -scheme penta
+# ONLY="pentaUITests/TasksUITests pentaTests/FooTests/testBar" runs just those tests.
 XCTEST := scripts/apple-test.sh $(foreach t,$(ONLY),-only-testing:$(t))
 
 # Simulators matching the project's target devices.
@@ -9,14 +9,14 @@ SIM_IPHONE := iPhone 15 Pro
 SIM_IPAD := iPad Pro (12.9-inch) (4th generation)
 SIM ?= $(SIM_IPHONE)
 
-CORE_XCFRAMEWORK := apple/Generated/pkmCoreFFI.xcframework
+CORE_XCFRAMEWORK := apple/Generated/pentaCoreFFI.xcframework
 CORE_SOURCES := Cargo.toml Cargo.lock scripts/build-core-apple.sh $(shell find crates -type f)
 
 .PHONY: web-wasm web-install web-lint web-test web-cgi-test web-test-browser web-record-references web-fmt web-dev core-apple apple-project build ipa test test-ios test-ui record-references lint fmt check release-notes sim run clean golden-fixtures bench visual-parity visual-parity-app screenshot
 
 # The web app (web/): the core as wasm in web/generated (rebuilt only when the
 # Rust sources change), Bun for packages and the dev server.
-WEB_WASM := web/generated/pkm_web.js
+WEB_WASM := web/generated/penta_web.js
 
 web-wasm: $(WEB_WASM)
 
@@ -79,25 +79,25 @@ build: apple-project
 	$(XCODEBUILD) build -destination 'platform=macOS'
 	$(XCODEBUILD) build -destination 'generic/platform=iOS Simulator'
 
-# Builds an unsigned pkm.ipa for sideloading on an iPhone or iPad
+# Builds an unsigned penta.ipa for sideloading on an iPhone or iPad
 # (TARGETED_DEVICE_FAMILY is 1,2). SideStore, AltStore and similar tools
 # re-sign it on the device, so no provisioning profile is embedded. They grant
 # what the binaries' entitlements ask for, so app and Share extension are signed
 # ad hoc with theirs (the App Group), inside out.
-IPA_PRODUCT := 'apple/build/Build/Products/Release-iphoneos/pkm.app'
+IPA_PRODUCT := 'apple/build/Build/Products/Release-iphoneos/Penta.app'
 ipa: apple-project
 	@# Xcode's note on the generic destination is noise; drop it, keep the exit code.
 	@mkdir -p apple/build
 	$(XCODEBUILD) build -configuration Release -destination 'generic/platform=iOS' \
 		-derivedDataPath build CODE_SIGNING_ALLOWED=NO 2>build/xcodebuild.err || { cat build/xcodebuild.err >&2; exit 1; }
 	@grep -v 'is missing operatingSystemVersion' apple/build/xcodebuild.err >&2 || true
-	rm -rf apple/build/Payload apple/build/pkm.ipa
+	rm -rf apple/build/Payload apple/build/penta.ipa
 	mkdir -p apple/build/Payload
 	cp -R $(IPA_PRODUCT) apple/build/Payload/
-	for bundle in apple/build/Payload/pkm.app/PlugIns/pkmShare.appex apple/build/Payload/pkm.app; do \
+	for bundle in apple/build/Payload/Penta.app/PlugIns/pentaShare.appex apple/build/Payload/Penta.app; do \
 		codesign -f -s - --entitlements apple/Config/App.entitlements $$bundle || exit 1; done
-	cd apple/build && zip -qry pkm.ipa Payload
-	@echo "apple/build/pkm.ipa"
+	cd apple/build && zip -qry penta.ipa Payload
+	@echo "apple/build/penta.ipa"
 
 test: apple-project
 	cargo test --workspace --locked
@@ -110,10 +110,10 @@ test-ios: apple-project sim
 # XCUITests (Gallery → Canvas → back); kept out of `make test`, as UI tests on
 # macOS need the Accessibility permission. The slow drag tests run only with SLOW=1.
 test-ui: apple-project sim
-	$(if $(SLOW),TEST_RUNNER_PKM_SLOW_UI=1) SCHEME=pkmUITests LOG=/tmp/pkm-ui-test.log $(XCTEST) -destination 'platform=iOS Simulator,name=$(SIM)'
+	$(if $(SLOW),TEST_RUNNER_PENTA_SLOW_UI=1) SCHEME=pentaUITests LOG=/tmp/penta-ui-test.log $(XCTEST) -destination 'platform=iOS Simulator,name=$(SIM)'
 
 # Re-records the renderer reference images that no longer match (and creates
-# missing ones) on macOS; review the diff of apple/pkmTests/References
+# missing ones) on macOS; review the diff of apple/pentaTests/References
 # before committing. See docs/renderer-reference-images.md.
 record-references: apple-project
 	TEST_RUNNER_RECORD_REFERENCES=1 $(XCTEST) -destination 'platform=macOS' ENABLE_APP_SANDBOX=NO
@@ -123,21 +123,21 @@ lint:
 	swift format lint --strict -r $(SWIFT_SRC)
 	cargo fmt --all --check
 	cargo clippy --workspace --all-targets --locked -q -- -D warnings
-	@# ADR-0009, ADR-0017: pkm-base has no dependencies, pkm-drawing only pkm-base, pkm-tasks only pkm-base and pkm-search, pkm-command-menu only the Contexts' crates and pkm-search, pkm-search only unicode-normalization (Search folds accents; Books has it already), pkm-notes and pkm-bookmarks only pkm-base and pkm-search.
-	@test "$$(cargo tree -p pkm-base -e normal --depth 1 --prefix none --locked | wc -l)" -eq 1 \
+	@# ADR-0009, ADR-0017: penta-base has no dependencies, penta-drawing only penta-base, penta-tasks only penta-base and penta-search, penta-command-menu only the Contexts' crates and penta-search, penta-search only unicode-normalization (Search folds accents; Books has it already), penta-notes and penta-bookmarks only penta-base and penta-search.
+	@test "$$(cargo tree -p penta-base -e normal --depth 1 --prefix none --locked | wc -l)" -eq 1 \
 		|| { echo 'error: crates/base must not have dependencies (ADR-0009)'; exit 1; }
-	@test "$$(cargo tree -p pkm-drawing -e normal --depth 1 --prefix none --locked | cut -d' ' -f1 | sort | tr '\n' ' ')" = "pkm-base pkm-drawing " \
-		|| { echo 'error: crates/drawing may only depend on pkm-base (ADR-0009)'; exit 1; }
-	@test "$$(cargo tree -p pkm-tasks -e normal --depth 1 --prefix none --locked | cut -d' ' -f1 | sort | tr '\n' ' ')" = "pkm-base pkm-search pkm-tasks " \
-		|| { echo 'error: crates/tasks may only depend on pkm-base and pkm-search (ADR-0017)'; exit 1; }
-	@test "$$(cargo tree -p pkm-search -e normal --depth 1 --prefix none --locked | cut -d' ' -f1 | sort | tr '\n' ' ')" = "pkm-search unicode-normalization " \
+	@test "$$(cargo tree -p penta-drawing -e normal --depth 1 --prefix none --locked | cut -d' ' -f1 | sort | tr '\n' ' ')" = "penta-base penta-drawing " \
+		|| { echo 'error: crates/drawing may only depend on penta-base (ADR-0009)'; exit 1; }
+	@test "$$(cargo tree -p penta-tasks -e normal --depth 1 --prefix none --locked | cut -d' ' -f1 | sort | tr '\n' ' ')" = "penta-base penta-search penta-tasks " \
+		|| { echo 'error: crates/tasks may only depend on penta-base and penta-search (ADR-0017)'; exit 1; }
+	@test "$$(cargo tree -p penta-search -e normal --depth 1 --prefix none --locked | cut -d' ' -f1 | sort | tr '\n' ' ')" = "penta-search unicode-normalization " \
 		|| { echo 'error: crates/search may only depend on unicode-normalization (ADR-0017)'; exit 1; }
-	@test "$$(cargo tree -p pkm-notes -e normal --depth 1 --prefix none --locked | cut -d' ' -f1 | sort | tr '\n' ' ')" = "pkm-base pkm-notes pkm-search " \
-		|| { echo 'error: crates/notes may only depend on pkm-base and pkm-search (ADR-0017)'; exit 1; }
-	@test "$$(cargo tree -p pkm-bookmarks -e normal --depth 1 --prefix none --locked | cut -d' ' -f1 | sort | tr '\n' ' ')" = "pkm-base pkm-bookmarks pkm-search " \
-		|| { echo 'error: crates/bookmarks may only depend on pkm-base and pkm-search (ADR-0017)'; exit 1; }
-	@test "$$(cargo tree -p pkm-command-menu -e normal --depth 1 --prefix none --locked | cut -d' ' -f1 | sort | tr '\n' ' ')" = "pkm-bookmarks pkm-command-menu pkm-notes pkm-search pkm-tasks " \
-		|| { echo 'error: crates/command-menu may only depend on the Contexts and pkm-search (ADR-0017)'; exit 1; }
+	@test "$$(cargo tree -p penta-notes -e normal --depth 1 --prefix none --locked | cut -d' ' -f1 | sort | tr '\n' ' ')" = "penta-base penta-notes penta-search " \
+		|| { echo 'error: crates/notes may only depend on penta-base and penta-search (ADR-0017)'; exit 1; }
+	@test "$$(cargo tree -p penta-bookmarks -e normal --depth 1 --prefix none --locked | cut -d' ' -f1 | sort | tr '\n' ' ')" = "penta-base penta-bookmarks penta-search " \
+		|| { echo 'error: crates/bookmarks may only depend on penta-base and penta-search (ADR-0017)'; exit 1; }
+	@test "$$(cargo tree -p penta-command-menu -e normal --depth 1 --prefix none --locked | cut -d' ' -f1 | sort | tr '\n' ' ')" = "penta-bookmarks penta-command-menu penta-notes penta-search penta-tasks " \
+		|| { echo 'error: crates/command-menu may only depend on the Contexts and penta-search (ADR-0017)'; exit 1; }
 
 fmt: web-fmt
 	swift format -i -r $(SWIFT_SRC)
@@ -164,8 +164,8 @@ sim:
 run: apple-project sim
 	$(XCODEBUILD) build -destination 'platform=iOS Simulator,name=$(SIM)' -derivedDataPath build
 	xcrun simctl boot '$(SIM)' 2>/dev/null || true
-	xcrun simctl install '$(SIM)' 'apple/build/Build/Products/Debug-iphonesimulator/pkm.app'
-	xcrun simctl launch --terminate-running-process '$(SIM)' com.timhilt.pkm
+	xcrun simctl install '$(SIM)' 'apple/build/Build/Products/Debug-iphonesimulator/Penta.app'
+	xcrun simctl launch --terminate-running-process '$(SIM)' com.timhilt.penta
 
 # Regenerates the committed golden fixtures from the pinned Excalidraw checkout
 # (see scripts/golden/README.md). Needs Node; `make test` does not.
@@ -180,19 +180,19 @@ visual-parity: visual-parity-app
 
 visual-parity-app: apple-project
 	TEST_RUNNER_RECORD_VISUAL_PARITY=1 $(XCTEST) -destination 'platform=macOS' ENABLE_APP_SANDBOX=NO \
-		-only-testing:pkmTests/VisualParityTests
+		-only-testing:pentaTests/VisualParityTests
 
 # Measures the core's open time for the 1,000-Element Benchmark Scene and its
 # share of one input event in the 5,000-Element one, and the core's time for
 # a Tasks screen over 1,000 Tasks, and a Command Menu query over 4,500 Items.
 # See docs/performance-benchmarks.md for the full procedure.
 bench:
-	cargo test --release --locked -q -p pkm-drawing --lib -- --ignored --nocapture --test-threads=1 benchmarks::
-	cargo test --release --locked -q -p pkm-tasks --lib -- --ignored --nocapture --test-threads=1 benchmarks::
-	cargo test --release --locked -q -p pkm-command-menu --lib -- --ignored --nocapture --test-threads=1 benchmarks::
+	cargo test --release --locked -q -p penta-drawing --lib -- --ignored --nocapture --test-threads=1 benchmarks::
+	cargo test --release --locked -q -p penta-tasks --lib -- --ignored --nocapture --test-threads=1 benchmarks::
+	cargo test --release --locked -q -p penta-command-menu --lib -- --ignored --nocapture --test-threads=1 benchmarks::
 
 clean:
-	rm -rf apple/pkm.xcodeproj apple/build apple/Generated target web/generated web/dist
+	rm -rf apple/penta.xcodeproj apple/build apple/Generated target web/generated web/dist
 
 # Screenshot of the Canvas with the sample Drawing open, for looking at layout:
 # make screenshot DEVICE=mac|ipad|iphone|web [SCREEN=canvas|dimensions|settings|books|reader|tasks|task|filters|filter|grouped|notes|note|bookmarks|article|bookmark|article-find|menu] [THEME=<id>] [APPEARANCE=light|dark] [OUT=/tmp/wt-<device>.png]

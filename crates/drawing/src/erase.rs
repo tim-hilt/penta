@@ -19,7 +19,7 @@ use crate::hit_test::{self, Reach};
 use crate::input::{PointerEvent, PointerKind};
 use crate::path::Point;
 use crate::scene::Scene;
-use pkm_base::random::Entropy;
+use penta_base::random::Entropy;
 
 /// An erase by one pointer, from going down to lifting.
 #[derive(Debug)]
@@ -151,7 +151,7 @@ mod tests {
     //! touches) and `App.tsx` (previewing at 20 % opacity, erasing on release).
 
     use crate::{Editor, Geometry, Tool};
-    use pkm_base::json::Value;
+    use penta_base::json::Value;
 
     use crate::test_support as common;
     use common::{editor_with, replay, saved_elements, text};

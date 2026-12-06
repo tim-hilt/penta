@@ -1,6 +1,6 @@
 import { beforeAll, expect, it } from "vitest";
 import { TaskQuickAdd, loadCore } from "../core/Core";
-import wasmUrl from "../../generated/pkm_web_bg.wasm?url";
+import wasmUrl from "../../generated/penta_web_bg.wasm?url";
 import { QuickAddField } from "./QuickAddField";
 import type { TasksModel } from "./TasksModel";
 import { selectionOffsets } from "./TextCaret";

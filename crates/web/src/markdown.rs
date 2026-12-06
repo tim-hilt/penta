@@ -5,7 +5,7 @@ use wasm_bindgen::prelude::*;
 
 mirror_enum!(
     /// What an inline span is formatted as.
-    Inline in pkm_base::markdown::Inline { Emphasis, Strong, Code }
+    Inline in penta_base::markdown::Inline { Emphasis, Strong, Code }
 );
 
 /// A formatted span at `start..end` (UTF-16 code units), whose first and last
@@ -20,8 +20,8 @@ pub struct InlineSpan {
     pub marker_len: u32,
 }
 
-impl From<pkm_base::markdown::InlineSpan> for InlineSpan {
-    fn from(s: pkm_base::markdown::InlineSpan) -> Self {
+impl From<penta_base::markdown::InlineSpan> for InlineSpan {
+    fn from(s: penta_base::markdown::InlineSpan) -> Self {
         Self {
             kind: s.kind.into(),
             start: s.start,
@@ -34,7 +34,7 @@ impl From<pkm_base::markdown::InlineSpan> for InlineSpan {
 /// The Inline formatting of a Title, outer spans first.
 #[wasm_bindgen(js_name = parseTitle)]
 pub fn parse_title(text: &str) -> Vec<InlineSpan> {
-    pkm_base::markdown::parse_title(text)
+    penta_base::markdown::parse_title(text)
         .into_iter()
         .map(Into::into)
         .collect()
@@ -42,7 +42,7 @@ pub fn parse_title(text: &str) -> Vec<InlineSpan> {
 
 mirror_enum!(
     /// What a block of a Description is.
-    Block in pkm_base::markdown::Block {
+    Block in penta_base::markdown::Block {
         Paragraph, Heading, Bullet, Numbered, Quote, CodeFence, Image
     }
 );
@@ -95,7 +95,7 @@ pub struct Description {
 /// The blocks, Inline formatting and links of a Description.
 #[wasm_bindgen(js_name = parseDescription)]
 pub fn parse_description(text: &str) -> Description {
-    let d = pkm_base::markdown::parse_description(text);
+    let d = penta_base::markdown::parse_description(text);
     Description {
         blocks: d
             .blocks
@@ -138,7 +138,7 @@ pub struct TextRange {
 /// What a caret (UTF-16 offset) shows raw: its line, or the whole fence it is in.
 #[wasm_bindgen(js_name = rawRange)]
 pub fn raw_range(text: &str, caret: u32) -> TextRange {
-    let r = pkm_base::markdown::raw_range(text, caret);
+    let r = penta_base::markdown::raw_range(text, caret);
     TextRange {
         start: r.start,
         end: r.end,
@@ -159,8 +159,8 @@ pub struct TextEdit {
     pub selection_end: u32,
 }
 
-impl From<pkm_base::markdown::TextEdit> for TextEdit {
-    fn from(e: pkm_base::markdown::TextEdit) -> Self {
+impl From<penta_base::markdown::TextEdit> for TextEdit {
+    fn from(e: penta_base::markdown::TextEdit) -> Self {
         Self {
             start: e.start,
             end: e.end,
@@ -175,40 +175,40 @@ impl From<pkm_base::markdown::TextEdit> for TextEdit {
 /// list item, else a plain line break.
 #[wasm_bindgen(js_name = returnAt)]
 pub fn return_at(text: &str, start: u32, end: u32) -> TextEdit {
-    pkm_base::markdown::return_at(text, start, end).into()
+    penta_base::markdown::return_at(text, start, end).into()
 }
 
 /// The edit that indents or outdents the list items touched by the selection
 /// by two spaces; `undefined` when nothing changes.
 #[wasm_bindgen(js_name = shiftItems)]
 pub fn shift_items(text: &str, start: u32, end: u32, outdent: bool) -> Option<TextEdit> {
-    pkm_base::markdown::shift_items(text, start, end, outdent).map(Into::into)
+    penta_base::markdown::shift_items(text, start, end, outdent).map(Into::into)
 }
 
 /// The edit for ⌘B, ⌘I or ⌘E with the selection `start..end`: removes the
 /// `kind` markers around or in the selection, else wraps it in them.
 #[wasm_bindgen(js_name = toggleInline)]
 pub fn toggle_inline(text: &str, start: u32, end: u32, kind: Inline) -> TextEdit {
-    pkm_base::markdown::toggle_inline(text, start, end, kind.into()).into()
+    penta_base::markdown::toggle_inline(text, start, end, kind.into()).into()
 }
 
 /// The line a Task row shows for a Description; format it like a Title.
 #[wasm_bindgen(js_name = rowPreview)]
 pub fn row_preview(text: &str) -> String {
-    pkm_base::markdown::row_preview(text)
+    penta_base::markdown::row_preview(text)
 }
 
 /// The references of the Images a text shows, in text order.
 #[wasm_bindgen(js_name = imageTargets)]
 pub fn image_targets(text: &str) -> Vec<String> {
-    pkm_base::markdown::image_targets(text)
+    penta_base::markdown::image_targets(text)
 }
 
 /// The edit that puts the Image `reference` on a line of its own, replacing
 /// the selection `start..end`.
 #[wasm_bindgen(js_name = insertImage)]
 pub fn insert_image(text: &str, start: u32, end: u32, reference: &str) -> TextEdit {
-    pkm_base::markdown::insert_image(text, start, end, reference).into()
+    penta_base::markdown::insert_image(text, start, end, reference).into()
 }
 
 /// A character sequence to draw as one glyph, `start..end` in UTF-16 code units.
@@ -224,7 +224,7 @@ pub struct Ligature {
 /// The sequences of a Title or Description to draw as one glyph, in text order.
 #[wasm_bindgen]
 pub fn ligatures(text: &str) -> Vec<Ligature> {
-    pkm_base::markdown::ligatures(text)
+    penta_base::markdown::ligatures(text)
         .into_iter()
         .map(|l| Ligature {
             start: l.start,

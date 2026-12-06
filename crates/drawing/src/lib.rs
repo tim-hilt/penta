@@ -1,4 +1,4 @@
-//! Platform-independent core of pkm (ADR-0001).
+//! Platform-independent core of penta (ADR-0001).
 //!
 //! Clients drive everything through [`Editor`].
 
@@ -85,7 +85,7 @@ pub use input::{
 pub use insert_image::ImageFile;
 pub use merge::{MergeError, are_same_drawing, is_drawing, merge_drawings, merge_keeping_local};
 pub use pencil_double_tap::PencilDoubleTap;
-pub use pkm_base::clock::set_clock;
+pub use penta_base::clock::set_clock;
 pub use properties::{Properties, Property, Sections};
 pub use scene::LoadError;
 pub use shortcut::{Command, Shortcut, shortcuts};
@@ -305,7 +305,7 @@ mod tests {
 
         /// The scene bounds of every Element as saved: `(min x, min y, max x, max y)`.
         fn scene_bounds(editor: &Editor) -> (f64, f64, f64, f64) {
-            use pkm_base::json::{Value, parse};
+            use penta_base::json::{Value, parse};
             let drawing = parse(&String::from_utf8(editor.save()).unwrap()).unwrap();
             let number = |e: &Value, key: &str| e.get(key).and_then(Value::as_f64).unwrap_or(0.0);
             let mut bounds = (f64::MAX, f64::MAX, f64::MIN, f64::MIN);
@@ -463,9 +463,9 @@ mod tests {
     }
 
     mod json {
-        //! excalidraw.com's own exports survive `pkm_base::json` byte for byte.
+        //! excalidraw.com's own exports survive `penta_base::json` byte for byte.
 
-        use pkm_base::json::{Value, parse};
+        use penta_base::json::{Value, parse};
 
         const MINIFIED: &str = include_str!("../tests/fixtures/drawing.min.excalidraw");
         const PRETTY: &str = include_str!("../tests/fixtures/drawing.pretty.excalidraw");

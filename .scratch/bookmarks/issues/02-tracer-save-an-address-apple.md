@@ -7,7 +7,7 @@ Spec: .scratch/bookmarks/spec.md
 
 **Blocked by:** None (can start immediately)
 
-**What to build:** A new `pkm-bookmarks` crate and its UniFFI bindings. The Bookmarks tab replaces "Coming soon" with:
+**What to build:** A new `penta-bookmarks` crate and its UniFFI bindings. The Bookmarks tab replaces "Coming soon" with:
 - an empty state saying how to Save a first page
 - an Add button that opens a Save sheet for an Address; the app downloads the page (`URLSession`) and its Cover, and the core extracts the details (Title from `<title>`, Open Graph, `<meta>` or JSON-LD; Site; Cover; Excerpt; Author; Published)
 - a Save sheet where the Title can be renamed before Saving

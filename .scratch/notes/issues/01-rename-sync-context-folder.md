@@ -9,6 +9,6 @@ Spec: .scratch/notes/spec.md
 
 **What to build:** The Sync engine's type for one Context folder to Sync (today `Folder`, with `sync_folders`) is renamed to `ContextFolder`, so that **Folder** keeps its Notes meaning. No behaviour changes.
 
-- [x] The type and its doc comments say Context folder; callers in `pkm-cloud`, `pkm-bindings`, the wasm bindings and the clients follow
+- [x] The type and its doc comments say Context folder; callers in `penta-cloud`, `penta-bindings`, the wasm bindings and the clients follow
 - [x] No other use of "folder" in Sync code means a Notes Folder
 - [x] `make check` passes unchanged

@@ -1,6 +1,6 @@
 # Search's matching, shared by the Contexts that have it: Notes and Bookmarks.
 [package]
-name = "pkm-search"
+name = "penta-search"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true

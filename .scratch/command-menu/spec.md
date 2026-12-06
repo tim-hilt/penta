@@ -93,7 +93,7 @@ The **Command Menu** is one field, reachable from anywhere. It finds Items by th
 53. As a user, I want the first row selected as I type, and Return to run the selected row, so that the common case is type and Return.
 54. As a keyboard user, I want the arrow keys to move the selection, so that I never need the pointer.
 55. As a user, I want clicking or tapping a row to run it, so that the pointer and touch work too.
-56. As a user, I want opening an Item to close the Command Menu and leave where I was, the same as following a `pkm://` link, so that going anywhere is one step.
+56. As a user, I want opening an Item to close the Command Menu and leave where I was, the same as following a `penta://` link, so that going anywhere is one step.
 57. As a user, I want a Note found by its Body opened scrolled to the first match, with the match highlighted, so that I land on what I was looking for.
 58. As a user, I want a Task opened in its sheet, in its Context, so that I can work on it right away.
 59. As a user, I want a Bookmark, Drawing or Book opened as it opens from its own list, so that nothing behaves differently.
@@ -148,7 +148,7 @@ The **Command Menu** is one field, reachable from anywhere. It finds Items by th
 
 ## Implementation Decisions
 
-- **One deep module: the Command Menu, in a new crate `pkm-command-menu`**, over the Contexts' crates (ADR-0017). It holds every rule: matching, `@tag` narrowing, ranking, the Command list and what each row means. The clients draw the field and the rows, forward the query, run the picked row, and keep the per-Device recently opened list. It does no UI.
+- **One deep module: the Command Menu, in a new crate `penta-command-menu`**, over the Contexts' crates (ADR-0017). It holds every rule: matching, `@tag` narrowing, ranking, the Command list and what each row means. The clients draw the field and the rows, forward the query, run the picked row, and keep the per-Device recently opened list. It does no UI.
 - **Its interface, roughly:**
   - **Open the Command Menu** with the Contexts' stores (Tasks, Notes, Bookmarks, and Books where present), plus the inputs that live in the clients:
     - Drawing names with their ids
@@ -161,7 +161,7 @@ The **Command Menu** is one field, reachable from anywhere. It finds Items by th
   - **A row is either a Command or an Item.**
     - A Command row is a kind: New Task, New Note, New Drawing, Save Bookmark, Import Book, Filter (with its id), Theme (with its name), Appearance, Go to Context, or Settings. Some kinds carry an argument: the Quick Add result, a Title, or an Address.
     - An Item row is a Context, an Item ID, a Title, a snippet (with the match in UTF-16 units), and the Priority and Tags to show.
-  - **Quick Add** is the existing Quick Add value from `pkm-tasks`. The field keeps one while typing, and New Task uses its Title, Priority and Tags.
+  - **Quick Add** is the existing Quick Add value from `penta-tasks`. The field keeps one while typing, and New Task uses its Title, Priority and Tags.
 - **Ranking:**
   1. Up to three Commands whose name matches.
   2. Items whose name or Title matches.
@@ -169,7 +169,7 @@ The **Command Menu** is one field, reachable from anywhere. It finds Items by th
 
   Within each group, Items of the current Context come first, then the most recently changed. An empty query returns the current Context's creation Command, then the recently opened Items.
 - **No row repeats.** When nothing matches, "New Task '<text>'" is the first row. When the query is a valid Address, "Save Bookmark" comes first.
-- **Matching reuses `pkm-search`'s Needle** (case and accents ignored, anywhere in a word) for every field. `@tag` words are taken out of the query and narrow the results by Tag, using Quick Add's Tag rules. Tag suggestions reuse the existing suggestion lookup.
+- **Matching reuses `penta-search`'s Needle** (case and accents ignored, anywhere in a word) for every field. `@tag` words are taken out of the query and narrow the results by Tag, using Quick Add's Tag rules. Tag suggestions reuse the existing suggestion lookup.
 - **Text search scans the files on each query; there is no index.** Each store gets, or reuses, a search over its texts:
   - Tasks gains one: Title and Description.
   - Notes keeps its existing Search: Title and Body.
@@ -181,7 +181,7 @@ The **Command Menu** is one field, reachable from anywhere. It finds Items by th
   - **Web:** the wasm core runs on the main thread today. The text scan runs in short slices that yield to input, cancelled by the next keystroke, so typing never waits. Moving the core into a Worker is out of scope.
 - **Benchmark:** 2,000 Tasks, 2,000 Notes and 500 Bookmarks with Articles must return every match within 100 ms on the M1. It's an ignored `benchmarks::` test run by `make bench`. Missing the bar means filing a `.scratch/` issue to evaluate a database for storage.
 - **Recently opened Items** are a short per-Device list of Context and Item ID, kept by the client where it keeps the chosen Theme, and passed in.
-- **Opening an Item** uses the existing `pkm://` link routing on Apple and path routes on the web (ADR-0018), plus a "highlight first match of query" hint that the Notes editor honours.
+- **Opening an Item** uses the existing `penta://` link routing on Apple and path routes on the web (ADR-0018), plus a "highlight first match of query" hint that the Notes editor honours.
 - **Themes and Appearance** are applied through the existing Theme and Appearance settings. Preview sets them temporarily and puts the previous values back on revert, and only keeping them persists anything.
 - **Bindings:** the Command Menu is exposed through UniFFI and the hand-written wasm bindings (ADR-0014), beside the existing surfaces.
 - **Apple:**
@@ -197,7 +197,7 @@ The **Command Menu** is one field, reachable from anywhere. It finds Items by th
 
 ## Testing Decisions
 
-- **Test the Command Menu through its interface only**, in `pkm-command-menu`, on temporary folders with real stores. Each test sets up Items, runs a query and checks the rows in order. Cover:
+- **Test the Command Menu through its interface only**, in `penta-command-menu`, on temporary folders with real stores. Each test sets up Items, runs a query and checks the rows in order. Cover:
   - the ranking groups and the three-Command cap
   - the current Context and most-recently-changed tie-breaks
   - the empty query
@@ -209,7 +209,7 @@ The **Command Menu** is one field, reachable from anywhere. It finds Items by th
   - the web having no Book rows or Commands
   - Filter, Theme and Appearance rows, with the current one marked
   - snippets with UTF-16 ranges and non-ASCII text
-- **Tasks' new text search** is tested in `pkm-tasks`, beside the store tests. Prior art: Notes' and Bookmarks' search tests.
+- **Tasks' new text search** is tested in `penta-tasks`, beside the store tests. Prior art: Notes' and Bookmarks' search tests.
 - **The benchmark** follows the existing `benchmarks::` ignored tests run by `make bench`.
 - **Rust tests live in the source files** (repo convention).
 - **Apple and web:** thin model tests only (prior art: `TasksModelTests`, `NotesModel.test.ts`, `BookmarksModel.test.ts`). They check that the client:

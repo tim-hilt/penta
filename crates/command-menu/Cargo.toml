@@ -1,14 +1,14 @@
 # The Command Menu: finds Items across the Contexts from one query, ranked.
 [package]
-name = "pkm-command-menu"
+name = "penta-command-menu"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
 
 [dependencies]
 # Matching, shared with the Contexts' own searches.
-pkm-search = { path = "../search" }
+penta-search = { path = "../search" }
 # The Contexts it finds Items in.
-pkm-tasks = { path = "../tasks" }
-pkm-notes = { path = "../notes" }
-pkm-bookmarks = { path = "../bookmarks" }
+penta-tasks = { path = "../tasks" }
+penta-notes = { path = "../notes" }
+penta-bookmarks = { path = "../bookmarks" }

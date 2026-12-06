@@ -11,7 +11,7 @@ Drawings live only on the Device they were made on. A user who sketches on an iP
 
 **Cloud Backing** keeps the Drawings in the user's own cloud storage as well, so all their Devices share them. In a new Settings screen the user Connects one **Cloud Provider**: WebDAV (server URL, username, password; https only), iCloud Drive, Google Drive or OneDrive (a single "Connect" button each). The Drawings then Sync on their own: on launch, when the app comes to the front, a few seconds after a change, and every 10 seconds while it is in front. There is no server of the app's own.
 
-In the cloud, the Drawings are plain `.excalidraw` files in an `ExcalidrawNative` folder that excalidraw.com and other tools can open and edit. When the same Drawing changes on two Devices, or on a Device and in the cloud folder, the changes are merged Element by Element the way Excalidraw's collaboration does, so nothing either side did is lost. An open Drawing takes in changes from other Devices live, without them becoming undo steps. Disconnect forgets the credentials and keeps every Drawing on the Device; Connecting again just merges.
+In the cloud, the Drawings are plain `.excalidraw` files in an `penta` folder that excalidraw.com and other tools can open and edit. When the same Drawing changes on two Devices, or on a Device and in the cloud folder, the changes are merged Element by Element the way Excalidraw's collaboration does, so nothing either side did is lost. An open Drawing takes in changes from other Devices live, without them becoming undo steps. Disconnect forgets the credentials and keeps every Drawing on the Device; Connecting again just merges.
 
 ## User Stories
 
@@ -24,13 +24,13 @@ In the cloud, the Drawings are plain `.excalidraw` files in an `ExcalidrawNative
 5. As a self-hoster, I want an `http://` URL refused with an explanation, so that my password never travels in plain text.
 6. As a self-hoster, I want a server whose certificate comes from my own CA to work once my Device trusts that CA, so that I don't need a public certificate.
 7. As a self-hoster, I want to be told whether the server is unreachable, rejects my username or password, or is not a WebDAV server, so that I know what to fix.
-8. As a self-hoster, I want the app to keep everything in an `ExcalidrawNative` folder under my URL, so that the server can be shared with other apps.
+8. As a self-hoster, I want the app to keep everything in an `penta` folder under my URL, so that the server can be shared with other apps.
 9. As an iCloud Drive user, I want one "Connect" button that asks me once to grant iCloud Drive, so that I don't have to find a folder myself.
 10. As an iCloud Drive user, I want to be told to turn on iCloud Drive in the system Settings when it is off, so that I know why Connecting failed.
-11. As an iCloud Drive user, I want granting any other folder than iCloud Drive itself to be refused with an explanation, so that my Drawings always end up in `iCloud Drive/ExcalidrawNative`.
+11. As an iCloud Drive user, I want granting any other folder than iCloud Drive itself to be refused with an explanation, so that my Drawings always end up in `iCloud Drive/penta`.
 12. As a Google Drive user, I want "Connect" to open Google's sign-in page, so that I never give my password to the app.
 13. As a Google Drive user, I want the app to see only the files it created, so that it can't read the rest of my Drive.
-14. As a OneDrive user, I want "Connect" to open Microsoft's sign-in page and the Drawings to go into `Apps/ExcalidrawNative`, so that the app is confined to its own folder.
+14. As a OneDrive user, I want "Connect" to open Microsoft's sign-in page and the Drawings to go into `Apps/penta`, so that the app is confined to its own folder.
 15. As a OneDrive user with a work or school account, I want to be told that such accounts are not supported, so that I am not left wondering why Connecting failed.
 16. As a user, I want cancelling a sign-in page or a folder prompt to do nothing at all, so that backing out is not treated as an error.
 17. As a user, I want the Connected row to show the Cloud Provider's icon and the account (Google Drive, OneDrive), server (WebDAV) or folder (iCloud Drive), so that I can see where my Drawings go.
@@ -134,7 +134,7 @@ In the cloud, the Drawings are plain `.excalidraw` files in an `ExcalidrawNative
 
 ### Cloud layout and identity
 
-- The cloud folder is `ExcalidrawNative`: `<url>/ExcalidrawNative/` (WebDAV), `iCloud Drive/ExcalidrawNative`, `My Drive/ExcalidrawNative` (Google Drive, `drive.file` scope), `Apps/ExcalidrawNative` (OneDrive, `Files.ReadWrite.AppFolder`, app registration named "ExcalidrawNative").
+- The cloud folder is `penta`: `<url>/penta/` (WebDAV), `iCloud Drive/penta`, `My Drive/penta` (Google Drive, `drive.file` scope), `Apps/penta` (OneDrive, `Files.ReadWrite.AppFolder`, app registration named "penta").
 - Each Drawing is `<name>.excalidraw` in it, byte-compatible with what the app writes locally. No other files are kept there.
 - A Drawing is its file name. A rename reaches other Devices as a delete of the old name and an add of the new one.
 
@@ -182,7 +182,7 @@ With L = local file, R = cloud file, B = last-Synced state (if any):
 ## Further Notes
 
 - Delivery order: WebDAV first, establishing the merge, the Sync engine and loop, the Settings screen and the Gallery's status; then iCloud Drive, Google Drive and OneDrive, each reusing that groundwork. Each becomes its own issue under `.scratch/cloud-backing/issues/`.
-- Steps only a human can do: a Google Cloud project with an OAuth client per platform, all in that one project (`drive.file` access is per project), published "In production" so refresh tokens don't expire after 7 days; an Azure app registration named "ExcalidrawNative" for personal accounts. Leaf's own projects should not be reused.
+- Steps only a human can do: a Google Cloud project with an OAuth client per platform, all in that one project (`drive.file` access is per project), published "In production" so refresh tokens don't expire after 7 days; an Azure app registration named "penta" for personal accounts. Leaf's own projects should not be reused.
 - Measure the release app's size before and after `crates/cloud`, as Leaf's ADR-0023 did, and record it.
-- A self-hosting guide like Leaf's `docs/self-hosting.md` (rclone on a Raspberry Pi behind a Cloudflare Tunnel) should come with the WebDAV issue, pointing at the `ExcalidrawNative` folder.
+- A self-hosting guide like Leaf's `docs/self-hosting.md` (rclone on a Raspberry Pi behind a Cloudflare Tunnel) should come with the WebDAV issue, pointing at the `penta` folder.
 - Excalidraw's own reconciliation (`reconcileElements` in the upstream source) is the reference for the version and tie-breaking rules and the index fixing; matching it keeps Drawings edited by excalidraw.com merging correctly.

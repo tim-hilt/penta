@@ -8,4 +8,4 @@ const server = Bun.serve({
   // Development registers no service worker (registerServiceWorker).
   routes: { "/*": index },
 });
-console.log(`pkm web on ${server.url}`);
+console.log(`penta web on ${server.url}`);

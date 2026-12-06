@@ -6,13 +6,13 @@
 use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, Mutex};
 
-use pkm_base::json::Value;
+use penta_base::json::Value;
 
 use crate::fake_http::{Answer, FakeServer, Request, parse_query};
 use crate::onedrive::{Hosts, REDIRECT_URI};
 use crate::percent::{decode, encode};
-use pkm_base::base64;
-use pkm_base::sha256::sha256;
+use penta_base::base64;
+use penta_base::sha256::sha256;
 
 pub(crate) const CLIENT_ID: &str = "client-id";
 pub(crate) const EMAIL: &str = "tim@example.com";

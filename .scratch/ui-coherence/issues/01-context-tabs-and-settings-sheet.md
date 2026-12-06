@@ -3,7 +3,7 @@
 Spec: .scratch/ui-coherence/spec.md
 **ADRs:** none
 
-**What to build:** The sidebar page goes away. On iPhone the five Contexts are tabs in a tab bar that minimises on scroll down; on iPad the same tabs can turn into a sidebar; the Mac keeps its sidebar. Each tab keeps its own pushed screens (a Filter, a Note, an Article) across switches, and tapping the selected tab again returns to its first screen. Settings opens as a sheet from a gear, the last toolbar item of every Context's first screen on iPhone and iPad; Tags, Cloud Backing and Books push inside the sheet, which has a close button. The Mac keeps ⌘, and ⌘1–⌘5. Open Drawings and Books still fill the window; `pkm://` Links select their tab; the last Context is still remembered per Device. Spec stories 1–22.
+**What to build:** The sidebar page goes away. On iPhone the five Contexts are tabs in a tab bar that minimises on scroll down; on iPad the same tabs can turn into a sidebar; the Mac keeps its sidebar. Each tab keeps its own pushed screens (a Filter, a Note, an Article) across switches, and tapping the selected tab again returns to its first screen. Settings opens as a sheet from a gear, the last toolbar item of every Context's first screen on iPhone and iPad; Tags, Cloud Backing and Books push inside the sheet, which has a close button. The Mac keeps ⌘, and ⌘1–⌘5. Open Drawings and Books still fill the window; `penta://` Links select their tab; the last Context is still remembered per Device. Spec stories 1–22.
 
 **Blocked by:** None (can start immediately)
 

@@ -1,5 +1,5 @@
 //! Google Drive as a Cloud Provider (ADR-0012): each Context is Synced with
-//! its folder in `My Drive/pkm` (`pkm/Drawings`).
+//! its folder in `My Drive/penta` (`penta/Drawings`).
 //!
 //! Signs in with OAuth and PKCE and asks only for `drive.file`, so the app
 //! sees nothing but the files it created itself. Blocking, no async runtime.
@@ -10,7 +10,7 @@ use std::fmt;
 use std::io::{self, Read};
 use std::sync::{Arc, Mutex};
 
-use pkm_base::json::{self, Object, Value};
+use penta_base::json::{self, Object, Value};
 use ureq::Body;
 use ureq::http::Response;
 
@@ -21,7 +21,7 @@ use crate::storage::{Blob, ConnectError, Storage, check_name, unique_name};
 
 /// The folder in My Drive that holds everything the app stores, a folder per
 /// Context in it.
-const FOLDER: &str = "pkm";
+const FOLDER: &str = "penta";
 const FOLDER_TYPE: &str = "application/vnd.google-apps.folder";
 const SCOPE: &str = "https://www.googleapis.com/auth/drive.file";
 
@@ -121,7 +121,7 @@ impl SignIn {
     }
 
     /// Finishes with the `redirect` URL the page ended at: exchanges the code,
-    /// makes sure `My Drive/pkm` exists and tells the account.
+    /// makes sure `My Drive/penta` exists and tells the account.
     /// Refusing consent is `AccessDenied`. Blocks while it talks to Google.
     pub fn finish(self, redirect: &str) -> Result<Account, ConnectError> {
         let agent = api_agent(self.hosts.https_only());
@@ -143,7 +143,7 @@ impl SignIn {
     }
 }
 
-/// A Context's folder in `My Drive/pkm`. Tokens revoked are `PermissionDenied`, a full
+/// A Context's folder in `My Drive/penta`. Tokens revoked are `PermissionDenied`, a full
 /// Drive is `StorageFull`, anything else that fails is another kind.
 pub struct GoogleDriveStorage {
     session: Session,
@@ -278,8 +278,8 @@ impl GoogleDriveStorage {
         }
     }
 
-    /// The ID of the Context's folder in `pkm`: found, or created now, with
-    /// `pkm` itself.
+    /// The ID of the Context's folder in `penta`: found, or created now, with
+    /// `penta` itself.
     fn folder_id(&self) -> io::Result<String> {
         let mut known = self.folder.lock().unwrap();
         if let Some(id) = &*known {
@@ -359,7 +359,7 @@ impl GoogleDriveStorage {
             "parents".into(),
             Value::Array(vec![Value::String(self.folder_id()?)]),
         );
-        let boundary = format!("pkm-{}", unique_name());
+        let boundary = format!("penta-{}", unique_name());
         let mut body = format!(
             "--{boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n{}\r\n--{boundary}\r\nContent-Type: {DRAWING_TYPE}\r\n\r\n",
             Value::Object(meta).to_json()
@@ -533,7 +533,7 @@ mod tests {
         assert!(!account.refresh_token.is_empty());
         let files = fake.files();
         assert_eq!(files.len(), 1);
-        assert_eq!(files[0].name, "pkm");
+        assert_eq!(files[0].name, "penta");
         assert_eq!(files[0].parent, "root");
         assert_eq!(files[0].mime, FOLDER_TYPE);
     }
@@ -621,7 +621,7 @@ mod tests {
             .iter()
             .filter(|f| f.mime == FOLDER_TYPE)
             .count();
-        assert_eq!(folders, 2, "pkm and Drawings");
+        assert_eq!(folders, 2, "penta and Drawings");
     }
 
     #[test]
@@ -639,7 +639,7 @@ mod tests {
         put_bytes(&storage, "Sketch.excalidraw", b"{}");
 
         let files = fake.files();
-        let app = files.iter().find(|f| f.name == "pkm").unwrap();
+        let app = files.iter().find(|f| f.name == "penta").unwrap();
         let folder = files.iter().find(|f| f.name == "Drawings").unwrap();
         assert_eq!(folder.parent, app.id);
         let inside: Vec<_> = files.iter().filter(|f| f.parent == folder.id).collect();

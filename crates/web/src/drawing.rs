@@ -2,7 +2,7 @@
 //! the Editor, Geometry, their value types and the Drawing helpers. Wasm is
 //! single-threaded, so unlike in the bindings the Editor needs no lock.
 
-use pkm_base::item_id::ItemId;
+use penta_base::item_id::ItemId;
 use std::cell::RefCell;
 use std::sync::Arc;
 use wasm_bindgen::prelude::*;
@@ -35,8 +35,8 @@ mirror_enum!(
 );
 
 // The options of the properties panel.
-mirror_enum!(FillPattern in pkm_drawing::scene::FillPattern { Hachure, CrossHatch, Zigzag, Solid });
-mirror_enum!(LineStyle in pkm_drawing::scene::LineStyle { Solid, Dashed, Dotted });
+mirror_enum!(FillPattern in penta_drawing::scene::FillPattern { Hachure, CrossHatch, Zigzag, Solid });
+mirror_enum!(LineStyle in penta_drawing::scene::LineStyle { Solid, Dashed, Dotted });
 mirror_enum!(StrokeWidth { Thin, Medium, Bold });
 mirror_enum!(Sloppiness {
     Architect,
@@ -50,7 +50,7 @@ mirror_enum!(FontSize {
     Large,
     ExtraLarge
 });
-mirror_enum!(TextAlign in pkm_drawing::TextAlign { Left, Center, Right });
+mirror_enum!(TextAlign in penta_drawing::TextAlign { Left, Center, Right });
 mirror_enum!(
     /// Where a layer command moves the Selection in the z-order.
     ZOrder { Forward, Backward, ToFront, ToBack }
@@ -65,8 +65,8 @@ mirror_enum!(
 );
 
 /// Modifier keys as a bit set: shift 1, ctrl 2, alt 4, meta 8.
-fn modifiers(bits: u8) -> pkm_drawing::input::Modifiers {
-    pkm_drawing::input::Modifiers {
+fn modifiers(bits: u8) -> penta_drawing::input::Modifiers {
+    penta_drawing::input::Modifiers {
         shift: bits & 1 != 0,
         ctrl: bits & 2 != 0,
         alt: bits & 4 != 0,
@@ -74,7 +74,7 @@ fn modifiers(bits: u8) -> pkm_drawing::input::Modifiers {
     }
 }
 
-/// What the Canvas shows; see [`pkm_drawing::Viewport`].
+/// What the Canvas shows; see [`penta_drawing::Viewport`].
 #[wasm_bindgen]
 #[derive(Clone, Copy)]
 pub struct ViewportState {
@@ -99,10 +99,10 @@ impl ViewportState {
     }
 }
 
-/// Handle to the core's editor; see [`pkm_drawing::Editor`].
+/// Handle to the core's editor; see [`penta_drawing::Editor`].
 #[wasm_bindgen]
 pub struct Editor {
-    inner: RefCell<pkm_drawing::Editor>,
+    inner: RefCell<penta_drawing::Editor>,
 }
 
 #[wasm_bindgen]
@@ -110,7 +110,7 @@ impl Editor {
     #[wasm_bindgen(constructor)]
     pub fn new() -> Self {
         Self {
-            inner: RefCell::new(pkm_drawing::Editor::new()),
+            inner: RefCell::new(penta_drawing::Editor::new()),
         }
     }
 
@@ -129,7 +129,7 @@ impl Editor {
     }
 
     /// Hands the core the client's way to measure text; see
-    /// [`pkm_drawing::Editor::set_text_measurer`]. Call it before
+    /// [`penta_drawing::Editor::set_text_measurer`]. Call it before
     /// loading a Drawing.
     #[wasm_bindgen(js_name = setTextMeasurer)]
     pub fn set_text_measurer(&self, measurer: TextMeasurer) {
@@ -152,7 +152,7 @@ impl Editor {
     }
 
     /// The text view to show over the Canvas, `undefined` if no text is being
-    /// edited; see [`pkm_drawing::Editor::text_editor`]. Read it
+    /// edited; see [`penta_drawing::Editor::text_editor`]. Read it
     /// with the viewport after every input or command.
     #[wasm_bindgen(js_name = textEditor)]
     pub fn text_editor(&self) -> Option<TextEditor> {
@@ -183,7 +183,7 @@ impl Editor {
 
     /// Takes in `bytes`, the Drawing as Sync rewrote its file, without
     /// reloading and without an undo step; see
-    /// [`pkm_drawing::Editor::merge_synced`]. Throws if `bytes`
+    /// [`penta_drawing::Editor::merge_synced`]. Throws if `bytes`
     /// are not a Drawing; nothing changes then.
     #[wasm_bindgen(js_name = mergeSynced)]
     pub fn merge_synced(&self, bytes: &[u8]) -> Result<(), JsError> {
@@ -331,7 +331,7 @@ impl Editor {
     }
 
     /// A step of a finger, Pencil or mouse; see
-    /// [`pkm_drawing::Editor::pointer`]. `modifiers` is a bit set:
+    /// [`penta_drawing::Editor::pointer`]. `modifiers` is a bit set:
     /// shift 1, ctrl 2, alt 4, meta 8. The fields are the core's
     /// `PointerEvent`, flat, so that no object is made per event.
     #[wasm_bindgen]
@@ -350,7 +350,7 @@ impl Editor {
     ) {
         self.inner
             .borrow_mut()
-            .pointer(pkm_drawing::input::PointerEvent {
+            .pointer(penta_drawing::input::PointerEvent {
                 id: id.into(),
                 phase: phase.into(),
                 x,
@@ -368,7 +368,7 @@ impl Editor {
     pub fn scroll(&self, x: f64, y: f64, dx: f64, dy: f64, modifier_bits: u8) {
         self.inner
             .borrow_mut()
-            .scroll(pkm_drawing::input::ScrollEvent {
+            .scroll(penta_drawing::input::ScrollEvent {
                 x,
                 y,
                 dx,
@@ -381,7 +381,7 @@ impl Editor {
     pub fn magnify(&self, x: f64, y: f64, magnification: f64) {
         self.inner
             .borrow_mut()
-            .magnify(pkm_drawing::input::MagnifyEvent {
+            .magnify(penta_drawing::input::MagnifyEvent {
                 x,
                 y,
                 magnification,
@@ -389,12 +389,12 @@ impl Editor {
     }
 
     /// Performs the Command the core binds to the key `key` (see
-    /// [`pkm_drawing::Shortcut::key`]) with the modifier bits
+    /// [`penta_drawing::Shortcut::key`]) with the modifier bits
     /// `modifiers`; `false` if no Command is.
     #[wasm_bindgen(js_name = pressKey)]
     pub fn press_key(&self, key: &str, modifiers_bits: u8) -> bool {
         let held = modifiers(modifiers_bits);
-        let Some(shortcut) = pkm_drawing::shortcuts()
+        let Some(shortcut) = penta_drawing::shortcuts()
             .into_iter()
             .find(|s| s.key == key && s.modifiers == held)
         else {
@@ -405,14 +405,14 @@ impl Editor {
     }
 
     /// The clipboard text for copying the Selection; `undefined` with nothing
-    /// selected. See [`pkm_drawing::Editor::copy_selection`].
+    /// selected. See [`penta_drawing::Editor::copy_selection`].
     #[wasm_bindgen(js_name = copySelection)]
     pub fn copy_selection(&self) -> Option<String> {
         self.inner.borrow().copy_selection()
     }
 
     /// Copies the Selection and deletes it. See
-    /// [`pkm_drawing::Editor::cut_selection`].
+    /// [`penta_drawing::Editor::cut_selection`].
     #[wasm_bindgen(js_name = cutSelection)]
     pub fn cut_selection(&self) -> Option<String> {
         self.inner.borrow_mut().cut_selection()
@@ -437,7 +437,7 @@ impl Editor {
     }
 
     /// A mouse or Pencil hovers at the view point `(x, y)`; see
-    /// [`pkm_drawing::Editor::hover`]. `modifier_bits` as in [`Editor::pointer`].
+    /// [`penta_drawing::Editor::hover`]. `modifier_bits` as in [`Editor::pointer`].
     pub fn hover(&self, x: f64, y: f64, kind: PointerKind, modifier_bits: u8) {
         self.inner
             .borrow_mut()
@@ -468,7 +468,7 @@ impl Editor {
     }
 
     /// Puts pasted images in the middle of the view; see
-    /// [`pkm_drawing::Editor::insert_images`].
+    /// [`penta_drawing::Editor::insert_images`].
     #[wasm_bindgen(js_name = insertImages)]
     pub fn insert_images(&self, images: Vec<ImageFile>) {
         self.inner
@@ -477,7 +477,7 @@ impl Editor {
     }
 
     /// Puts dropped images around the point `(x, y)` of the view; see
-    /// [`pkm_drawing::Editor::insert_images_at`].
+    /// [`penta_drawing::Editor::insert_images_at`].
     #[wasm_bindgen(js_name = insertImagesAt)]
     pub fn insert_images_at(&self, images: Vec<ImageFile>, x: f64, y: f64) {
         self.inner.borrow_mut().insert_images_at(
@@ -495,14 +495,14 @@ impl Editor {
     }
 
     /// The id of the image file of the Selection if it is exactly one image;
-    /// see [`pkm_drawing::Editor::selected_image`].
+    /// see [`penta_drawing::Editor::selected_image`].
     #[wasm_bindgen(js_name = selectedImage)]
     pub fn selected_image(&self) -> Option<String> {
         self.inner.borrow().selected_image()
     }
 
     /// The `.excalidraw` document of `scope`; `undefined` if the Selection is
-    /// empty. See [`pkm_drawing::Editor::drawing_of`].
+    /// empty. See [`penta_drawing::Editor::drawing_of`].
     #[wasm_bindgen(js_name = drawingOf)]
     pub fn drawing_of(&self, scope: ExportScope) -> Option<Vec<u8>> {
         self.inner.borrow().drawing_of(scope.into())
@@ -523,7 +523,7 @@ impl Editor {
     }
 
     /// What the properties panel shows; see
-    /// [`pkm_drawing::Editor::properties`]. Read it after every
+    /// [`penta_drawing::Editor::properties`]. Read it after every
     /// input or command.
     pub fn properties(&self) -> Properties {
         let shown = self.inner.borrow().properties();
@@ -564,53 +564,53 @@ impl Editor {
     /// Sets a property on the Selection and as the style of the next Element.
     #[wasm_bindgen(js_name = setStrokeColor)]
     pub fn set_stroke_color(&self, color: String) {
-        self.set_property(pkm_drawing::Property::StrokeColor(color));
+        self.set_property(penta_drawing::Property::StrokeColor(color));
     }
 
     #[wasm_bindgen(js_name = setBackgroundColor)]
     pub fn set_background_color(&self, color: String) {
-        self.set_property(pkm_drawing::Property::BackgroundColor(color));
+        self.set_property(penta_drawing::Property::BackgroundColor(color));
     }
 
     #[wasm_bindgen(js_name = setFillStyle)]
     pub fn set_fill_style(&self, value: FillPattern) {
-        self.set_property(pkm_drawing::Property::FillStyle(value.into()));
+        self.set_property(penta_drawing::Property::FillStyle(value.into()));
     }
 
     #[wasm_bindgen(js_name = setStrokeWidth)]
     pub fn set_stroke_width(&self, value: StrokeWidth) {
-        self.set_property(pkm_drawing::Property::StrokeWidth(value.into()));
+        self.set_property(penta_drawing::Property::StrokeWidth(value.into()));
     }
 
     #[wasm_bindgen(js_name = setStrokeStyle)]
     pub fn set_stroke_style(&self, value: LineStyle) {
-        self.set_property(pkm_drawing::Property::StrokeStyle(value.into()));
+        self.set_property(penta_drawing::Property::StrokeStyle(value.into()));
     }
 
     #[wasm_bindgen(js_name = setSloppiness)]
     pub fn set_sloppiness(&self, value: Sloppiness) {
-        self.set_property(pkm_drawing::Property::Sloppiness(value.into()));
+        self.set_property(penta_drawing::Property::Sloppiness(value.into()));
     }
 
     #[wasm_bindgen(js_name = setEdges)]
     pub fn set_edges(&self, value: Edges) {
-        self.set_property(pkm_drawing::Property::Edges(value.into()));
+        self.set_property(penta_drawing::Property::Edges(value.into()));
     }
 
     /// `0` to `100`.
     #[wasm_bindgen(js_name = setOpacity)]
     pub fn set_opacity(&self, value: f64) {
-        self.set_property(pkm_drawing::Property::Opacity(value));
+        self.set_property(penta_drawing::Property::Opacity(value));
     }
 
     #[wasm_bindgen(js_name = setFontSize)]
     pub fn set_font_size(&self, value: FontSize) {
-        self.set_property(pkm_drawing::Property::FontSize(value.into()));
+        self.set_property(penta_drawing::Property::FontSize(value.into()));
     }
 
     #[wasm_bindgen(js_name = setTextAlign)]
     pub fn set_text_align(&self, value: TextAlign) {
-        self.set_property(pkm_drawing::Property::TextAlign(value.into()));
+        self.set_property(penta_drawing::Property::TextAlign(value.into()));
     }
 
     /// Duplicates the Selection.
@@ -628,17 +628,17 @@ impl Editor {
         self.inner.borrow_mut().move_in_z_order(how.into());
     }
 
-    /// Lines up the Selection (see [`pkm_drawing::Editor::align`]).
+    /// Lines up the Selection (see [`penta_drawing::Editor::align`]).
     pub fn align(&self, how: Alignment) {
         self.inner.borrow_mut().align(how.into());
     }
 
-    /// Spaces the Selection evenly (see [`pkm_drawing::Editor::distribute`]).
+    /// Spaces the Selection evenly (see [`penta_drawing::Editor::distribute`]).
     pub fn distribute(&self, how: Distribution) {
         self.inner.borrow_mut().distribute(how.into());
     }
 
-    /// Groups the Selection (see [`pkm_drawing::Editor::group`]).
+    /// Groups the Selection (see [`penta_drawing::Editor::group`]).
     pub fn group(&self) {
         self.inner.borrow_mut().group();
     }
@@ -653,17 +653,17 @@ impl Editor {
     pub fn select_all(&self) {
         self.inner
             .borrow_mut()
-            .perform(pkm_drawing::Command::SelectAll);
+            .perform(penta_drawing::Command::SelectAll);
     }
 
     /// A finger or mouse held at the view point `(x, y)`: the Context menu to
     /// show, `undefined` if the press means nothing. See
-    /// [`pkm_drawing::Editor::long_press`].
+    /// [`penta_drawing::Editor::long_press`].
     #[wasm_bindgen(js_name = longPress)]
     pub fn long_press(&self, x: f64, y: f64, kind: PointerKind) -> Option<ContextMenu> {
         let menu = self.inner.borrow_mut().long_press(x, y, kind.into())?;
         Some(match menu {
-            pkm_drawing::ContextMenu::Element {
+            penta_drawing::ContextMenu::Element {
                 can_group,
                 can_ungroup,
             } => ContextMenu {
@@ -671,7 +671,7 @@ impl Editor {
                 can_group,
                 can_ungroup,
             },
-            pkm_drawing::ContextMenu::Canvas => ContextMenu {
+            penta_drawing::ContextMenu::Canvas => ContextMenu {
                 element: false,
                 can_group: false,
                 can_ungroup: false,
@@ -694,7 +694,7 @@ impl Editor {
 
     /// Whether Dimensions are shown while resizing or drawing; off by default. The
     /// client restores its stored choice. See
-    /// [`pkm_drawing::Editor::show_dimensions`].
+    /// [`penta_drawing::Editor::show_dimensions`].
     #[wasm_bindgen(js_name = showDimensions)]
     pub fn show_dimensions(&self) -> bool {
         self.inner.borrow().show_dimensions()
@@ -708,7 +708,7 @@ impl Editor {
 
     /// The Dimensions of the resize or drawing in progress, if shown; ask again when
     /// [`Editor::overlay_revision`] moves. See
-    /// [`pkm_drawing::Editor::dimensions`].
+    /// [`penta_drawing::Editor::dimensions`].
     pub fn dimensions(&self) -> Option<Dimensions> {
         let shown = self.inner.borrow().dimensions()?;
         let mut texts = Vec::new();
@@ -729,7 +729,7 @@ impl Editor {
     }
 
     /// The Drawing's Unit: Scene pixels per unit of Dimensions, one until
-    /// set. See [`pkm_drawing::Editor::unit`].
+    /// set. See [`penta_drawing::Editor::unit`].
     pub fn unit(&self) -> f64 {
         self.inner.borrow().unit()
     }
@@ -762,7 +762,7 @@ impl Editor {
     }
 }
 
-/// The Context menu to show; see [`pkm_drawing::ContextMenu`].
+/// The Context menu to show; see [`penta_drawing::ContextMenu`].
 #[wasm_bindgen]
 pub struct ContextMenu {
     /// The Element menu (else the Canvas's).
@@ -780,7 +780,7 @@ mirror_enum! {
 }
 
 /// An image export for the client to rasterise; see
-/// [`pkm_drawing::Export`].
+/// [`penta_drawing::Export`].
 #[wasm_bindgen]
 pub struct Export {
     geometry: Option<Geometry>,
@@ -806,7 +806,7 @@ impl Export {
 
 /// Dimensions to draw over the overlay: lines and ticks as geometry, and the
 /// numbers for the client to draw in the system font; see
-/// [`pkm_drawing::Dimensions`].
+/// [`penta_drawing::Dimensions`].
 #[wasm_bindgen]
 pub struct Dimensions {
     geometry: Option<Geometry>,
@@ -843,12 +843,12 @@ impl Dimensions {
 }
 
 impl Editor {
-    fn set_property(&self, property: pkm_drawing::Property) {
+    fn set_property(&self, property: penta_drawing::Property) {
         self.inner.borrow_mut().set_property(property);
     }
 }
 
-/// An image to paste or drop; see [`pkm_drawing::ImageFile`].
+/// An image to paste or drop; see [`penta_drawing::ImageFile`].
 #[wasm_bindgen(getter_with_clone)]
 pub struct ImageFile {
     #[wasm_bindgen(js_name = fileId)]
@@ -880,7 +880,7 @@ impl ImageFile {
     }
 }
 
-impl From<ImageFile> for pkm_drawing::ImageFile {
+impl From<ImageFile> for penta_drawing::ImageFile {
     fn from(file: ImageFile) -> Self {
         Self {
             file_id: file.file_id,
@@ -893,7 +893,7 @@ impl From<ImageFile> for pkm_drawing::ImageFile {
 }
 
 /// The text view to show over the Canvas while a text is edited, in view
-/// coordinates; see [`pkm_drawing::TextEditor`].
+/// coordinates; see [`penta_drawing::TextEditor`].
 #[wasm_bindgen(getter_with_clone)]
 pub struct TextEditor {
     /// The text as typed: what the text view starts with.
@@ -921,7 +921,7 @@ pub struct TextEditor {
 }
 
 /// What the properties panel shows: `undefined` where the Selection's
-/// Elements differ. See [`pkm_drawing::Properties`].
+/// Elements differ. See [`penta_drawing::Properties`].
 #[wasm_bindgen(getter_with_clone)]
 pub struct Properties {
     #[wasm_bindgen(js_name = strokeColor)]
@@ -969,23 +969,23 @@ pub struct Sections {
 }
 
 /// Whether two Drawings' files are the same Drawing (they share Elements, or
-/// are both empty); see [`pkm_drawing::are_same_drawing`].
+/// are both empty); see [`penta_drawing::are_same_drawing`].
 #[wasm_bindgen(js_name = areSameDrawing)]
 pub fn are_same_drawing(a: &[u8], b: &[u8]) -> bool {
-    matches!(pkm_drawing::are_same_drawing(a, b), Ok(true))
+    matches!(penta_drawing::are_same_drawing(a, b), Ok(true))
 }
 
-/// Whether `bytes` are a Drawing file; see [`pkm_drawing::is_drawing`].
+/// Whether `bytes` are a Drawing file; see [`penta_drawing::is_drawing`].
 #[wasm_bindgen(js_name = isDrawing)]
 pub fn is_drawing(bytes: &[u8]) -> bool {
-    pkm_drawing::is_drawing(bytes)
+    penta_drawing::is_drawing(bytes)
 }
 
 /// The Item ID of the Drawing `bytes`, `undefined` if they hold none (or are
 /// no Drawing).
 #[wasm_bindgen(js_name = drawingItemId)]
 pub fn drawing_item_id(bytes: &[u8]) -> Option<String> {
-    pkm_drawing::item_id::of(bytes).map(|id| id.to_string())
+    penta_drawing::item_id::of(bytes).map(|id| id.to_string())
 }
 
 /// The Drawing `bytes` with `item_id` as its Item ID, everything else as it
@@ -993,10 +993,10 @@ pub fn drawing_item_id(bytes: &[u8]) -> Option<String> {
 #[wasm_bindgen(js_name = drawingWithItemId)]
 pub fn drawing_with_item_id(bytes: &[u8], item_id: &str) -> Result<Vec<u8>, JsError> {
     let id = ItemId::parse(item_id).ok_or_else(|| JsError::new("not an Item ID"))?;
-    pkm_drawing::item_id::with(bytes, &id).map_err(|e| JsError::new(&e.to_string()))
+    penta_drawing::item_id::with(bytes, &id).map_err(|e| JsError::new(&e.to_string()))
 }
 
-/// The Drawing found in an Image File; see [`pkm_drawing::Embedded`].
+/// The Drawing found in an Image File; see [`penta_drawing::Embedded`].
 #[wasm_bindgen]
 pub struct EmbeddedDrawing {
     compressed: bool,
@@ -1018,19 +1018,19 @@ impl EmbeddedDrawing {
 }
 
 /// `png` with the deflated Drawing embedded, `undefined` if `png` is no PNG;
-/// see [`pkm_drawing::embed_drawing`].
+/// see [`penta_drawing::embed_drawing`].
 #[wasm_bindgen(js_name = embedDrawing)]
 pub fn embed_drawing(png: &[u8], deflated: &[u8]) -> Option<Vec<u8>> {
-    pkm_drawing::embed_drawing(png, deflated)
+    penta_drawing::embed_drawing(png, deflated)
 }
 
 /// The Drawing embedded in `png`, `undefined` if there is none; see
-/// [`pkm_drawing::extract_drawing`].
+/// [`penta_drawing::extract_drawing`].
 #[wasm_bindgen(js_name = extractDrawing)]
 pub fn extract_drawing(png: &[u8]) -> Option<EmbeddedDrawing> {
-    let (compressed, bytes) = match pkm_drawing::extract_drawing(png)? {
-        pkm_drawing::Embedded::Compressed(bytes) => (true, bytes),
-        pkm_drawing::Embedded::Plain(bytes) => (false, bytes),
+    let (compressed, bytes) = match penta_drawing::extract_drawing(png)? {
+        penta_drawing::Embedded::Compressed(bytes) => (true, bytes),
+        penta_drawing::Embedded::Plain(bytes) => (false, bytes),
     };
     Some(EmbeddedDrawing { compressed, bytes })
 }
@@ -1048,7 +1048,7 @@ pub enum DiskExchangeOutcome {
 }
 
 /// What one exchange between a Drawing and its Disk File decided; see
-/// [`pkm_drawing::DiskExchange`]. The bytes are only there for `Exchanged`.
+/// [`penta_drawing::DiskExchange`]. The bytes are only there for `Exchanged`.
 #[wasm_bindgen]
 pub struct DiskExchange {
     outcome: DiskExchangeOutcome,
@@ -1085,33 +1085,33 @@ impl DiskExchange {
 
 /// Decides one exchange of the Drawing `app` with its Disk File `disk`
 /// (`undefined` if gone), given the bytes at the last exchange; see
-/// [`pkm_drawing::exchange_with_disk_file`].
+/// [`penta_drawing::exchange_with_disk_file`].
 #[wasm_bindgen(js_name = exchangeWithDiskFile)]
 pub fn exchange_with_disk_file(
     app: &[u8],
     disk: Option<Vec<u8>>,
     last_exchanged: Option<Vec<u8>>,
 ) -> DiskExchange {
-    let (outcome, app, disk, last_exchanged) =
-        match pkm_drawing::exchange_with_disk_file(app, disk.as_deref(), last_exchanged.as_deref())
-        {
-            pkm_drawing::DiskExchange::Exchanged {
-                app,
-                disk,
-                last_exchanged,
-            } => (
-                DiskExchangeOutcome::Exchanged,
-                app,
-                disk,
-                Some(last_exchanged),
-            ),
-            pkm_drawing::DiskExchange::TieEnded => {
-                (DiskExchangeOutcome::TieEnded, None, None, None)
-            }
-            pkm_drawing::DiskExchange::NotADrawing => {
-                (DiskExchangeOutcome::NotADrawing, None, None, None)
-            }
-        };
+    let (outcome, app, disk, last_exchanged) = match penta_drawing::exchange_with_disk_file(
+        app,
+        disk.as_deref(),
+        last_exchanged.as_deref(),
+    ) {
+        penta_drawing::DiskExchange::Exchanged {
+            app,
+            disk,
+            last_exchanged,
+        } => (
+            DiskExchangeOutcome::Exchanged,
+            app,
+            disk,
+            Some(last_exchanged),
+        ),
+        penta_drawing::DiskExchange::TieEnded => (DiskExchangeOutcome::TieEnded, None, None, None),
+        penta_drawing::DiskExchange::NotADrawing => {
+            (DiskExchangeOutcome::NotADrawing, None, None, None)
+        }
+    };
     DiskExchange {
         outcome,
         app,
@@ -1123,7 +1123,7 @@ pub fn exchange_with_disk_file(
 /// How Excalidraw shows a CSS colour in its dark theme, for swatches.
 #[wasm_bindgen(js_name = darkModeColor)]
 pub fn dark_mode_color(css: &str) -> String {
-    pkm_drawing::dark_mode_color(css)
+    penta_drawing::dark_mode_color(css)
 }
 
 impl Default for Editor {
@@ -1138,7 +1138,7 @@ impl Default for Editor {
 /// memory may grow in between, so clients make their views of it afresh.
 #[wasm_bindgen]
 pub struct Geometry {
-    inner: pkm_drawing::Geometry,
+    inner: penta_drawing::Geometry,
 }
 
 #[wasm_bindgen]
@@ -1157,7 +1157,7 @@ impl Geometry {
     /// mirror of the record has the same layout.
     #[wasm_bindgen(js_name = partStride)]
     pub fn part_stride(&self) -> u32 {
-        size_of::<pkm_drawing::Part>() as u32
+        size_of::<penta_drawing::Part>() as u32
     }
 
     #[wasm_bindgen(js_name = partsAddress)]
@@ -1192,7 +1192,7 @@ impl Geometry {
 
     #[wasm_bindgen(js_name = textLineStride)]
     pub fn text_line_stride(&self) -> u32 {
-        size_of::<pkm_drawing::TextLine>() as u32
+        size_of::<penta_drawing::TextLine>() as u32
     }
 
     #[wasm_bindgen(js_name = textLinesAddress)]
@@ -1217,7 +1217,7 @@ impl Geometry {
 
     #[wasm_bindgen(js_name = imageStride)]
     pub fn image_stride(&self) -> u32 {
-        size_of::<pkm_drawing::Image>() as u32
+        size_of::<penta_drawing::Image>() as u32
     }
 
     #[wasm_bindgen(js_name = imagesAddress)]

@@ -34,11 +34,11 @@ const radios = (cards: ThemeCards) =>
 
 afterEach(() => document.body.replaceChildren());
 
-it("shows one card per Theme, Excalidraw first, with Excalidraw marked", async () => {
+it("shows one card per Theme, Penta first, with Penta marked", async () => {
   const { cards } = await setup();
   const names = Array.from(cards.element.querySelectorAll("label"), (l) => l.textContent);
   expect(names).toEqual(providedThemes.map((t) => t.name));
-  expect(names[0]).toBe("Excalidraw");
+  expect(names[0]).toBe("Penta");
   expect(radios(cards).map((r) => r.checked)).toEqual(providedThemes.map((_, i) => i === 0));
 });
 
@@ -103,7 +103,7 @@ it("applies edits live and Cancel reverts them", async () => {
   create(cards, "Temp", "#123456");
   expect(themeSetting.theme.light.background).toBe("#123456");
   click("Cancel", cards.element);
-  expect(themeSetting.theme.name).toBe("Excalidraw");
+  expect(themeSetting.theme.name).toBe("Penta");
   expect(names(cards)).toEqual([...providedThemes.map((t) => t.name), "+"]);
 });
 
@@ -122,7 +122,7 @@ it("edits a Custom Theme, duplicates and deletes it; deleting the applied one fa
   click("Delete", item());
   expect(themeSetting.theme.name).toBe("Mine 2 copy");
   click("Delete", item());
-  expect(themeSetting.theme.name).toBe("Excalidraw");
+  expect(themeSetting.theme.name).toBe("Penta");
   expect(radios(cards)[0]!.checked).toBe(true);
 });
 
@@ -149,5 +149,5 @@ it("keeps the name the editor opened with when it is cleared", async () => {
   const { cards, themeSetting } = await setup();
   create(cards, "  ");
   click("Done", cards.element);
-  expect(themeSetting.theme.name).toBe("Excalidraw copy");
+  expect(themeSetting.theme.name).toBe("Penta copy");
 });

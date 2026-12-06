@@ -74,7 +74,7 @@ pub fn exchange(app: &[u8], disk: Option<&[u8]>, last_exchanged: Option<&[u8]>) 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use pkm_base::json::{Value, parse};
+    use penta_base::json::{Value, parse};
 
     const ID: &str = "k3j7x2m4q5ab";
 

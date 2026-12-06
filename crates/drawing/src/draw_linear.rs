@@ -32,8 +32,8 @@ use crate::scene::{ElementType, Scene};
 use crate::style::Style;
 use crate::tap::slop;
 use crate::transform::SHIFT_LOCKING_ANGLE;
-use pkm_base::json::{Object, Value};
-use pkm_base::random::Entropy;
+use penta_base::json::{Object, Value};
+use penta_base::random::Entropy;
 
 /// Excalidraw's `LINE_CONFIRM_THRESHOLD`: how near a mouse or Pencil must be
 /// to a point to be on it, in view points.
@@ -486,7 +486,7 @@ mod tests {
 
     use crate::input::Modifiers;
     use crate::{Editor, PointerKind, Tool};
-    use pkm_base::json::Value;
+    use penta_base::json::Value;
 
     use crate::test_support as common;
     use common::{replay, saved_elements, saved_points, tap};

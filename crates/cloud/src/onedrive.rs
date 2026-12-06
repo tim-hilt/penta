@@ -1,6 +1,6 @@
 //! OneDrive as a Cloud Provider (ADR-0012): the Drawings are Synced with
-//! `Apps/pkm`, the app folder of a personal OneDrive, with a folder per Context
-//! in it (`Apps/pkm/Drawings`).
+//! `Apps/penta`, the app folder of a personal OneDrive, with a folder per Context
+//! in it (`Apps/penta/Drawings`).
 //!
 //! Signs in with OAuth and PKCE and asks only for
 //! `Files.ReadWrite.AppFolder` (and `offline_access`, for a refresh token).
@@ -12,7 +12,7 @@ use std::fmt;
 use std::io::{self, Read};
 use std::sync::Arc;
 
-use pkm_base::json::{self, Value};
+use penta_base::json::{self, Value};
 use ureq::Body;
 use ureq::http::Response;
 
@@ -24,8 +24,8 @@ use crate::storage::{Blob, ConnectError, Storage, check_name};
 const SCOPE: &str = "Files.ReadWrite.AppFolder offline_access";
 
 /// Where the sign-in page redirects to: the scheme is the one of the app's
-/// registration in Azure ("pkm", for personal Microsoft accounts).
-pub(crate) const REDIRECT_URI: &str = "msauth.com.timhilt.pkm://auth";
+/// registration in Azure ("penta", for personal Microsoft accounts).
+pub(crate) const REDIRECT_URI: &str = "msauth.com.timhilt.penta://auth";
 
 /// Drawings up to this many bytes upload in one request, which Graph limits
 /// to 4 MB.
@@ -144,7 +144,7 @@ enum AccountError {
     Io(io::Error),
 }
 
-/// A Context's folder in `Apps/pkm`. Tokens revoked are `PermissionDenied`, a full
+/// A Context's folder in `Apps/penta`. Tokens revoked are `PermissionDenied`, a full
 /// OneDrive is `StorageFull`, anything else that fails is another kind.
 pub struct OneDriveStorage {
     session: Session,
@@ -497,7 +497,7 @@ mod tests {
             encode("Files.ReadWrite.AppFolder offline_access")
         );
         assert!(sign_in.url().contains(&scope));
-        assert_eq!(sign_in.callback_scheme(), "msauth.com.timhilt.pkm");
+        assert_eq!(sign_in.callback_scheme(), "msauth.com.timhilt.penta");
     }
 
     #[test]

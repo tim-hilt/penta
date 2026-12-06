@@ -1,6 +1,6 @@
 //! UniFFI surface of the core (ADR-0007). Foreign clients see exactly what is
 //! exported here, one module per concern; the logic itself lives in the
-//! `pkm-*` crates. This root holds what the modules share: errors, the text
+//! `penta-*` crates. This root holds what the modules share: errors, the text
 //! measurer port and Item IDs.
 
 mod bookmarks;
@@ -15,10 +15,10 @@ mod tasks;
 use std::fmt;
 use std::sync::Arc;
 
-use pkm_base::item_id::ItemId;
-use pkm_base::random::Entropy;
+use penta_base::item_id::ItemId;
+use penta_base::random::Entropy;
 
-uniffi::setup_scaffolding!("pkmCore");
+uniffi::setup_scaffolding!("pentaCore");
 
 /// A new Item ID.
 #[uniffi::export]
@@ -35,7 +35,7 @@ pub fn claim_item_ids(oldest_first: Vec<Option<String>>) -> Vec<Option<String>> 
         .iter()
         .map(|id| id.as_deref().unwrap_or(""))
         .collect();
-    pkm_base::item_id::claim(&held)
+    penta_base::item_id::claim(&held)
         .into_iter()
         .map(|id| id.map(|id| id.to_string()))
         .collect()
@@ -54,8 +54,8 @@ impl fmt::Display for LoadError {
     }
 }
 
-impl From<pkm_drawing::LoadError> for LoadError {
-    fn from(error: pkm_drawing::LoadError) -> Self {
+impl From<penta_drawing::LoadError> for LoadError {
+    fn from(error: penta_drawing::LoadError) -> Self {
         LoadError::Invalid {
             message: error.to_string(),
         }
@@ -63,7 +63,7 @@ impl From<pkm_drawing::LoadError> for LoadError {
 }
 
 /// Measures text for the core; implemented by clients with their font
-/// machinery. See [`pkm_drawing::TextMeasurer`].
+/// machinery. See [`penta_drawing::TextMeasurer`].
 #[uniffi::export(with_foreign)]
 pub trait TextMeasurer: Send + Sync {
     /// The advance width in Scene units of `text`, a single line, set in
@@ -74,7 +74,7 @@ pub trait TextMeasurer: Send + Sync {
 /// Lets the core call a client's measurer.
 pub(crate) struct Measurer(Arc<dyn TextMeasurer>);
 
-impl pkm_drawing::TextMeasurer for Measurer {
+impl penta_drawing::TextMeasurer for Measurer {
     fn line_width(&self, text: &str, font_size: f64) -> f64 {
         self.0.line_width(text.to_owned(), font_size)
     }

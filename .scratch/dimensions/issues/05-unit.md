@@ -12,7 +12,7 @@ Spec: .scratch/dimensions/spec.md
 Prefactor first: the undo history today records Elements only. Extend a step so that it can also carry the `appState` Unit before and after, keeping the Selection behaviour of other steps.
 
 - [x] Core prefactor: a history step can record and swap the Unit; tested by undo and redo through the Editor
-- [x] Core: the Unit is `appState.pkmUnit` (Scene pixels per unit), absent until set and removed by reset; absent means one Scene pixel
+- [x] Core: the Unit is `appState.pentaUnit` (Scene pixels per unit), absent until set and removed by reset; absent means one Scene pixel
 - [x] Core: Editor queries report the current Unit, whether it can be set (one Element or one Group), and the Selection's measure in units
 - [x] Core: setting from a value in units divides the measure, rejecting zero, negative and non-finite values; setting and resetting bump the revision and are one undo step each
 - [x] Core: every Dimensions label divides by the Unit

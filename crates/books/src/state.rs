@@ -11,10 +11,10 @@
 use crate::json::{self, number, object, string};
 use crate::markup::{Markup, Rgb};
 use crate::progress::{self, ReadingProgress};
-use pkm_base::item_id::ItemId;
-use pkm_base::json::Value;
-use pkm_base::markup::MarkupChanges;
-use pkm_base::random::Entropy;
+use penta_base::item_id::ItemId;
+use penta_base::json::Value;
+use penta_base::markup::MarkupChanges;
+use penta_base::random::Entropy;
 
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct BookState {
@@ -247,7 +247,7 @@ mod tests {
     use super::*;
     use crate::markup::{Anchor, EpubPosition, Highlight, PageComment, Rgb};
     use crate::progress::Place;
-    use pkm_base::markup::MarkupChanges;
+    use penta_base::markup::MarkupChanges;
 
     fn at(offset: u64) -> Anchor {
         Anchor::Epub {

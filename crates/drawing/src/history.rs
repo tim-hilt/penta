@@ -19,7 +19,7 @@
 //! and the Selection comes along with them, restored to what it was before
 //! the action when undoing and to what it was after when redoing.
 //!
-//! A step can also carry the Drawing's Unit (`appState.pkmUnit`, see
+//! A step can also carry the Drawing's Unit (`appState.pentaUnit`, see
 //! [`Scene::unit`]) from before and after, which undo and redo swap like
 //! Elements.
 
@@ -27,8 +27,8 @@ use std::collections::{HashMap, HashSet};
 
 use crate::scene::{Members, Scene};
 use crate::selection::Selection;
-use pkm_base::json::Object;
-use pkm_base::random::Entropy;
+use penta_base::json::Object;
+use penta_base::random::Entropy;
 
 /// Members that change with every revision of an Element without being
 /// part of what the user did.
@@ -360,7 +360,7 @@ mod tests {
     //! undo/redo availability out.
 
     use crate::{Editor, Tool};
-    use pkm_base::json::{Value, parse};
+    use penta_base::json::{Value, parse};
 
     use crate::test_support as common;
     use common::{editor_with, replay, tap};

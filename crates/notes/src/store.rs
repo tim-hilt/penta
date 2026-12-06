@@ -4,15 +4,15 @@
 
 mod images;
 
-use pkm_base::clock::{iso8601, now_ms};
-use pkm_base::files::{DiskFiles, Files};
-use pkm_base::front_matter::{Document, Value};
-use pkm_base::item_id::ItemId;
-use pkm_base::markdown::{image_targets, row_preview};
-use pkm_base::random::Entropy;
-use pkm_base::tag;
-use pkm_base::tag_store::TagStore;
-use pkm_search::{Needle, Snippet, start_of};
+use penta_base::clock::{iso8601, now_ms};
+use penta_base::files::{DiskFiles, Files};
+use penta_base::front_matter::{Document, Value};
+use penta_base::item_id::ItemId;
+use penta_base::markdown::{image_targets, row_preview};
+use penta_base::random::Entropy;
+use penta_base::tag;
+use penta_base::tag_store::TagStore;
+use penta_search::{Needle, Snippet, start_of};
 use std::collections::BTreeSet;
 use std::fs;
 use std::io;
@@ -385,7 +385,7 @@ fn set_tags(file: &mut Document, tags: Vec<String>) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use pkm_base::tags::Tags;
+    use penta_base::tags::Tags;
 
     /// A Notes folder in a temporary directory, removed afterwards.
     pub(super) struct Scratch(pub(super) PathBuf);
@@ -395,7 +395,7 @@ mod tests {
             let id = ItemId::new(&mut Entropy::from_system());
             Self(
                 std::env::temp_dir()
-                    .join(format!("pkm-notes-{id}"))
+                    .join(format!("penta-notes-{id}"))
                     .join("Notes"),
             )
         }

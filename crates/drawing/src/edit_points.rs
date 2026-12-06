@@ -33,7 +33,7 @@ use crate::rough::Op;
 use crate::scene::{Element, ElementType, Scene};
 use crate::selection::Selection;
 use crate::transform_handles::{Grip, targets};
-use pkm_base::random::Entropy;
+use penta_base::random::Entropy;
 
 /// How many handles of points a segment must be long on screen to have a
 /// handle in its middle (Excalidraw's `POINT_HANDLE_SIZE * 4`).
@@ -510,7 +510,7 @@ mod tests {
     //! the selected ones.
 
     use crate::{Editor, PartKind};
-    use pkm_base::json::Value;
+    use penta_base::json::Value;
 
     use crate::test_support as common;
     use common::{editor_with, ops, replay, saved_elements, saved_points, tap};

@@ -515,6 +515,115 @@ dependencies = [
 ]
 
 [[package]]
+name = "penta-base"
+version = "0.1.0"
+
+[[package]]
+name = "penta-bindings"
+version = "0.1.0"
+dependencies = [
+ "penta-base",
+ "penta-bookmarks",
+ "penta-books",
+ "penta-cloud",
+ "penta-command-menu",
+ "penta-drawing",
+ "penta-notes",
+ "penta-search",
+ "penta-tasks",
+ "uniffi",
+]
+
+[[package]]
+name = "penta-bookmarks"
+version = "0.1.0"
+dependencies = [
+ "penta-base",
+ "penta-search",
+]
+
+[[package]]
+name = "penta-books"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "miniz_oxide",
+ "penta-base",
+ "quick-xml",
+ "unicode-normalization",
+]
+
+[[package]]
+name = "penta-cloud"
+version = "0.1.0"
+dependencies = [
+ "libc",
+ "penta-base",
+ "penta-bookmarks",
+ "penta-books",
+ "penta-drawing",
+ "penta-notes",
+ "penta-tasks",
+ "quick-xml",
+ "ureq",
+]
+
+[[package]]
+name = "penta-command-menu"
+version = "0.1.0"
+dependencies = [
+ "penta-bookmarks",
+ "penta-notes",
+ "penta-search",
+ "penta-tasks",
+]
+
+[[package]]
+name = "penta-drawing"
+version = "0.1.0"
+dependencies = [
+ "penta-base",
+]
+
+[[package]]
+name = "penta-notes"
+version = "0.1.0"
+dependencies = [
+ "penta-base",
+ "penta-search",
+]
+
+[[package]]
+name = "penta-search"
+version = "0.1.0"
+dependencies = [
+ "unicode-normalization",
+]
+
+[[package]]
+name = "penta-tasks"
+version = "0.1.0"
+dependencies = [
+ "penta-base",
+ "penta-search",
+]
+
+[[package]]
+name = "penta-web"
+version = "0.1.0"
+dependencies = [
+ "penta-base",
+ "penta-bookmarks",
+ "penta-cloud",
+ "penta-command-menu",
+ "penta-drawing",
+ "penta-notes",
+ "penta-search",
+ "penta-tasks",
+ "wasm-bindgen",
+]
+
+[[package]]
 name = "percent-encoding"
 version = "2.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -525,115 +634,6 @@ name = "pkg-config"
 version = "0.3.34"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f6b464fbc74e149a392436b17d523f769e057cb6877f6a5c4618bc6f11800548"
-
-[[package]]
-name = "pkm-base"
-version = "0.1.0"
-
-[[package]]
-name = "pkm-bindings"
-version = "0.1.0"
-dependencies = [
- "pkm-base",
- "pkm-bookmarks",
- "pkm-books",
- "pkm-cloud",
- "pkm-command-menu",
- "pkm-drawing",
- "pkm-notes",
- "pkm-search",
- "pkm-tasks",
- "uniffi",
-]
-
-[[package]]
-name = "pkm-bookmarks"
-version = "0.1.0"
-dependencies = [
- "pkm-base",
- "pkm-search",
-]
-
-[[package]]
-name = "pkm-books"
-version = "0.1.0"
-dependencies = [
- "libc",
- "miniz_oxide",
- "pkm-base",
- "quick-xml",
- "unicode-normalization",
-]
-
-[[package]]
-name = "pkm-cloud"
-version = "0.1.0"
-dependencies = [
- "libc",
- "pkm-base",
- "pkm-bookmarks",
- "pkm-books",
- "pkm-drawing",
- "pkm-notes",
- "pkm-tasks",
- "quick-xml",
- "ureq",
-]
-
-[[package]]
-name = "pkm-command-menu"
-version = "0.1.0"
-dependencies = [
- "pkm-bookmarks",
- "pkm-notes",
- "pkm-search",
- "pkm-tasks",
-]
-
-[[package]]
-name = "pkm-drawing"
-version = "0.1.0"
-dependencies = [
- "pkm-base",
-]
-
-[[package]]
-name = "pkm-notes"
-version = "0.1.0"
-dependencies = [
- "pkm-base",
- "pkm-search",
-]
-
-[[package]]
-name = "pkm-search"
-version = "0.1.0"
-dependencies = [
- "unicode-normalization",
-]
-
-[[package]]
-name = "pkm-tasks"
-version = "0.1.0"
-dependencies = [
- "pkm-base",
- "pkm-search",
-]
-
-[[package]]
-name = "pkm-web"
-version = "0.1.0"
-dependencies = [
- "pkm-base",
- "pkm-bookmarks",
- "pkm-cloud",
- "pkm-command-menu",
- "pkm-drawing",
- "pkm-notes",
- "pkm-search",
- "pkm-tasks",
- "wasm-bindgen",
-]
 
 [[package]]
 name = "plain"

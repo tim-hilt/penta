@@ -1,0 +1,170 @@
+#if os(iOS)
+    import SwiftUI
+    import UIKit
+
+    @testable import penta
+
+    /// The iPhone window with seeded Contexts, in which synthesized touches play out, and what resulted.
+    /// Tests describe a gesture by where it starts and ends and read back `outcome`, never how the
+    /// recognizers decided.
+    @MainActor final class GestureHarness {
+        /// What a gesture left behind.
+        struct Outcome: Equatable {
+            /// The Context in front.
+            var context: AppContext
+            /// Whether it shows its first screen rather than one pushed over it (a Filter, a Note).
+            var isFirstScreen: Bool
+            /// The title of a row action a swipe revealed, if one is showing.
+            var revealedAction: String?
+        }
+
+        let window: UIWindow
+        let tabs: ContextTabController
+        let navigation: AppNavigation
+        let tasks: TasksModel
+        let notes: NotesModel
+        private let finger: TouchSynthesizer
+
+        /// The window of a phone showing `context`; for Tasks, with its first Filter open if `opensFilter`;
+        /// for Notes, with its first Note open if `opensNote`.
+        init(showing context: AppContext, opensFilter: Bool = false, opensNote: Bool = false) throws {
+            let root = FileManager.default.temporaryDirectory
+                .appending(path: "GestureHarness-\(UUID().uuidString)", directoryHint: .isDirectory)
+            let defaults = UserDefaults.isolated()
+            navigation = AppNavigation(remembering: nil)
+            navigation.selected = context
+            let taskStore = try TaskStore.withFilters(root: root.appending(path: "Tasks").path)
+            let noteStore = try NoteStore.open(root: root.appending(path: "Notes").path)
+            let bookmarkStore = try BookmarkStore.open(root: root.appending(path: "Bookmarks").path)
+            Self.seed(tasks: taskStore, notes: noteStore, bookmarks: bookmarkStore)
+            tasks = TasksModel(store: taskStore)
+            notes = NotesModel(store: noteStore)
+            let bookmarks = BookmarksModel(store: bookmarkStore)
+            let library = LibraryModel(
+                core: try Library.open(root: root.appending(path: "Books").path),
+                coversFolder: root.appending(path: "Covers"), defaults: defaults)
+            tasks.list = opensFilter ? .filter(tasks.filters[0].id) : .filters
+            if opensNote { notes.openID = notes.notes.first?.id }
+
+            let themes = ThemeStore(directory: root.appending(path: "Themes"))
+            let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+            window = scene.map(UIWindow.init(windowScene:)) ?? UIWindow()
+            window.frame = scene?.screen.bounds ?? CGRect(x: 0, y: 0, width: 393, height: 852)
+            // As `PentaApp` builds it.
+            window.rootViewController = UIHostingController(
+                rootView: ContentView().environment(CloudBackingModel(credentials: .forLaunch()))
+                    .environment(navigation).environment(ReaderSettings(defaults: defaults)).environment(library)
+                    .environment(tasks).environment(notes).environment(bookmarks).appliesAppearance()
+                    .appliesTheme().environment(themes))
+            window.makeKeyAndVisible()
+            windows.append(window)
+            window.layoutIfNeeded()
+            guard let found = Self.tabController(in: window.rootViewController!) else { throw HarnessError.noTabs }
+            tabs = found
+            finger = TouchSynthesizer(window: window)
+        }
+
+        enum HarnessError: Error { case noTabs }
+
+        /// What the window shows now.
+        var outcome: Outcome {
+            Outcome(
+                context: navigation.selected, isFirstScreen: tabs.showsFirstScreen,
+                revealedAction: revealedAction())
+        }
+
+        /// A point of the window, as fractions of its width and height.
+        func point(x: CGFloat, y: CGFloat) -> CGPoint {
+            CGPoint(x: window.bounds.width * x, y: window.bounds.height * y)
+        }
+
+        /// Whether `point` lies on a list's row.
+        func isOnRow(_ point: CGPoint) -> Bool {
+            var view = window.hitTest(point, with: nil)
+            while let current = view {
+                if current is UICollectionViewCell { return true }
+                view = current.superview
+            }
+            return false
+        }
+
+        /// A height below the open Filter's rows: the five seeded Tasks end above the middle of the window.
+        /// (Its rows are SwiftUI's, which ignore synthesized touches; `ContextSwipeUITests` swipes on them.)
+        var belowFilterRows: CGFloat { window.bounds.height * 0.85 }
+
+        /// A height of the window's middle at which a touch is on a row, or off every row; `nil` if none.
+        func height(onRow: Bool) -> CGFloat? {
+            stride(from: 0.15, through: 0.85, by: 0.05).map { window.bounds.height * $0 }
+                .first { isOnRow(CGPoint(x: window.bounds.midX, y: $0)) == onRow }
+        }
+
+        /// Drags a finger from `start` to `end` over `duration`, lets go, and waits for what it set off
+        /// to settle.
+        func swipe(
+            from start: CGPoint, to end: CGPoint, over duration: Duration = .milliseconds(200)
+        ) async throws {
+            let steps = 12
+            finger.down(at: start)
+            for step in 1...steps {
+                try await Task.sleep(for: duration / steps)
+                let t = CGFloat(step) / CGFloat(steps)
+                finger.move(to: CGPoint(x: start.x + (end.x - start.x) * t, y: start.y + (end.y - start.y) * t))
+            }
+            finger.up()
+            try await settle()
+        }
+
+        /// Waits until the transitions and springs a gesture set off are over.
+        func settle() async throws {
+            try await Task.sleep(for: .milliseconds(100))
+            for _ in 0..<40 where tabs.settling != nil { try await Task.sleep(for: .milliseconds(50)) }
+            try await Task.sleep(for: .milliseconds(600))
+        }
+
+        // MARK: Reading the window
+
+        /// The title of the first swipe action showing: a row dragged open shows its buttons beside it.
+        private func revealedAction() -> String? {
+            var found: String?
+            func visit(_ view: UIView) {
+                guard found == nil, !view.isHidden, view.alpha > 0 else { return }
+                if String(describing: type(of: view)).contains("SwipeAction"),
+                    let label = view.firstSubview(ofType: UILabel.self)?.text, !label.isEmpty
+                {
+                    found = label
+                    return
+                }
+                view.subviews.forEach(visit)
+            }
+            visit(window)
+            return found
+        }
+
+        private static func tabController(in controller: UIViewController) -> ContextTabController? {
+            if let tabs = controller as? ContextTabController { return tabs }
+            return controller.children.lazy.compactMap(tabController(in:)).first
+        }
+
+        private static func seed(tasks: TaskStore, notes: NoteStore, bookmarks: BookmarkStore) {
+            for title in ["Buy milk", "Book the dentist", "Reply to Anna", "Learn Rust", "Water the plants"] {
+                _ = try? tasks.create(title: title, priority: 4, tags: [])
+            }
+            for title in ["Packing", "Reading list", "Reply to Anna"] {
+                guard let note = try? notes.create(tags: []) else { continue }
+                _ = try? notes.edit(id: note.id, title: title, body: "Some text")
+            }
+            for (address, title) in [("https://example.com/a", "Rust in Action"), ("https://example.org/b", "Design")] {
+                let details = Details(title: title, site: "example", cover: nil, excerpt: "", author: "", published: "")
+                _ = try? bookmarks.save(
+                    address: address, details: details, title: "", tags: [], article: nil, images: [:])
+            }
+        }
+    }
+
+    extension UIView {
+        fileprivate func firstSubview<T: UIView>(ofType type: T.Type) -> T? {
+            if let match = self as? T { return match }
+            return subviews.lazy.compactMap { $0.firstSubview(ofType: type) }.first
+        }
+    }
+#endif

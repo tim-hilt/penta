@@ -395,7 +395,7 @@ mod tests {
                 assert_eq!(
                     elements[0]
                         .get("type")
-                        .and_then(pkm_base::json::Value::as_str),
+                        .and_then(penta_base::json::Value::as_str),
                     Some(kind)
                 );
                 assert_eq!(

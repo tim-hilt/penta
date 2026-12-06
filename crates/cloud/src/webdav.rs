@@ -14,8 +14,8 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use ureq::Agent;
 use ureq::http::Request;
 
-/// The folder of a Context in the `pkm` folder of a WebDAV server
-/// (`pkm/Drawings`). A rejected login (HTTP 401) is an
+/// The folder of a Context in the `penta` folder of a WebDAV server
+/// (`penta/Drawings`). A rejected login (HTTP 401) is an
 /// `io::ErrorKind::PermissionDenied` error, a full server (507) is
 /// `StorageFull`, anything else that fails to connect is another kind.
 pub struct WebDavStorage {
@@ -35,7 +35,7 @@ impl fmt::Debug for WebDavStorage {
 
 impl WebDavStorage {
     /// Connects to the WebDAV server at `url` and checks the details. Creates
-    /// the `pkm` folder inside `url` and the folder of `context` ("Drawings")
+    /// the `penta` folder inside `url` and the folder of `context` ("Drawings")
     /// in it if they're missing; uses them if not.
     pub fn connect(
         url: &str,
@@ -439,7 +439,7 @@ mod tests {
                 .unwrap();
         storage.put("blob", &mut &b"x"[..]).unwrap();
 
-        assert!(server.dir.0.join("my files/pkm/Drawings/blob").is_file());
+        assert!(server.dir.0.join("my files/penta/Drawings/blob").is_file());
     }
 
     #[test]

@@ -9,7 +9,7 @@
 //! byte). This module has no zlib: clients deflate before [`embed`] and
 //! inflate what [`extract`] reports as [`Embedded::Compressed`].
 
-use pkm_base::json::{Value, parse};
+use penta_base::json::{Value, parse};
 
 const SIGNATURE: &[u8; 8] = b"\x89PNG\r\n\x1a\n";
 /// The keyword of the chunk, which is also Excalidraw's MIME type.

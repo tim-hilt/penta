@@ -21,11 +21,11 @@ A Drawing can have a **Disk File**: a `.excalidraw` file outside the app that it
 4. As a user, I want Open…, Import…, Save As… and Save a Copy… as Commands in the Command Menu, so that I can reach them by typing.
 5. As a user, I want Import… to make a Drawing that is a copy, not tied to the file, so that I can take a file in without changing it later.
 6. As a user, I want a Drawing I Open… to take the file's name, or the next free one ("arch 2") if the Gallery has that name, so that I recognise it.
-7. As a Mac user, I want "Open With → pkm" on a `.excalidraw` file in Finder to Open it, without pkm becoming the default app, so that I start from my project folder.
-8. As an iPhone or iPad user, I want "Open in pkm" or a share from Files to Open a `.excalidraw` file in place, so that a file in another app's folder (e.g. a git client's) is kept in step.
+7. As a Mac user, I want "Open With → penta" on a `.excalidraw` file in Finder to Open it, without penta becoming the default app, so that I start from my project folder.
+8. As an iPhone or iPad user, I want "Open in penta" or a share from Files to Open a `.excalidraw` file in place, so that a file in another app's folder (e.g. a git client's) is kept in step.
 9. As a user, I want opening a file that is already some Drawing's Disk File to open that Drawing, so that I never get two Drawings for one file.
 10. As an Apple user, I want opening a file from the app's own `Drawings` folder to just open that Drawing, so that nothing is duplicated.
-11. As an iCloud Drive user, I want opening a file from the Cloud Provider's `pkm/Drawings` folder to Import it, with a short notice why, so that it never races Cloud Backing.
+11. As an iCloud Drive user, I want opening a file from the Cloud Provider's `penta/Drawings` folder to Import it, with a short notice why, so that it never races Cloud Backing.
 
 ### Saving
 
@@ -76,7 +76,7 @@ A Drawing can have a **Disk File**: a `.excalidraw` file outside the app that it
 - **When to exchange.** After every autosave of a tied Drawing; when a tied Drawing is opened; when the app comes to the front (web: the tab becomes visible or the window focused; Apple: scene phase active) for the open Drawing. Gallery listing does not read Disk Files. No polling, no file watching.
 - **Open Drawing.** Changes from the Disk File reach the open Drawing through the existing live merge used for Cloud Backing (keeping the Elements being edited), not as undo steps.
 - **Web.** Feature-detected on `showOpenFilePicker`/`showSaveFilePicker`; without them the folder menu shows Import… only and Save a Copy… stays a download. Pickers use `startIn: "downloads"` and the Drawing's name as `suggestedName`. Permission is checked with `queryPermission` before each exchange; a lapsed one shows the "Allow saving to …" action, whose click calls `requestPermission` and then exchanges. The keyboard shortcuts are caught only while a Drawing is open. The current Save As becomes Save a Copy….
-- **Apple.** The existing Save As… (a one-off `fileExporter`) becomes Save a Copy… on ⌘S; Save As… is new on ⇧⌘S, Open… on ⌘O, Import… without a shortcut. The apps declare `.excalidraw` as a document type with the Editor role and an Alternate handler rank, and handle file URLs where they handle `pkm://` links. File access goes through security-scoped access and file coordination, so files in other providers (iCloud Drive, git clients) are read and written safely. A file inside the app's `Drawings` folder opens that Drawing; one inside the Cloud Provider's folder is Imported with a notice.
+- **Apple.** The existing Save As… (a one-off `fileExporter`) becomes Save a Copy… on ⌘S; Save As… is new on ⇧⌘S, Open… on ⌘O, Import… without a shortcut. The apps declare `.excalidraw` as a document type with the Editor role and an Alternate handler rank, and handle file URLs where they handle `penta://` links. File access goes through security-scoped access and file coordination, so files in other providers (iCloud Drive, git clients) are read and written safely. A file inside the app's `Drawings` folder opens that Drawing; one inside the Cloud Provider's folder is Imported with a notice.
 - **Names.** Open… and Save As… name the Drawing after the file (the next free name if taken); later renames don't touch the Disk File.
 - **Ending a tie.** Stop Saving to File, Delete (local or by Sync), a missing Disk File, and Save As… of another Drawing onto it end the tie and drop its Device state; none of them touches the file.
 - **UI.** A folder button beside New Drawing with Open… and Import…; a badge on tied Gallery cards; "Saved to <file>" and Stop Saving to File in the main menu; the Mac window subtitle. All four actions are Commands.
@@ -101,4 +101,4 @@ A Drawing can have a **Disk File**: a `.excalidraw` file outside the app that it
 ## Further Notes
 
 - Glossary: **Disk File**, **Open**/**Save As**, **Import**/**Save a Copy** in the Drawings glossary; Sync stays the Cloud Provider's word.
-- Expected diff noise in a project: one `"id"` line when a file is first Opened; `source`, `appState` keys and `id` can flip when excalidraw.com and pkm edit the same file in turn.
+- Expected diff noise in a project: one `"id"` line when a file is first Opened; `source`, `appState` keys and `id` can flip when excalidraw.com and penta edit the same file in turn.

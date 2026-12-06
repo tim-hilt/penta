@@ -5,8 +5,8 @@
 //! not hand in the images: it reads them from its storage when shown, and
 //! unloads those the store wrote once they are saved.
 
-use pkm_base::highlight_colors::{HighlightColor, Preferences};
-use pkm_bookmarks::{Anchor, Bookmarks, Highlight, MemoryFiles, PageComment, Place, Rgb};
+use penta_base::highlight_colors::{HighlightColor, Preferences};
+use penta_bookmarks::{Anchor, Bookmarks, Highlight, MemoryFiles, PageComment, Place, Rgb};
 use std::collections::HashMap;
 use std::path::Path;
 use std::sync::Arc;
@@ -20,7 +20,7 @@ fn color(packed: u32) -> Result<Rgb, JsError> {
     Rgb::unpacked(packed.into()).ok_or_else(|| JsError::new("not a color"))
 }
 
-/// A Bookmark and its details, see `pkm_bookmarks::Bookmark`.
+/// A Bookmark and its details, see `penta_bookmarks::Bookmark`.
 #[wasm_bindgen(getter_with_clone)]
 #[derive(Clone)]
 pub struct Bookmark {
@@ -48,8 +48,8 @@ pub struct Bookmark {
     pub last_read: Option<f64>,
 }
 
-impl From<pkm_bookmarks::Bookmark> for Bookmark {
-    fn from(b: pkm_bookmarks::Bookmark) -> Self {
+impl From<penta_bookmarks::Bookmark> for Bookmark {
+    fn from(b: penta_bookmarks::Bookmark) -> Self {
         Self {
             id: b.id,
             address: b.address,
@@ -69,7 +69,7 @@ impl From<pkm_bookmarks::Bookmark> for Bookmark {
     }
 }
 
-/// What a page says about itself, see `pkm_bookmarks::Details`.
+/// What a page says about itself, see `penta_bookmarks::Details`.
 #[wasm_bindgen(getter_with_clone)]
 pub struct Details {
     pub title: String,
@@ -80,8 +80,8 @@ pub struct Details {
     pub published: String,
 }
 
-impl From<pkm_bookmarks::Details> for Details {
-    fn from(d: pkm_bookmarks::Details) -> Self {
+impl From<penta_bookmarks::Details> for Details {
+    fn from(d: penta_bookmarks::Details) -> Self {
         Self {
             title: d.title,
             site: d.site,
@@ -93,7 +93,7 @@ impl From<pkm_bookmarks::Details> for Details {
     }
 }
 
-impl From<&Details> for pkm_bookmarks::Details {
+impl From<&Details> for penta_bookmarks::Details {
     fn from(d: &Details) -> Self {
         Self {
             title: d.title.clone(),
@@ -106,7 +106,7 @@ impl From<&Details> for pkm_bookmarks::Details {
     }
 }
 
-/// The text of a page, see `pkm_bookmarks::Article`.
+/// The text of a page, see `penta_bookmarks::Article`.
 #[wasm_bindgen(getter_with_clone)]
 pub struct Article {
     pub markdown: String,
@@ -116,7 +116,7 @@ pub struct Article {
     pub images: Vec<String>,
 }
 
-/// What Saving gave, see `pkm_bookmarks::Saved`.
+/// What Saving gave, see `penta_bookmarks::Saved`.
 #[wasm_bindgen(getter_with_clone)]
 pub struct Saved {
     pub bookmark: Bookmark,
@@ -230,13 +230,13 @@ impl Images {
 /// The Details of the page at `address` whose HTML is `html`; pass an empty `html` for the Details of the Address alone.
 #[wasm_bindgen(js_name = extractDetails)]
 pub fn extract_details(html: &str, address: &str) -> Details {
-    pkm_bookmarks::extract(html, address).into()
+    penta_bookmarks::extract(html, address).into()
 }
 
 /// The Article of the page at `address` whose HTML is `html`; empty where the page has no text.
 #[wasm_bindgen(js_name = readArticle)]
 pub fn read_article(html: &str, address: &str) -> Article {
-    let article = pkm_bookmarks::read_article(html, address);
+    let article = penta_bookmarks::read_article(html, address);
     Article {
         markdown: article.markdown,
         reads_like_article: article.reads_like_article,
@@ -247,16 +247,16 @@ pub fn read_article(html: &str, address: &str) -> Article {
 /// The Address without tracking parameters and `#` part; none if it is no `http` or `https` address.
 #[wasm_bindgen(js_name = normaliseAddress)]
 pub fn normalise_address(address: &str) -> Option<String> {
-    pkm_bookmarks::normalise(address)
+    penta_bookmarks::normalise(address)
 }
 
 /// Whether the Address names a PDF or EPUB, which has no page to download.
 #[wasm_bindgen(js_name = isDocumentAddress)]
 pub fn is_document_address(address: &str) -> bool {
-    pkm_bookmarks::is_document(address)
+    penta_bookmarks::is_document(address)
 }
 
-/// The Bookmarks, see `pkm_bookmarks::Bookmarks`.
+/// The Bookmarks, see `penta_bookmarks::Bookmarks`.
 #[wasm_bindgen]
 pub struct BookmarkStore {
     files: Arc<MemoryFiles>,
@@ -305,11 +305,11 @@ impl BookmarkStore {
     /// What the file at `path` holds now; none if there is no such file.
     #[wasm_bindgen(js_name = fileBytes)]
     pub fn file_bytes(&self, path: &str) -> Option<Vec<u8>> {
-        use pkm_bookmarks::Files;
+        use penta_bookmarks::Files;
         self.files.read_bytes(Path::new(path)).ok()
     }
 
-    /// Saves the page at `address` unless it is Saved already, see `pkm_bookmarks::Bookmarks::save`.
+    /// Saves the page at `address` unless it is Saved already, see `penta_bookmarks::Bookmarks::save`.
     /// `article` is the Article's Markdown if it is to have one.
     pub fn save(
         &self,
@@ -365,7 +365,7 @@ impl BookmarkStore {
         self.bookmarks.read_article(id).map_err(error)
     }
 
-    /// Where `query` is in the Bookmark's Article, in order, see `pkm_bookmarks::Bookmarks::search_article`.
+    /// Where `query` is in the Bookmark's Article, in order, see `penta_bookmarks::Bookmarks::search_article`.
     #[wasm_bindgen(js_name = searchArticle)]
     pub fn search_article(&self, id: &str, query: &str) -> Result<Vec<ArticleMatch>, JsError> {
         let found = self.bookmarks.search_article(id, query).map_err(error)?;
@@ -399,7 +399,7 @@ impl BookmarkStore {
         Ok(markup.page_comments.into_iter().map(Into::into).collect())
     }
 
-    /// Adds a Highlight, see `pkm_bookmarks::Bookmarks::add_highlight`; `created` in milliseconds since the Unix epoch.
+    /// Adds a Highlight, see `penta_bookmarks::Bookmarks::add_highlight`; `created` in milliseconds since the Unix epoch.
     #[wasm_bindgen(js_name = addHighlight)]
     pub fn add_highlight(
         &self,

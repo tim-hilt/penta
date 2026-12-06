@@ -15,7 +15,7 @@ In a Filter's list on macOS 27, iOS 27 and iPadOS 26, dropping a Task onto anoth
   - Middle half: drop onto it.
   - Bottom quarter: drop before the next row, or at the end of the Group if the row is the last one.
   - A drop on the dragged row, or on a row of another Group, does nothing.
-- UI test `testATaskDraggedBetweenRowsOnlyMoves` (`apple/pkmUITests/TasksUITests.swift`) guards reordering. A press of 0.5 s starts the drag; 1 s opens the context menu instead.
+- UI test `testATaskDraggedBetweenRowsOnlyMoves` (`apple/pentaUITests/TasksUITests.swift`) guards reordering. A press of 0.5 s starts the drag; 1 s opens the context menu instead.
 
 ## Why not `List`
 
@@ -23,7 +23,7 @@ Neither the native reorder (`onMove`, or `reorderable` + `reorderContainer` on 2
 
 ## Plan
 
-`TaskListView` in `apple/pkm/Tasks/TasksView.swift`:
+`TaskListView` in `apple/penta/Tasks/TasksView.swift`:
 
 1. **Container**: replace `List` with `ScrollView { LazyVStack(spacing: 0, pinnedViews: []) }`. Keep one `ForEach` over `model.groups` with a heading per Tag and the rows below it.
 2. **Rebuild what `List` gave for free**, and check it by eye against `make screenshot DEVICE=… SCREEN=tasks|grouped`:

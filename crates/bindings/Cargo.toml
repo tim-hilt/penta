@@ -1,7 +1,7 @@
 # UniFFI surface of the core. Compiled to a static library that the Apple app
 # links; Swift bindings are generated from it by `make core-apple`.
 [package]
-name = "pkm-bindings"
+name = "penta-bindings"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
@@ -19,12 +19,12 @@ bindgen = ["uniffi/cli"]
 
 [dependencies]
 uniffi = "0.32"
-pkm-base = { path = "../base" }
-pkm-drawing = { path = "../drawing" }
-pkm-books = { path = "../books" }
-pkm-tasks = { path = "../tasks" }
-pkm-notes = { path = "../notes" }
-pkm-search = { path = "../search" }
-pkm-bookmarks = { path = "../bookmarks" }
-pkm-command-menu = { path = "../command-menu" }
-pkm-cloud = { path = "../cloud" }
+penta-base = { path = "../base" }
+penta-drawing = { path = "../drawing" }
+penta-books = { path = "../books" }
+penta-tasks = { path = "../tasks" }
+penta-notes = { path = "../notes" }
+penta-search = { path = "../search" }
+penta-bookmarks = { path = "../bookmarks" }
+penta-command-menu = { path = "../command-menu" }
+penta-cloud = { path = "../cloud" }

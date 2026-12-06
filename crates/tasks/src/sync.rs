@@ -1,5 +1,5 @@
 //! Merging what two Devices have kept of the same Task (ADR-0021). The Sync
-//! engine (`pkm-cloud`) asks for these bytes; the rules live here, beside the
+//! engine (`penta-cloud`) asks for these bytes; the rules live here, beside the
 //! file format they decide about.
 //!
 //! Three-way against the file at the last Sync: a property changed on one side
@@ -15,9 +15,9 @@
 pub mod filters;
 
 use crate::store::is_task;
-use pkm_base::front_matter::{Document, Value};
-use pkm_base::images::{is_image, is_image_file};
-use pkm_base::set_merge;
+use penta_base::front_matter::{Document, Value};
+use penta_base::images::{is_image, is_image_file};
+use penta_base::set_merge;
 use std::cmp::Ordering;
 
 const UPDATED: &str = "updated";
