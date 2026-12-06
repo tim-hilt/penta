@@ -108,7 +108,7 @@ final class Gallery {
         }
     }
 
-    /// Makes the `.excalidraw` file at `url` a Drawing named after it. Open…
+    /// Makes the `.excalidraw` file or Image File at `url` a Drawing named after it. Open…
     /// (`tied`) opens it, kept in step with the file from then on (ADR-0040);
     /// Import… only lists a copy.
     func addFile(at url: URL, tied: Bool) {
@@ -227,6 +227,8 @@ final class Gallery {
             try work()
         } catch let taken as DrawingStore.NameTaken {
             failure = String(localized: "“\(taken.name)” already exists. Choose another name.")
+        } catch let none as DrawingStore.NoDrawing {
+            failure = String(localized: "“\(none.file)” has no Drawing in it")
         } catch is DrawingStore.InvalidName {
             failure = String(localized: "That name cannot be used. Choose another name.")
         } catch {

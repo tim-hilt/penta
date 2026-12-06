@@ -1,6 +1,6 @@
 import Foundation
 
-/// The Drawings tied to a Disk File, a `.excalidraw` file outside the app that
+/// The Drawings tied to a Disk File, a `.excalidraw` file or Image File outside the app that
 /// is kept in step with the Drawing on this Device (ADR-0040).
 ///
 /// A tie is Device state, kept per Item ID in a folder of its own (never in
@@ -52,17 +52,22 @@ struct DiskFileTies: Sendable {
         }
     }
 
+    /// The Drawings tied to `file`.
+    func itemIDs(tiedTo file: URL) -> [String] {
+        let target = file.resolvingSymlinksInPath().path
+        let tied = (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []
+        return tied.filter { itemID in
+            guard let bookmark = try? Data(contentsOf: self.file("bookmark", of: itemID)),
+                let grant = ICloudGrant.resolve(bookmark)
+            else { return false }
+            return grant.folder.resolvingSymlinksInPath().path == target
+        }
+    }
+
     /// Ends the tie of every Drawing but `itemID` to `file` (a file has one
     /// Drawing); those files are left as they are.
     func untieOthers(tiedTo file: URL, except itemID: String) {
-        let target = file.resolvingSymlinksInPath().path
-        let tied = (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []
-        for other in tied where other != itemID {
-            guard let bookmark = try? Data(contentsOf: self.file("bookmark", of: other)),
-                let grant = ICloudGrant.resolve(bookmark), grant.folder.resolvingSymlinksInPath().path == target
-            else { continue }
-            untie(other)
-        }
+        for other in itemIDs(tiedTo: file) where other != itemID { untie(other) }
     }
 
     /// Drops the tie; the Disk File is left as it is.
@@ -85,7 +90,8 @@ struct DiskFileTies: Sendable {
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
 
-        let disk = Self.read(url)
+        // An Image File is read as the Drawing in it; anything else as it is.
+        let disk = Self.read(url).map { ImageFiles.readDrawing($0) ?? $0 }
         let last = try? Data(contentsOf: file("exchanged", of: itemID))
         switch exchangeWithDiskFile(app: app, disk: disk, lastExchanged: last) {
         case .tieEnded:
@@ -95,7 +101,8 @@ struct DiskFileTies: Sendable {
             return .unchanged
         case .exchanged(let newApp, let newDisk, let lastExchanged):
             // A failed write leaves the last exchange as it was: the next exchange tries again.
-            if let newDisk, !Self.write(newDisk, to: url) { return .unchanged }
+            // Image Files are not written yet: the file stays as it is.
+            if let newDisk, !ImageFiles.isImageFile(url), !Self.write(newDisk, to: url) { return .unchanged }
             try? lastExchanged.write(to: file("exchanged", of: itemID), options: .atomic)
             return newApp.map(Outcome.app) ?? .unchanged
         }

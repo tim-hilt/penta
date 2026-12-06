@@ -47,6 +47,21 @@ import Testing
         return url
     }
 
+    private struct FakePainter: Painter {
+        func paint(_ scope: ExportScope) -> RenderedImage? {
+            RenderedImage(width: 2, height: 2, bgra: [UInt8](repeating: 255, count: 16))
+        }
+    }
+
+    /// An Image File in the "project" folder holding `count` rectangles.
+    private func imageFile(_ fileName: String = "arch.excalidraw.png", rectangles count: Int = 1) throws -> URL {
+        let editor = Editor()
+        drawRectangles(count, in: editor)
+        let url = outside.appending(path: fileName)
+        try ImageFiles.makeWhole(FakePainter(), drawing: editor.save()).write(to: url)
+        return url
+    }
+
     private func elementCount(_ bytes: Data) throws -> Int {
         let editor = Editor()
         try editor.load(bytes: bytes)
@@ -98,6 +113,95 @@ import Testing
 
         #expect(gallery.open?.name == "arch")
         #expect(gallery.drawings.count == 1)
+    }
+
+    // MARK: Image Files
+
+    @Test func anImageFileOpensAsADrawingNamedWithoutTheSuffixAndIsTied() throws {
+        gallery.addFile(at: try imageFile("arch.excalidraw.png", rectangles: 2), tied: true)
+
+        let id = try #require(gallery.drawings.first?.itemID)
+        #expect(gallery.failure == nil)
+        #expect(gallery.open?.name == "arch")
+        #expect(gallery.open?.editor.elementCount() == 2)
+        #expect(store.diskFiles.isTied(id))
+    }
+
+    @Test func aPlainPNGWithADrawingIsImportedWithoutItsSuffix() throws {
+        gallery.addFile(at: try imageFile("scene.png"), tied: false)
+
+        #expect(gallery.drawings.map(\.name) == ["scene"])
+    }
+
+    @Test func aTakenNameGetsTheNextFreeOneForAnImageFile() throws {
+        _ = try store.add(Editor().save(), named: "arch")
+
+        gallery.addFile(at: try imageFile(), tied: false)
+
+        #expect(Set(gallery.drawings.map(\.name)) == ["arch", "arch 2"])
+    }
+
+    @Test func aPNGWithNoDrawingIsRefused() throws {
+        let url = outside.appending(path: "photo.png")
+        try FakePainter().paint(.scene)!.pngData().write(to: url)
+
+        gallery.addFile(at: url, tied: true)
+
+        #expect(gallery.failure == String(localized: "“photo.png” has no Drawing in it"))
+        #expect(gallery.drawings.isEmpty)
+    }
+
+    @Test func anImageFileThatIsADrawingsDiskFileOpensThatDrawing() throws {
+        let url = try imageFile()
+        gallery.addFile(at: url, tied: true)
+        gallery.close()
+
+        gallery.openFile(at: url)
+
+        #expect(gallery.open?.name == "arch")
+        #expect(gallery.drawings.map(\.name) == ["arch"])
+    }
+
+    /// Writes `count` rectangles more into the Drawing `name`, as the Image File's new content.
+    private func editOutside(_ url: URL, drawing name: String) throws {
+        let editor = Editor()
+        try editor.load(bytes: store.open(name))
+        drawRectangles(1, in: editor)
+        try ImageFiles.makeWhole(FakePainter(), drawing: editor.save()).write(to: url)
+    }
+
+    @Test func outsideEditsToAnImageFileAreMergedWhenTheAppComesToTheFront() throws {
+        let url = try imageFile()
+        gallery.addFile(at: url, tied: true)
+        let drawing = try #require(gallery.open)
+        try editOutside(url, drawing: "arch")
+
+        drawing.appBecameActive()
+
+        #expect(drawing.editor.elementCount() == 2)
+    }
+
+    @Test func outsideEditsToAnImageFileAreMergedOnOpen() throws {
+        let url = try imageFile()
+        gallery.addFile(at: url, tied: true)
+        gallery.close()
+        try editOutside(url, drawing: "arch")
+
+        gallery.openFile(at: url)
+
+        #expect(gallery.open?.editor.elementCount() == 2)
+    }
+
+    @Test func anImageFileIsNeverOverwrittenWithJSON() throws {
+        let url = try imageFile()
+        gallery.addFile(at: url, tied: true)
+        let drawing = try #require(gallery.open)
+        drawRectangles(1, in: drawing.editor)
+
+        drawing.saveNow()
+
+        #expect(ImageFiles.readDrawing(try Data(contentsOf: url)) != nil)
+        #expect(try Data(contentsOf: url).starts(with: [0x89, 0x50, 0x4E, 0x47]))
     }
 
     // MARK: Open and Import

@@ -82,7 +82,7 @@ struct GalleryView: View {
             isPresented: Binding(
                 get: { gallery.picking == .open || gallery.picking == .importCopy },
                 set: { if !$0 { gallery.picking = nil } }),
-            allowedContentTypes: [.excalidraw]
+            allowedContentTypes: [.excalidraw, .png]
         ) { result in
             if let mode = gallery.picking, case .success(let url) = result {
                 gallery.addFile(at: url, tied: mode == .open)

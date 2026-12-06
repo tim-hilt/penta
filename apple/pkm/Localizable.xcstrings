@@ -628,6 +628,17 @@
         }
       }
     },
+    "“%@” has no Drawing in it": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” has no Drawing in it"
+          }
+        }
+      }
+    },
     "Could not open “%@”.": {
       "extractionState": "manual",
       "localizations": {

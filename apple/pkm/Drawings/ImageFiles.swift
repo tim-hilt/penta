@@ -21,6 +21,19 @@ enum ImageFiles {
     /// The suffix of an Image File's name.
     static let suffix = ".excalidraw.png"
 
+    /// Whether the file is an Image File (or any PNG) by its name; decides what
+    /// a Disk File is written as.
+    static func isImageFile(_ url: URL) -> Bool { url.pathExtension.lowercased() == "png" }
+
+    /// The name of a Drawing made from the file `fileName`: without
+    /// `.excalidraw.png`, `.png` or `.excalidraw`.
+    static func drawingName(ofFile fileName: String) -> String {
+        for suffix in [Self.suffix, ".png", ".excalidraw"] where fileName.lowercased().hasSuffix(suffix) {
+            return String(fileName.dropLast(suffix.count))
+        }
+        return fileName
+    }
+
     /// The Image File of the Drawing `drawing`: the picture of `scope` with the
     /// Drawing embedded. Nil if there is nothing to draw.
     @MainActor static func make(_ painter: Painter, drawing: Data, scope: ExportScope) -> Data? {

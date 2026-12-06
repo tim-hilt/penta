@@ -54,6 +54,9 @@ struct DrawingStore: Sendable {
     /// store's folder.
     struct InvalidName: Error, Equatable { let name: String }
 
+    /// A PNG that holds no Drawing.
+    struct NoDrawing: Error, Equatable { let file: String }
+
     /// Another Drawing already has the name.
     struct NameTaken: Error, Equatable { let name: String }
 
@@ -158,23 +161,28 @@ struct DrawingStore: Sendable {
 
     // MARK: Disk Files
 
-    /// Makes the `.excalidraw` file at `url` (just picked, so accessible) a
-    /// Drawing named after it, and returns the name. With `tied` the Drawing is
+    /// Makes the `.excalidraw` file or Image File at `url` (just picked, so
+    /// accessible) a Drawing named after it, and returns the name. Throws
+    /// `NoDrawing` for a PNG with no Drawing in it. With `tied` the Drawing is
     /// kept in step with the file from now on; otherwise it is a copy.
     func addFile(at url: URL, tied: Bool) throws -> String {
         let scoped = url.startAccessingSecurityScopedResource()
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-        guard let bytes = DiskFileTies.read(url), (try? Editor().load(bytes: bytes)) != nil else {
+        guard let raw = DiskFileTies.read(url) else { throw CocoaError(.fileReadCorruptFile) }
+        guard let bytes = ImageFiles.readDrawing(raw), (try? Editor().load(bytes: bytes)) != nil else {
+            if ImageFiles.isImageFile(url) { throw NoDrawing(file: url.lastPathComponent) }
             throw CocoaError(.fileReadCorruptFile)
+        }
+        // The file of a Drawing opens that Drawing.
+        if tied {
+            for id in diskFiles.itemIDs(tiedTo: url) {
+                if let existing = try name(forItemID: id) { return existing }
+            }
         }
         // A copy of a Drawing here must not share its Item ID.
         var contents = bytes
-        if let id = drawingItemId(bytes: bytes), let existing = try name(forItemID: id) {
-            // The file of a Drawing opens that Drawing.
-            if tied, diskFiles.isTied(id) { return existing }
-            contents = Self.withNewItemID(bytes)
-        }
-        let name = try add(contents, named: url.deletingPathExtension().lastPathComponent)
+        if let id = drawingItemId(bytes: bytes), try name(forItemID: id) != nil { contents = Self.withNewItemID(bytes) }
+        let name = try add(contents, named: ImageFiles.drawingName(ofFile: url.lastPathComponent))
         if tied, let id = drawingItemId(bytes: try open(name)) {
             try diskFiles.tie(id, to: url)
             // Gives the file its Item ID and merges what differs.
