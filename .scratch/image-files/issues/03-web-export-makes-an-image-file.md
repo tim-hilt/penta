@@ -7,10 +7,10 @@ Spec: .scratch/image-files/spec.md
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** in-review
 
-- [ ] Export downloads `<Drawing>.excalidraw.png`; the picture is as today (light, 2x, white)
-- [ ] The embedded Drawing is the Selection's (with its Labels and files) when there is one, else the whole Scene
-- [ ] Copy to Clipboard puts the same bytes on the clipboard as `image/png`
-- [ ] The module reads `.excalidraw` JSON, an Image File and any PNG with a Drawing; other bytes report "not a Drawing"
-- [ ] Vitest covers the module (fake painter, real `CompressionStream`) and `DrawingExport`; a browser test decodes the Drawing out of a real export
+- [x] Export downloads `<Drawing>.excalidraw.png`; the picture is as today (light, 2x, white)
+- [x] The embedded Drawing is the Selection's (with its Labels and files) when there is one, else the whole Scene
+- [x] Copy to Clipboard puts the same bytes on the clipboard as `image/png`
+- [x] The module reads `.excalidraw` JSON, an Image File and any PNG with a Drawing; other bytes report "not a Drawing"
+- [x] Vitest covers the module (fake painter, real `CompressionStream`) and `DrawingExport`; a browser test decodes the Drawing out of a real export

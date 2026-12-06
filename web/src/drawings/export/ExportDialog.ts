@@ -2,7 +2,7 @@ import { button, make } from "../../Dom";
 import type { DrawingExport } from "./DrawingExport";
 
 /**
- * Export, as excalidraw.com's Export image dialog: a preview of the PNG of the
+ * Export, as excalidraw.com's Export image dialog: a preview of the Image File of the
  * Selection, or of the Scene with nothing selected, to download or copy to
  * the clipboard. A port of the Swift `ExportSheet`.
  */
@@ -22,7 +22,7 @@ export class ExportDialog {
     const close = button("export-close", "✕", () => this.element.close());
     close.setAttribute("aria-label", "Close");
     const download = button("primary", "Download PNG", () => {
-      if (this.png) this.exporter.downloadPng(this.png);
+      if (this.png) this.exporter.download(this.png);
     });
     // What `showModal` focuses.
     download.autofocus = true;
@@ -62,7 +62,7 @@ export class ExportDialog {
   }
 
   private async copy(): Promise<void> {
-    if (this.png && (await this.exporter.copyPng(this.png))) {
+    if (this.png && (await this.exporter.copyToClipboard(this.png))) {
       this.copyButton.textContent = "Copied";
     }
   }

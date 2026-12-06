@@ -1,7 +1,8 @@
-import { ExportScope } from "../../core/Core";
+import { type Core, ExportScope } from "../../core/Core";
 import { write } from "../gallery/DiskFiles";
 import { browserFilePicking } from "../gallery/FilePicking";
 import type { OpenDrawing } from "../gallery/OpenDrawing";
+import { type Painter, makeImageFile } from "../imagefile/ImageFile";
 
 /** A file for the user to keep. */
 export interface DownloadedFile {
@@ -10,26 +11,25 @@ export interface DownloadedFile {
   mimeType: string;
 }
 
-/** What `DrawingExport` needs from its surroundings: the browser's download and clipboard, and the PNG of the Drawing. */
-export interface DrawingExportPorts {
+/** What `DrawingExport` needs from its surroundings: the browser's download and clipboard, and the picture of the Drawing. */
+export interface DrawingExportPorts extends Painter {
   save(file: DownloadedFile): void;
   /** A one-off copy of the Drawing the user places; resolves when done or cancelled. */
   saveCopy(file: DownloadedFile): Promise<void>;
   /** Rejects if the browser refuses. */
-  copy(png: Uint8Array): Promise<void>;
-  /** `undefined` if there is nothing to export. */
-  png(scope: ExportScope): Promise<Uint8Array | undefined>;
+  copy(imageFile: Uint8Array): Promise<void>;
 }
 
 /**
  * What the main menu does with the open Drawing: Save a Copy, the `.excalidraw`
- * file exactly as stored, and Export, a PNG of the Selection (or of the Scene
- * with nothing selected) to download or copy; files named after the Drawing.
+ * file exactly as stored, and Export, an Image File of the Selection (or of the
+ * Scene with nothing selected) to download or copy; files named after the Drawing.
  * A port of the Swift `DrawingFile`.
  */
 export class DrawingExport {
   constructor(
     private readonly drawing: OpenDrawing,
+    private readonly core: Core,
     private readonly ports: DrawingExportPorts,
   ) {}
 
@@ -42,20 +42,26 @@ export class DrawingExport {
     });
   }
 
-  /** The PNG Export shows; `undefined` if there is nothing to export. */
-  image(): Promise<Uint8Array | undefined> {
-    const selected = this.drawing.editor.selection().length > 0;
-    return this.ports.png(selected ? ExportScope.Selection : ExportScope.Scene);
+  /** The Image File Export makes, a PNG that holds its Drawing; `undefined` if there is nothing to export. */
+  async image(): Promise<Uint8Array | undefined> {
+    const { editor } = this.drawing;
+    const scope = editor.selection().length > 0 ? ExportScope.Selection : ExportScope.Scene;
+    const drawing = editor.drawingOf(scope);
+    return drawing && makeImageFile(this.core, this.ports, drawing, scope);
   }
 
-  downloadPng(png: Uint8Array): void {
-    this.ports.save({ name: `${this.drawing.name}.png`, bytes: png, mimeType: "image/png" });
+  download(imageFile: Uint8Array): void {
+    this.ports.save({
+      name: `${this.drawing.name}.excalidraw.png`,
+      bytes: imageFile,
+      mimeType: "image/png",
+    });
   }
 
   /** Whether the browser took it. */
-  async copyPng(png: Uint8Array): Promise<boolean> {
+  async copyToClipboard(imageFile: Uint8Array): Promise<boolean> {
     try {
-      await this.ports.copy(png);
+      await this.ports.copy(imageFile);
       return true;
     } catch {
       return false;
@@ -74,9 +80,9 @@ export function downloadInBrowser({ name, bytes, mimeType }: DownloadedFile): vo
   setTimeout(() => URL.revokeObjectURL(url));
 }
 
-/** Puts `png` on the clipboard through the Async Clipboard API. */
-export function copyInBrowser(png: Uint8Array): Promise<void> {
-  const blob = new Blob([png as Uint8Array<ArrayBuffer>], { type: "image/png" });
+/** Puts the PNG `imageFile` on the clipboard through the Async Clipboard API. */
+export function copyInBrowser(imageFile: Uint8Array): Promise<void> {
+  const blob = new Blob([imageFile as Uint8Array<ArrayBuffer>], { type: "image/png" });
   return navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
 }
 

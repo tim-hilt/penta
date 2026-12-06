@@ -975,6 +975,12 @@ pub fn are_same_drawing(a: &[u8], b: &[u8]) -> bool {
     matches!(pkm_drawing::are_same_drawing(a, b), Ok(true))
 }
 
+/// Whether `bytes` are a Drawing file; see [`pkm_drawing::is_drawing`].
+#[wasm_bindgen(js_name = isDrawing)]
+pub fn is_drawing(bytes: &[u8]) -> bool {
+    pkm_drawing::is_drawing(bytes)
+}
+
 /// The Item ID of the Drawing `bytes`, `undefined` if they hold none (or are
 /// no Drawing).
 #[wasm_bindgen(js_name = drawingItemId)]

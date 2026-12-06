@@ -101,6 +101,7 @@ export async function startApp(
   };
 
   startCommandMenu({
+    core,
     device,
     font,
     shell,
@@ -118,7 +119,16 @@ export async function startApp(
       bookmarks: bookmarkFiles.store,
     }),
   });
-  const showDrawings = startDrawings({ device, font, shell, navigation, gallery, look, cloud });
+  const showDrawings = startDrawings({
+    core,
+    device,
+    font,
+    shell,
+    navigation,
+    gallery,
+    look,
+    cloud,
+  });
   followAddresses({ shell, navigation, sidebar, tasks, bookmarks, gallery, recent });
   showDrawings();
 
@@ -251,6 +261,7 @@ async function startBookmarks(
 }
 
 interface CommandMenuParts {
+  core: Core;
   device: GPUDevice;
   font: Excalifont;
   shell: Shell;
@@ -327,7 +338,7 @@ function startCommandMenu(p: CommandMenuParts): void {
         else if (command === "import") void importPicked(gallery, browserFilePicking);
         else if (!drawing) return;
         else if (command === "save-as") void saveAsPicked(gallery, browserFilePicking);
-        else void exportOf(p.device, p.font, drawing).saveCopy();
+        else void exportOf(p.core, p.device, p.font, drawing).saveCopy();
       },
       goTo: (context) => navigation.select(context),
       openSettings: () => navigation.openSettings(),
@@ -353,6 +364,7 @@ function startCommandMenu(p: CommandMenuParts): void {
 }
 
 interface DrawingsParts {
+  core: Core;
   device: GPUDevice;
   font: Excalifont;
   shell: Shell;
@@ -363,12 +375,17 @@ interface DrawingsParts {
 }
 
 /** What the browser does with the files of `drawing`'s Save a Copy and Export. */
-function exportOf(device: GPUDevice, font: Excalifont, drawing: OpenDrawing): DrawingExport {
-  return new DrawingExport(drawing, {
+function exportOf(
+  core: Core,
+  device: GPUDevice,
+  font: Excalifont,
+  drawing: OpenDrawing,
+): DrawingExport {
+  return new DrawingExport(drawing, core, {
     save: downloadInBrowser,
     saveCopy: saveCopyInBrowser,
     copy: copyInBrowser,
-    png: (scope) => exportPng(device, font, drawing.editor, scope),
+    paint: (scope) => exportPng(device, font, drawing.editor, scope),
   });
 }
 
@@ -377,7 +394,7 @@ function exportOf(device: GPUDevice, font: Excalifont, drawing: OpenDrawing): Dr
  * shows what the Gallery says is open; it runs again on every Gallery change.
  */
 function startDrawings(d: DrawingsParts): () => void {
-  const { device, font, shell, navigation, gallery, cloud } = d;
+  const { core, device, font, shell, navigation, gallery, cloud } = d;
   const { settings, appearance, showChromeColors } = d.look;
   const pane = shell.pane("drawings");
   let canvas: { drawing: OpenDrawing; stop: () => void } | undefined;
@@ -415,7 +432,7 @@ function startDrawings(d: DrawingsParts): () => void {
           },
           settings,
           appearance,
-          export: exportOf(device, font, drawing),
+          export: exportOf(core, device, font, drawing),
         });
         drawing.onMerged = drawing.onDiskFileChange = shown.refresh;
         // A Disk File found missing while opening is told at once.

@@ -4,6 +4,8 @@ import { type Core, ExportScope, Tool, loadCore } from "../../core/Core";
 import { DrawingStore } from "../gallery/DrawingStore";
 import { OpenDrawing } from "../gallery/OpenDrawing";
 import { MemoryStorage } from "../../storage/MemoryStorage";
+import { encodePng } from "../gallery/PngEncoder";
+import { type Painter, readDrawing } from "../imagefile/ImageFile";
 import { drag } from "../testing/Gestures";
 import { type DownloadedFile, DrawingExport, saveCopyInBrowser } from "./DrawingExport";
 
@@ -19,17 +21,17 @@ async function open() {
   const drawing = await OpenDrawing.open(await store.add(sample, "Sample plan"), store, core);
   const saved: DownloadedFile[] = [];
   const copied: Uint8Array[] = [];
-  const png = vi.fn(
-    async (scope: ExportScope) => new Uint8Array([scope]) as Uint8Array | undefined,
-  );
+  // The fake painter draws a white pixel.
+  const picture = await encodePng({ width: 1, height: 1, rgba: new Uint8Array(4).fill(255) });
+  const paint = vi.fn<Painter["paint"]>(async () => picture);
   const copy = vi.fn(async (bytes: Uint8Array) => void copied.push(bytes));
-  const exporter = new DrawingExport(drawing, {
+  const exporter = new DrawingExport(drawing, core, {
     save: (file) => void saved.push(file),
     saveCopy: async (file) => void saved.push(file),
-    png,
+    paint,
     copy,
   });
-  return { drawing, store, saved, copied, png, copy, exporter };
+  return { drawing, store, saved, copied, paint, copy, exporter };
 }
 
 describe("Save a Copy", () => {
@@ -60,32 +62,57 @@ describe("Save a Copy", () => {
 });
 
 describe("Export", () => {
-  it("is of the Scene with nothing selected", async () => {
-    const { exporter, drawing } = await open();
+  const elementCount = (bytes: Uint8Array) => {
+    const editor = core.makeEditor();
+    editor.load(bytes);
+    const count = editor.elementCount();
+    editor.free();
+    return count;
+  };
+
+  it("is an Image File of the Scene with nothing selected, which holds the whole Drawing", async () => {
+    const { exporter, drawing, paint } = await open();
     expect(drawing.editor.selection()).toEqual([]);
-    expect(await exporter.image()).toEqual(new Uint8Array([ExportScope.Scene]));
+    const image = (await exporter.image())!;
+    expect(paint).toHaveBeenCalledWith(ExportScope.Scene);
+    const embedded = (await readDrawing(core, image))!;
+    expect(elementCount(embedded)).toBe(drawing.editor.elementCount());
   });
 
-  it("is of the Selection", async () => {
-    const { exporter, drawing } = await open();
+  it("is an Image File of the Selection, which holds the Selection's Elements", async () => {
+    const { exporter, drawing, paint } = await open();
     drawing.editor.selectAll();
-    expect(await exporter.image()).toEqual(new Uint8Array([ExportScope.Selection]));
+    const selected = elementCount(drawing.editor.drawingOf(ExportScope.Selection)!);
+    expect(selected).toBeGreaterThan(0);
+    const image = (await exporter.image())!;
+    expect(paint).toHaveBeenCalledWith(ExportScope.Selection);
+    expect(elementCount((await readDrawing(core, image))!)).toBe(selected);
   });
 
-  it("downloads the PNG named after the Drawing", async () => {
+  it("is nothing when there is nothing to paint", async () => {
+    const { exporter, paint } = await open();
+    paint.mockResolvedValue(undefined);
+    expect(await exporter.image()).toBeUndefined();
+  });
+
+  it("downloads the Image File as <Drawing>.excalidraw.png", async () => {
     const { exporter, saved } = await open();
-    exporter.downloadPng(new Uint8Array([1, 2, 3]));
+    exporter.download(new Uint8Array([1, 2, 3]));
     expect(saved).toEqual([
-      { name: "Sample plan.png", bytes: new Uint8Array([1, 2, 3]), mimeType: "image/png" },
+      {
+        name: "Sample plan.excalidraw.png",
+        bytes: new Uint8Array([1, 2, 3]),
+        mimeType: "image/png",
+      },
     ]);
   });
 
-  it("copies the PNG to the clipboard, and says whether it could", async () => {
+  it("copies the Image File to the clipboard, and says whether it could", async () => {
     const { exporter, copied, copy } = await open();
-    expect(await exporter.copyPng(new Uint8Array([1]))).toBe(true);
+    expect(await exporter.copyToClipboard(new Uint8Array([1]))).toBe(true);
     expect(copied).toEqual([new Uint8Array([1])]);
     copy.mockRejectedValue(new DOMException("denied", "NotAllowedError"));
-    expect(await exporter.copyPng(new Uint8Array([2]))).toBe(false);
+    expect(await exporter.copyToClipboard(new Uint8Array([2]))).toBe(false);
   });
 });
 

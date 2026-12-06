@@ -3,6 +3,7 @@ import { type Editor, ExportScope, Tool } from "../../core/Core";
 import { type RenderedImage, bytesPerPixel, pixelAt, redAt } from "../rendering/RenderedImage";
 import { type RenderHarness, makeRenderHarness } from "../testing/OffscreenRender";
 import { drag } from "../testing/Gestures";
+import { makeImageFile, readDrawing } from "../imagefile/ImageFile";
 import { exportPng, renderExport } from "./PngExport";
 
 /**
@@ -118,5 +119,25 @@ describe("PNG export", () => {
     expect([...png.subarray(0, 8)]).toEqual([137, 80, 78, 71, 13, 10, 26, 10]);
     const bitmap = await createImageBitmap(new Blob([png as Uint8Array<ArrayBuffer>]));
     expect(bitmap.width).toBe(640);
+  });
+});
+
+describe("Image File of an export", () => {
+  it("is a PNG that shows the picture and holds the Drawing", async () => {
+    const editor = twoRectangles();
+    const { core, device, font } = harness;
+    const file = (await makeImageFile(
+      core,
+      { paint: (scope) => exportPng(device, font, editor, scope) },
+      editor.drawingOf(ExportScope.Scene)!,
+      ExportScope.Scene,
+    ))!;
+
+    const bitmap = await createImageBitmap(new Blob([file as Uint8Array<ArrayBuffer>]));
+    expect([bitmap.width, bitmap.height]).toEqual([640, 140]);
+
+    const embedded = core.makeEditor();
+    embedded.load((await readDrawing(core, file))!);
+    expect(embedded.elementCount()).toBe(2);
   });
 });

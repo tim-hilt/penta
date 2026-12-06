@@ -55,7 +55,10 @@ import init, {
   DiskExchangeOutcome,
   drawingItemId,
   drawingWithItemId,
+  embedDrawing,
   exchangeWithDiskFile,
+  extractDrawing,
+  isDrawing,
   newItemId,
   type InitInput,
   ViewportState,
@@ -336,6 +339,12 @@ export interface Core {
     disk: Uint8Array | undefined,
     lastExchanged: Uint8Array | undefined,
   ): DiskExchange;
+  /** `png` with the zlib-deflated Drawing embedded (replacing one that is there); `undefined` if `png` is no PNG. */
+  embedDrawing(png: Uint8Array, deflated: Uint8Array): Uint8Array | undefined;
+  /** The Drawing embedded in `png`; `undefined` if there is none. */
+  extractDrawing(png: Uint8Array): { compressed: boolean; bytes: Uint8Array } | undefined;
+  /** Whether `bytes` are a Drawing file. */
+  isDrawing(bytes: Uint8Array): boolean;
   /** A new Item ID. */
   newItemId(): string;
   /**
@@ -390,6 +399,15 @@ export async function loadCore(
         result.free();
       }
     },
+    embedDrawing: (png, deflated) => embedDrawing(png, deflated),
+    extractDrawing: (png) => {
+      const found = extractDrawing(png);
+      if (!found) return undefined;
+      const { compressed, bytes } = found;
+      found.free();
+      return { compressed, bytes };
+    },
+    isDrawing: (bytes) => isDrawing(bytes),
     newItemId: () => newItemId(),
     claimItemIds: (oldestFirst) => claimItemIds(oldestFirst),
     syncFolders: (url, username, password, nowMs) => syncFolders(url, username, password, nowMs),
@@ -598,6 +616,11 @@ export class Editor {
 
   geometry(): Geometry {
     return new Geometry(this.inner.geometry(), this.views);
+  }
+
+  /** The `.excalidraw` file of `scope`: the Selection's Elements with their Labels and files, or the whole Drawing; `undefined` if the Selection is empty. */
+  drawingOf(scope: ExportScope): Uint8Array | undefined {
+    return this.inner.drawingOf(scope);
   }
 
   /** The ids of the selected Elements. */
