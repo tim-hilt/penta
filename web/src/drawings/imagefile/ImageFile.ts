@@ -27,8 +27,7 @@ export async function makeImageFile(
   scope: ExportScope,
 ): Promise<Uint8Array | undefined> {
   const png = await painter.paint(scope);
-  if (!png) return undefined;
-  return core.embedDrawing(png, await pipe(drawing, new CompressionStream("deflate")));
+  return png && embed(core, png, drawing);
 }
 
 const blankSide = 32;
@@ -42,14 +41,19 @@ export async function makeWholeImageFile(
   painter: Painter,
   drawing: Uint8Array,
 ): Promise<Uint8Array> {
-  const blank = () =>
-    encodePng({
+  const png =
+    (await painter.paint(ExportScope.Scene)) ??
+    (await encodePng({
       width: blankSide,
       height: blankSide,
       rgba: new Uint8Array(blankSide * blankSide * 4).fill(255),
-    });
-  const picture = (await painter.paint(ExportScope.Scene)) ?? (await blank());
-  return (await makeImageFile(core, { paint: async () => picture }, drawing, ExportScope.Scene))!;
+    }));
+  return (await embed(core, png, drawing))!;
+}
+
+/** `png` with `drawing` deflated and embedded; `undefined` if `png` is no PNG. */
+async function embed(core: ImageFileCore, png: Uint8Array, drawing: Uint8Array) {
+  return core.embedDrawing(png, await pipe(drawing, new CompressionStream("deflate")));
 }
 
 /**
@@ -61,11 +65,13 @@ export async function readDrawing(
   bytes: Uint8Array,
 ): Promise<Uint8Array | undefined> {
   const found = core.extractDrawing(bytes);
-  if (!found) return core.isDrawing(bytes) ? bytes : undefined;
-  if (!found.compressed) return found.bytes;
-  try {
-    return await pipe(found.bytes, new DecompressionStream("deflate"));
-  } catch {
-    return undefined; // a broken chunk
-  }
+  let drawing = bytes;
+  if (found?.compressed) {
+    try {
+      drawing = await pipe(found.bytes, new DecompressionStream("deflate"));
+    } catch {
+      return undefined; // a broken chunk
+    }
+  } else if (found) drawing = found.bytes;
+  return core.isDrawing(drawing) ? drawing : undefined;
 }

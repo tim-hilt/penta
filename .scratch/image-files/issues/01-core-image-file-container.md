@@ -7,7 +7,7 @@ Spec: .scratch/image-files/spec.md
 
 **Blocked by:** None (can start immediately)
 
-**Status:** in-review
+**Status:** done
 
 - [x] Putting deflated Drawing bytes into a PNG adds one `tEXt` chunk `application/vnd.excalidraw+json` before `IEND` with `{"version":"1","encoding":"bstring","compressed":true,"encoded":…}` as Latin-1 text; the picture's chunks are unchanged and every CRC is valid
 - [x] Putting a Drawing into an Image File replaces the embedded one, leaving one such `tEXt` chunk (excalidraw.com reads the first)

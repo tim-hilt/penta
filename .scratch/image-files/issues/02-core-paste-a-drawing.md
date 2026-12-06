@@ -7,7 +7,7 @@ Spec: .scratch/image-files/spec.md
 
 **Blocked by:** None (can start immediately)
 
-**Status:** in-review
+**Status:** done
 
 - [x] `paste`/`paste_at` with a `.excalidraw` document add its non-deleted Elements around the point and select them
 - [x] Ids already in the Scene are renamed, as for clipboard JSON, so pasting the same document twice gives two copies; bindings, Labels and groups follow the renamed ids

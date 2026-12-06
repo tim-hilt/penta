@@ -7,7 +7,7 @@ Spec: .scratch/image-files/spec.md
 
 **Blocked by:** 01
 
-**Status:** in-review
+**Status:** done
 
 - [x] Export downloads `<Drawing>.excalidraw.png`; the picture is as today (light, 2x, white)
 - [x] The embedded Drawing is the Selection's (with its Labels and files) when there is one, else the whole Scene

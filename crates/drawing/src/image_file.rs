@@ -2,8 +2,8 @@
 //! way excalidraw.com's "Embed scene" does it (`data/image.ts`,
 //! `data/encode.ts` at the pinned commit).
 //!
-//! The Drawing sits in one `tEXt` chunk named `application/vnd.excalidraw+json`
-//! before `IEND`. Its Latin-1 text is
+//! The Drawing sits in one `tEXt` chunk named `application/vnd.excalidraw+json`,
+//! the first `tEXt` of the file. Its Latin-1 text is
 //! `{"version":"1","encoding":"bstring","compressed":true,"encoded":"…"}`,
 //! where `encoded` is the zlib bytes as a byte string (one character per
 //! byte). This module has no zlib: clients deflate before [`embed`] and
@@ -31,12 +31,13 @@ pub fn embed(png: &[u8], deflated: &[u8]) -> Option<Vec<u8>> {
     let chunks = Chunks::of(png)?;
     let mut out = Vec::with_capacity(png.len() + deflated.len() + 160);
     out.extend_from_slice(SIGNATURE);
-    for chunk in &chunks.all {
-        if chunk.embedded().is_some() {
-            continue;
-        }
-        if chunk.kind == *b"IEND" {
+    let mut written = false;
+    for chunk in chunks.all.iter().filter(|c| c.embedded().is_none()) {
+        // Before `IEND` as excalidraw.com does, yet before any other `tEXt`,
+        // as excalidraw.com reads only the first.
+        if !written && (chunk.kind == *b"tEXt" || chunk.kind == *b"IEND") {
             write_chunk(&mut out, *b"tEXt", &text_chunk(deflated));
+            written = true;
         }
         out.extend_from_slice(chunk.whole);
     }
@@ -224,14 +225,15 @@ mod tests {
     }
 
     #[test]
-    fn the_picture_is_kept_and_the_chunk_sits_before_iend() {
+    fn the_picture_is_kept_and_the_chunk_is_the_first_text() {
         let before = picture();
         let png = embed(&before, b"x").unwrap();
         assert_valid(&png);
         assert_eq!(
             kinds(&png),
-            [*b"IHDR", *b"tEXt", *b"IDAT", *b"tEXt", *b"IEND"]
+            [*b"IHDR", *b"tEXt", *b"tEXt", *b"IDAT", *b"IEND"]
         );
+        assert!(Chunks::of(&png).unwrap().all[1].embedded().is_some());
         let kept = |png: &[u8]| {
             Chunks::of(png)
                 .unwrap()
@@ -248,7 +250,7 @@ mod tests {
     fn the_chunk_is_excalidraws_envelope_in_latin_1() {
         let png = embed(&picture(), b"\xe9\"\n").unwrap();
         let chunks = Chunks::of(&png).unwrap();
-        let text = chunks.all[3].embedded().unwrap();
+        let text = chunks.all[1].embedded().unwrap();
         assert_eq!(
             text,
             b"{\"version\":\"1\",\"encoding\":\"bstring\",\"compressed\":true,\"encoded\":\"\xe9\\\"\\n\"}"

@@ -7,7 +7,7 @@ Spec: .scratch/image-files/spec.md
 
 **Blocked by:** 03
 
-**Status:** in-review
+**Status:** done
 
 - [x] Pickers filter on `image/png` (`.png`) and the existing `.excalidraw` type, never on `.excalidraw.png`
 - [x] A Drawing made from `arch.excalidraw.png`, `arch.png` or `arch.excalidraw` is named "arch" (the next free name if taken)

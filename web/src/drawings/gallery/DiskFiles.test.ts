@@ -6,7 +6,13 @@ import { encodePng } from "./PngEncoder";
 import { makeImageFile, readDrawing } from "../imagefile/ImageFile";
 import { Excalifont } from "../text/Excalifont";
 import { drag } from "../testing/Gestures";
-import { DiskFiles, type DrawingPictures, type FileHandle, type HandleKeeper, NotADrawing } from "./DiskFiles";
+import {
+  DiskFiles,
+  type DrawingPictures,
+  type FileHandle,
+  type HandleKeeper,
+  NotADrawing,
+} from "./DiskFiles";
 import { DrawingStore } from "./DrawingStore";
 import { Gallery } from "./Gallery";
 import { Thumbnails } from "./Thumbnails";
@@ -194,14 +200,17 @@ describe("Open", () => {
     );
   });
 
-  it.each(["arch.excalidraw.png", "arch.png"])('reads %s, named "arch"', async (name) => {
-    const file = new FakeFile(name, await imageFile(drawing(50, 80)));
-    await gallery.openFile(file);
-    expect(gallery.failure).toBeUndefined();
-    expect(await names()).toEqual(["arch"]);
-    expect(gallery.open!.editor.elementCount()).toBe(2);
-    expect([...handles.kept.values()]).toEqual([file]);
-  });
+  it.each(["arch.excalidraw.png", "arch.png", "arch.Excalidraw.PNG"])(
+    'reads %s, named "arch"',
+    async (name) => {
+      const file = new FakeFile(name, await imageFile(drawing(50, 80)));
+      await gallery.openFile(file);
+      expect(gallery.failure).toBeUndefined();
+      expect(await names()).toEqual(["arch"]);
+      expect(gallery.open!.editor.elementCount()).toBe(2);
+      expect([...handles.kept.values()]).toEqual([file]);
+    },
+  );
 
   it("takes the next free name for an Image File", async () => {
     await store.add(drawing(30), "arch");
@@ -508,7 +517,12 @@ describe("Image Files as Disk Files", () => {
     await gallery.openFile(file);
     const before = file.writes;
     const other = await encodePng({ width: 2, height: 2, rgba: new Uint8Array(16).fill(7) });
-    file.bytes = (await makeImageFile(core, { paint: async () => other }, first, ExportScope.Scene))!;
+    file.bytes = (await makeImageFile(
+      core,
+      { paint: async () => other },
+      first,
+      ExportScope.Scene,
+    ))!;
     await gallery.open!.cameToFront();
     expect(file.writes).toBe(before);
   });

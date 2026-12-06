@@ -211,8 +211,8 @@ export class DiskFiles {
   }
 
   /** What a Disk File called `file` holds for `drawing`: an Image File if its name ends in `.png`, else the `.excalidraw` JSON as it is. */
-  private content(file: string, drawing: Uint8Array): Promise<Uint8Array> | Uint8Array {
-    if (!file.toLowerCase().endsWith(".png")) return drawing;
+  private async content(file: string, drawing: Uint8Array): Promise<Uint8Array> {
+    if (!hasSuffix(file, ".png")) return drawing;
     return makeWholeImageFile(this.core, { paint: () => this.pictures.paint(drawing) }, drawing);
   }
 
@@ -238,9 +238,11 @@ export class DiskFiles {
   }
 }
 
+const hasSuffix = (file: string, suffix: string) => file.toLowerCase().endsWith(suffix);
 const suffixes = [".excalidraw.png", ".excalidraw", ".png"];
+/** The Drawing's name for `file`: without the suffix of a Drawing file, in any case. */
 const baseName = (file: string) => {
-  const suffix = suffixes.find((s) => file.endsWith(s));
+  const suffix = suffixes.find((s) => hasSuffix(file, s));
   return suffix ? file.slice(0, -suffix.length) : file;
 };
 const lastExchangedPath = (itemId: string) => `${lastExchangedFolder}/${itemId}`;

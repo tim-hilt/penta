@@ -55,4 +55,15 @@ describe("reading a Drawing", () => {
     expect(await readDrawing(core, await pixel())).toBeUndefined();
     expect(await readDrawing(core, text.encode("hello"))).toBeUndefined();
   });
+
+  it("reports a PNG that embeds other JSON as not a Drawing", async () => {
+    const other = (await makeImageFile(
+      core,
+      painter(await pixel()),
+      text.encode('{"a":1}'),
+      ExportScope.Scene,
+    ))!;
+    expect(core.extractDrawing(other)).toBeDefined();
+    expect(await readDrawing(core, other)).toBeUndefined();
+  });
 });

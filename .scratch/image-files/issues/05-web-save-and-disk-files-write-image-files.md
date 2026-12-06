@@ -7,7 +7,7 @@ Spec: .scratch/image-files/spec.md
 
 **Blocked by:** 04
 
-**Status:** in-review
+**Status:** done
 
 - [x] Save As… and Save a Copy… suggest `<Drawing>.excalidraw.png` and write the whole Drawing, Selection or not
 - [x] Safari and Firefox download `<Drawing>.excalidraw.png`

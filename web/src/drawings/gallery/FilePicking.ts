@@ -30,16 +30,15 @@ const excalidrawType = {
   accept: { "application/vnd.excalidraw+json": [".excalidraw"] },
 };
 
-/** What Save As… offers: Image Files first. Single extensions only, so that an existing `.excalidraw.png` is not greyed out. */
-const saveTypes = [
-  { description: "Image File", accept: { "image/png": [".png"] } },
-  excalidrawType,
-];
+/** Chromium takes single extensions only, so `.excalidraw.png` is matched by `.png` (which keeps an existing one from being greyed out). */
+const imageFileType = { description: "Image File", accept: { "image/png": [".png"] } };
 
-/** Chromium takes single extensions only, so `.excalidraw.png` is matched by `.png`. */
+/** What Save As… and Save a Copy… offer: they write Image Files only (ADR-0041). */
+const saveTypes = [imageFileType];
+
 const openType = {
   description: "Excalidraw or Image File",
-  accept: { ...excalidrawType.accept, "image/png": [".png"] },
+  accept: { ...excalidrawType.accept, ...imageFileType.accept },
 };
 
 const cancelled = (error: unknown) => error instanceof DOMException && error.name === "AbortError";
