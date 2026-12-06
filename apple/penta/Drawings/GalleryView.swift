@@ -88,7 +88,7 @@ struct GalleryView: View {
                 gallery.addFile(at: url, tied: mode == .open)
             }
         }
-        .focusedSceneValue(\.pickDrawingFile, { gallery.picking = $0 })
+        .focusedSceneValue(\.pickDrawingFile, Binding(get: { gallery.picking }, set: { gallery.picking = $0 }))
         .addButton("New Drawing", identifier: "new-drawing") { gallery.createDrawing() }
         .overlay {
             if gallery.drawings.isEmpty {

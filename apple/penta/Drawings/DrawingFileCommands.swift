@@ -2,20 +2,20 @@ import SwiftUI
 
 extension FocusedValues {
     /// Shows the file picker of the Drawings Gallery; nil while that is not in front.
-    @Entry var pickDrawingFile: ((Gallery.FilePick) -> Void)?
+    @Entry var pickDrawingFile: Binding<Gallery.FilePick?>?
 }
 
 /// File > Open… (⌘O) and Import…, for the Drawings Gallery. (The Books
 /// Gallery has its own Import… on the same shortcut; one is enabled at a time.)
 struct DrawingFileCommands: Commands {
-    @FocusedValue(\.pickDrawingFile) private var pick
+    @FocusedBinding(\.pickDrawingFile) private var pick
 
     var body: some Commands {
         CommandGroup(after: .newItem) {
-            Button("Open…") { pick?(.open) }
+            Button("Open…") { pick = .open }
                 .keyboardShortcut("o", modifiers: .command)
                 .disabled(pick == nil)
-            Button("Import Drawing…") { pick?(.importCopy) }
+            Button("Import Drawing…") { pick = .importCopy }
                 .disabled(pick == nil)
         }
     }
