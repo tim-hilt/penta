@@ -7,10 +7,10 @@ Spec: .scratch/image-files/spec.md
 
 **Blocked by:** 02, 04
 
-**Status:** ready-for-agent
+**Status:** in-review
 
-- [ ] A pasted Image File adds its Elements around the pointer (or the view's middle), selected, as one undo step
-- [ ] A dropped Image File adds its Elements at the drop point
-- [ ] excalidraw.com's embedded-scene PNG does the same
-- [ ] A PNG without a Drawing is inserted as a picture, as today
-- [ ] Vitest covers the image input deciding between Elements and a picture
+- [x] A pasted Image File adds its Elements around the pointer (or the view's middle), selected, as one undo step
+- [x] A dropped Image File adds its Elements at the drop point
+- [x] excalidraw.com's embedded-scene PNG does the same
+- [x] A PNG without a Drawing is inserted as a picture, as today
+- [x] Vitest covers the image input deciding between Elements and a picture

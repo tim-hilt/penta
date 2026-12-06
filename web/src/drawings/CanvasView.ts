@@ -49,6 +49,8 @@ export interface CanvasHandlers {
   saveAs?(): void;
   /** The Drawing's Disk File: what the main menu shows and does with it. */
   diskFile?: DiskFileControls;
+  /** Tells the Image Files among pasted and dropped images (see `readDrawing`). */
+  drawingIn(bytes: Uint8Array): Promise<Uint8Array | undefined>;
   /** What the main menu's Save a Copy and Export do. */
   export: DrawingExport;
   settings: DrawingSettings;
@@ -254,7 +256,7 @@ function setUpChrome(ctx: CanvasContext): Chrome {
   const undoRedo = new UndoRedoControls(editor, reach);
   const images: ImageSink = {
     images: (sources, at) =>
-      void insertImages(editor, sources, at).then((inserted) => {
+      void insertImages(editor, sources, at, { drawing: handlers.drawingIn }).then((inserted) => {
         if (inserted && !ctx.gone) ctx.reach();
       }),
   };

@@ -28,6 +28,7 @@ import { GalleryView } from "./drawings/gallery/GalleryView";
 import type { OpenDrawing } from "./drawings/gallery/OpenDrawing";
 import { ThumbnailRenderer } from "./drawings/gallery/ThumbnailRenderer";
 import { Thumbnails } from "./drawings/gallery/Thumbnails";
+import { readDrawing } from "./drawings/imagefile/ImageFile";
 import type { FileStorage } from "./storage/FileStorage";
 import { requestPersistenceOnFirstCall } from "./storage/PersistentStorage";
 import type { Excalifont } from "./drawings/text/Excalifont";
@@ -432,6 +433,7 @@ function startDrawings(d: DrawingsParts): () => void {
             stopSaving: () => void gallery.stopSavingOpen(),
             takeLostFile: () => drawing.takeLostFile(),
           },
+          drawingIn: (bytes) => readDrawing(core, bytes),
           settings,
           appearance,
           export: exportOf(core, device, font, drawing),

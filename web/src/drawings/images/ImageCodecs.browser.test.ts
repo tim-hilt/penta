@@ -147,6 +147,9 @@ describe("prepareImage with the browser's codec", () => {
   });
 });
 
+/** No file holds a Drawing. */
+const none = { drawing: async () => undefined };
+
 describe("insertImages with the browser's codec", () => {
   const makeEditor = (): Editor => {
     const editor = core.makeEditor();
@@ -157,7 +160,7 @@ describe("insertImages with the browser's codec", () => {
   it("stores a large image downscaled to the limit", async () => {
     const editor = makeEditor();
 
-    await insertImages(editor, [await png(3000, 1000, () => red)]);
+    await insertImages(editor, [await png(3000, 1000, () => red)], undefined, none);
 
     const id = /"fileId": "([^"]+)"/.exec(new TextDecoder().decode(editor.save()))![1];
     expect(await sizeOf(editor.fileBytes(id)!)).toEqual([1440, 480]);
@@ -167,7 +170,7 @@ describe("insertImages with the browser's codec", () => {
   it("inserts a picture as an Element with its natural size", async () => {
     const editor = makeEditor();
 
-    await insertImages(editor, [await quadrants(40)], { x: 100, y: 80 });
+    await insertImages(editor, [await quadrants(40)], { x: 100, y: 80 }, none);
 
     const saved = new TextDecoder().decode(editor.save());
     expect(saved).toMatch(/"x": 80\b/);
