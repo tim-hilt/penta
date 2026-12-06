@@ -9,23 +9,29 @@ import UniformTypeIdentifiers
 
 /// Images that reach the Canvas from outside (text, which is Excalidraw's
 /// Elements, is `CanvasClipboard`): pasted from the clipboard and
-/// dragged & dropped onto it. Every route ends in `insertImages`, which has
-/// the pictures prepared for the core (`ImageImporter`) and hands them over.
+/// dragged & dropped onto it. Every route ends in `insertImages`.
 extension CanvasMetalView {
-    /// Puts the images in `sources` (the bytes of image files, in any format
+    /// Puts the files in `sources` (the bytes of image files, in any format
     /// ImageIO reads) on the Canvas: around `point` (in the Canvas's
     /// coordinates) where they were dropped or pasted, else in the middle of the view.
-    /// What is not an image is skipped. The pictures are decoded and shrunk
-    /// off the main thread.
+    /// A PNG that holds a Drawing (an Image File, ADR-0041) adds its Elements,
+    /// selected, as one undo step; every other image is inserted as a picture
+    /// (decoded and shrunk off the main thread, `ImageImporter`). What is neither is skipped.
     func insertImages(from sources: [Data], at point: CGPoint? = nil) async {
-        let files = await Task.detached { sources.compactMap(ImageImporter.prepare) }.value
-        guard !files.isEmpty else { return }
-        perform { editor in
-            if let point {
-                editor.insertImagesAt(images: files, x: point.x, y: point.y)
-            } else {
-                editor.insertImages(images: files)
+        let drawings = sources.map(ImageFiles.readDrawing)
+        let pictures = zip(sources, drawings).filter { $0.1 == nil }.map(\.0)
+        let files = await Task.detached { pictures.compactMap(ImageImporter.prepare) }.value
+        if !files.isEmpty {
+            perform { editor in
+                if let point {
+                    editor.insertImagesAt(images: files, x: point.x, y: point.y)
+                } else {
+                    editor.insertImages(images: files)
+                }
             }
+        }
+        for drawing in drawings.compactMap({ $0 }) {
+            pasteClipboardText(String(decoding: drawing, as: UTF8.self), at: point)
         }
     }
 

@@ -7,10 +7,10 @@ Spec: .scratch/image-files/spec.md
 
 **Blocked by:** 02, 08
 
-**Status:** ready-for-agent
+**Status:** in-review
 
-- [ ] A pasted Image File (menu, ⌘V, Context menu) adds its Elements at the point, selected, as one undo step
-- [ ] A dropped Image File from Finder or Files adds its Elements at the drop point
-- [ ] excalidraw.com's embedded-scene PNG does the same
-- [ ] A PNG without a Drawing is inserted as a picture, as today
-- [ ] Swift tests cover both (prior art: `DroppedFilesTests`)
+- [x] A pasted Image File (menu, ⌘V, Context menu) adds its Elements at the point, selected, as one undo step
+- [x] A dropped Image File from Finder or Files adds its Elements at the drop point
+- [x] excalidraw.com's embedded-scene PNG does the same
+- [x] A PNG without a Drawing is inserted as a picture, as today
+- [x] Swift tests cover both (prior art: `DroppedFilesTests`)

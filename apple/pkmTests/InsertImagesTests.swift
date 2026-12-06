@@ -77,4 +77,44 @@ import Testing
         #expect(setup.editor.elementCount() == 0)
         #expect(!setup.controller.canUndo)
     }
+
+    // MARK: Image Files (ADR-0041)
+
+    /// An Image File of a Drawing with two rectangles.
+    private func imageFile() -> Data {
+        let drawing = Data(
+            #"{"type":"excalidraw","version":2,"elements":[{"id":"a","type":"rectangle","x":0,"y":0,"width":10,"height":10},{"id":"b","type":"rectangle","x":50,"y":0,"width":10,"height":10}]}"#
+                .utf8)
+        return ImageFiles.makeWhole(picture: nil, drawing: drawing)
+    }
+
+    @Test func aPastedImageFileAddsItsElementsSelectedAsOneUndoStep() async throws {
+        let setup = try makeSetup()
+
+        await setup.canvas.insertImages(from: [imageFile()])
+
+        #expect(setup.editor.elementCount() == 2)
+        #expect(setup.editor.selection().count == 2)
+        #expect(setup.editor.geometry().imageCount() == 0)
+        setup.controller.undo()
+        #expect(setup.editor.elementCount() == 0)
+    }
+
+    @Test func aDroppedImageFileAddsItsElementsAtTheDropPoint() async throws {
+        let setup = try makeSetup()
+
+        await setup.canvas.insertImages(from: [imageFile()], at: CGPoint(x: 400, y: 300))
+
+        let saved = String(decoding: setup.editor.save(), as: UTF8.self)
+        #expect(!saved.contains(#""x": 0,"#), "\(saved)")
+        #expect(setup.editor.elementCount() == 2)
+    }
+
+    @Test func aPNGWithoutADrawingIsStillInsertedAsAPicture() async throws {
+        let setup = try makeSetup()
+
+        await setup.canvas.insertImages(from: [TestImages.quadrants(size: 40)])
+
+        #expect(setup.editor.geometry().imageCount() == 1)
+    }
 }
