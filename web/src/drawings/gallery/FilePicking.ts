@@ -22,7 +22,7 @@ type OpenFilePicker = (options: {
 type SaveFilePicker = (options: {
   suggestedName: string;
   startIn: string;
-  types: typeof excalidrawTypes;
+  types: { description: string; accept: Record<string, string[]> }[];
 }) => Promise<FileHandle>;
 
 const excalidrawType = {
@@ -30,7 +30,11 @@ const excalidrawType = {
   accept: { "application/vnd.excalidraw+json": [".excalidraw"] },
 };
 
-const excalidrawTypes = [excalidrawType];
+/** What Save As… offers: Image Files first. Single extensions only, so that an existing `.excalidraw.png` is not greyed out. */
+const saveTypes = [
+  { description: "Image File", accept: { "image/png": [".png"] } },
+  excalidrawType,
+];
 
 /** Chromium takes single extensions only, so `.excalidraw.png` is matched by `.png`. */
 const openType = {
@@ -56,7 +60,7 @@ export const browserFilePicking: FilePicking = {
       return await pick!.call(globalThis, {
         suggestedName: fileName,
         startIn: "downloads",
-        types: excalidrawTypes,
+        types: saveTypes,
       });
     } catch (error) {
       if (cancelled(error)) return undefined;
@@ -156,7 +160,7 @@ export async function openPicked(gallery: Gallery, files: FilePicking): Promise<
 export async function saveAsPicked(gallery: Gallery, files: FilePicking): Promise<void> {
   const name = gallery.open?.name;
   if (name === undefined) return;
-  const handle = await files.saveAs(`${name}.excalidraw`).catch(() => undefined);
+  const handle = await files.saveAs(`${name}.excalidraw.png`).catch(() => undefined);
   if (handle) await gallery.saveOpenAs(handle);
 }
 

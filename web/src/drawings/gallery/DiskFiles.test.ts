@@ -3,10 +3,10 @@ import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { type Core, type Editor, ExportScope, Tool, loadCore } from "../../core/Core";
 import { MemoryStorage } from "../../storage/MemoryStorage";
 import { encodePng } from "./PngEncoder";
-import { makeImageFile } from "../imagefile/ImageFile";
+import { makeImageFile, readDrawing } from "../imagefile/ImageFile";
 import { Excalifont } from "../text/Excalifont";
 import { drag } from "../testing/Gestures";
-import { DiskFiles, type FileHandle, type HandleKeeper, NotADrawing } from "./DiskFiles";
+import { DiskFiles, type DrawingPictures, type FileHandle, type HandleKeeper, NotADrawing } from "./DiskFiles";
 import { DrawingStore } from "./DrawingStore";
 import { Gallery } from "./Gallery";
 import { Thumbnails } from "./Thumbnails";
@@ -112,6 +112,9 @@ const elementCount = (bytes: Uint8Array) => {
   return count;
 };
 
+/** The fake picture of a Drawing: a white pixel, or nothing for an empty Drawing. */
+let pictures: DrawingPictures;
+let painted: number;
 let storage: MemoryStorage;
 let store: DrawingStore;
 let handles: MemoryHandles;
@@ -120,7 +123,14 @@ beforeEach(async () => {
   storage = new MemoryStorage();
   store = new DrawingStore(storage, core);
   handles = new MemoryHandles();
-  const diskFiles = new DiskFiles(store, core, storage, handles);
+  painted = 0;
+  pictures = {
+    paint: async (bytes) => {
+      painted++;
+      return elementCount(bytes) === 0 ? undefined : pixel();
+    },
+  };
+  const diskFiles = new DiskFiles(store, core, storage, handles, pictures);
   gallery = await Gallery.start(
     store,
     core,
@@ -178,7 +188,7 @@ describe("Open", () => {
   });
 
   it("is refused by the DiskFiles for a file that is no Drawing", async () => {
-    const diskFiles = new DiskFiles(store, core, storage, handles);
+    const diskFiles = new DiskFiles(store, core, storage, handles, pictures);
     await expect(diskFiles.open(new FakeFile("x", new Uint8Array([1])))).rejects.toThrow(
       NotADrawing,
     );
@@ -450,6 +460,92 @@ describe("Save As", () => {
     expect([...handles.kept.values()]).toEqual([file]);
   });
 });
+
+describe("Image Files as Disk Files", () => {
+  const elements = async (file: FileHandle) =>
+    elementCount((await readDrawing(core, await bytesOf(file)))!);
+  const bytesOf = async (file: FileHandle) =>
+    new Uint8Array(await (await file.getFile()).arrayBuffer());
+  const edit = async (more = 80) => {
+    draw(gallery.open!.editor, more);
+    gallery.open!.editorDidChange();
+    await gallery.open!.saveNow();
+  };
+
+  it("Save As writes the whole Drawing as an Image File", async () => {
+    await gallery.createDrawing("sketch");
+    draw(gallery.open!.editor, 50, 80);
+    const file = new FakeFile("arch.excalidraw.png");
+    await gallery.saveOpenAs(file);
+    expect(gallery.failure).toBeUndefined();
+    expect(await names()).toEqual(["arch"]);
+    expect(await elements(file)).toBe(2);
+    expect(core.extractDrawing(file.bytes!)).toBeDefined();
+  });
+
+  it("gets a new picture when the Scene changes", async () => {
+    const file = new FakeFile("arch.excalidraw.png", await imageFile(drawing(50)));
+    await gallery.openFile(file);
+    const before = file.writes;
+    await edit();
+    expect(file.writes).toBe(before + 1);
+    expect(await elements(file)).toBe(2);
+  });
+
+  it("is not written without a Scene change", async () => {
+    const file = new FakeFile("arch.excalidraw.png", await imageFile(drawing(50)));
+    await gallery.openFile(file);
+    const before = file.writes;
+    await gallery.open!.saveNow();
+    await gallery.open!.cameToFront();
+    await gallery.close();
+    expect(file.writes).toBe(before);
+  });
+
+  it("is not rewritten when only its picture differs", async () => {
+    const first = identified(drawing(50));
+    const file = new FakeFile("arch.excalidraw.png", await imageFile(first));
+    await gallery.openFile(file);
+    const before = file.writes;
+    const other = await encodePng({ width: 2, height: 2, rgba: new Uint8Array(16).fill(7) });
+    file.bytes = (await makeImageFile(core, { paint: async () => other }, first, ExportScope.Scene))!;
+    await gallery.open!.cameToFront();
+    expect(file.writes).toBe(before);
+  });
+
+  it("writes a merge of outside edits back with a new picture", async () => {
+    await gallery.openFile(new FakeFile("arch.excalidraw.png", await imageFile(drawing(50))));
+    const file = [...handles.kept.values()][0] as FakeFile;
+    const before = painted;
+    const writes = file.writes;
+    draw(gallery.open!.editor, 80);
+    file.bytes = await imageFile(await withExtraRectangle((await readDrawing(core, file.bytes!))!));
+    await gallery.open!.saveNow();
+    expect(painted).toBeGreaterThan(before);
+    expect(file.writes).toBe(writes + 1);
+    expect(await elements(file)).toBe(3);
+  });
+
+  it("keeps a .excalidraw Disk File JSON", async () => {
+    const file = new FakeFile("arch.excalidraw", drawing(50));
+    await gallery.openFile(file);
+    await edit();
+    expect(text(file.bytes).startsWith("{")).toBe(true);
+    expect(file.name).toBe("arch.excalidraw");
+    expect(elementCount(file.bytes!)).toBe(2);
+  });
+
+  it("writes a small blank white picture for an empty Drawing", async () => {
+    await gallery.createDrawing("sketch");
+    const file = new FakeFile("empty.excalidraw.png");
+    await gallery.saveOpenAs(file);
+    expect(await elements(file)).toBe(0);
+    expect(file.bytes!.length).toBeLessThan(1000);
+    expect(isPng(file.bytes!)).toBe(true);
+  });
+});
+
+const isPng = (bytes: Uint8Array) => [0x89, 0x50, 0x4e, 0x47].every((b, i) => bytes[i] === b);
 
 describe("showing the tie", () => {
   it("names the Disk File of the Drawings that have one, for the Gallery's badges", async () => {

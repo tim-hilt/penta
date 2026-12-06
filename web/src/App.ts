@@ -12,7 +12,7 @@ import {
   downloadInBrowser,
   saveCopyInBrowser,
 } from "./drawings/export/DrawingExport";
-import { exportPng } from "./drawings/export/PngExport";
+import { exportDrawingPng, exportPng } from "./drawings/export/PngExport";
 import type { Core } from "./core/Core";
 import { DrawingStore } from "./drawings/gallery/DrawingStore";
 import { DiskFiles } from "./drawings/gallery/DiskFiles";
@@ -70,7 +70,9 @@ export async function startApp(
 ): Promise<void> {
   const store = new DrawingStore(storage, core, requestPersistenceOnFirstCall(navigator.storage));
   const thumbnails = new Thumbnails(store, new ThumbnailRenderer(device, core, font));
-  const diskFiles = new DiskFiles(store, core, storage, new IndexedDbHandles());
+  const diskFiles = new DiskFiles(store, core, storage, new IndexedDbHandles(), {
+    paint: (drawing) => exportDrawingPng(device, font, core, drawing),
+  });
   const gallery = await Gallery.start(store, core, thumbnails, { diskFiles });
   const cloud = await startCloudBacking(core, storage, store, gallery);
   const look = await startLook(storage, cloud);

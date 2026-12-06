@@ -16,9 +16,10 @@ beforeAll(async () => {
   core = await loadCore(readFileSync(new URL("pkm_web_bg.wasm", generated)));
 });
 
-async function open() {
+async function open({ empty = false } = {}) {
   const store = new DrawingStore(new MemoryStorage(), core);
-  const drawing = await OpenDrawing.open(await store.add(sample, "Sample plan"), store, core);
+  const start = empty ? core.makeEditor().save() : sample;
+  const drawing = await OpenDrawing.open(await store.add(start, "Sample plan"), store, core);
   const saved: DownloadedFile[] = [];
   const copied: Uint8Array[] = [];
   // The fake painter draws a white pixel.
@@ -35,41 +36,53 @@ async function open() {
 }
 
 describe("Save a Copy", () => {
-  it("is the stored .excalidraw file byte for byte, named after the Drawing", async () => {
-    const { exporter, saved, store } = await open();
+  it("is an Image File of the whole Drawing, named after it", async () => {
+    const { exporter, saved, drawing } = await open();
     await exporter.saveCopy();
     expect(saved).toHaveLength(1);
-    expect(saved[0].name).toBe("Sample plan.excalidraw");
-    expect(saved[0].bytes).toEqual(await store.open("Sample plan"));
+    expect(saved[0].name).toBe("Sample plan.excalidraw.png");
+    expect(saved[0].mimeType).toBe("image/png");
+    const embedded = (await readDrawing(core, saved[0].bytes))!;
+    expect(elementCount(embedded)).toBe(drawing.editor.elementCount());
   });
 
-  it("holds changes not yet autosaved", async () => {
-    const { exporter, saved, drawing } = await open();
+  it("holds the whole Drawing with a Selection, and changes not yet autosaved", async () => {
+    const { exporter, saved, drawing, paint } = await open();
+    const before = drawing.editor.elementCount();
     drawing.editor.setTool(Tool.Rectangle);
     drag(drawing.editor, [
       [10, 10],
       [90, 60],
     ]);
     drawing.editorDidChange();
+    expect(drawing.editor.selection().length).toBeGreaterThan(0);
 
     await exporter.saveCopy();
 
-    const editor = core.makeEditor();
-    editor.load(saved[0].bytes);
-    expect(editor.elementCount()).toBe(drawing.editor.elementCount());
-    editor.free();
+    expect(paint).toHaveBeenCalledWith(ExportScope.Scene);
+    expect(elementCount((await readDrawing(core, saved[0].bytes))!)).toBeGreaterThan(before);
+    expect(elementCount((await readDrawing(core, saved[0].bytes))!)).toBe(
+      drawing.editor.elementCount(),
+    );
+  });
+
+  it("writes a blank picture for an empty Drawing", async () => {
+    const { exporter, saved, paint } = await open({ empty: true });
+    paint.mockResolvedValue(undefined);
+    await exporter.saveCopy();
+    expect(elementCount((await readDrawing(core, saved[0].bytes))!)).toBe(0);
   });
 });
 
-describe("Export", () => {
-  const elementCount = (bytes: Uint8Array) => {
-    const editor = core.makeEditor();
-    editor.load(bytes);
-    const count = editor.elementCount();
-    editor.free();
-    return count;
-  };
+const elementCount = (bytes: Uint8Array) => {
+  const editor = core.makeEditor();
+  editor.load(bytes);
+  const count = editor.elementCount();
+  editor.free();
+  return count;
+};
 
+describe("Export", () => {
   it("is an Image File of the Scene with nothing selected, which holds the whole Drawing", async () => {
     const { exporter, drawing, paint } = await open();
     expect(drawing.editor.selection()).toEqual([]);
@@ -118,7 +131,7 @@ describe("Export", () => {
 
 describe("Save a Copy in the browser", () => {
   const file = {
-    name: "arch.excalidraw",
+    name: "arch.excalidraw.png",
     bytes: new Uint8Array([1, 2]),
     mimeType: "application/json",
   };
@@ -133,7 +146,7 @@ describe("Save a Copy in the browser", () => {
     vi.stubGlobal("showSaveFilePicker", picker);
     await saveCopyInBrowser(file);
     expect(picker).toHaveBeenCalledWith(
-      expect.objectContaining({ suggestedName: "arch.excalidraw", startIn: "downloads" }),
+      expect.objectContaining({ suggestedName: "arch.excalidraw.png", startIn: "downloads" }),
     );
     expect(new Uint8Array(await written[0].arrayBuffer())).toEqual(file.bytes);
     expect(close).toHaveBeenCalled();
@@ -151,7 +164,7 @@ describe("Save a Copy in the browser", () => {
     vi.stubGlobal("document", { createElement: () => link });
     vi.stubGlobal("URL", { createObjectURL: () => "blob:x", revokeObjectURL() {} });
     await saveCopyInBrowser(file);
-    expect(link.download).toBe("arch.excalidraw");
+    expect(link.download).toBe("arch.excalidraw.png");
     expect(link.click).toHaveBeenCalled();
   });
 });

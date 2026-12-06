@@ -1,4 +1,5 @@
-import type { Core, ExportScope } from "../../core/Core";
+import { type Core, ExportScope } from "../../core/Core";
+import { encodePng } from "../gallery/PngEncoder";
 
 /** Draws the picture of a scope as PNG; `undefined` if there is nothing to draw. A port, so that tests need no GPU. */
 export interface Painter {
@@ -28,6 +29,27 @@ export async function makeImageFile(
   const png = await painter.paint(scope);
   if (!png) return undefined;
   return core.embedDrawing(png, await pipe(drawing, new CompressionStream("deflate")));
+}
+
+const blankSide = 32;
+
+/**
+ * The Image File of the whole `drawing`; an empty Drawing gets a small blank
+ * white picture, so that the file stays a valid PNG.
+ */
+export async function makeWholeImageFile(
+  core: ImageFileCore,
+  painter: Painter,
+  drawing: Uint8Array,
+): Promise<Uint8Array> {
+  const blank = () =>
+    encodePng({
+      width: blankSide,
+      height: blankSide,
+      rgba: new Uint8Array(blankSide * blankSide * 4).fill(255),
+    });
+  const picture = (await painter.paint(ExportScope.Scene)) ?? (await blank());
+  return (await makeImageFile(core, { paint: async () => picture }, drawing, ExportScope.Scene))!;
 }
 
 /**

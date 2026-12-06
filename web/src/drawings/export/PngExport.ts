@@ -1,4 +1,4 @@
-import type { Editor, ExportScope } from "../../core/Core";
+import { type Core, type Editor, ExportScope } from "../../core/Core";
 import { CanvasRenderer } from "../rendering/CanvasRenderer";
 import { offscreenFormat, renderOffscreen } from "../rendering/OffscreenFrame";
 import type { RenderedImage } from "../rendering/RenderedImage";
@@ -60,4 +60,22 @@ export async function exportPng(
 ): Promise<Uint8Array | undefined> {
   const image = await renderExport(device, font, editor, scope);
   return image && encodePng(image);
+}
+
+/** The picture of the whole Drawing in `drawing`'s bytes, as for Export, without an open Editor; `undefined` if it is empty or invalid. */
+export async function exportDrawingPng(
+  device: GPUDevice,
+  font: Excalifont,
+  core: Core,
+  drawing: Uint8Array,
+): Promise<Uint8Array | undefined> {
+  const editor = core.makeEditor();
+  try {
+    editor.load(drawing);
+    return await exportPng(device, font, editor, ExportScope.Scene);
+  } catch {
+    return undefined;
+  } finally {
+    editor.free();
+  }
 }

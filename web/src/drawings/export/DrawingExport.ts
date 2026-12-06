@@ -2,7 +2,7 @@ import { type Core, ExportScope } from "../../core/Core";
 import { write } from "../gallery/DiskFiles";
 import { browserFilePicking } from "../gallery/FilePicking";
 import type { OpenDrawing } from "../gallery/OpenDrawing";
-import { type Painter, makeImageFile } from "../imagefile/ImageFile";
+import { type Painter, makeImageFile, makeWholeImageFile } from "../imagefile/ImageFile";
 
 /** A file for the user to keep. */
 export interface DownloadedFile {
@@ -21,8 +21,8 @@ export interface DrawingExportPorts extends Painter {
 }
 
 /**
- * What the main menu does with the open Drawing: Save a Copy, the `.excalidraw`
- * file exactly as stored, and Export, an Image File of the Selection (or of the
+ * What the main menu does with the open Drawing: Save a Copy, an Image File of
+ * the whole Drawing, and Export, an Image File of the Selection (or of the
  * Scene with nothing selected) to download or copy; files named after the Drawing.
  * A port of the Swift `DrawingFile`.
  */
@@ -33,12 +33,12 @@ export class DrawingExport {
     private readonly ports: DrawingExportPorts,
   ) {}
 
-  /** Copies the Drawing out, with every change so far in it. */
+  /** Copies the whole Drawing out as an Image File, Selection or not, with every change so far in it. */
   async saveCopy(): Promise<void> {
     await this.ports.saveCopy({
-      name: `${this.drawing.name}.excalidraw`,
-      bytes: await this.drawing.file(),
-      mimeType: "application/vnd.excalidraw+json",
+      name: `${this.drawing.name}.excalidraw.png`,
+      bytes: await makeWholeImageFile(this.core, this.ports, await this.drawing.file()),
+      mimeType: "image/png",
     });
   }
 

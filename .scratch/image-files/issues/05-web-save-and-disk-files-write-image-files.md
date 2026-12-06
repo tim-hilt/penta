@@ -7,13 +7,13 @@ Spec: .scratch/image-files/spec.md
 
 **Blocked by:** 04
 
-**Status:** ready-for-agent
+**Status:** in-review
 
-- [ ] Save As… and Save a Copy… suggest `<Drawing>.excalidraw.png` and write the whole Drawing, Selection or not
-- [ ] Safari and Firefox download `<Drawing>.excalidraw.png`
-- [ ] An autosave with a Scene change writes a new Image File to a `.png` Disk File; one without writes nothing
-- [ ] A merge of outside edits writes the result back as an Image File with a new picture
-- [ ] A Disk File whose picture differs but whose Drawing is the same is not rewritten (pixels never take part in comparing)
-- [ ] A `.excalidraw` Disk File keeps being written as JSON, never renamed
-- [ ] An empty Drawing writes a small blank white picture
-- [ ] Vitest over the existing `DiskFiles`, `DrawingExport` and `Gallery` fakes covers each case
+- [x] Save As… and Save a Copy… suggest `<Drawing>.excalidraw.png` and write the whole Drawing, Selection or not
+- [x] Safari and Firefox download `<Drawing>.excalidraw.png`
+- [x] An autosave with a Scene change writes a new Image File to a `.png` Disk File; one without writes nothing
+- [x] A merge of outside edits writes the result back as an Image File with a new picture
+- [x] A Disk File whose picture differs but whose Drawing is the same is not rewritten (pixels never take part in comparing)
+- [x] A `.excalidraw` Disk File keeps being written as JSON, never renamed
+- [x] An empty Drawing writes a small blank white picture
+- [x] Vitest over the existing `DiskFiles`, `DrawingExport` and `Gallery` fakes covers each case

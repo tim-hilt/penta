@@ -1,6 +1,6 @@
 import type { Core } from "../../core/Core";
 import type { FileStorage } from "../../storage/FileStorage";
-import { readDrawing } from "../imagefile/ImageFile";
+import { makeWholeImageFile, readDrawing } from "../imagefile/ImageFile";
 import { type DrawingStore, sameBytes } from "./DrawingStore";
 
 /** The part of a `FileSystemFileHandle` that Disk Files use; fake it in tests. */
@@ -42,6 +42,11 @@ export class NotADrawing extends Error {
   }
 }
 
+/** Draws the picture of a Drawing's bytes as PNG (light, 2x, on white paper); `undefined` if there is nothing to draw. A port, so that tests need no GPU. */
+export interface DrawingPictures {
+  paint(drawing: Uint8Array): Promise<Uint8Array | undefined>;
+}
+
 const lastExchangedFolder = "DiskFiles";
 
 /**
@@ -61,6 +66,7 @@ export class DiskFiles {
     private readonly core: Core,
     private readonly storage: FileStorage,
     private readonly handles: HandleKeeper,
+    private readonly pictures: DrawingPictures,
   ) {}
 
   /**
@@ -97,7 +103,7 @@ export class DiskFiles {
     const app = await this.store.open(name);
     const itemId = this.core.drawingItemId(app);
     if (!itemId) throw new Error(`“${name}” has no Item ID`);
-    await write(file, app);
+    await write(file, await this.content(file.name, app));
     for (const [otherId, other] of await this.handles.all()) {
       if (otherId !== itemId && (await other.isSameEntry(file))) await this.endTie(otherId);
     }
@@ -176,8 +182,6 @@ export class DiskFiles {
       const raw = await readIfThere(handle);
       // A file that holds no Drawing goes to the core as it is, which leaves it alone.
       const disk = raw && ((await readDrawing(this.core, raw)) ?? raw);
-      // Writing Image Files is not done yet: leaving them as they are keeps both sides consistent.
-      const imageFile = raw !== undefined && isPng(raw);
       const last = await this.storage.read(lastExchangedPath(itemId));
       let kept: Uint8Array | undefined;
       let toWrite: Uint8Array | undefined;
@@ -196,8 +200,7 @@ export class DiskFiles {
         return { kind: "tieEnded", file: handle.name };
       }
       if (!kept) return { kind: "none" };
-      if (toWrite && imageFile) return { kind: "exchanged" };
-      if (toWrite) await write(handle, toWrite);
+      if (toWrite) await write(handle, await this.content(handle.name, toWrite));
       if (!last || !sameBytes(last, kept))
         await this.storage.write(lastExchangedPath(itemId), kept);
       return { kind: "exchanged" };
@@ -205,6 +208,12 @@ export class DiskFiles {
       // Tried again at the next exchange.
       return { kind: "none" };
     }
+  }
+
+  /** What a Disk File called `file` holds for `drawing`: an Image File if its name ends in `.png`, else the `.excalidraw` JSON as it is. */
+  private content(file: string, drawing: Uint8Array): Promise<Uint8Array> | Uint8Array {
+    if (!file.toLowerCase().endsWith(".png")) return drawing;
+    return makeWholeImageFile(this.core, { paint: () => this.pictures.paint(drawing) }, drawing);
   }
 
   private async tieOf(name: string): Promise<{ itemId: string; handle: FileHandle } | undefined> {
@@ -234,8 +243,6 @@ const baseName = (file: string) => {
   const suffix = suffixes.find((s) => file.endsWith(s));
   return suffix ? file.slice(0, -suffix.length) : file;
 };
-const pngSignature = [0x89, 0x50, 0x4e, 0x47];
-const isPng = (bytes: Uint8Array) => pngSignature.every((byte, i) => bytes[i] === byte);
 const lastExchangedPath = (itemId: string) => `${lastExchangedFolder}/${itemId}`;
 
 async function read(handle: FileHandle): Promise<Uint8Array> {
