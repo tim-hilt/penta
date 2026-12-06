@@ -50,7 +50,7 @@ struct ExportSheet: View {
             .frame(width: 560)
         #endif
         .fileExporter(
-            isPresented: $isSaving, item: exported, contentTypes: [.png], defaultFilename: exported.name
+            isPresented: $isSaving, item: exported, contentTypes: [.png], defaultFilename: exported.fileName
         ) { _ in }
     }
 

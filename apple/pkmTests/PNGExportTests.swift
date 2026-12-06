@@ -89,8 +89,9 @@ import Testing
         let exported = try #require(ExportedImage(editor, name: "Plan"))
 
         #expect(exported.image == PNGExport.render(editor, scope: .selection))
-        #expect(RenderedImage(pngData: exported.png) == exported.image)
-        #expect(exported.name == "Plan")
+        #expect(RenderedImage(pngData: exported.file) == exported.image)
+        #expect(exported.fileName == "Plan.excalidraw.png")
+        #expect(ImageFiles.readDrawing(exported.file) == editor.drawingOf(scope: .selection), "only the Selection")
     }
 
     @Test func exportShowsTheSceneWithNothingSelected() throws {
@@ -99,6 +100,7 @@ import Testing
         let exported = try #require(ExportedImage(editor, name: "Plan"))
 
         #expect(exported.image == PNGExport.render(editor, scope: .scene))
+        #expect(ImageFiles.readDrawing(exported.file) == editor.drawingOf(scope: .scene), "the whole Scene")
     }
 
     @Test func exportHasNothingOnAnEmptyScene() {

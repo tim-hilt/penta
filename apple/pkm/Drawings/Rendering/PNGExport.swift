@@ -38,34 +38,41 @@ enum PNGExport {
 }
 
 /// What Export shows and hands on, as excalidraw.com's Export image dialog:
-/// the PNG of the Selection, or of the Scene with nothing selected, made once
-/// when Export opens.
+/// the Image File (ADR-0041) of the Selection, or of the Scene with nothing
+/// selected, made once when Export opens. Its picture is the preview.
 struct ExportedImage: Identifiable, Transferable {
     let id = UUID()
     let name: String
     let image: RenderedImage
-    let png: Data
+    /// The Image File: the picture as PNG with the Drawing embedded.
+    let file: Data
+
+    /// `<Drawing>.excalidraw.png`
+    var fileName: String { name + ImageFiles.suffix }
 
     /// Nil if there is nothing to export.
     @MainActor init?(_ editor: Editor, name: String) {
         let scope: ExportScope = editor.selection().isEmpty ? .scene : .selection
-        guard let image = PNGExport.render(editor, scope: scope) else { return nil }
+        guard let drawing = editor.drawingOf(scope: scope),
+            let file = ImageFiles.make(EditorPainter(editor: editor), drawing: drawing, scope: scope),
+            let image = RenderedImage(pngData: file)
+        else { return nil }
         self.name = name
         self.image = image
-        png = image.pngData()
+        self.file = file
     }
 
     static var transferRepresentation: some TransferRepresentation {
-        DataRepresentation(exportedContentType: .png) { $0.png }
-            .suggestedFileName { "\($0.name).png" }
+        DataRepresentation(exportedContentType: .png) { $0.file }
+            .suggestedFileName { $0.fileName }
     }
 
     @MainActor func copyToPasteboard() {
         #if os(macOS)
             NSPasteboard.general.clearContents()
-            NSPasteboard.general.setData(png, forType: .png)
+            NSPasteboard.general.setData(file, forType: .png)
         #else
-            UIPasteboard.general.setData(png, forPasteboardType: UTType.png.identifier)
+            UIPasteboard.general.setData(file, forPasteboardType: UTType.png.identifier)
         #endif
     }
 }

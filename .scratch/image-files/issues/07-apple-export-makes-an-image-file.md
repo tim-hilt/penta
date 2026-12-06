@@ -7,10 +7,10 @@ Spec: .scratch/image-files/spec.md
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** in-review
 
-- [ ] Save PNG… in the Export sheet suggests `<Drawing>.excalidraw.png` and writes the Image File
-- [ ] The embedded Drawing is the Selection's when there is one, else the whole Scene
-- [ ] Copy to Clipboard puts the same bytes on the pasteboard as PNG
-- [ ] The module reads `.excalidraw` JSON, an Image File and any PNG with a Drawing; other bytes report "not a Drawing"
-- [ ] Swift tests cover the module and `ExportedImage` (prior art: `PNGExportTests`)
+- [x] Save PNG… in the Export sheet suggests `<Drawing>.excalidraw.png` and writes the Image File
+- [x] The embedded Drawing is the Selection's when there is one, else the whole Scene
+- [x] Copy to Clipboard puts the same bytes on the pasteboard as PNG
+- [x] The module reads `.excalidraw` JSON, an Image File and any PNG with a Drawing; other bytes report "not a Drawing"
+- [x] Swift tests cover the module and `ExportedImage` (prior art: `PNGExportTests`)

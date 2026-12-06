@@ -38,6 +38,12 @@ pub fn drawing_with_item_id(bytes: Vec<u8>, item_id: String) -> Result<Vec<u8>, 
     pkm_drawing::item_id::with(&bytes, &id).map_err(|e| invalid(e.to_string()))
 }
 
+/// Whether `bytes` are a Drawing file; see [`pkm_drawing::is_drawing`].
+#[uniffi::export]
+pub fn is_drawing(bytes: Vec<u8>) -> bool {
+    pkm_drawing::is_drawing(&bytes)
+}
+
 /// The Drawing found in an Image File; see [`pkm_drawing::Embedded`].
 #[derive(Debug, uniffi::Enum)]
 pub enum EmbeddedDrawing {
