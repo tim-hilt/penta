@@ -32,6 +32,12 @@ const excalidrawType = {
 
 const excalidrawTypes = [excalidrawType];
 
+/** Chromium takes single extensions only, so `.excalidraw.png` is matched by `.png`. */
+const openType = {
+  description: "Excalidraw or Image File",
+  accept: { ...excalidrawType.accept, "image/png": [".png"] },
+};
+
 const cancelled = (error: unknown) => error instanceof DOMException && error.name === "AbortError";
 
 /** The browser's pickers: Chromium's file pickers for Open… and Save As…, a file input for Import… everywhere. */
@@ -61,7 +67,7 @@ export const browserFilePicking: FilePicking = {
   async open() {
     const pick = (globalThis as { showOpenFilePicker?: OpenFilePicker }).showOpenFilePicker;
     try {
-      return (await pick!.call(globalThis, { mode: "readwrite", types: [excalidrawType] }))[0];
+      return (await pick!.call(globalThis, { mode: "readwrite", types: [openType] }))[0];
     } catch (error) {
       if (cancelled(error)) return undefined;
       throw error;
@@ -71,13 +77,22 @@ export const browserFilePicking: FilePicking = {
   async import() {
     const input = document.createElement("input");
     input.type = "file";
-    input.accept = ".excalidraw,application/vnd.excalidraw+json,application/json";
+    input.accept = ".excalidraw,.png,image/png,application/vnd.excalidraw+json,application/json";
     const file = await new Promise<File | undefined>((resolve) => {
-      input.addEventListener("change", () => resolve(input.files?.[0]), { once: true });
-      input.addEventListener("cancel", () => resolve(undefined), { once: true });
+      input.addEventListener("change", () => resolve(input.files?.[0]), {
+        once: true,
+      });
+      input.addEventListener("cancel", () => resolve(undefined), {
+        once: true,
+      });
       input.click();
     });
-    return file && { name: file.name, bytes: new Uint8Array(await file.arrayBuffer()) };
+    return (
+      file && {
+        name: file.name,
+        bytes: new Uint8Array(await file.arrayBuffer()),
+      }
+    );
   },
 };
 

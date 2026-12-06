@@ -1,12 +1,16 @@
 import type { Core } from "../../core/Core";
 import type { FileStorage } from "../../storage/FileStorage";
+import { readDrawing } from "../imagefile/ImageFile";
 import { type DrawingStore, sameBytes } from "./DrawingStore";
 
 /** The part of a `FileSystemFileHandle` that Disk Files use; fake it in tests. */
 export interface FileHandle {
   readonly name: string;
   getFile(): Promise<{ arrayBuffer(): Promise<ArrayBuffer> }>;
-  createWritable(): Promise<{ write(data: Blob): Promise<void>; close(): Promise<void> }>;
+  createWritable(): Promise<{
+    write(data: Blob): Promise<void>;
+    close(): Promise<void>;
+  }>;
   queryPermission(descriptor: { mode: "readwrite" }): Promise<string>;
   requestPermission(descriptor: { mode: "readwrite" }): Promise<string>;
   isSameEntry(other: FileHandle): Promise<boolean>;
@@ -31,19 +35,18 @@ export type Exchange =
   | { kind: "none" | "exchanged" | "needsPermission" }
   | { kind: "tieEnded"; file: string };
 
-/** A file picked to be Opened or Imported: it is no Drawing. */
+/** A file picked to be Opened or Imported: it holds no Drawing. */
 export class NotADrawing extends Error {
   constructor(readonly file: string) {
-    super(`“${file}” is not a Drawing`);
+    super(`“${file}” has no Drawing in it`);
   }
 }
 
 const lastExchangedFolder = "DiskFiles";
-const fileExtension = ".excalidraw";
 
 /**
- * The Disk Files of this Device (ADR-0040): `.excalidraw` files outside the
- * app that Drawings are kept in step with. A tie is Device state, never
+ * The Disk Files of this Device (ADR-0040): `.excalidraw` files and Image Files
+ * outside the app that Drawings are kept in step with. A tie is Device state, never
  * Synced: the file handle (in a `HandleKeeper`) and the bytes at the last
  * exchange (a file in `FileStorage`, outside the Drawings folder), both by
  * the Drawing's Item ID. The core decides every exchange; this does the I/O.
@@ -68,7 +71,7 @@ export class DiskFiles {
    * Throws `NotADrawing`.
    */
   async open(file: FileHandle): Promise<string> {
-    const { itemId, bytes } = this.asDrawing(await read(file), file.name);
+    const { itemId, bytes } = await this.asDrawing(await read(file), file.name);
     const known = (await this.store.list()).find((entry) => entry.itemId === itemId);
     if (known && (await this.handles.get(itemId))) return known.name;
     const name = known?.name ?? (await this.store.add(bytes, baseName(file.name)));
@@ -78,7 +81,7 @@ export class DiskFiles {
 
   /** Makes a Drawing of a copy of the file, named after it (distinct if taken), not tied to it, and returns its name; it gets a fresh Item ID if a Drawing of the Gallery has the file's. Throws `NotADrawing`. */
   async import(file: { name: string; bytes: Uint8Array }): Promise<string> {
-    const { itemId, bytes } = this.asDrawing(file.bytes, file.name);
+    const { itemId, bytes } = await this.asDrawing(file.bytes, file.name);
     const taken = (await this.store.list()).some((entry) => entry.itemId === itemId);
     const owned = taken ? this.core.drawingWithItemId(bytes, this.core.newItemId()) : bytes;
     return this.store.add(owned, baseName(file.name));
@@ -170,7 +173,11 @@ export class DiskFiles {
       if (!tie) return { kind: "none" };
       const { itemId, handle } = tie;
       if (!(await isAllowed(handle))) return { kind: "needsPermission" };
-      const disk = await readIfThere(handle);
+      const raw = await readIfThere(handle);
+      // A file that holds no Drawing goes to the core as it is, which leaves it alone.
+      const disk = raw && ((await readDrawing(this.core, raw)) ?? raw);
+      // Writing Image Files is not done yet: leaving them as they are keeps both sides consistent.
+      const imageFile = raw !== undefined && isPng(raw);
       const last = await this.storage.read(lastExchangedPath(itemId));
       let kept: Uint8Array | undefined;
       let toWrite: Uint8Array | undefined;
@@ -189,6 +196,7 @@ export class DiskFiles {
         return { kind: "tieEnded", file: handle.name };
       }
       if (!kept) return { kind: "none" };
+      if (toWrite && imageFile) return { kind: "exchanged" };
       if (toWrite) await write(handle, toWrite);
       if (!last || !sameBytes(last, kept))
         await this.storage.write(lastExchangedPath(itemId), kept);
@@ -206,18 +214,28 @@ export class DiskFiles {
   }
 
   /** The Drawing in the file `bytes` with its Item ID, a new one if it has none; throws `NotADrawing` if it is none. */
-  private asDrawing(bytes: Uint8Array, file: string): { itemId: string; bytes: Uint8Array } {
+  private async asDrawing(
+    file: Uint8Array,
+    name: string,
+  ): Promise<{ itemId: string; bytes: Uint8Array }> {
+    const bytes = await readDrawing(this.core, file);
+    if (!bytes) throw new NotADrawing(name);
     try {
       const itemId = this.core.drawingItemId(bytes) ?? this.core.newItemId();
       return { itemId, bytes: this.core.drawingWithItemId(bytes, itemId) };
     } catch {
-      throw new NotADrawing(file);
+      throw new NotADrawing(name);
     }
   }
 }
 
-const baseName = (file: string) =>
-  file.endsWith(fileExtension) ? file.slice(0, -fileExtension.length) : file;
+const suffixes = [".excalidraw.png", ".excalidraw", ".png"];
+const baseName = (file: string) => {
+  const suffix = suffixes.find((s) => file.endsWith(s));
+  return suffix ? file.slice(0, -suffix.length) : file;
+};
+const pngSignature = [0x89, 0x50, 0x4e, 0x47];
+const isPng = (bytes: Uint8Array) => pngSignature.every((byte, i) => bytes[i] === byte);
 const lastExchangedPath = (itemId: string) => `${lastExchangedFolder}/${itemId}`;
 
 async function read(handle: FileHandle): Promise<Uint8Array> {

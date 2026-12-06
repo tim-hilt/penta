@@ -1,5 +1,5 @@
 import type { Core } from "../../core/Core";
-import type { DiskFiles, FileHandle } from "./DiskFiles";
+import { type DiskFiles, type FileHandle, NotADrawing } from "./DiskFiles";
 import { DrawingStore, type Entry, InvalidName, NameTaken, NotFound } from "./DrawingStore";
 import { OpenDrawing, type OpenDrawingOptions } from "./OpenDrawing";
 import type { Thumbnails } from "./Thumbnails";
@@ -186,9 +186,11 @@ export class Gallery {
       this.failure =
         error instanceof NameTaken
           ? `“${error.name}” already exists. Choose another name.`
-          : error instanceof InvalidName
-            ? "That name cannot be used. Choose another name."
-            : message;
+          : error instanceof NotADrawing
+            ? error.message
+            : error instanceof InvalidName
+              ? "That name cannot be used. Choose another name."
+              : message;
       this.onChange();
     }
   }

@@ -1,7 +1,9 @@
 import { readFileSync } from "node:fs";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { type Core, type Editor, Tool, loadCore } from "../../core/Core";
+import { type Core, type Editor, ExportScope, Tool, loadCore } from "../../core/Core";
 import { MemoryStorage } from "../../storage/MemoryStorage";
+import { encodePng } from "./PngEncoder";
+import { makeImageFile } from "../imagefile/ImageFile";
 import { Excalifont } from "../text/Excalifont";
 import { drag } from "../testing/Gestures";
 import { DiskFiles, type FileHandle, type HandleKeeper, NotADrawing } from "./DiskFiles";
@@ -92,6 +94,15 @@ function draw(editor: Editor, ...to: number[]) {
   }
 }
 
+const pixel = () => encodePng({ width: 1, height: 1, rgba: new Uint8Array(4).fill(255) });
+/** The Image File of `bytes`, a Drawing. */
+async function imageFile(bytes: Uint8Array): Promise<Uint8Array> {
+  const png = await pixel();
+  return (await makeImageFile(core, { paint: async () => png }, bytes, ExportScope.Scene))!;
+}
+
+const identified = (bytes: Uint8Array) => core.drawingWithItemId(bytes, core.newItemId());
+
 const text = (bytes: Uint8Array | undefined) => new TextDecoder().decode(bytes);
 const elementCount = (bytes: Uint8Array) => {
   const editor = core.makeEditor();
@@ -173,6 +184,47 @@ describe("Open", () => {
     );
   });
 
+  it.each(["arch.excalidraw.png", "arch.png"])('reads %s, named "arch"', async (name) => {
+    const file = new FakeFile(name, await imageFile(drawing(50, 80)));
+    await gallery.openFile(file);
+    expect(gallery.failure).toBeUndefined();
+    expect(await names()).toEqual(["arch"]);
+    expect(gallery.open!.editor.elementCount()).toBe(2);
+    expect([...handles.kept.values()]).toEqual([file]);
+  });
+
+  it("takes the next free name for an Image File", async () => {
+    await store.add(drawing(30), "arch");
+    await gallery.openFile(new FakeFile("arch.excalidraw.png", await imageFile(drawing(50))));
+    expect((await names()).sort()).toEqual(["arch", "arch 2"]);
+  });
+
+  it("refuses a PNG with no Drawing, and makes nothing", async () => {
+    await gallery.openFile(new FakeFile("photo.png", await pixel()));
+    expect(gallery.failure).toBe("“photo.png” has no Drawing in it");
+    expect(await names()).toEqual([]);
+    expect(handles.kept.size).toBe(0);
+  });
+
+  it("opens the Drawing an Image File already is the Disk File of", async () => {
+    const file = new FakeFile("arch.excalidraw.png", await imageFile(identified(drawing(50))));
+    await gallery.openFile(file);
+    await gallery.close();
+    await gallery.openFile(file);
+    expect(await names()).toEqual(["arch"]);
+    expect(gallery.open).toBeDefined();
+  });
+
+  it("merges an outside edit to a tied Image File when the page comes back", async () => {
+    const first = identified(drawing(50));
+    const file = new FakeFile("arch.excalidraw.png", await imageFile(first));
+    await gallery.openFile(file);
+    expect(gallery.open!.editor.elementCount()).toBe(1);
+    file.bytes = await imageFile(await withExtraRectangle(first));
+    await gallery.open!.cameToFront();
+    expect(gallery.open!.editor.elementCount()).toBe(2);
+  });
+
   it("viewing without changing never writes the Disk File", async () => {
     const file = new FakeFile("arch.excalidraw", drawing(50));
     await gallery.openFile(file);
@@ -184,6 +236,22 @@ describe("Open", () => {
 });
 
 describe("Import", () => {
+  it("reads an Image File, named after it, untied", async () => {
+    await gallery.importFile({
+      name: "arch.excalidraw.png",
+      bytes: await imageFile(drawing(50, 80)),
+    });
+    expect(await names()).toEqual(["arch"]);
+    expect(gallery.open!.editor.elementCount()).toBe(2);
+    expect(handles.kept.size).toBe(0);
+  });
+
+  it("refuses a PNG with no Drawing", async () => {
+    await gallery.importFile({ name: "photo.png", bytes: await pixel() });
+    expect(gallery.failure).toBe("“photo.png” has no Drawing in it");
+    expect(await names()).toEqual([]);
+  });
+
   it("makes an untied Drawing of a copy, named after the file", async () => {
     await gallery.importFile({ name: "arch.excalidraw", bytes: drawing(50) });
     expect(await names()).toEqual(["arch"]);
