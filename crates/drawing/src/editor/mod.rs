@@ -1188,6 +1188,70 @@ mod tests {
         assert_eq!(drawn_elements(&export).len(), 1);
     }
 
+    const DRAWING: &str = r#"{"type":"excalidraw","version":2,"elements":[
+        {"id":"box","type":"rectangle","x":100,"y":100,"width":100,"height":50,"boundElements":[{"id":"label","type":"text"}]},
+        {"id":"label","type":"text","x":110,"y":110,"width":20,"height":20,"text":"hi","containerId":"box"},
+        {"id":"pic","type":"image","x":300,"y":100,"width":50,"height":50,"fileId":"f1"},
+        {"id":"other","type":"image","x":500,"y":100,"width":50,"height":50,"fileId":"f2"}],
+        "files":{"f1":{"id":"f1","mimeType":"image/png","dataURL":"data:image/png;base64,AA=="},
+                 "f2":{"id":"f2","mimeType":"image/png","dataURL":"data:image/png;base64,AQ=="}}}"#;
+
+    fn drawing_ids(bytes: &[u8]) -> (Vec<String>, Vec<String>) {
+        let parsed = pkm_base::json::parse_bytes(bytes).unwrap();
+        let ids = |key: &str| -> Vec<String> {
+            match parsed.get(key).unwrap() {
+                pkm_base::json::Value::Array(a) => a
+                    .iter()
+                    .map(|e| e.get("id").unwrap().as_str().unwrap().to_owned())
+                    .collect(),
+                pkm_base::json::Value::Object(o) => o.iter().map(|(k, _)| k.to_owned()).collect(),
+                _ => panic!("neither"),
+            }
+        };
+        (ids("elements"), ids("files"))
+    }
+
+    #[test]
+    fn the_drawing_of_the_scene_is_the_whole_drawing() {
+        let mut editor = Editor::new();
+        editor.load(DRAWING.as_bytes()).unwrap();
+
+        assert_eq!(editor.drawing_of(ExportScope::Scene), Some(editor.save()));
+        assert!(Editor::new().drawing_of(ExportScope::Scene).is_some());
+    }
+
+    #[test]
+    fn the_drawing_of_the_selection_has_its_labels_and_files_only() {
+        let mut editor = Editor::new();
+        editor.load(DRAWING.as_bytes()).unwrap();
+        editor.set_view_size(800.0, 600.0);
+        tap(&mut editor, "mouse", (150.0, 105.0), 0.0);
+        assert_eq!(editor.selection(), ["box"]);
+        let drawing = editor.drawing_of(ExportScope::Selection).unwrap();
+        assert_eq!(
+            drawing_ids(&drawing),
+            (vec!["box".into(), "label".into()], vec![])
+        );
+
+        tap(&mut editor, "mouse", (325.0, 125.0), 1.0);
+        assert_eq!(editor.selection(), ["pic"]);
+        let drawing = editor.drawing_of(ExportScope::Selection).unwrap();
+        assert_eq!(
+            drawing_ids(&drawing),
+            (vec!["pic".into()], vec!["f1".into()])
+        );
+        assert!(crate::is_drawing(&drawing));
+    }
+
+    #[test]
+    fn the_drawing_of_nothing_selected_is_none() {
+        assert!(
+            two_rectangles()
+                .drawing_of(ExportScope::Selection)
+                .is_none()
+        );
+    }
+
     #[test]
     fn nothing_to_export_gives_none() {
         assert!(Editor::new().export(ExportScope::Scene).is_none());

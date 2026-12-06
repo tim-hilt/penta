@@ -28,10 +28,10 @@ const CLIPBOARD: &str = "excalidraw/clipboard";
 /// Element skeletons that would need `convertToExcalidrawElements`.
 const ACCEPTED: [&str; 2] = [CLIPBOARD, "excalidraw"];
 
-/// The text to put on the clipboard for copying `selection`: its Elements, with
-/// their labels, in z-order, and the files of its images. `None` if that is
-/// nothing.
-pub(crate) fn copy(scene: &Scene, selection: &Selection) -> Option<String> {
+/// The Elements the Selection acts on (see [`Selection::covered`]) as saved,
+/// with the records of the files of their images. A frame that is not among
+/// them is left, as Excalidraw does. `None` if there are no Elements.
+pub(crate) fn excerpt(scene: &Scene, selection: &Selection) -> Option<(Vec<Value>, Object)> {
     let copied: Vec<Element> = selection.covered(scene).collect();
     if copied.is_empty() {
         return None;
@@ -44,7 +44,6 @@ pub(crate) fn copy(scene: &Scene, selection: &Selection) -> Option<String> {
         let Some(mut object) = scene.snapshot(element.id()) else {
             continue;
         };
-        // Excalidraw lets an element leave a frame that is not copied.
         let frame = element.member("frameId").and_then(Value::as_str);
         if frame.is_some_and(|frame| !ids.contains(frame)) {
             object.insert("frameId".into(), Value::Null);
@@ -56,7 +55,14 @@ pub(crate) fn copy(scene: &Scene, selection: &Selection) -> Option<String> {
         }
         elements.push(Value::Object(object));
     }
+    Some((elements, files))
+}
 
+/// The text to put on the clipboard for copying `selection`: its Elements, with
+/// their labels, in z-order, and the files of its images. `None` if that is
+/// nothing.
+pub(crate) fn copy(scene: &Scene, selection: &Selection) -> Option<String> {
+    let (elements, files) = excerpt(scene, selection)?;
     let mut clipboard = Object::new();
     clipboard.insert("type".into(), Value::String(CLIPBOARD.into()));
     clipboard.insert("elements".into(), Value::Array(elements));

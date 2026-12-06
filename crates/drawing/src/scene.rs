@@ -388,6 +388,14 @@ impl Scene {
         self.root.to_json_pretty()
     }
 
+    /// This Drawing with only `elements` and `files`, as a `.excalidraw` file.
+    pub(crate) fn to_json_with(&self, elements: Vec<Value>, files: Object) -> String {
+        let mut root = self.root.clone();
+        root.insert("elements".into(), Value::Array(elements));
+        root.insert("files".into(), Value::Object(files));
+        root.to_json_pretty()
+    }
+
     /// The Element with `handle`, if there is one (see
     /// [`Element::handle`]).
     pub(crate) fn element(&self, handle: u32) -> Option<Element<'_>> {

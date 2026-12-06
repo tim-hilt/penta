@@ -38,6 +38,32 @@ pub fn drawing_with_item_id(bytes: Vec<u8>, item_id: String) -> Result<Vec<u8>, 
     pkm_drawing::item_id::with(&bytes, &id).map_err(|e| invalid(e.to_string()))
 }
 
+/// The Drawing found in an Image File; see [`pkm_drawing::Embedded`].
+#[derive(Debug, uniffi::Enum)]
+pub enum EmbeddedDrawing {
+    /// zlib-deflated `.excalidraw` document.
+    Compressed { bytes: Vec<u8> },
+    /// The `.excalidraw` document itself.
+    Plain { bytes: Vec<u8> },
+}
+
+/// `png` with the deflated Drawing embedded, `nil` if `png` is no PNG; see
+/// [`pkm_drawing::embed_drawing`].
+#[uniffi::export]
+pub fn embed_drawing(png: Vec<u8>, deflated: Vec<u8>) -> Option<Vec<u8>> {
+    pkm_drawing::embed_drawing(&png, &deflated)
+}
+
+/// The Drawing embedded in `png`, `nil` if there is none; see
+/// [`pkm_drawing::extract_drawing`].
+#[uniffi::export]
+pub fn extract_drawing(png: Vec<u8>) -> Option<EmbeddedDrawing> {
+    Some(match pkm_drawing::extract_drawing(&png)? {
+        pkm_drawing::Embedded::Compressed(bytes) => EmbeddedDrawing::Compressed { bytes },
+        pkm_drawing::Embedded::Plain(bytes) => EmbeddedDrawing::Plain { bytes },
+    })
+}
+
 /// What one exchange between a Drawing and its Disk File decided; see
 /// [`pkm_drawing::DiskExchange`].
 #[derive(Debug, uniffi::Enum)]
@@ -886,6 +912,12 @@ impl Editor {
         self.editor().selected_image()
     }
 
+    /// The `.excalidraw` document of `scope`, `None` if the Selection is
+    /// empty; see [`pkm_drawing::Editor::drawing_of`].
+    pub fn drawing_of(&self, scope: ExportScope) -> Option<Vec<u8>> {
+        self.editor().drawing_of(scope)
+    }
+
     /// What a PNG export of `scope` shows, `None` if nothing; see
     /// [`pkm_drawing::Editor::export`].
     pub fn export(&self, scope: ExportScope) -> Option<Export> {
@@ -1039,6 +1071,23 @@ impl Default for Editor {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_drawing_of_a_scope_goes_into_a_png_and_comes_out() {
+        let editor = Editor::new();
+        let drawing = editor.drawing_of(ExportScope::Scene).unwrap();
+        let mut png = b"\x89PNG\r\n\x1a\n".to_vec();
+        // IEND with its CRC.
+        png.extend_from_slice(b"\0\0\0\0IEND\xaeB`\x82");
+
+        let image_file = embed_drawing(png, drawing.clone()).unwrap();
+
+        assert!(matches!(
+            extract_drawing(image_file),
+            Some(EmbeddedDrawing::Compressed { bytes }) if bytes == drawing
+        ));
+        assert!(embed_drawing(b"no png".to_vec(), drawing).is_none());
+    }
 
     #[test]
     fn exported_addresses_point_at_the_cores_buffers_without_copying() {

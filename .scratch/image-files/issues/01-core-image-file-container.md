@@ -7,11 +7,11 @@ Spec: .scratch/image-files/spec.md
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** in-review
 
-- [ ] Putting deflated Drawing bytes into a PNG adds one `tEXt` chunk `application/vnd.excalidraw+json` before `IEND` with `{"version":"1","encoding":"bstring","compressed":true,"encoded":…}` as Latin-1 text; the picture's chunks are unchanged and every CRC is valid
-- [ ] Putting a Drawing into an Image File replaces the embedded one, leaving one such `tEXt` chunk (excalidraw.com reads the first)
-- [ ] Getting the Drawing out reports compressed bytes, a plain document (`compressed:false` or the legacy unencoded chunk), or none (not a PNG, no chunk, broken JSON)
-- [ ] A committed fixture exported by excalidraw.com with "Embed scene" is read, and its inflated bytes are a Drawing
-- [ ] The editor's Drawing of the Selection holds the selected Elements, their Labels, containers and group members as export draws them, and the files they use; of the Scene, the whole Drawing
-- [ ] Both are callable from Swift and from the web; tests sit in the source files
+- [x] Putting deflated Drawing bytes into a PNG adds one `tEXt` chunk `application/vnd.excalidraw+json` before `IEND` with `{"version":"1","encoding":"bstring","compressed":true,"encoded":…}` as Latin-1 text; the picture's chunks are unchanged and every CRC is valid
+- [x] Putting a Drawing into an Image File replaces the embedded one, leaving one such `tEXt` chunk (excalidraw.com reads the first)
+- [x] Getting the Drawing out reports compressed bytes, a plain document (`compressed:false` or the legacy unencoded chunk), or none (not a PNG, no chunk, broken JSON)
+- [x] A committed fixture exported by excalidraw.com with "Embed scene" is read, and its inflated bytes are a Drawing
+- [x] The editor's Drawing of the Selection holds the selected Elements, their Labels, containers and group members as export draws them, and the files they use; of the Scene, the whole Drawing
+- [x] Both are callable from Swift and from the web; tests sit in the source files

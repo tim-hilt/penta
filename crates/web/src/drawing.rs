@@ -501,6 +501,13 @@ impl Editor {
         self.inner.borrow().selected_image()
     }
 
+    /// The `.excalidraw` document of `scope`; `undefined` if the Selection is
+    /// empty. See [`pkm_drawing::Editor::drawing_of`].
+    #[wasm_bindgen(js_name = drawingOf)]
+    pub fn drawing_of(&self, scope: ExportScope) -> Option<Vec<u8>> {
+        self.inner.borrow().drawing_of(scope.into())
+    }
+
     /// What a PNG export shows; `undefined` if there is nothing to export.
     pub fn export(&self, scope: ExportScope) -> Option<Export> {
         let export = self.inner.borrow().export(scope.into())?;
@@ -981,6 +988,45 @@ pub fn drawing_item_id(bytes: &[u8]) -> Option<String> {
 pub fn drawing_with_item_id(bytes: &[u8], item_id: &str) -> Result<Vec<u8>, JsError> {
     let id = ItemId::parse(item_id).ok_or_else(|| JsError::new("not an Item ID"))?;
     pkm_drawing::item_id::with(bytes, &id).map_err(|e| JsError::new(&e.to_string()))
+}
+
+/// The Drawing found in an Image File; see [`pkm_drawing::Embedded`].
+#[wasm_bindgen]
+pub struct EmbeddedDrawing {
+    compressed: bool,
+    bytes: Vec<u8>,
+}
+
+#[wasm_bindgen]
+impl EmbeddedDrawing {
+    /// Whether `bytes` are zlib-deflated; otherwise they are the document.
+    #[wasm_bindgen(getter)]
+    pub fn compressed(&self) -> bool {
+        self.compressed
+    }
+
+    #[wasm_bindgen(getter)]
+    pub fn bytes(&self) -> Vec<u8> {
+        self.bytes.clone()
+    }
+}
+
+/// `png` with the deflated Drawing embedded, `undefined` if `png` is no PNG;
+/// see [`pkm_drawing::embed_drawing`].
+#[wasm_bindgen(js_name = embedDrawing)]
+pub fn embed_drawing(png: &[u8], deflated: &[u8]) -> Option<Vec<u8>> {
+    pkm_drawing::embed_drawing(png, deflated)
+}
+
+/// The Drawing embedded in `png`, `undefined` if there is none; see
+/// [`pkm_drawing::extract_drawing`].
+#[wasm_bindgen(js_name = extractDrawing)]
+pub fn extract_drawing(png: &[u8]) -> Option<EmbeddedDrawing> {
+    let (compressed, bytes) = match pkm_drawing::extract_drawing(png)? {
+        pkm_drawing::Embedded::Compressed(bytes) => (true, bytes),
+        pkm_drawing::Embedded::Plain(bytes) => (false, bytes),
+    };
+    Some(EmbeddedDrawing { compressed, bytes })
 }
 
 /// How an exchange with a Disk File ended.

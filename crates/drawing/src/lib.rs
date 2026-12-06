@@ -30,6 +30,7 @@ mod hachure;
 mod history;
 mod hit_test;
 mod image;
+mod image_file;
 mod index_sync;
 pub mod input;
 mod insert_image;
@@ -77,6 +78,7 @@ pub use geometry::{
     Dash, FillRule, FillStyle, Geometry, Image, ImageStatus, Part, PartKind, PartWriter,
     StrokeStyle, TextAlign, TextLine, TextStyle, Verb,
 };
+pub use image_file::{Embedded, embed as embed_drawing, extract as extract_drawing};
 pub use input::{
     MagnifyEvent, Modifiers, PointerButton, PointerEvent, PointerKind, PointerPhase, ScrollEvent,
 };

@@ -174,6 +174,20 @@ impl Editor {
         })
     }
 
+    /// The `.excalidraw` document of `scope`, so that an Image File embeds
+    /// what [`Editor::export`] shows: the whole Drawing for the Scene; for the
+    /// Selection its Elements with their labels and the files they use.
+    /// `None` if the Selection holds nothing.
+    pub fn drawing_of(&self, scope: ExportScope) -> Option<Vec<u8>> {
+        match scope {
+            ExportScope::Scene => Some(self.save()),
+            ExportScope::Selection => {
+                let (elements, files) = crate::clipboard::excerpt(&self.scene, &self.selection)?;
+                Some(self.scene.to_json_with(elements, files).into_bytes())
+            }
+        }
+    }
+
     /// The geometry of the shown Elements for which `include` holds.
     pub(super) fn geometry_of(
         &self,
