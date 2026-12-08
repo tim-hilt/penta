@@ -164,7 +164,7 @@ impl Editor {
             ExportScope::Scene => true,
             ExportScope::Selection => self.selection.covers(element),
         };
-        let bounds = bounds_of(self.shown().filter(|e| included(e)))?;
+        let bounds = bounds_of(&self.scene, self.shown().filter(|e| included(e)))?;
         Some(Export {
             geometry: self.geometry_of(next_generation(), false, included),
             x: bounds.min_x - EXPORT_PADDING,
@@ -280,11 +280,15 @@ impl Editor {
     }
 }
 
-/// The smallest rectangle containing `elements` as they are shown (see
-/// [`Frame::shown`]), or `None` if there are none.
-pub(super) fn bounds_of<'a>(elements: impl Iterator<Item = Element<'a>>) -> Option<Bounds> {
+/// The smallest rectangle containing `elements` of `scene` as they are shown
+/// (see [`Containers::shown`]), or `None` if there are none.
+pub(super) fn bounds_of<'a>(
+    scene: &Scene,
+    elements: impl Iterator<Item = Element<'a>>,
+) -> Option<Bounds> {
+    let containers = Containers::new(scene);
     elements
-        .map(|element| Frame::shown(&element))
+        .map(|element| containers.shown(&element))
         .reduce(Frame::union)
         .map(|frame| Bounds {
             min_x: frame.min.0,

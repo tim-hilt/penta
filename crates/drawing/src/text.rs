@@ -8,6 +8,7 @@ use std::cell::OnceCell;
 use std::collections::HashMap;
 
 use crate::color::parse_color;
+use crate::frame::Frame;
 use crate::geometry::{Geometry, Hole, TextAlign, TextStyle};
 use crate::linear;
 use crate::scene::{Element, ElementType, Scene, VerticalAlign};
@@ -62,6 +63,27 @@ impl<'a> Containers<'a> {
                 | ElementType::Arrow
         );
         (holds_text && !container.is_deleted()).then_some(container)
+    }
+
+    /// The smallest box around `element` as it is shown (see
+    /// [`Frame::shown`]), an arrow's label being where it is drawn.
+    pub(crate) fn shown(&self, element: &Element) -> Frame {
+        match self.of(element) {
+            Some(arrow) if arrow.kind() == ElementType::Arrow => arrow_label_frame(element, &arrow),
+            _ => Frame::shown(element),
+        }
+    }
+}
+
+/// The box of `label` on `arrow`: centred on the middle of its path, wherever
+/// the file saved it, which may be where the arrow used to be (Excalidraw's
+/// `getElementAbsoluteCoords`).
+pub(crate) fn arrow_label_frame(label: &Element, arrow: &Element) -> Frame {
+    let size = (label.width(), label.height());
+    let min = arrow_label_origin(arrow, size);
+    Frame {
+        min,
+        max: (min.0 + size.0, min.1 + size.1),
     }
 }
 

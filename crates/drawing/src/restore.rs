@@ -1,4 +1,5 @@
-//! Excalidraw's repairs of the Elements of a file that is opened.
+//! Excalidraw's repairs of the Elements of a file that is opened (with
+//! `deleteInvisibleElements`, as it opens files).
 //!
 //! Mirrors `restoreElements` and `restoreElement` in Excalidraw's
 //! `data/restore.ts` at the pinned commit (`8bcdca4`), for the Element types
@@ -31,7 +32,7 @@ const MAX_LINEAR_PX: f64 = 75_000.0;
 /// Element of a known type gets Excalidraw's defaults for its missing fields
 /// (see [`fill_missing`]), an id of its own if its id is missing, empty, not
 /// a string or that of an earlier Element, and is deleted if it is a line too
-/// large to draw. Elements of other types are not touched, but their ids
+/// large to draw or a text without text. Elements of other types are not touched, but their ids
 /// count as taken.
 pub(crate) fn restore_elements(elements: &mut [Value], entropy: &mut Entropy) {
     let mut taken = HashSet::new();
@@ -57,6 +58,9 @@ pub(crate) fn restore_elements(elements: &mut [Value], entropy: &mut Entropy) {
         fill_missing(element, kind);
         if kind.is_linear() {
             delete_if_oversized(element);
+        }
+        if kind == ElementType::Text {
+            delete_if_empty(element, entropy);
         }
     }
 }
@@ -218,6 +222,22 @@ fn delete_if_oversized(element: &mut Object) {
     }
 }
 
+/// Excalidraw's `deleteInvisibleElements` for a text: one without text, as
+/// saved while it was still being typed, is deleted as a new version.
+fn delete_if_empty(element: &mut Object, entropy: &mut Entropy) {
+    let empty = element.get("text").and_then(Value::as_str) == Some("");
+    if !empty || element.get("isDeleted") == Some(&Value::Bool(true)) {
+        return;
+    }
+    let version = element
+        .get("version")
+        .and_then(Value::as_f64)
+        .unwrap_or(1.0);
+    element.insert("isDeleted".into(), Value::Bool(true));
+    element.insert("version".into(), Value::Number(version + 1.0));
+    element.insert("versionNonce".into(), Value::Number(entropy.integer()));
+}
+
 /// Adds each `(key, JSON)` default the element lacks.
 fn fill(element: &mut Object, defaults: &[(&str, &str)]) {
     for &(key, default) in defaults {
@@ -294,6 +314,36 @@ mod tests {
         );
 
         use_all(&mut editor);
+    }
+
+    #[test]
+    fn an_empty_text_is_deleted_as_a_new_version() {
+        // Saved while it was still being typed: nothing to see, but it would
+        // count for the bounds of the Scene.
+        let editor = editor_with(
+            r#"{"id":"t","type":"text","x":700,"y":700,"width":8,"height":25,"text":"",
+        "originalText":"","version":4},
+        {"id":"u","type":"text","x":0,"y":0,"width":10,"height":25,"text":"x","version":4}"#,
+        );
+
+        let saved = crate::test_support::saved_elements(&editor);
+        let field = |i: usize, key: &str| saved[i].get(key).cloned();
+        assert_eq!(
+            field(0, "isDeleted"),
+            Some(penta_base::json::Value::Bool(true))
+        );
+        assert_eq!(
+            field(0, "version"),
+            Some(penta_base::json::Value::Number(5.0))
+        );
+        assert_eq!(
+            field(1, "isDeleted"),
+            Some(penta_base::json::Value::Bool(false))
+        );
+        assert_eq!(
+            field(1, "version"),
+            Some(penta_base::json::Value::Number(4.0))
+        );
     }
 
     /// The Drawing of the review probe: every kind of invalid value at once.

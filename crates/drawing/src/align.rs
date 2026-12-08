@@ -13,6 +13,7 @@ use crate::frame::Frame;
 use crate::history::Step;
 use crate::scene::{Element, ElementType, Scene};
 use crate::selection::Selection;
+use crate::text::Containers;
 use penta_base::random::Entropy;
 
 /// Which edges or middles of the units are lined up with the Selection's.
@@ -96,6 +97,7 @@ fn units(scene: &Scene, selection: &Selection, editing: Option<&str>) -> Vec<Uni
         unit.frame = unit.frame.union(Frame::shown(element));
     }
     // The labels go with their containers.
+    let containers = Containers::new(scene);
     for label in scene.elements().filter(|e| !e.is_deleted() && is_label(e)) {
         let container = label.container_id().unwrap_or_default();
         if let Some(unit) = units
@@ -103,7 +105,7 @@ fn units(scene: &Scene, selection: &Selection, editing: Option<&str>) -> Vec<Uni
             .find(|u| u.ids.iter().any(|id| id == container))
         {
             unit.ids.push(label.id().to_owned());
-            unit.frame = unit.frame.union(Frame::shown(&label));
+            unit.frame = unit.frame.union(containers.shown(&label));
         }
     }
     units

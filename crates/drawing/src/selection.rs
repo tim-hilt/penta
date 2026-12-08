@@ -690,6 +690,50 @@ mod tests {
         }
 
         #[test]
+        fn an_arrows_label_is_hit_where_it_is_drawn_not_where_it_was_saved() {
+            // The label (60 by 50) is drawn on the middle of the arrow, from
+            // (70, -25) to (130, 25), but saved where the arrow used to be.
+            let arrow = element(
+                "arrow",
+                "arrow",
+                r#""x":0,"y":0,"width":200,"height":0,"points":[[0,0],[200,0]],"roundness":null,
+        "boundElements":[{"type":"text","id":"label"}]"#,
+            );
+            let label = element(
+                "label",
+                "text",
+                r#""x":1000,"y":1000,"width":60,"height":50,"text":"hi","originalText":"hi","fontSize":40,
+        "containerId":"arrow""#,
+            );
+
+            for (point, hit) in [((80.0, 20.0), true), ((1030.0, 1025.0), false)] {
+                let mut editor = editor_with(&[&arrow, &label]);
+                tap(&mut editor, "mouse", point, 0.0);
+                let expected: &[&str] = if hit { &["arrow"] } else { &[] };
+                assert_eq!(editor.selection(), expected, "tap at {point:?}");
+            }
+        }
+
+        #[test]
+        fn select_all_leaves_labels_to_their_containers() {
+            let container = element(
+                "box",
+                "rectangle",
+                r#""x":0,"y":0,"width":200,"height":100,"boundElements":[{"type":"text","id":"label"}]"#,
+            );
+            let label = element(
+                "label",
+                "text",
+                r#""x":50,"y":40,"width":100,"height":25,"text":"hi","originalText":"hi","containerId":"box""#,
+            );
+            let mut editor = editor_with(&[&container, &label]);
+
+            editor.select_all();
+
+            assert_eq!(editor.selection(), ["box"]);
+        }
+
+        #[test]
         fn locked_and_deleted_elements_are_not_hit() {
             for members in [r#""locked":true"#, r#""isDeleted":true"#] {
                 assert_hits(

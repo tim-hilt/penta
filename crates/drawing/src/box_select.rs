@@ -105,7 +105,7 @@ impl BoxSelect {
                         .get_or_insert_with(|| text::labels(scene))
                         .get(element.id())
                 {
-                    drawn = drawn.union(Frame::shown(label));
+                    drawn = drawn.union(text::arrow_label_frame(label, element));
                 }
                 bounds.min.0 <= drawn.min.0
                     && bounds.min.1 <= drawn.min.1
@@ -311,6 +311,12 @@ mod tests {
 
         // Around both (Excalidraw's `elementsOverlappingBBox`).
         let mut editor = editor_with(&[arrow, label]);
+        drag(&mut editor, "mouse", (90.0, 70.0), (210.0, 130.0));
+        assert_eq!(editor.selection(), ["a"]);
+
+        // With the label where it is drawn, not where the file saved it.
+        let stale = label.replace(r#""x":130,"y":80"#, r#""x":2000,"y":2000"#);
+        let mut editor = editor_with(&[arrow, &stale]);
         drag(&mut editor, "mouse", (90.0, 70.0), (210.0, 130.0));
         assert_eq!(editor.selection(), ["a"]);
     }

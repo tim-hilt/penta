@@ -17,6 +17,7 @@ use crate::input::PointerKind;
 use crate::path::Point;
 use crate::scene::{ElementType, Scene};
 use crate::selection::Selection;
+use crate::text::Containers;
 use crate::transform_handles::{Grip, TransformBox};
 
 /// The colours of the overlay in one theme, as Excalidraw's
@@ -112,8 +113,13 @@ pub(crate) fn selection(
             .filter_map(|id| scene.element_by_id(id))
             .collect::<Vec<_>>()
     });
+    let containers = Containers::new(scene);
     for members in selected.chain(entered) {
-        if let Some(bounds) = members.iter().map(Frame::shown).reduce(Frame::union) {
+        if let Some(bounds) = members
+            .iter()
+            .map(|e| containers.shown(e))
+            .reduce(Frame::union)
+        {
             group_frame(&mut geometry, &bounds, zoom, colors);
         }
     }

@@ -462,9 +462,10 @@ impl Editor {
         let viewport = self.navigation.viewport();
         let (left, top) = viewport.origin();
         let (right, bottom) = viewport.scene_at(width, height);
+        let containers = Containers::new(&self.scene);
         let in_view = self
             .shown()
-            .map(|e| Frame::shown(&e))
+            .map(|e| containers.shown(&e))
             .any(|f| f.min.0 <= right && f.max.0 >= left && f.min.1 <= bottom && f.max.1 >= top);
         if !in_view {
             self.zoom_to_fit();
@@ -1125,7 +1126,7 @@ impl Editor {
     /// The smallest rectangle containing every shown Element, or `None` if
     /// there is none.
     fn scene_bounds(&self) -> Option<Bounds> {
-        bounds_of(self.shown())
+        bounds_of(&self.scene, self.shown())
     }
 
     fn shown(&self) -> impl Iterator<Item = Element<'_>> {
@@ -1186,6 +1187,23 @@ mod tests {
         assert_eq!((export.x, export.y), (290.0, 90.0));
         assert_eq!((export.width, export.height), (120.0, 70.0));
         assert_eq!(drawn_elements(&export).len(), 1);
+    }
+
+    #[test]
+    fn an_arrows_label_counts_where_it_is_drawn_not_where_it_was_saved() {
+        // The label is drawn on the middle of the arrow, from (90, 90) to
+        // (110, 110); the file saved it where the arrow used to be.
+        let editor = editor_with(&[
+            r#"{"id":"a","type":"arrow","x":0,"y":100,"width":200,"height":0,"points":[[0,0],[200,0]],
+            "roundness":null,"boundElements":[{"type":"text","id":"t"}]}"#,
+            r#"{"id":"t","type":"text","x":3000,"y":900,"width":20,"height":20,"text":"x",
+            "originalText":"x","containerId":"a"}"#,
+        ]);
+
+        let export = editor.export(ExportScope::Scene).unwrap();
+
+        assert_eq!((export.x + 10.0, export.y + 10.0), (0.0, 90.0));
+        assert_eq!((export.width - 20.0, export.height - 20.0), (200.0, 20.0));
     }
 
     const DRAWING: &str = r#"{"type":"excalidraw","version":2,"elements":[

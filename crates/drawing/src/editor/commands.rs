@@ -358,7 +358,8 @@ impl Editor {
         self.commit_text();
         let ids: Vec<String> = self
             .shown()
-            .filter(|e| !e.is_locked())
+            // Labels go with their containers, as when tapped.
+            .filter(|e| !e.is_locked() && e.container_id().is_none())
             .map(|e| e.id().to_owned())
             .collect();
         if self.selection.select(ids) {

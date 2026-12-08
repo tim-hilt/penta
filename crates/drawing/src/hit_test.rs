@@ -87,7 +87,14 @@ pub(crate) fn topmost<'a>(
             && labels
                 .get_or_insert_with(|| text::labels(scene))
                 .get(element.id())
-                .is_some_and(|label| Frame::of(label).contains_turned(point, label.angle(), 0.0));
+                .is_some_and(|label| {
+                    let frame = if element.kind() == ElementType::Arrow {
+                        text::arrow_label_frame(label, &element)
+                    } else {
+                        Frame::of(label)
+                    };
+                    frame.contains_turned(point, label.angle(), 0.0)
+                });
         if in_box || on_label || hits_itself(&element, point, threshold) {
             (below, top) = (top, Some(element));
         }

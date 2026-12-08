@@ -553,7 +553,11 @@ fn common_bounds(tracked: &[Tracked]) -> Option<Frame> {
         let orig = tracked.element()?;
         frames.push(Frame::shown(&orig));
         if let Some(label) = tracked.label().filter(|_| orig.kind().is_linear()) {
-            frames.push(Frame::shown(&label));
+            frames.push(if orig.kind() == ElementType::Arrow {
+                text::arrow_label_frame(&label, &orig)
+            } else {
+                Frame::shown(&label)
+            });
         }
     }
     frames.into_iter().reduce(Frame::union)
