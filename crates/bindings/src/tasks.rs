@@ -5,8 +5,8 @@ use std::sync::{Arc, Mutex};
 
 use penta_base::tags::{Entry as TagEntry, Suggestions as TagSuggestions, Tags};
 use penta_tasks::{
-    Blocker, Direction, Error, Filter, FilterSort, FilterSortKey, QuickAdd, QuickShortcut, Row,
-    ShortcutMeaning, TagQuery, Task, Tasks,
+    Blocker, Day, Direction, Due, Error, Filter, FilterSort, FilterSortKey, QuickAdd,
+    QuickShortcut, Row, ShortcutMeaning, TagQuery, Task, Tasks, TimeOfDay,
 };
 
 /// Why a Task wasn't saved or the Tasks couldn't be read.
@@ -15,6 +15,7 @@ use penta_tasks::{
 pub enum TasksError {
     EmptyTitle,
     InvalidTag,
+    InvalidDue,
     BlockedByItself,
     BlockedByParent,
     BlockedBySubtask,
@@ -32,6 +33,7 @@ impl std::fmt::Display for TasksError {
         match self {
             Self::EmptyTitle => Error::EmptyTitle.fmt(f),
             Self::InvalidTag => Error::InvalidTag.fmt(f),
+            Self::InvalidDue => Error::InvalidDue.fmt(f),
             Self::BlockedByItself => Error::BlockedByItself.fmt(f),
             Self::BlockedByParent => Error::BlockedByParent.fmt(f),
             Self::BlockedBySubtask => Error::BlockedBySubtask.fmt(f),
@@ -56,6 +58,7 @@ impl From<Error> for TasksError {
         match e {
             Error::EmptyTitle => Self::EmptyTitle,
             Error::InvalidTag => Self::InvalidTag,
+            Error::InvalidDue => Self::InvalidDue,
             Error::BlockedByItself => Self::BlockedByItself,
             Error::BlockedByParent => Self::BlockedByParent,
             Error::BlockedBySubtask => Self::BlockedBySubtask,
@@ -70,6 +73,32 @@ impl From<Error> for TasksError {
             Error::Io(e) => e.into(),
         }
     }
+}
+
+/// A calendar day.
+#[uniffi::remote(Record)]
+pub struct Day {
+    pub year: u16,
+    /// 1 to 12.
+    pub month: u8,
+    pub day: u8,
+}
+
+/// A time of day, with the UTC offset it was set in.
+#[uniffi::remote(Record)]
+pub struct TimeOfDay {
+    pub hour: u8,
+    pub minute: u8,
+    /// Minutes east of UTC.
+    pub offset_minutes: i16,
+}
+
+/// The day a Task is due, and the time of day if it has one; see
+/// `penta_tasks::Due`. A time without a day can't be said.
+#[uniffi::remote(Record)]
+pub struct Due {
+    pub date: Day,
+    pub time: Option<TimeOfDay>,
 }
 
 /// An Open Task another Task is Blocked by.
@@ -186,6 +215,8 @@ pub struct ListedTask {
     pub title: String,
     /// 1 (highest) to 4.
     pub priority: u8,
+    /// When it is due, if it is.
+    pub due: Option<Due>,
     /// Plain text; empty if none.
     pub description: String,
     /// In the order they were added, each with its Tag Color.
@@ -215,6 +246,7 @@ impl ListedTask {
             id: t.id,
             title: t.title,
             priority: t.priority,
+            due: t.due,
             description: t.description,
             tags: tags.collect(),
             parent: t.parent,
@@ -427,15 +459,17 @@ impl TaskStore {
         Ok(self.0.commit()?)
     }
 
-    /// Creates a Task with a Priority and Tags, refusing an empty Title or an
-    /// invalid Tag.
+    /// Creates a Task with a Priority, Tags and Due date, refusing an empty
+    /// Title, an invalid Tag or an impossible Due date.
+    #[uniffi::method(default(due = None))]
     pub fn create(
         &self,
         title: String,
         priority: u8,
         tags: Vec<String>,
+        due: Option<Due>,
     ) -> Result<ListedTask, TasksError> {
-        let task = self.0.create(&title, priority, &tags)?;
+        let task = self.0.create(&title, priority, &tags, due)?;
         Ok(self.listed(task))
     }
 
@@ -446,19 +480,24 @@ impl TaskStore {
     }
 
     /// `create` for a Subtask under a Task; it starts with its Parent's Tags.
+    #[uniffi::method(default(due = None))]
     pub fn create_subtask(
         &self,
         parent: String,
         title: String,
         priority: u8,
         tags: Vec<String>,
+        due: Option<Due>,
     ) -> Result<ListedTask, TasksError> {
-        Ok(self.listed(self.0.create_subtask(&parent, &title, priority, &tags)?))
+        Ok(self.listed(
+            self.0
+                .create_subtask(&parent, &title, priority, &tags, due)?,
+        ))
     }
 
-    /// Sets a Task's Title, Description, Priority and Tags to exactly these,
-    /// in one write; an empty Title keeps the saved one. Refuses an invalid
-    /// Tag, saving nothing.
+    /// Sets a Task's Title, Description, Priority, Tags and Due date to exactly
+    /// these, in one write; an empty Title keeps the saved one and no Due date
+    /// clears it. Refuses an invalid Tag or Due date, saving nothing.
     pub fn edit(
         &self,
         id: String,
@@ -466,8 +505,12 @@ impl TaskStore {
         description: String,
         priority: u8,
         tags: Vec<String>,
+        due: Option<Due>,
     ) -> Result<ListedTask, TasksError> {
-        Ok(self.listed(self.0.edit(&id, &title, &description, priority, &tags)?))
+        Ok(self.listed(
+            self.0
+                .edit(&id, &title, &description, priority, &tags, due)?,
+        ))
     }
 
     /// Adds a Tag to a Task, refusing an invalid one.
@@ -706,7 +749,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("penta-bindings-{}", std::process::id()));
         let path = |name: &str| dir.join(name).to_string_lossy().into_owned();
         let store = TaskStore::open(path("Tasks")).unwrap();
-        let task = store.create("t".into(), 4, vec![]).unwrap();
+        let task = store.create("t".into(), 4, vec![], None).unwrap();
         store.add_tag(task.id.clone(), "home".into()).unwrap();
         let task = store.add_tag(task.id, "work".into()).unwrap();
         assert_eq!(colors(&task), [("home", None), ("work", None)]);
@@ -730,7 +773,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("penta-bindings-del-{}", std::process::id()));
         let path = |name: &str| dir.join(name).to_string_lossy().into_owned();
         let store = TaskStore::open(path("Tasks")).unwrap();
-        let task = store.create("t".into(), 4, vec![]).unwrap();
+        let task = store.create("t".into(), 4, vec![], None).unwrap();
         store.add_tag(task.id.clone(), "home".into()).unwrap();
         store.add_tag(task.id, "work".into()).unwrap();
         store
@@ -752,8 +795,10 @@ mod tests {
             std::env::temp_dir().join(format!("penta-bindings-filter-{}", std::process::id()));
         let path = |name: &str| dir.join(name).to_string_lossy().into_owned();
         let store = TaskStore::open(path("Tasks")).unwrap();
-        store.create("t".into(), 4, vec!["work".into()]).unwrap();
-        store.create("u".into(), 4, vec![]).unwrap();
+        store
+            .create("t".into(), 4, vec!["work".into()], None)
+            .unwrap();
+        store.create("u".into(), 4, vec![], None).unwrap();
         let filter = store
             .create_filter("Work".into(), "@work".into(), String::new())
             .unwrap();
@@ -810,8 +855,12 @@ mod tests {
             .move_filter(other.id.clone(), Some(filter.id.clone()))
             .unwrap();
         assert_eq!(store.filters().unwrap()[0].title, "Home");
-        let first = store.create("a".into(), 4, vec!["work".into()]).unwrap();
-        store.create("b".into(), 4, vec!["work".into()]).unwrap();
+        let first = store
+            .create("a".into(), 4, vec!["work".into()], None)
+            .unwrap();
+        store
+            .create("b".into(), 4, vec!["work".into()], None)
+            .unwrap();
         store
             .move_in_filter(filter.id.clone(), None, first.id.clone(), None)
             .unwrap();

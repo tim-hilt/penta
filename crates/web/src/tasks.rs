@@ -4,7 +4,9 @@
 //! memory: the client hands in the files it has saved when opening, and after
 //! each change saves the files `take_changes` names.
 
-use penta_tasks::{Files, FilterSort, MemoryFiles, QuickAdd, Row, ShortcutMeaning, Tasks};
+use penta_tasks::{
+    Due, Error as TasksError, Files, FilterSort, MemoryFiles, QuickAdd, Row, ShortcutMeaning, Tasks,
+};
 use std::path::Path;
 use std::sync::Arc;
 use wasm_bindgen::prelude::*;
@@ -282,6 +284,8 @@ pub struct ListedTask {
     pub title: String,
     /// 1 (highest) to 4.
     pub priority: u8,
+    /// When it is due, as `2025-06-03` or `2025-06-03T14:00+02:00`.
+    pub due: Option<String>,
     /// Plain text; empty if none.
     pub description: String,
     /// The Parent's ID, if it is a Subtask.
@@ -332,6 +336,7 @@ impl ListedTask {
             id: t.id,
             title: t.title,
             priority: t.priority,
+            due: t.due.map(|d| d.to_string()),
             description: t.description,
             parent: t.parent,
             parent_title: row.parent_title,
@@ -361,6 +366,12 @@ impl TaskStore {
 
 fn error(e: impl std::fmt::Display) -> JsError {
     JsError::new(&e.to_string())
+}
+
+/// The Due date `text` holds, in the form `ListedTask.due` has; none for none.
+fn due(text: Option<String>) -> Result<Option<Due>, JsError> {
+    text.map(|t| Due::parse(&t).ok_or_else(|| error(TasksError::InvalidDue)))
+        .transpose()
 }
 
 #[wasm_bindgen]
@@ -428,11 +439,17 @@ impl TaskStore {
         Ok(self.tasks.read_image(reference)?)
     }
 
-    /// Creates a Task with a Priority and Tags, refusing an empty Title or an
-    /// invalid Tag; its Item ID.
-    pub fn create(&self, title: &str, priority: u8, tags: Vec<String>) -> Result<String, JsError> {
+    /// Creates a Task with a Priority, Tags and Due date, refusing an empty
+    /// Title, an invalid Tag or Due date; its Item ID.
+    pub fn create(
+        &self,
+        title: &str,
+        priority: u8,
+        tags: Vec<String>,
+        due_date: Option<String>,
+    ) -> Result<String, JsError> {
         self.tasks
-            .create(title, priority, &tags)
+            .create(title, priority, &tags, due(due_date)?)
             .map(|task| task.id)
             .map_err(error)
     }
@@ -452,9 +469,10 @@ impl TaskStore {
         title: &str,
         priority: u8,
         tags: Vec<String>,
+        due_date: Option<String>,
     ) -> Result<String, JsError> {
         self.tasks
-            .create_subtask(parent, title, priority, &tags)
+            .create_subtask(parent, title, priority, &tags, due(due_date)?)
             .map(|task| task.id)
             .map_err(error)
     }
@@ -504,9 +522,9 @@ impl TaskStore {
         Ok(self.listed(self.tasks.blocker_candidates(id).map_err(error)?))
     }
 
-    /// Sets a Task's Title, Description, Priority and Tags to exactly these,
-    /// in one write; an empty Title keeps the saved one. Refuses an invalid
-    /// Tag, saving nothing.
+    /// Sets a Task's Title, Description, Priority, Tags and Due date to exactly
+    /// these, in one write; an empty Title keeps the saved one and no Due date
+    /// clears it. Refuses an invalid Tag or Due date, saving nothing.
     pub fn edit(
         &self,
         id: &str,
@@ -514,9 +532,10 @@ impl TaskStore {
         description: &str,
         priority: u8,
         tags: Vec<String>,
+        due_date: Option<String>,
     ) -> Result<(), JsError> {
         self.tasks
-            .edit(id, title, description, priority, &tags)
+            .edit(id, title, description, priority, &tags, due(due_date)?)
             .map(drop)
             .map_err(error)
     }

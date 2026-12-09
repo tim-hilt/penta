@@ -15,6 +15,8 @@ export interface ListedTask {
   title: string;
   /** 1 (highest) to 4. */
   priority: number;
+  /** `2025-06-03` or `2025-06-03T14:00+02:00`. */
+  due: string | undefined;
   /** Plain text; empty if none. */
   description: string;
   /** In the order they were added. */
@@ -50,6 +52,8 @@ export interface NewTask {
   priority?: number;
   /** Tags to add; ones that don't exist yet are created. */
   tags?: string[];
+  /** `2025-06-03` or `2025-06-03T14:00+02:00`; none if omitted. */
+  due?: string;
 }
 
 /** A Tag that exists, with its Tag Color and Relevance. */
@@ -113,6 +117,8 @@ export interface TaskEdit {
   description: string;
   priority: number;
   tags: string[];
+  /** The Due date; `null` clears it, and omitted keeps the saved one. */
+  due?: string | null;
 }
 
 /**
@@ -306,9 +312,9 @@ export class TasksModel {
   /** Adds a Task. False, adding nothing, if the Title is empty or a Tag invalid. */
   add(title: string, extras: NewTask = {}): boolean {
     const { store } = this.files;
-    const { description, priority = 4, tags = [] } = extras;
-    const create = () => store.create(title, priority, tags);
-    if (!this.change(() => this.describe(create(), title, priority, tags, description)))
+    const { description, priority = 4, tags = [], due } = extras;
+    const create = () => store.create(title, priority, tags, due);
+    if (!this.change(() => this.describe(create(), title, priority, tags, due, description)))
       return false;
     this.reload();
     this.onChange();
@@ -316,15 +322,18 @@ export class TasksModel {
   }
 
   /**
-   * Saves a Task's Title, Description, Priority and Tags exactly as given, in
+   * Saves a Task's Title, Description, Priority, Tags and Due date exactly as given, in
    * one write. The store trims the Title; an empty one keeps the saved one and
    * the rest is saved. An edit that changes nothing writes nothing. False,
    * saving nothing, if a Tag is invalid.
    */
-  edit(task: ListedTask, { title, description, priority, tags }: TaskEdit): boolean {
+  edit(task: ListedTask, { title, description, priority, tags, due }: TaskEdit): boolean {
     if (!tags.every(isValidTag)) return false;
     if (task.id === this.stack.at(-1)) this.titleMissing = title.trim() === "";
-    return this.apply(() => this.files.store.edit(task.id, title, description, priority, tags));
+    const saved = due === undefined ? this.current(task).due : due;
+    return this.apply(() =>
+      this.files.store.edit(task.id, title, description, priority, tags, saved),
+    );
   }
 
   /**
@@ -336,7 +345,14 @@ export class TasksModel {
     const saved = this.current(task);
     if (saved.priority === priority) return;
     this.apply(() =>
-      this.files.store.edit(saved.id, saved.title, saved.description, priority, saved.tags),
+      this.files.store.edit(
+        saved.id,
+        saved.title,
+        saved.description,
+        priority,
+        saved.tags,
+        saved.due,
+      ),
     );
   }
 
@@ -352,7 +368,14 @@ export class TasksModel {
     return this.apply(() => {
       if (saved.tags.includes(tag)) store.removeTag(saved.id, tag);
       else
-        store.edit(saved.id, saved.title, saved.description, saved.priority, [...saved.tags, tag]);
+        store.edit(
+          saved.id,
+          saved.title,
+          saved.description,
+          saved.priority,
+          [...saved.tags, tag],
+          saved.due,
+        );
     });
   }
 
@@ -366,7 +389,7 @@ export class TasksModel {
   commitQuickAdd(
     quickAdd: TaskQuickAdd,
     task: ListedTask,
-    { description, priority, tags }: Omit<TaskEdit, "title">,
+    { description, priority, tags, due }: Omit<TaskEdit, "title">,
   ): ListedTask | undefined {
     const title = quickAdd.title();
     if (title === "") return undefined;
@@ -376,17 +399,18 @@ export class TasksModel {
       description,
       priority: quickAdd.priority() ?? priority,
       tags: merged,
+      due,
     };
     return this.edit(task, edit) ? this.find(task.id) : undefined;
   }
 
   /** Adds a Subtask under `parent` and shows it. False, adding nothing, if the Title is empty or a Tag invalid. */
   addSubtask(title: string, parent: ListedTask, extras: NewTask = {}): boolean {
-    const { description, priority = 4, tags = [] } = extras;
-    const create = () => this.files.store.createSubtask(parent.id, title, priority, tags);
+    const { description, priority = 4, tags = [], due } = extras;
+    const create = () => this.files.store.createSubtask(parent.id, title, priority, tags, due);
     // A Subtask starts with its Parent's Tags too.
     const all = [...this.current(parent).tags, ...tags];
-    return this.apply(() => this.describe(create(), title, priority, all, description));
+    return this.apply(() => this.describe(create(), title, priority, all, due, description));
   }
 
   /** Keeps a PNG, JPEG, GIF or WebP beside the Tasks; its reference, or `undefined` for any other format. */
@@ -412,15 +436,17 @@ export class TasksModel {
     return this.files.readImage(reference);
   }
 
-  /** Gives the Task `id`, just created with `title`, `priority` and `tags`, its Description, if any. */
+  /** Gives the Task `id`, just created with `title`, `priority`, `tags` and `due`, its Description, if any. */
   private describe(
     id: string,
     title: string,
     priority: number,
     tags: string[],
+    due: string | undefined,
     description = "",
   ): void {
-    if (description.trim() !== "") this.files.store.edit(id, title, description, priority, tags);
+    if (description.trim() !== "")
+      this.files.store.edit(id, title, description, priority, tags, due);
   }
 
   /**
@@ -721,6 +747,7 @@ export class TasksModel {
         id: row.id,
         title: row.title,
         priority: row.priority,
+        due: row.due ?? undefined,
         description: row.description,
         tags: tags.map((tag) => tag.name),
         tagColors: Object.fromEntries(

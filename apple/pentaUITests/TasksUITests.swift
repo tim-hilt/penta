@@ -385,6 +385,25 @@ import XCTest
         XCTAssertTrue(app.buttons["Revert"].exists)
     }
 
+    func testADueDateAndTimeAreAddedAndCleared() {
+        app.staticTexts["Book the dentist"].tap()
+        XCTAssertTrue(showsForm(of: "Book the dentist"))
+
+        let add = app.buttons["task-due-add"]
+        for _ in 0..<4 where !add.isHittable { app.collectionViews.firstMatch.swipeUp() }
+        add.tap()
+        XCTAssertTrue(app.datePickers["task-due-date"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.descendants(matching: .any)["task-due-time"].exists)
+
+        app.switches["task-due-time-toggle"].switches.firstMatch.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["task-due-time"].waitForExistence(timeout: 5))
+
+        // Clearing the date takes the time with it.
+        app.buttons["task-due-clear"].tap()
+        XCTAssertTrue(add.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.descendants(matching: .any)["task-due-time"].exists)
+    }
+
     func testTagsArePickedInTheirOwnSheet() {
         app.staticTexts["Book the dentist"].tap()
         XCTAssertTrue(showsForm(of: "Book the dentist"))

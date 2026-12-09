@@ -845,7 +845,7 @@ mod tests {
 
     fn add(tasks: &Tasks, title: &str, tags: &[&str]) -> String {
         let tags: Vec<String> = tags.iter().map(|t| (*t).to_owned()).collect();
-        tasks.create(title, 4, &tags).unwrap().id
+        tasks.create(title, 4, &tags, None).unwrap().id
     }
 
     #[test]
@@ -998,10 +998,10 @@ mod tests {
         let blocked = add(&tasks, "blocked", &["work"]);
         tasks.set_blocked_by(&blocked, &[blocker]).unwrap();
         tasks
-            .create_subtask(&parent, "sub", 4, &["work".to_owned()])
+            .create_subtask(&parent, "sub", 4, &["work".to_owned()], None)
             .unwrap();
         let untagged = tasks
-            .create_subtask(&parent, "untagged sub", 4, &[])
+            .create_subtask(&parent, "untagged sub", 4, &[], None)
             .unwrap();
         tasks.remove_tag(&untagged.id, "work").unwrap();
         let filter = tasks.create_filter("Work", "@work", "").unwrap();
@@ -1416,7 +1416,7 @@ mod tests {
         let p = add(&tasks, "p", &["work"]);
         let mut ids = vec![p.clone()];
         for title in ["s1", "s2", "s3"] {
-            let id = tasks.create_subtask(&p, title, 4, &[]).unwrap().id;
+            let id = tasks.create_subtask(&p, title, 4, &[], None).unwrap().id;
             ids.push(id);
         }
         for title in ["t1", "t2", "t3"] {
@@ -1433,7 +1433,7 @@ mod tests {
     #[test]
     fn a_task_dropped_on_another_follows_its_new_parent_and_its_subtasks() {
         let (_, tasks, f, ids) = subtask_fixture();
-        let nested = tasks.create_subtask(&ids[3], "n", 4, &[]).unwrap().id;
+        let nested = tasks.create_subtask(&ids[3], "n", 4, &[], None).unwrap().id;
         tasks
             .move_in_filter(&f.id, None, &nested, Some(&ids[4]))
             .unwrap();
@@ -1571,7 +1571,9 @@ mod tests {
         let (files, tasks) = open();
         let ids = [("a", 3), ("b", 1), ("c", 3), ("d", 2), ("e", 1)]
             .map(|(title, priority)| {
-                let task = tasks.create(title, priority, &["work".into()]).unwrap();
+                let task = tasks
+                    .create(title, priority, &["work".into()], None)
+                    .unwrap();
                 task.id
             })
             .to_vec();
@@ -1619,14 +1621,14 @@ mod tests {
         tasks.add_tag(&x, "work").unwrap();
         assert_eq!(shown(&tasks, &f), ["b", "e", "x", "d", "a", "c", "f"]);
         tasks
-            .edit(&ids[2], "c", "", 1, &["work".to_owned()])
+            .edit(&ids[2], "c", "", 1, &["work".to_owned()], None)
             .unwrap();
         assert_eq!(shown(&tasks, &f), ["b", "c", "e", "x", "d", "a", "f"]);
     }
 
     fn add_priority(tasks: &Tasks, title: &str, priority: u8, tags: &[&str]) -> String {
         let tags: Vec<String> = tags.iter().map(|t| (*t).to_owned()).collect();
-        tasks.create(title, priority, &tags).unwrap().id
+        tasks.create(title, priority, &tags, None).unwrap().id
     }
 
     #[test]
@@ -1688,8 +1690,12 @@ mod tests {
     fn sorted_subtasks_take_their_own_priority_but_siblings_keep_their_subtask_order() {
         let (_, tasks, _, _) = priority_fixture();
         let p = add_priority(&tasks, "p", 4, &["work"]);
-        tasks.create_subtask(&p, "s1", 3, &["work".into()]).unwrap();
-        tasks.create_subtask(&p, "s2", 1, &["work".into()]).unwrap();
+        tasks
+            .create_subtask(&p, "s1", 3, &["work".into()], None)
+            .unwrap();
+        tasks
+            .create_subtask(&p, "s2", 1, &["work".into()], None)
+            .unwrap();
         let f = tasks.create_filter("Work", "@work", "").unwrap();
         tasks.set_sort(&f.id, ASCENDING).unwrap();
         // The rows of s1 (P3) and s2 (P1) are refilled in Subtask order.
@@ -1789,11 +1795,11 @@ mod tests {
         let (_, tasks) = open();
         let parent = add(&tasks, "p", &["a"]);
         tasks
-            .create_subtask(&parent, "s1", 4, &["b".into()])
+            .create_subtask(&parent, "s1", 4, &["b".into()], None)
             .unwrap();
-        tasks.create_subtask(&parent, "s2", 4, &[]).unwrap();
+        tasks.create_subtask(&parent, "s2", 4, &[], None).unwrap();
         tasks
-            .create_subtask(&parent, "s3", 4, &["b".into()])
+            .create_subtask(&parent, "s3", 4, &["b".into()], None)
             .unwrap();
         let f = tasks.create_filter("F", "*", "@b").unwrap();
         assert_eq!(
@@ -1806,10 +1812,10 @@ mod tests {
     fn sort_applies_within_each_group() {
         let (_, tasks) = open();
         let tag = vec!["w".to_owned()];
-        tasks.create("low", 4, &tag).unwrap();
-        tasks.create("high", 1, &tag).unwrap();
-        tasks.create("plain low", 4, &[]).unwrap();
-        tasks.create("plain high", 1, &[]).unwrap();
+        tasks.create("low", 4, &tag, None).unwrap();
+        tasks.create("high", 1, &tag, None).unwrap();
+        tasks.create("plain low", 4, &[], None).unwrap();
+        tasks.create("plain high", 1, &[], None).unwrap();
         let f = tasks.create_filter("F", "*", "@w").unwrap();
         tasks.set_sort(&f.id, ASCENDING).unwrap();
         assert_eq!(
@@ -1975,11 +1981,11 @@ mod tests {
     fn a_drop_among_one_priority_in_a_group_keeps_the_sort_and_any_other_turns_manual() {
         let (_, tasks) = open();
         let tag = vec!["w".to_owned()];
-        tasks.create("p1", 1, &tag).unwrap();
-        tasks.create("a4", 4, &tag).unwrap();
-        tasks.create("b4", 4, &tag).unwrap();
-        tasks.create("plain1", 1, &[]).unwrap();
-        tasks.create("plain4", 4, &[]).unwrap();
+        tasks.create("p1", 1, &tag, None).unwrap();
+        tasks.create("a4", 4, &tag, None).unwrap();
+        tasks.create("b4", 4, &tag, None).unwrap();
+        tasks.create("plain1", 1, &[], None).unwrap();
+        tasks.create("plain4", 4, &[], None).unwrap();
         let f = tasks.create_filter("F", "*", "@w").unwrap();
         tasks.set_sort(&f.id, ASCENDING).unwrap();
         drag(&tasks, &f, Some("w"), "b4", Some("a4"));
@@ -2003,10 +2009,10 @@ mod tests {
     fn manual_from_priority_keeps_the_order_shown_in_every_group() {
         let (_, tasks) = open();
         let tag = vec!["w".to_owned()];
-        tasks.create("low", 4, &tag).unwrap();
-        tasks.create("high", 1, &tag).unwrap();
-        tasks.create("plain low", 4, &[]).unwrap();
-        tasks.create("plain high", 1, &[]).unwrap();
+        tasks.create("low", 4, &tag, None).unwrap();
+        tasks.create("high", 1, &tag, None).unwrap();
+        tasks.create("plain low", 4, &[], None).unwrap();
+        tasks.create("plain high", 1, &[], None).unwrap();
         let f = tasks.create_filter("F", "*", "@w").unwrap();
         tasks.set_sort(&f.id, ASCENDING).unwrap();
         tasks.set_sort(&f.id, FilterSort::Manual).unwrap();

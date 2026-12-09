@@ -85,7 +85,9 @@ fn a_tasks_screen_over_1000_tasks_after_one_change() {
     for run in 0..RUNS {
         // The change, outside the measurement.
         let title = format!("Changed {run}");
-        tasks.edit(ids[0].as_str(), &title, "", 4, &[]).unwrap();
+        tasks
+            .edit(ids[0].as_str(), &title, "", 4, &[], None)
+            .unwrap();
         let start = Instant::now();
         screen(&tasks);
         best = best.min(start.elapsed());

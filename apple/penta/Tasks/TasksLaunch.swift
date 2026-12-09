@@ -83,7 +83,7 @@ extension TasksModel {
             }
             if let task = try? store.create(title: title, priority: 4, tags: []) {
                 _ = try? store.edit(
-                    id: task.id, title: title, description: description, priority: priority, tags: tags)
+                    id: task.id, title: title, description: description, priority: priority, tags: tags, due: nil)
                 if title == "Buy milk" {
                     _ = try? store.createSubtask(parent: task.id, title: "Find the oat milk", priority: 4, tags: [])
                 }

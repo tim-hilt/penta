@@ -212,15 +212,15 @@ final class TasksModel {
         return quickAdd
     }
 
-    /// Adds a Task, with a Description, Priority and Tags if given.
-    /// False, adding nothing, if the Title is empty or a Tag invalid.
+    /// Adds a Task, with a Description, Priority, Tags and Due date if given.
+    /// False, adding nothing, if the Title is empty, a Tag invalid or the Due date impossible.
     @discardableResult
     func add(
-        title: String, description: String = "", priority: UInt8 = 4, tags: [String] = []
+        title: String, description: String = "", priority: UInt8 = 4, tags: [String] = [], due: Due? = nil
     ) -> Bool {
         guard
             let task = try? store.create(
-                title: title, priority: priority, tags: tags)
+                title: title, priority: priority, tags: tags, due: due)
         else {
             return false
         }
@@ -239,14 +239,16 @@ final class TasksModel {
             tags: tags + quickAdd.tags().filter { !tags.contains($0) })
     }
 
-    /// Adds a Subtask under `parent`, with a Description, Priority and Tags if given, and shows it.
-    /// False, adding nothing, if the Title is empty or a Tag invalid.
+    /// Adds a Subtask under `parent`, with a Description, Priority, Tags and Due date if given, and shows it.
+    /// False, adding nothing, if the Title is empty, a Tag invalid or the Due date impossible.
     @discardableResult
     func addSubtask(
-        title: String, description: String = "", priority: UInt8 = 4, tags: [String] = [], under parent: ListedTask
+        title: String, description: String = "", priority: UInt8 = 4, tags: [String] = [], due: Due? = nil,
+        under parent: ListedTask
     ) -> Bool {
         guard
-            let task = try? store.createSubtask(parent: parent.id, title: title, priority: priority, tags: tags)
+            let task = try? store.createSubtask(
+                parent: parent.id, title: title, priority: priority, tags: tags, due: due)
         else { return false }
         describe(task, description)
         reload()
@@ -279,16 +281,20 @@ final class TasksModel {
         guard !description.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
         _ = try? store.edit(
             id: task.id, title: task.title, description: description, priority: task.priority,
-            tags: task.tags.map(\.name))
+            tags: task.tags.map(\.name), due: task.due)
     }
 
-    /// Saves a Task's Title, Description, Priority and Tags exactly as given, in one write. The
-    /// store trims the Title, and an empty one keeps the saved Title and saves the rest. False, saving
-    /// nothing, if a Tag is invalid. The store writes only what differs, so saving twice is quiet.
+    /// Saves a Task's Title, Description, Priority, Tags and Due date exactly as given (nil clears
+    /// it), in one write. The store trims the Title, and an empty one keeps the saved Title and saves
+    /// the rest. False, saving nothing, if a Tag is invalid or the Due date impossible. The store
+    /// writes only what differs, so saving twice is quiet.
     @discardableResult
-    func edit(_ task: ListedTask, title: String, description: String, priority: UInt8, tags: [String]) -> Bool {
+    func edit(
+        _ task: ListedTask, title: String, description: String, priority: UInt8, tags: [String], due: Due?
+    ) -> Bool {
         guard
-            (try? store.edit(id: task.id, title: title, description: description, priority: priority, tags: tags))
+            (try? store.edit(
+                id: task.id, title: title, description: description, priority: priority, tags: tags, due: due))
                 != nil
         else { return false }
         if task.id == editing.last { isLeavingBlocked = title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
@@ -304,7 +310,7 @@ final class TasksModel {
         guard saved.priority != priority else { return }
         _ = try? store.edit(
             id: saved.id, title: saved.title, description: saved.description, priority: priority,
-            tags: saved.tags.map(\.name))
+            tags: saved.tags.map(\.name), due: saved.due)
         reload()
     }
 
@@ -321,24 +327,25 @@ final class TasksModel {
             ? (try? store.removeTag(id: saved.id, tag: tag)) != nil
             : (try? store.edit(
                 id: saved.id, title: saved.title, description: saved.description, priority: saved.priority,
-                tags: names + [tag])) != nil
+                tags: names + [tag], due: saved.due)) != nil
         reload()
         return done
     }
 
     /// Commits Quick Add's Shortcuts to a Task being edited: its Title without them, a Priority
     /// Shortcut replacing `priority`, its Tags added to `tags` (never removed), saved in one write
-    /// like `edit`. Returns the Task as saved, or nil, changing nothing, if only Shortcuts were typed
+    /// like `edit`, with `due` as given. Returns the Task as saved, or nil, changing nothing, if only Shortcuts were typed
     /// or the save failed.
     func commit(
-        _ quickAdd: TaskQuickAdd, to task: ListedTask, description: String, priority: UInt8, tags: [String]
+        _ quickAdd: TaskQuickAdd, to task: ListedTask, description: String, priority: UInt8, tags: [String],
+        due: Due?
     ) -> ListedTask? {
         guard !quickAdd.title().isEmpty else { return nil }
         let merged = tags + quickAdd.tags().filter { !tags.contains($0) }
         guard
             edit(
                 task, title: quickAdd.title(), description: description, priority: quickAdd.priority() ?? priority,
-                tags: merged)
+                tags: merged, due: due)
         else { return nil }
         return self.task(id: task.id)
     }

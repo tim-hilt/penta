@@ -2838,7 +2838,7 @@ fn tags_and_their_colors_sync_and_merge_between_devices() {
     let (tags, tasks) = (Cloud::new(), Cloud::new());
     let (phone, tablet) = (TaggingDevice::new(), TaggingDevice::new());
     let store = phone.store();
-    let milk = store.create("Milk", 4, &[]).unwrap();
+    let milk = store.create("Milk", 4, &[], None).unwrap();
     store.add_tag(&milk.id, "home").unwrap();
     store.add_tag(&milk.id, "work").unwrap();
     phone.sync(&tags, &tasks);
@@ -2872,8 +2872,8 @@ fn a_tag_put_on_a_task_while_another_device_deleted_it_comes_back_grey_on_that_t
     let (phone, tablet) = (TaggingDevice::new(), TaggingDevice::new());
     let store = phone.store();
     let (milk, eggs) = (
-        store.create("Milk", 4, &[]).unwrap(),
-        store.create("Eggs", 4, &[]).unwrap(),
+        store.create("Milk", 4, &[], None).unwrap(),
+        store.create("Eggs", 4, &[], None).unwrap(),
     );
     store.add_tag(&milk.id, "work").unwrap();
     store.set_tag_color("work", Some("#d0021b")).unwrap();
@@ -2906,7 +2906,7 @@ fn a_tag_put_in_a_group_by_while_another_device_deleted_it_comes_back_grey() {
     let (tags, tasks, filters) = (Cloud::new(), Cloud::new(), Cloud::new());
     let (phone, tablet) = (TaggingDevice::new(), TaggingDevice::new());
     let store = phone.store();
-    let milk = store.create("Milk", 4, &[]).unwrap();
+    let milk = store.create("Milk", 4, &[], None).unwrap();
     store.add_tag(&milk.id, "work").unwrap();
     store.set_tag_color("work", Some("#d0021b")).unwrap();
     let work = store.create_filter("Work", "*", "").unwrap();

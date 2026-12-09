@@ -204,6 +204,7 @@ private struct EditTaskForm: View {
     @State private var description: String
     @State private var priority: UInt8
     @State private var tags: [String]
+    @State private var due: Due?
     @State private var isPickingTags = false
     @State private var blockedBy: [Blocker]
 
@@ -218,6 +219,7 @@ private struct EditTaskForm: View {
         _description = State(initialValue: task.description)
         _priority = State(initialValue: task.priority)
         _tags = State(initialValue: task.tags.map(\.name))
+        _due = State(initialValue: task.due)
         _blockedBy = State(initialValue: task.blockedBy)
     }
 
@@ -269,6 +271,8 @@ private struct EditTaskForm: View {
                     quickAddRevision += 1
                     save()
                 }
+                DueRow(due: $due)
+                    .onChange(of: due) { save() }
             }
             .listRowBackground(Color.clear)
             .listRowSeparator(.hidden)
@@ -341,8 +345,8 @@ private struct EditTaskForm: View {
     /// Shows what is saved now: this Task may have been edited from a Blocker's form on top.
     private func refresh() {
         guard let saved = model.task(id: task.id) else { return }
-        (title, description, priority, tags, blockedBy) =
-            (saved.title, saved.description, saved.priority, saved.tags.map(\.name), saved.blockedBy)
+        (title, description, priority, tags, due, blockedBy) =
+            (saved.title, saved.description, saved.priority, saved.tags.map(\.name), saved.due, saved.blockedBy)
         startQuickAdd(from: saved.title)
     }
 
@@ -355,7 +359,8 @@ private struct EditTaskForm: View {
     /// show the result. With none pending it just saves.
     private func commitQuickAdd() {
         guard quickAdd.priority() != nil || !quickAdd.tags().isEmpty,
-            let saved = model.commit(quickAdd, to: task, description: description, priority: priority, tags: tags)
+            let saved = model.commit(
+                quickAdd, to: task, description: description, priority: priority, tags: tags, due: due)
         else { return save() }
         (title, priority, tags) = (saved.title, saved.priority, saved.tags.map(\.name))
         startQuickAdd(from: saved.title)
@@ -363,7 +368,7 @@ private struct EditTaskForm: View {
 
     /// Saves what is edited, if the Tags are valid.
     private func save() {
-        model.edit(task, title: title, description: description, priority: priority, tags: tags)
+        model.edit(task, title: title, description: description, priority: priority, tags: tags, due: due)
     }
 }
 

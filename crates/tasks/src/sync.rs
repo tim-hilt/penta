@@ -379,6 +379,34 @@ mod tests {
     }
 
     #[test]
+    fn the_due_date_of_the_later_write_wins_with_its_time() {
+        let with_due = |updated, due: &str| {
+            String::from_utf8(task("Milk", 4, &[], &[], updated))
+                .unwrap()
+                .replace("priority: 4\n", &format!("priority: 4\ndue: {due}\n"))
+        };
+        let base = with_due(T0, "2025-06-03T14:00+02:00");
+        let earlier = with_due(T1, "2025-06-05T14:00+02:00");
+        let later = with_due(T2, "2025-06-04");
+        let file = merged(Some(base.as_bytes()), earlier.as_bytes(), later.as_bytes());
+        assert_eq!(file.scalar("due"), Some("2025-06-04"));
+        let file = merged(Some(base.as_bytes()), later.as_bytes(), earlier.as_bytes());
+        assert_eq!(file.scalar("due"), Some("2025-06-04"));
+    }
+
+    #[test]
+    fn a_due_date_cleared_on_one_device_is_cleared() {
+        let base = String::from_utf8(task("Milk", 4, &[], &[], T0))
+            .unwrap()
+            .replace("priority: 4\n", "priority: 4\ndue: 2025-06-03\n");
+        let cleared = task("Milk", 4, &[], &[], T2);
+        let renamed = base.replace("title: Milk", "title: Oat").replace(T0, T1);
+        let file = merged(Some(base.as_bytes()), renamed.as_bytes(), &cleared);
+        assert_eq!(file.scalar("due"), None);
+        assert_eq!(file.scalar("title"), Some("Oat"));
+    }
+
+    #[test]
     fn files_that_are_no_tasks_are_no_items() {
         let good = task("Milk", 4, &[], &[], T0);
         for bad in [&b"just text"[..], b"---\ntitle: x\n---\n", b"\xff\xfe"] {

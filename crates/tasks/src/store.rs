@@ -9,6 +9,8 @@ pub(crate) use filters::is_filter;
 use filters::shown_in;
 pub use filters::{Direction, Filter, FilterSort, FilterSortKey};
 
+use crate::due::Due;
+
 use crate::query::QueryError;
 use penta_base::clock::{iso8601, now_ms};
 use penta_base::files::{DiskFiles, Files, Stamp};
@@ -33,6 +35,7 @@ const TAGS: &str = "tags";
 const BLOCKED_BY: &str = "blocked-by";
 const CREATED: &str = "created";
 const SUBTASK_POSITION: &str = "subtask-position";
+const DUE: &str = "due";
 
 /// A Task another Task is Blocked by.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -48,6 +51,8 @@ pub struct Task {
     pub title: String,
     /// 1 (highest) to 4, the default.
     pub priority: u8,
+    /// The day it is due, if it has one.
+    pub due: Option<Due>,
     /// Plain text, the file's body; empty if there is none.
     pub description: String,
     /// Valid Tags, in the order they were added.
@@ -86,6 +91,8 @@ pub enum Error {
     EmptyTitle,
     /// A Tag with a forbidden character, or empty, or a misplaced `/`.
     InvalidTag,
+    /// The Due date is no real day, or its time no time of day.
+    InvalidDue,
     /// A Task can't be Blocked by itself.
     BlockedByItself,
     /// A Task can't be Blocked by its Parent.
@@ -140,6 +147,7 @@ impl std::fmt::Display for Error {
             Self::InvalidTag => {
                 f.write_str("A Tag uses a-z, 0-9, - and /, and doesn't start or end with /.")
             }
+            Self::InvalidDue => f.write_str("The Due date isn't a real day and time."),
             Self::BlockedByItself => f.write_str("A Task can't be Blocked by itself."),
             Self::BlockedByParent => f.write_str("A Task can't be Blocked by its Parent."),
             Self::BlockedBySubtask => f.write_str("A Task can't be Blocked by its Subtask."),
@@ -210,12 +218,19 @@ impl Tasks {
         }
     }
 
-    /// Creates a Task with `priority` (clamped to 1 to 4) and `tags`, in one
-    /// write; Tags that are new join the Tags file. The Title is trimmed and kept to one line (line breaks become spaces). Fails with
-    /// `EmptyTitle`, or `InvalidTag` for any invalid Tag, before saving
-    /// anything.
-    pub fn create(&self, title: &str, priority: u8, tags: &[String]) -> Result<Task, Error> {
-        self.insert(&NewTask::checked(title, priority, tags)?, None)
+    /// Creates a Task with `priority` (clamped to 1 to 4), `tags` and `due`, in
+    /// one write; Tags that are new join the Tags file. The Title is trimmed
+    /// and kept to one line (line breaks become spaces). Fails with
+    /// `EmptyTitle`, `InvalidTag` for any invalid Tag or `InvalidDue`, before
+    /// saving anything.
+    pub fn create(
+        &self,
+        title: &str,
+        priority: u8,
+        tags: &[String],
+        due: Option<Due>,
+    ) -> Result<Task, Error> {
+        self.insert(&NewTask::checked(title, priority, tags, due)?, None)
     }
 
     /// `create` for a Subtask of the Open Task `parent`, at the end of its
@@ -228,12 +243,13 @@ impl Tasks {
         title: &str,
         priority: u8,
         tags: &[String],
+        due: Option<Due>,
     ) -> Result<Task, Error> {
         let nodes = self.load()?;
         let parent = nodes.get(parent).ok_or(io::ErrorKind::NotFound)?;
         let mut all = parent.task.tags.clone();
         all.extend_from_slice(tags);
-        let new = NewTask::checked(title, priority, &all)?;
+        let new = NewTask::checked(title, priority, &all, due)?;
         let keys: Vec<f64> = (subtask_order(&nodes, &parent.task.id).iter())
             .filter_map(|n| n.subtask_position)
             .collect();
@@ -263,6 +279,7 @@ impl Tasks {
             file.set_scalar("id", id.as_str());
             file.set_scalar("title", &new.title);
             file.set_scalar("priority", new.priority.to_string());
+            set_due(&mut file, new.due);
             if let Some((parent, position)) = parent {
                 file.set_scalar("parent", parent);
                 file.set_scalar(SUBTASK_POSITION, position.to_string());
@@ -279,15 +296,16 @@ impl Tasks {
         }
     }
 
-    /// Sets the Title, Description, Priority and Tags of the Open Task `id` to
-    /// exactly the values given, and bumps `updated`, all in one write; one
+    /// Sets the Title, Description, Priority, Tags and Due date of the Open Task
+    /// `id` to exactly the values given (`None` clears the Due date, and its
+    /// time with it), and bumps `updated`, all in one write; one
     /// that changes nothing writes nothing. The Title is trimmed and kept to
     /// one line (as in `create`); an empty one keeps the saved Title. A
     /// Priority outside 1 to 4 is clamped. Tags not in `tags` are removed, kept
     /// ones stay in place and new ones follow in the order given and join the
     /// Tags file. Every other property, known or not, stays as it was. Fails
-    /// with `NotFound` if there is no such Task, or `InvalidTag` for any
-    /// invalid Tag, before saving anything.
+    /// with `NotFound` if there is no such Task, `InvalidTag` for any invalid
+    /// Tag or `InvalidDue`, before saving anything.
     pub fn edit(
         &self,
         id: &str,
@@ -295,9 +313,13 @@ impl Tasks {
         description: &str,
         priority: u8,
         tags: &[String],
+        due: Option<Due>,
     ) -> Result<Task, Error> {
         if !tag::all_valid(tags) {
             return Err(Error::InvalidTag);
+        }
+        if due.is_some_and(|d| !d.is_valid()) {
+            return Err(Error::InvalidDue);
         }
         let title = checked_title(title).ok();
         let priority = priority.clamp(1, 4);
@@ -307,6 +329,11 @@ impl Tasks {
                 file.set_scalar("title", title);
             }
             file.set_scalar("priority", priority.to_string());
+            // Only when it differs: a value other tools wrote that `due_of`
+            // can't read stays until the user sets a Due date.
+            if due_of(file) != due {
+                set_due(file, due);
+            }
             let saved = tags_of(file);
             let set = tag::set_exactly(&saved, tags);
             // Rewritten only when they differ: `tags_of` drops invalid Tags
@@ -807,6 +834,7 @@ fn node_of(file: &Document) -> Option<Node> {
     let task = Task {
         id: file.scalar("id")?.to_owned(),
         title: file.scalar("title")?.to_owned(),
+        due: due_of(file),
         priority: file
             .scalar("priority")
             .and_then(|p| p.parse().ok())
@@ -1095,6 +1123,17 @@ fn blockers_of(file: &Document) -> Vec<String> {
     file.list(BLOCKED_BY).unwrap_or_default().to_vec()
 }
 
+fn due_of(file: &Document) -> Option<Due> {
+    file.scalar(DUE).and_then(Due::parse)
+}
+
+fn set_due(file: &mut Document, due: Option<Due>) {
+    match due {
+        Some(due) => file.set_scalar(DUE, due.to_string()),
+        None => file.remove(DUE),
+    }
+}
+
 /// An empty list is no property at all.
 fn set_list(file: &mut Document, key: &str, items: Vec<String>) {
     if items.is_empty() {
@@ -1110,10 +1149,19 @@ struct NewTask {
     priority: u8,
     /// Without duplicates, in the order given.
     tags: Vec<String>,
+    due: Option<Due>,
 }
 
 impl NewTask {
-    fn checked(title: &str, priority: u8, tags: &[String]) -> Result<Self, Error> {
+    fn checked(
+        title: &str,
+        priority: u8,
+        tags: &[String],
+        due: Option<Due>,
+    ) -> Result<Self, Error> {
+        if due.is_some_and(|d| !d.is_valid()) {
+            return Err(Error::InvalidDue);
+        }
         let mut unique: Vec<String> = Vec::new();
         for tag in tags {
             if !tag::is_valid(tag) {
@@ -1127,6 +1175,7 @@ impl NewTask {
             title: checked_title(title)?,
             priority: priority.clamp(1, 4),
             tags: unique,
+            due,
         })
     }
 }
@@ -1193,12 +1242,12 @@ mod tests {
     fn search_finds_title_and_description_ignoring_case_and_accents_anywhere_in_a_word() {
         let dir = Scratch::new();
         let tasks = dir.store();
-        let a = tasks.create("Plan Café menu", 4, &[]).unwrap();
-        let b = tasks.create("Groceries", 4, &[]).unwrap();
+        let a = tasks.create("Plan Café menu", 4, &[], None).unwrap();
+        let b = tasks.create("Groceries", 4, &[], None).unwrap();
         tasks
-            .edit(&b.id, "Groceries", "Buy REPORTS paper", 4, &[])
+            .edit(&b.id, "Groceries", "Buy REPORTS paper", 4, &[], None)
             .unwrap();
-        tasks.create("Unrelated", 4, &[]).unwrap();
+        tasks.create("Unrelated", 4, &[], None).unwrap();
         let ids = |q: &str| -> Vec<String> {
             tasks
                 .search(q)
@@ -1217,11 +1266,11 @@ mod tests {
     fn search_lists_title_matches_before_description_matches() {
         let dir = Scratch::new();
         let tasks = dir.store();
-        let body = tasks.create("Other", 4, &[]).unwrap();
+        let body = tasks.create("Other", 4, &[], None).unwrap();
         tasks
-            .edit(&body.id, "Other", "the tea is cold", 4, &[])
+            .edit(&body.id, "Other", "the tea is cold", 4, &[], None)
             .unwrap();
-        let title = tasks.create("Tea time", 4, &[]).unwrap();
+        let title = tasks.create("Tea time", 4, &[], None).unwrap();
         let found = tasks.search("tea").unwrap();
         let order: Vec<_> = found
             .iter()
@@ -1238,11 +1287,11 @@ mod tests {
         let dir = Scratch::new();
         let tasks = dir.store();
         let both = tasks
-            .create("Both", 4, &tag_names(&["work", "home"]))
+            .create("Both", 4, &tag_names(&["work", "home"]), None)
             .unwrap();
-        tasks.create("One", 4, &tag_names(&["work"])).unwrap();
+        tasks.create("One", 4, &tag_names(&["work"]), None).unwrap();
         let closed = tasks
-            .create("Closed", 4, &tag_names(&["work", "home"]))
+            .create("Closed", 4, &tag_names(&["work", "home"]), None)
             .unwrap();
         tasks.close(&closed.id).unwrap();
         let found = tasks.tagged(&tag_names(&["home", "work"])).unwrap();
@@ -1254,7 +1303,7 @@ mod tests {
     fn search_skips_closed_tasks() {
         let dir = Scratch::new();
         let tasks = dir.store();
-        let task = tasks.create("Tea time", 4, &[]).unwrap();
+        let task = tasks.create("Tea time", 4, &[], None).unwrap();
         tasks.close(&task.id).unwrap();
         assert!(tasks.search("tea").unwrap().is_empty());
     }
@@ -1263,9 +1312,9 @@ mod tests {
     fn a_new_task_with_the_tag_backlog_is_listed_like_any_other() {
         let dir = Scratch::new();
         let tasks = dir.store();
-        tasks.create("Buy milk", 4, &[]).unwrap();
+        tasks.create("Buy milk", 4, &[], None).unwrap();
         tasks
-            .create("Learn Rust", 4, &tag_names(&["backlog"]))
+            .create("Learn Rust", 4, &tag_names(&["backlog"]), None)
             .unwrap();
         assert_eq!(titles(&tasks), ["Buy milk", "Learn Rust"]);
     }
@@ -1275,7 +1324,7 @@ mod tests {
         let dir = Scratch::new();
         let tasks = dir.store();
         for title in ["one", "two", "three"] {
-            tasks.create(title, 4, &[]).unwrap();
+            tasks.create(title, 4, &[], None).unwrap();
         }
         assert_eq!(titles(&tasks), ["one", "two", "three"]);
     }
@@ -1283,7 +1332,7 @@ mod tests {
     #[test]
     fn a_new_task_has_priority_4() {
         let dir = Scratch::new();
-        let task = dir.store().create("x", 4, &[]).unwrap();
+        let task = dir.store().create("x", 4, &[], None).unwrap();
         assert_eq!(task.priority, 4);
     }
 
@@ -1296,7 +1345,7 @@ mod tests {
         let dir = Scratch::new();
         let tasks = dir.store();
         let tags = tag_names(&["bug", "work", "bug"]);
-        let task = tasks.create("Fix login", 1, &tags).unwrap();
+        let task = tasks.create("Fix login", 1, &tags, None).unwrap();
         assert_eq!(
             (task.priority, task.tags.clone()),
             (1, tag_names(&["bug", "work"]))
@@ -1313,7 +1362,9 @@ mod tests {
     fn the_tags_of_a_new_task_join_the_tags_file() {
         let dir = Scratch::new();
         let tasks = dir.store();
-        tasks.create("a", 4, &tag_names(&["new", "work"])).unwrap();
+        tasks
+            .create("a", 4, &tag_names(&["new", "work"]), None)
+            .unwrap();
         let known: Vec<_> = tasks.tags().list().into_iter().map(|e| e.name).collect();
         assert_eq!(known, ["new", "work"]);
     }
@@ -1323,8 +1374,14 @@ mod tests {
         let dir = Scratch::new();
         let tasks = dir.store();
         let bad = tag_names(&["ok", "Bad"]);
-        assert!(matches!(tasks.create("a", 4, &bad), Err(Error::InvalidTag)));
-        assert!(matches!(tasks.create(" ", 1, &[]), Err(Error::EmptyTitle)));
+        assert!(matches!(
+            tasks.create("a", 4, &bad, None),
+            Err(Error::InvalidTag)
+        ));
+        assert!(matches!(
+            tasks.create(" ", 1, &[], None),
+            Err(Error::EmptyTitle)
+        ));
         assert!(titles(&tasks).is_empty());
         assert!(tasks.tags().list().is_empty());
     }
@@ -1333,17 +1390,17 @@ mod tests {
     fn a_priority_outside_1_to_4_is_clamped_on_create() {
         let dir = Scratch::new();
         let tasks = dir.store();
-        assert_eq!(tasks.create("a", 0, &[]).unwrap().priority, 1);
-        assert_eq!(tasks.create("b", 9, &[]).unwrap().priority, 4);
+        assert_eq!(tasks.create("a", 0, &[], None).unwrap().priority, 1);
+        assert_eq!(tasks.create("b", 9, &[], None).unwrap().priority, 4);
     }
 
     #[test]
     fn a_subtask_is_created_with_its_priority_and_tags() {
         let dir = Scratch::new();
         let tasks = dir.store();
-        let parent = tasks.create("p", 4, &tag_names(&["work"])).unwrap();
+        let parent = tasks.create("p", 4, &tag_names(&["work"]), None).unwrap();
         let sub = tasks
-            .create_subtask(&parent.id, "s", 2, &tag_names(&["home"]))
+            .create_subtask(&parent.id, "s", 2, &tag_names(&["home"]), None)
             .unwrap();
         assert_eq!(sub.priority, 2);
         assert_eq!(sub.tags, tag_names(&["work", "home"]));
@@ -1355,9 +1412,9 @@ mod tests {
         let dir = Scratch::new();
         let tasks = dir.store();
         let parent = tasks
-            .create("p", 4, &tag_names(&["work", "backlog"]))
+            .create("p", 4, &tag_names(&["work", "backlog"]), None)
             .unwrap();
-        let sub = tasks.create_subtask(&parent.id, "s", 4, &[]).unwrap();
+        let sub = tasks.create_subtask(&parent.id, "s", 4, &[], None).unwrap();
         assert_eq!(sub.tags, tag_names(&["work", "backlog"]));
         tasks.add_tag(&parent.id, "home").unwrap();
         tasks.remove_tag(&parent.id, "work").unwrap();
@@ -1371,7 +1428,7 @@ mod tests {
         let tasks = dir.store();
         for title in ["", "   ", "\n\t \n"] {
             assert!(matches!(
-                tasks.create(title, 4, &[]),
+                tasks.create(title, 4, &[], None),
                 Err(Error::EmptyTitle)
             ));
         }
@@ -1383,7 +1440,7 @@ mod tests {
         let dir = Scratch::new();
         let task = dir
             .store()
-            .create("  Buy\n  milk \r\n\n and eggs ", 4, &[])
+            .create("  Buy\n  milk \r\n\n and eggs ", 4, &[], None)
             .unwrap();
         assert_eq!(task.title, "Buy milk and eggs");
     }
@@ -1393,7 +1450,7 @@ mod tests {
         let dir = Scratch::new();
         let task = dir
             .store()
-            .create("Buy: milk", 4, &tag_names(&["backlog"]))
+            .create("Buy: milk", 4, &tag_names(&["backlog"]), None)
             .unwrap();
         let text = fs::read_to_string(dir.0.join(format!("{}.md", task.id))).unwrap();
         let file = Document::parse(&text).unwrap();
@@ -1414,13 +1471,13 @@ mod tests {
     #[test]
     fn tasks_persist_across_opens() {
         let dir = Scratch::new();
-        dir.store().create("kept", 4, &[]).unwrap();
+        dir.store().create("kept", 4, &[], None).unwrap();
         assert_eq!(titles(&dir.store()), ["kept"]);
     }
 
     fn edit_fixture(dir: &Scratch) -> (Tasks, Task) {
         let tasks = dir.store();
-        let task = tasks.create("Buy milk", 4, &[]).unwrap();
+        let task = tasks.create("Buy milk", 4, &[], None).unwrap();
         (tasks, task)
     }
 
@@ -1429,7 +1486,7 @@ mod tests {
         let dir = Scratch::new();
         let (tasks, task) = edit_fixture(&dir);
         let edited = tasks
-            .edit(&task.id, " Buy oat milk ", "Two\nlitres", 1, &[])
+            .edit(&task.id, " Buy oat milk ", "Two\nlitres", 1, &[], None)
             .unwrap();
         assert_eq!(edited.title, "Buy oat milk");
         assert_eq!(edited.description, "Two\nlitres");
@@ -1443,7 +1500,7 @@ mod tests {
         let tasks = dir.store();
         let task = tagged(&tasks, &["a", "b", "c"]);
         let set = tag_names(&["new/d", "c", "a"]);
-        let edited = tasks.edit(&task.id, "n", "", 2, &set).unwrap();
+        let edited = tasks.edit(&task.id, "n", "", 2, &set, None).unwrap();
         assert_eq!((edited.title.as_str(), edited.priority), ("n", 2));
         assert_eq!(edited.tags, ["a", "c", "new/d"]);
         assert!(known(&tasks, "new").contains(&"new/d".to_owned()));
@@ -1461,7 +1518,7 @@ mod tests {
         let (tasks, task) = edit_fixture(&dir);
         let add = ["ok".to_owned(), "Bad".to_owned()];
         assert!(matches!(
-            tasks.edit(&task.id, "n", "", 1, &add),
+            tasks.edit(&task.id, "n", "", 1, &add, None),
             Err(Error::InvalidTag)
         ));
         assert_eq!(list_of(&tasks), [task]);
@@ -1472,7 +1529,7 @@ mod tests {
     fn editing_to_an_empty_title_keeps_the_saved_one_and_saves_the_rest() {
         let dir = Scratch::new();
         let (tasks, task) = edit_fixture(&dir);
-        let edited = tasks.edit(&task.id, "  ", "x", 1, &[]).unwrap();
+        let edited = tasks.edit(&task.id, "  ", "x", 1, &[], None).unwrap();
         assert_eq!(
             (
                 edited.title.as_str(),
@@ -1489,7 +1546,7 @@ mod tests {
         let (tasks, _) = edit_fixture(&dir);
         for id in ["abcdefgh", "../x"] {
             assert!(matches!(
-                tasks.edit(id, "t", "", 4, &[]),
+                tasks.edit(id, "t", "", 4, &[], None),
                 Err(Error::Io(e)) if e.kind() == io::ErrorKind::NotFound
             ));
         }
@@ -1499,18 +1556,32 @@ mod tests {
     fn editing_clamps_the_priority() {
         let dir = Scratch::new();
         let (tasks, task) = edit_fixture(&dir);
-        assert_eq!(tasks.edit(&task.id, "t", "", 0, &[]).unwrap().priority, 1);
-        assert_eq!(tasks.edit(&task.id, "t", "", 9, &[]).unwrap().priority, 4);
+        assert_eq!(
+            tasks
+                .edit(&task.id, "t", "", 0, &[], None)
+                .unwrap()
+                .priority,
+            1
+        );
+        assert_eq!(
+            tasks
+                .edit(&task.id, "t", "", 9, &[], None)
+                .unwrap()
+                .priority,
+            4
+        );
     }
 
     #[test]
     fn the_description_is_the_files_body() {
         let dir = Scratch::new();
         let (tasks, task) = edit_fixture(&dir);
-        tasks.edit(&task.id, "t", "  details  ", 4, &[]).unwrap();
+        tasks
+            .edit(&task.id, "t", "  details  ", 4, &[], None)
+            .unwrap();
         let text = fs::read_to_string(dir.0.join(format!("{}.md", task.id))).unwrap();
         assert!(text.ends_with("---\ndetails\n"), "{text}");
-        tasks.edit(&task.id, "t", "", 4, &[]).unwrap();
+        tasks.edit(&task.id, "t", "", 4, &[], None).unwrap();
         let text = fs::read_to_string(dir.0.join(format!("{}.md", task.id))).unwrap();
         assert!(text.ends_with("---\n"), "{text}");
     }
@@ -1522,17 +1593,17 @@ mod tests {
         let path = dir.0.join(format!("{}.md", task.id));
         let mut file = Document::parse(&fs::read_to_string(&path).unwrap()).unwrap();
         file.set_scalar("updated", "2000-01-01T00:00:00Z");
-        file.set_scalar("due", "2030-05-01");
+        file.set_scalar("x-custom", "2030-05-01");
         file.set(
             "aliases",
             penta_base::front_matter::Value::List(vec!["a".into(), "b".into()]),
         );
         fs::write(&path, file.render()).unwrap();
 
-        tasks.edit(&task.id, "New", "body", 2, &[]).unwrap();
+        tasks.edit(&task.id, "New", "body", 2, &[], None).unwrap();
 
         let file = Document::parse(&fs::read_to_string(&path).unwrap()).unwrap();
-        assert_eq!(file.scalar("due"), Some("2030-05-01"));
+        assert_eq!(file.scalar("x-custom"), Some("2030-05-01"));
         assert_eq!(
             file.list("aliases"),
             Some(&["a".to_owned(), "b".to_owned()][..])
@@ -1540,11 +1611,112 @@ mod tests {
         assert_ne!(file.scalar("updated"), Some("2000-01-01T00:00:00Z"));
     }
 
+    fn due(day: u8, time: Option<(u8, u8, i16)>) -> Due {
+        use crate::due::{Day, TimeOfDay};
+        Due {
+            date: Day {
+                year: 2025,
+                month: 6,
+                day,
+            },
+            time: time.map(|(hour, minute, offset_minutes)| TimeOfDay {
+                hour,
+                minute,
+                offset_minutes,
+            }),
+        }
+    }
+
+    #[test]
+    fn a_new_task_has_no_due_date() {
+        let dir = Scratch::new();
+        let task = dir.store().create("x", 4, &[], None).unwrap();
+        assert_eq!(task.due, None);
+        assert!(!file_of(&dir, &task).contains("due"));
+    }
+
+    #[test]
+    fn a_due_date_and_time_are_set_changed_and_cleared_by_editing() {
+        let dir = Scratch::new();
+        let (tasks, task) = edit_fixture(&dir);
+        let edit = |d| tasks.edit(&task.id, "t", "", 4, &[], d).unwrap().due;
+
+        assert_eq!(edit(Some(due(3, None))), Some(due(3, None)));
+        assert!(file_of(&dir, &task).contains("due: 2025-06-03\n"));
+
+        let timed = due(4, Some((14, 0, 120)));
+        assert_eq!(edit(Some(timed)), Some(timed));
+        assert!(file_of(&dir, &task).contains("due: 2025-06-04T14:00+02:00\n"));
+        assert_eq!(list_of(&tasks)[0].due, Some(timed));
+
+        // Clearing the date clears the time with it: one value.
+        assert_eq!(edit(None), None);
+        assert!(!file_of(&dir, &task).contains("due"));
+    }
+
+    #[test]
+    fn an_impossible_due_date_is_refused_and_saves_nothing() {
+        let dir = Scratch::new();
+        let (tasks, task) = edit_fixture(&dir);
+        let before = file_of(&dir, &task);
+        let bad = [due(31, None), due(3, Some((24, 0, 0)))];
+        for bad in bad {
+            assert!(matches!(
+                tasks.edit(&task.id, "new", "", 1, &[], Some(bad)),
+                Err(Error::InvalidDue)
+            ));
+            assert!(matches!(
+                tasks.create("x", 4, &[], Some(bad)),
+                Err(Error::InvalidDue)
+            ));
+            assert!(matches!(
+                tasks.create_subtask(&task.id, "x", 4, &[], Some(bad)),
+                Err(Error::InvalidDue)
+            ));
+        }
+        assert_eq!(file_of(&dir, &task), before);
+        assert_eq!(titles(&tasks), ["Buy milk"]);
+    }
+
+    #[test]
+    fn a_task_and_a_subtask_are_created_with_a_due_date() {
+        let dir = Scratch::new();
+        let tasks = dir.store();
+        let parent = tasks.create("p", 4, &[], Some(due(3, None))).unwrap();
+        let sub = tasks
+            .create_subtask(&parent.id, "s", 4, &[], Some(due(5, Some((9, 30, 0)))))
+            .unwrap();
+        assert_eq!(parent.due, Some(due(3, None)));
+        assert_eq!(sub.due, Some(due(5, Some((9, 30, 0)))));
+        assert_eq!(
+            list_of(&tasks).iter().map(|t| t.due).collect::<Vec<_>>(),
+            [parent.due, sub.due]
+        );
+    }
+
+    #[test]
+    fn a_value_that_is_no_due_date_stays_until_one_is_set() {
+        let dir = Scratch::new();
+        let (tasks, task) = edit_fixture(&dir);
+        let path = dir.0.join(format!("{}.md", task.id));
+        let mut file = Document::parse(&file_of(&dir, &task)).unwrap();
+        file.set_scalar("due", "someday");
+        fs::write(&path, file.render()).unwrap();
+
+        let edited = tasks.edit(&task.id, "New", "", 4, &[], None).unwrap();
+        assert_eq!(edited.due, None);
+        assert!(file_of(&dir, &task).contains("due: someday"));
+        tasks
+            .edit(&task.id, "New", "", 4, &[], Some(due(3, None)))
+            .unwrap();
+        assert!(file_of(&dir, &task).contains("due: 2025-06-03\n"));
+    }
+
     #[test]
     fn a_change_that_changes_nothing_writes_nothing() {
         let dir = Scratch::new();
         let (tasks, task) = edit_fixture(&dir);
-        tasks.edit(&task.id, "t", "body", 2, &[]).unwrap();
+        tasks.edit(&task.id, "t", "body", 2, &[], None).unwrap();
         tasks.add_tag(&task.id, "home").unwrap();
         let path = dir.0.join(format!("{}.md", task.id));
         let mut file = Document::parse(&fs::read_to_string(&path).unwrap()).unwrap();
@@ -1553,7 +1725,7 @@ mod tests {
         let before = fs::read_to_string(&path).unwrap();
 
         tasks
-            .edit(&task.id, " t ", "body ", 2, &tag_names(&["home"]))
+            .edit(&task.id, " t ", "body ", 2, &tag_names(&["home"]), None)
             .unwrap();
         tasks.add_tag(&task.id, "home").unwrap();
         tasks.remove_tag(&task.id, "away").unwrap();
@@ -1577,7 +1749,7 @@ mod tests {
     }
 
     fn tagged(tasks: &Tasks, tags: &[&str]) -> Task {
-        let task = tasks.create("t", 4, &[]).unwrap();
+        let task = tasks.create("t", 4, &[], None).unwrap();
         for tag in tags {
             tasks.add_tag(&task.id, tag).unwrap();
         }
@@ -1643,7 +1815,7 @@ mod tests {
         let task = tagged(&tasks, &["a"]);
         let kept = tag_names(&["a"]);
         assert_eq!(
-            tasks.edit(&task.id, "n", "d", 2, &kept).unwrap().tags,
+            tasks.edit(&task.id, "n", "d", 2, &kept, None).unwrap().tags,
             ["a"]
         );
         let task = tasks.add_tag(&task.id, "b").unwrap();
@@ -1668,11 +1840,11 @@ mod tests {
         let task = tagged(&tasks, &["a", "b"]);
         tasks.add_tag(&task.id, "a").unwrap(); // carried already
         tasks
-            .edit(&task.id, "t", "", 4, &tag_names(&["a", "b", "c"]))
+            .edit(&task.id, "t", "", 4, &tag_names(&["a", "b", "c"]), None)
             .unwrap();
         tasks.remove_tag(&task.id, "a").unwrap();
         tasks.add_tag(&task.id, "a").unwrap();
-        tasks.create_subtask(&task.id, "s", 4, &[]).unwrap();
+        tasks.create_subtask(&task.id, "s", 4, &[], None).unwrap();
         let relevance = |tag| tasks.tags().relevance(tag);
         assert_eq!((relevance("a"), relevance("b"), relevance("c")), (3, 2, 2));
         assert_eq!(known(&tasks, ""), ["a", "b", "c"]);
@@ -1724,7 +1896,7 @@ mod tests {
         .unwrap();
         assert!(known(&tasks, "").is_empty()); // not read yet
         tasks
-            .edit(&task.id, "new", "", 4, &tag_names(&["hand"]))
+            .edit(&task.id, "new", "", 4, &tag_names(&["hand"]), None)
             .unwrap();
         assert_eq!(known(&tasks, ""), ["hand"]);
     }
@@ -1733,7 +1905,7 @@ mod tests {
     fn reading_a_task_file_with_an_unknown_tag_adds_it() {
         let dir = Scratch::new();
         let tasks = dir.store();
-        let task = tasks.create("t", 4, &[]).unwrap();
+        let task = tasks.create("t", 4, &[], None).unwrap();
         let path = dir.0.join(format!("{}.md", task.id));
         let text = fs::read_to_string(&path).unwrap();
         let text = text.replace("priority:", "tags:\n  - synced\n  - Bad Tag\npriority:");
@@ -1782,8 +1954,8 @@ mod tests {
 
     fn closing_fixture(dir: &Scratch) -> (Tasks, Task) {
         let tasks = dir.store();
-        tasks.create("other", 4, &[]).unwrap();
-        let task = tasks.create("Buy milk", 4, &[]).unwrap();
+        tasks.create("other", 4, &[], None).unwrap();
+        let task = tasks.create("Buy milk", 4, &[], None).unwrap();
         (tasks, task)
     }
 
@@ -1846,9 +2018,9 @@ mod tests {
     fn closes_pile_up_until_reverted_or_committed_together() {
         let dir = Scratch::new();
         let tasks = dir.store();
-        let first = tasks.create("first", 4, &[]).unwrap();
-        let second = tasks.create("second", 4, &[]).unwrap();
-        tasks.create("third", 4, &[]).unwrap();
+        let first = tasks.create("first", 4, &[], None).unwrap();
+        let second = tasks.create("second", 4, &[], None).unwrap();
+        tasks.create("third", 4, &[], None).unwrap();
         tasks.close(&first.id).unwrap();
         tasks.close(&second.id).unwrap();
         assert!(tasks.close(&first.id).is_err()); // pending: no longer Open
@@ -1872,7 +2044,7 @@ mod tests {
         let dir = Scratch::new();
         let (tasks, task) = closing_fixture(&dir);
         tasks.close(&task.id).unwrap();
-        tasks.edit(&task.id, "Renamed", "", 1, &[]).unwrap();
+        tasks.edit(&task.id, "Renamed", "", 1, &[], None).unwrap();
         tasks.commit().unwrap();
         assert!(!dir.0.join(format!("{}.md", task.id)).exists());
     }
@@ -1881,8 +2053,8 @@ mod tests {
     fn a_task_blocked_by_a_closed_task_is_no_longer_blocked() {
         let dir = Scratch::new();
         let tasks = dir.store();
-        let blocker = tasks.create("blocker", 4, &[]).unwrap();
-        let waiting = tasks.create("waiting", 4, &[]).unwrap();
+        let blocker = tasks.create("blocker", 4, &[], None).unwrap();
+        let waiting = tasks.create("waiting", 4, &[], None).unwrap();
         add_blocker(&tasks, &waiting.id, &blocker.id).unwrap();
         assert!(list_of(&tasks)[1].blocked);
         tasks.close(&blocker.id).unwrap();
@@ -1892,7 +2064,9 @@ mod tests {
     }
 
     fn subtask(tasks: &Tasks, parent: &Task, title: &str) -> Task {
-        tasks.create_subtask(&parent.id, title, 4, &[]).unwrap()
+        tasks
+            .create_subtask(&parent.id, title, 4, &[], None)
+            .unwrap()
     }
 
     /// Each row's Title with its Parent's, in list order.
@@ -1928,7 +2102,9 @@ mod tests {
     fn a_subtask_is_listed_under_its_parent_in_the_parents_list() {
         let dir = Scratch::new();
         let tasks = dir.store();
-        let parent = tasks.create("parent", 4, &tag_names(&["backlog"])).unwrap();
+        let parent = tasks
+            .create("parent", 4, &tag_names(&["backlog"]), None)
+            .unwrap();
         let child = subtask(&tasks, &parent, "child");
         let grandchild = subtask(&tasks, &child, "grandchild");
         subtask(&tasks, &parent, "second");
@@ -1948,13 +2124,13 @@ mod tests {
     fn a_subtask_needs_an_open_parent_and_a_title() {
         let dir = Scratch::new();
         let tasks = dir.store();
-        let parent = tasks.create("p", 4, &[]).unwrap();
+        let parent = tasks.create("p", 4, &[], None).unwrap();
         assert!(matches!(
-            tasks.create_subtask(&parent.id, " ", 4, &[]),
+            tasks.create_subtask(&parent.id, " ", 4, &[], None),
             Err(Error::EmptyTitle)
         ));
         assert!(matches!(
-            tasks.create_subtask("aaaaaaaaaaaa", "x", 4, &[]),
+            tasks.create_subtask("aaaaaaaaaaaa", "x", 4, &[], None),
             Err(Error::Io(e)) if e.kind() == io::ErrorKind::NotFound
         ));
     }
@@ -1963,7 +2139,7 @@ mod tests {
     fn closing_a_parent_closes_its_open_subtasks_in_one_pending_change() {
         let dir = Scratch::new();
         let tasks = dir.store();
-        let parent = tasks.create("p", 4, &[]).unwrap();
+        let parent = tasks.create("p", 4, &[], None).unwrap();
         let child = subtask(&tasks, &parent, "c");
         let grandchild = subtask(&tasks, &child, "g");
         let before = file_of(&dir, &child);
@@ -1985,7 +2161,7 @@ mod tests {
     fn a_closed_subtask_leaves_the_list_once_the_close_is_committed() {
         let dir = Scratch::new();
         let tasks = dir.store();
-        let parent = tasks.create("p", 4, &[]).unwrap();
+        let parent = tasks.create("p", 4, &[], None).unwrap();
         let open = subtask(&tasks, &parent, "open");
         let gone = subtask(&tasks, &parent, "gone");
         tasks.close(&gone.id).unwrap();
@@ -2026,12 +2202,12 @@ mod tests {
     fn a_copy_of_a_task_file_under_another_name_is_ignored() {
         let dir = Scratch::new();
         let tasks = dir.store();
-        let task = tasks.create("original", 4, &[]).unwrap();
+        let task = tasks.create("original", 4, &[], None).unwrap();
         let copy = file_of(&dir, &task).replace("original", "copy");
         for name in [format!("{} 1.md", task.id), format!("~{}.md", task.id)] {
             fs::write(dir.0.join(name), &copy).unwrap();
         }
-        tasks.edit(&task.id, "edited", "", 4, &[]).unwrap();
+        tasks.edit(&task.id, "edited", "", 4, &[], None).unwrap();
         assert_eq!(titles(&tasks), ["edited"]);
     }
 
@@ -2039,7 +2215,7 @@ mod tests {
     fn committing_skips_a_subtask_removed_meanwhile() {
         let dir = Scratch::new();
         let tasks = dir.store();
-        let parent = tasks.create("p", 4, &[]).unwrap();
+        let parent = tasks.create("p", 4, &[], None).unwrap();
         let gone = subtask(&tasks, &parent, "gone");
         let kept = subtask(&tasks, &parent, "kept");
         tasks.close(&parent.id).unwrap();
@@ -2052,7 +2228,7 @@ mod tests {
 
     fn move_fixture(dir: &Scratch) -> (Tasks, [Task; 3]) {
         let tasks = dir.store();
-        let [a, b, c] = ["a", "b", "c"].map(|t| tasks.create(t, 4, &[]).unwrap());
+        let [a, b, c] = ["a", "b", "c"].map(|t| tasks.create(t, 4, &[], None).unwrap());
         (tasks, [a, b, c])
     }
 
@@ -2082,7 +2258,7 @@ mod tests {
     fn a_subtask_moved_among_equal_keys_lands_in_place_and_the_others_shift() {
         let dir = Scratch::new();
         let tasks = dir.store();
-        let parent = tasks.create("p", 4, &[]).unwrap();
+        let parent = tasks.create("p", 4, &[], None).unwrap();
         let [b, c, d] = ["bbbbbbbbbbbb", "cccccccccccc", "dddddddddddd"];
         for id in [b, c, d] {
             raw_subtask(&dir, id, &parent.id, "1");
@@ -2098,7 +2274,7 @@ mod tests {
     fn a_subtask_without_a_key_follows_the_keyed_ones_and_gets_one_on_a_move() {
         let dir = Scratch::new();
         let tasks = dir.store();
-        let parent = tasks.create("p", 4, &[]).unwrap();
+        let parent = tasks.create("p", 4, &[], None).unwrap();
         let (a, b) = ("aaaaaaaaaaaa", "bbbbbbbbbbbb");
         raw(&dir, a, "active", Some(&parent.id));
         raw_subtask(&dir, b, &parent.id, "7");
@@ -2177,8 +2353,8 @@ mod tests {
     fn a_task_made_a_subtask_keeps_its_tags_and_its_own_subtasks() {
         let dir = Scratch::new();
         let tasks = dir.store();
-        let a = tasks.create("a", 4, &tag_names(&["work"])).unwrap();
-        let b = tasks.create("b", 4, &tag_names(&["home"])).unwrap();
+        let a = tasks.create("a", 4, &tag_names(&["work"]), None).unwrap();
+        let b = tasks.create("b", 4, &tag_names(&["home"]), None).unwrap();
         let nested = subtask(&tasks, &b, "nested");
         let made = tasks.make_subtask(&b.id, &a.id).unwrap();
         assert_eq!(made.tags, ["home"]);
@@ -2227,10 +2403,10 @@ mod tests {
     fn a_new_task_gets_created_once_and_edits_never_change_it() {
         let dir = Scratch::new();
         let tasks = dir.store();
-        let task = tasks.create("a", 4, &[]).unwrap();
+        let task = tasks.create("a", 4, &[], None).unwrap();
         let created = created_of(&dir, &task.id).unwrap();
         assert!(created.len() == 20 && created.ends_with('Z'), "{created}");
-        tasks.edit(&task.id, "b", "", 1, &[]).unwrap();
+        tasks.edit(&task.id, "b", "", 1, &[], None).unwrap();
         tasks.add_tag(&task.id, "x").unwrap();
         assert_eq!(created_of(&dir, &task.id), Some(created));
     }
@@ -2239,11 +2415,11 @@ mod tests {
     fn a_new_task_or_subtask_follows_the_others_by_created() {
         let dir = Scratch::new();
         let tasks = dir.store();
-        let parent = tasks.create("p", 4, &[]).unwrap();
-        tasks.create("next", 4, &[]).unwrap();
+        let parent = tasks.create("p", 4, &[], None).unwrap();
+        tasks.create("next", 4, &[], None).unwrap();
         let child = subtask(&tasks, &parent, "child");
         subtask(&tasks, &child, "grandchild");
-        tasks.create("last", 4, &[]).unwrap();
+        tasks.create("last", 4, &[], None).unwrap();
         let rows: Vec<_> = tasks
             .rows()
             .unwrap()
@@ -2266,8 +2442,8 @@ mod tests {
         let dir = Scratch::new();
         let tasks = dir.store();
         let (a, b) = two_tasks(&tasks);
-        let c = tasks.create("c", 4, &[]).unwrap();
-        let d = tasks.create("d", 4, &[]).unwrap();
+        let c = tasks.create("c", 4, &[], None).unwrap();
+        let d = tasks.create("d", 4, &[], None).unwrap();
         add_blocker(&tasks, &a.id, &b.id).unwrap();
         let blockers = [d.id.clone(), c.id.clone(), d.id.clone()];
         tasks.set_blocked_by(&a.id, &blockers).unwrap();
@@ -2283,7 +2459,7 @@ mod tests {
         let dir = Scratch::new();
         let tasks = dir.store();
         let (a, b) = two_tasks(&tasks);
-        let c = tasks.create("c", 4, &[]).unwrap();
+        let c = tasks.create("c", 4, &[], None).unwrap();
         add_blocker(&tasks, &b.id, &a.id).unwrap();
         let before = file_of(&dir, &a);
         let blockers = [c.id.clone(), b.id.clone()]; // b is Blocked by a: a loop
@@ -2311,8 +2487,10 @@ mod tests {
 
     fn two_tasks(tasks: &Tasks) -> (Task, Task) {
         (
-            tasks.create("a", 4, &[]).unwrap(),
-            tasks.create("b", 4, &tag_names(&["backlog"])).unwrap(),
+            tasks.create("a", 4, &[], None).unwrap(),
+            tasks
+                .create("b", 4, &tag_names(&["backlog"]), None)
+                .unwrap(),
         )
     }
 
@@ -2356,7 +2534,7 @@ mod tests {
         let dir = Scratch::new();
         let tasks = dir.store();
         let (a, b) = two_tasks(&tasks);
-        let c = tasks.create("c", 4, &[]).unwrap();
+        let c = tasks.create("c", 4, &[], None).unwrap();
         add_blocker(&tasks, &a.id, &b.id).unwrap();
         add_blocker(&tasks, &a.id, &c.id).unwrap();
         tasks.close(&b.id).unwrap();
@@ -2409,7 +2587,7 @@ mod tests {
             add_blocker(&tasks, &b.id, &a.id),
             Err(Error::BlockedByLoop)
         ));
-        let c = tasks.create("c", 4, &[]).unwrap();
+        let c = tasks.create("c", 4, &[], None).unwrap();
         add_blocker(&tasks, &b.id, &c.id).unwrap();
         assert!(matches!(
             add_blocker(&tasks, &c.id, &a.id),
@@ -2422,13 +2600,17 @@ mod tests {
     fn blocker_candidates_leave_out_what_set_blocked_by_refuses() {
         let dir = Scratch::new();
         let tasks = dir.store();
-        let a = tasks.create("a", 4, &[]).unwrap();
-        let sub = tasks.create_subtask(&a.id, "sub", 4, &[]).unwrap();
-        let b = tasks.create("b", 4, &tag_names(&["backlog"])).unwrap();
-        let c = tasks.create("c", 4, &[]).unwrap();
-        let d = tasks.create("d", 4, &tag_names(&["backlog"])).unwrap();
-        let e = tasks.create("e", 4, &[]).unwrap();
-        let gone = tasks.create("gone", 4, &[]).unwrap();
+        let a = tasks.create("a", 4, &[], None).unwrap();
+        let sub = tasks.create_subtask(&a.id, "sub", 4, &[], None).unwrap();
+        let b = tasks
+            .create("b", 4, &tag_names(&["backlog"]), None)
+            .unwrap();
+        let c = tasks.create("c", 4, &[], None).unwrap();
+        let d = tasks
+            .create("d", 4, &tag_names(&["backlog"]), None)
+            .unwrap();
+        let e = tasks.create("e", 4, &[], None).unwrap();
+        let gone = tasks.create("gone", 4, &[], None).unwrap();
         tasks.close(&gone.id).unwrap();
         tasks.commit().unwrap();
         add_blocker(&tasks, &b.id, &a.id).unwrap(); // direct loop for a
@@ -2467,7 +2649,7 @@ mod tests {
         let a = listed(&tasks, "aaaaaaaaaaaa");
         assert!(!a.blocked && a.blocked_by.is_empty());
         assert!(file_of(&dir, &a).contains("zzzzzzzzzzzz"));
-        tasks.edit("aaaaaaaaaaaa", "t", "", 4, &[]).unwrap();
+        tasks.edit("aaaaaaaaaaaa", "t", "", 4, &[], None).unwrap();
         assert!(!file_of(&dir, &a).contains("blocked-by"));
     }
 
@@ -2481,7 +2663,7 @@ mod tests {
         let listed = list_of(&tasks);
         assert_eq!(listed.len(), 3);
         assert!(listed.iter().all(|t| t.blocked));
-        let d = tasks.create("d", 4, &[]).unwrap();
+        let d = tasks.create("d", 4, &[], None).unwrap();
         add_blocker(&tasks, &d.id, "aaaaaaaaaaaa").unwrap();
         assert!(matches!(
             add_blocker(&tasks, "bbbbbbbbbbbb", &d.id),
@@ -2493,8 +2675,8 @@ mod tests {
     fn a_file_changed_added_or_removed_outside_the_app_shows_up() {
         let dir = Scratch::new();
         let tasks = dir.store();
-        let kept = tasks.create("kept", 4, &[]).unwrap();
-        let other = tasks.create("other", 4, &[]).unwrap();
+        let kept = tasks.create("kept", 4, &[], None).unwrap();
+        let other = tasks.create("other", 4, &[], None).unwrap();
         assert_eq!(titles(&tasks), ["kept", "other"]);
 
         let path = dir.0.join(format!("{}.md", kept.id));
@@ -2516,9 +2698,11 @@ mod tests {
     fn rows_list_each_task_before_its_subtasks() {
         let dir = Scratch::new();
         let tasks = dir.store();
-        let parent = tasks.create("parent", 4, &[]).unwrap();
-        tasks.create_subtask(&parent.id, "child", 4, &[]).unwrap();
-        tasks.create("other", 4, &[]).unwrap();
+        let parent = tasks.create("parent", 4, &[], None).unwrap();
+        tasks
+            .create_subtask(&parent.id, "child", 4, &[], None)
+            .unwrap();
+        tasks.create("other", 4, &[], None).unwrap();
         let rows: Vec<_> = tasks
             .rows()
             .unwrap()
@@ -2540,13 +2724,17 @@ mod tests {
     fn subtasks_are_the_direct_open_ones_in_order_with_list_markers() {
         let dir = Scratch::new();
         let tasks = dir.store();
-        let top = tasks.create("top", 4, &tag_names(&["backlog"])).unwrap();
+        let top = tasks
+            .create("top", 4, &tag_names(&["backlog"]), None)
+            .unwrap();
         let first = subtask(&tasks, &top, "first");
         let second = subtask(&tasks, &top, "second");
         subtask(&tasks, &first, "grandchild");
         let done = subtask(&tasks, &top, "done");
         let rejected = subtask(&tasks, &top, "rejected");
-        tasks.create("other", 4, &tag_names(&["backlog"])).unwrap();
+        tasks
+            .create("other", 4, &tag_names(&["backlog"]), None)
+            .unwrap();
         tasks.close(&rejected.id).unwrap();
         tasks.commit().unwrap();
         tasks.close(&done.id).unwrap();
@@ -2565,7 +2753,7 @@ mod tests {
     fn a_task_that_is_parent_and_subtask_has_both_markers() {
         let dir = Scratch::new();
         let tasks = dir.store();
-        let top = tasks.create("top", 4, &[]).unwrap();
+        let top = tasks.create("top", 4, &[], None).unwrap();
         let mid = subtask(&tasks, &top, "mid");
         subtask(&tasks, &mid, "leaf");
         let rows = tasks.rows().unwrap();
@@ -2578,7 +2766,7 @@ mod tests {
     fn closed_subtasks_are_not_counted() {
         let dir = Scratch::new();
         let tasks = dir.store();
-        let parent = tasks.create("p", 4, &[]).unwrap();
+        let parent = tasks.create("p", 4, &[], None).unwrap();
         let done = subtask(&tasks, &parent, "done");
         let rejected = subtask(&tasks, &parent, "rejected");
         subtask(&tasks, &parent, "open");
@@ -2595,7 +2783,7 @@ mod tests {
     fn a_pending_closed_subtask_is_no_longer_listed_or_counted() {
         let dir = Scratch::new();
         let tasks = dir.store();
-        let parent = tasks.create("p", 4, &[]).unwrap();
+        let parent = tasks.create("p", 4, &[], None).unwrap();
         let child = subtask(&tasks, &parent, "c");
         tasks.close(&child.id).unwrap();
         let rows = tasks.rows().unwrap();
@@ -2607,7 +2795,7 @@ mod tests {
     fn tasks_live_on_any_files() {
         let files = Arc::new(penta_base::files::MemoryFiles::default());
         let tasks = Tasks::open_in(files.clone(), "Tasks");
-        let task = tasks.create("Buy milk", 4, &[]).unwrap();
+        let task = tasks.create("Buy milk", 4, &[], None).unwrap();
         tasks.add_tag(&task.id, "home").unwrap();
         assert_eq!(known(&tasks, "h"), ["home"]);
         let listed = list_of(&tasks);
@@ -2685,8 +2873,8 @@ mod tests {
     #[test]
     fn listing_twice_reads_each_task_file_once() {
         let (files, tasks) = counted();
-        let a = tasks.create("a", 4, &[]).unwrap();
-        let b = tasks.create("b", 4, &[]).unwrap();
+        let a = tasks.create("a", 4, &[], None).unwrap();
+        let b = tasks.create("b", 4, &[], None).unwrap();
         files.take_reads();
         tasks.rows().unwrap();
         tasks.rows().unwrap();
@@ -2698,10 +2886,10 @@ mod tests {
     #[test]
     fn a_change_made_here_shows_and_rereads_only_that_file() {
         let (files, tasks) = counted();
-        let a = tasks.create("a", 4, &[]).unwrap();
-        let b = tasks.create("b", 4, &[]).unwrap();
+        let a = tasks.create("a", 4, &[], None).unwrap();
+        let b = tasks.create("b", 4, &[], None).unwrap();
         tasks.rows().unwrap();
-        tasks.edit(&a.id, "A", "", 1, &[]).unwrap();
+        tasks.edit(&a.id, "A", "", 1, &[], None).unwrap();
         tasks.add_tag(&a.id, "home").unwrap();
         files.take_reads();
         let rows = tasks.rows().unwrap();
@@ -2722,8 +2910,8 @@ mod tests {
     #[test]
     fn a_file_changed_behind_the_stores_back_shows() {
         let (files, tasks) = counted();
-        let a = tasks.create("a", 4, &[]).unwrap();
-        let b = tasks.create("b", 4, &[]).unwrap();
+        let a = tasks.create("a", 4, &[], None).unwrap();
+        let b = tasks.create("b", 4, &[], None).unwrap();
         tasks.rows().unwrap();
         let text = files.inner.read(&task_path(&a)).unwrap();
         files
@@ -2743,7 +2931,7 @@ mod tests {
     #[test]
     fn malformed_and_misnamed_files_stay_out_and_are_not_reread() {
         let (files, tasks) = counted();
-        let a = tasks.create("a", 4, &[]).unwrap();
+        let a = tasks.create("a", 4, &[], None).unwrap();
         let text = files.inner.read(&task_path(&a)).unwrap();
         files
             .inner
@@ -2758,7 +2946,7 @@ mod tests {
     #[test]
     fn a_file_that_failed_to_read_is_read_again() {
         let (files, tasks) = counted();
-        let a = tasks.create("a", 4, &[]).unwrap();
+        let a = tasks.create("a", 4, &[], None).unwrap();
         *files.failing.lock().unwrap() = Some(task_path(&a));
         assert!(titles(&tasks).is_empty());
         assert_eq!(titles(&tasks), ["a"]);
@@ -2767,7 +2955,7 @@ mod tests {
     #[test]
     fn a_tag_dropped_from_a_replaced_tags_file_comes_back() {
         let (files, tasks) = counted();
-        let a = tasks.create("a", 4, &["home".to_owned()]).unwrap();
+        let a = tasks.create("a", 4, &["home".to_owned()], None).unwrap();
         tasks.rows().unwrap();
         files
             .inner

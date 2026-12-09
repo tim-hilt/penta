@@ -48,6 +48,37 @@ import Testing
         #expect(Set(model.tasks[0].tags.map(\.name)) == ["home", "ui", "bug"])
     }
 
+    private let june3 = Due(date: Day(year: 2025, month: 6, day: 3), time: nil)
+
+    @Test func aDueDateIsSavedByTheSheetAndClearedWithNil() throws {
+        let model = try openModel()
+        #expect(model.add(title: "Pay rent", due: june3))
+        let task = model.tasks[0]
+        #expect(task.due == june3)
+
+        let timed = Due(date: june3.date, time: TimeOfDay(hour: 14, minute: 0, offsetMinutes: 120))
+        #expect(model.edit(task, title: "Pay rent", description: "", priority: 4, tags: [], due: timed))
+        #expect(model.tasks[0].due == timed)
+
+        // Priority and Tag changes from the row keep it.
+        model.setPriority(model.tasks[0], to: 1)
+        model.toggleTag(model.tasks[0], "home")
+        #expect(model.tasks[0].due == timed)
+
+        #expect(model.edit(model.tasks[0], title: "Pay rent", description: "", priority: 1, tags: ["home"], due: nil))
+        #expect(model.tasks[0].due == nil)
+    }
+
+    @Test func aSubtaskIsAddedWithADueDateAndAnImpossibleOneIsRefused() throws {
+        let model = try openModel()
+        model.add(title: "Parent")
+        #expect(model.addSubtask(title: "Child", due: june3, under: model.tasks[0]))
+        #expect(model.tasks.first { $0.title == "Child" }?.due == june3)
+        let impossible = Due(date: Day(year: 2025, month: 2, day: 30), time: nil)
+        #expect(!model.addSubtask(title: "Bad", due: impossible, under: model.tasks[0]))
+        #expect(!model.add(title: "Bad", due: impossible))
+    }
+
     private func fileExists(_ reference: String) -> Bool {
         FileManager.default.fileExists(atPath: root.appending(path: "Tasks/\(reference)").path)
     }
@@ -70,8 +101,8 @@ import Testing
         #expect(model.add(title: "a", description: "![](\(started))"))
         model.startEditing(model.tasks[0])
         let added = try #require(model.addImage(png))
-        model.edit(model.tasks[0], title: "a", description: "![](\(added))", priority: 4, tags: [])
-        model.edit(model.tasks[0], title: "a", description: "", priority: 4, tags: [])
+        model.edit(model.tasks[0], title: "a", description: "![](\(added))", priority: 4, tags: [], due: nil)
+        model.edit(model.tasks[0], title: "a", description: "", priority: 4, tags: [], due: nil)
         model.releaseImages()
         #expect(!fileExists(started))
         #expect(!fileExists(added))
@@ -151,8 +182,8 @@ import Testing
         #expect(model.allTags.isEmpty)
         #expect(model.add(title: "Buy milk"))
         let task = model.tasks[0]
-        model.edit(task, title: "Buy milk", description: "", priority: 4, tags: ["work/x", "home"])
-        model.edit(task, title: "Buy milk", description: "", priority: 4, tags: ["work/x"])
+        model.edit(task, title: "Buy milk", description: "", priority: 4, tags: ["work/x", "home"], due: nil)
+        model.edit(task, title: "Buy milk", description: "", priority: 4, tags: ["work/x"], due: nil)
         #expect(model.allTags.map(\.name) == ["home", "work/x"])
     }
 
@@ -160,8 +191,8 @@ import Testing
         let model = try openModel()
         #expect(model.add(title: "One"))
         #expect(model.add(title: "Two"))
-        model.edit(model.tasks[0], title: "One", description: "", priority: 4, tags: ["home", "work"])
-        model.edit(model.tasks[1], title: "Two", description: "", priority: 4, tags: ["work"])
+        model.edit(model.tasks[0], title: "One", description: "", priority: 4, tags: ["home", "work"], due: nil)
+        model.edit(model.tasks[1], title: "Two", description: "", priority: 4, tags: ["work"], due: nil)
         #expect(model.allTags.map(\.name) == ["work", "home"])
         #expect(model.allTags.map(\.relevance) == [2, 1])
         model.resetTagRelevance("work")
@@ -172,7 +203,7 @@ import Testing
     @Test func aTagColorShowsInTheOpenListAtOnceAndDefaultResetsIt() throws {
         let model = try openModel()
         #expect(model.add(title: "Buy milk"))
-        model.edit(model.tasks[0], title: "Buy milk", description: "", priority: 4, tags: ["home", "work"])
+        model.edit(model.tasks[0], title: "Buy milk", description: "", priority: 4, tags: ["home", "work"], due: nil)
         #expect(model.tasks[0].tags.map(\.color) == [nil, nil])
         model.setTagColor("work", to: "#d0021b")
         #expect(model.tasks[0].tags.map(\.color) == [nil, "#d0021b"])
@@ -185,12 +216,12 @@ import Testing
     @Test func deletingATagRemovesItFromEveryTaskAndForgetsItsColor() throws {
         let model = try openModel()
         #expect(model.add(title: "Buy milk"))
-        model.edit(model.tasks[0], title: "Buy milk", description: "", priority: 4, tags: ["home", "work"])
+        model.edit(model.tasks[0], title: "Buy milk", description: "", priority: 4, tags: ["home", "work"], due: nil)
         model.setTagColor("work", to: "#d0021b")
         model.deleteTag("work")
         #expect(model.tasks[0].tags.map(\.name) == ["home"])
         #expect(model.allTags.map(\.name) == ["home"])
-        model.edit(model.tasks[0], title: "Buy milk", description: "", priority: 4, tags: ["home", "work"])
+        model.edit(model.tasks[0], title: "Buy milk", description: "", priority: 4, tags: ["home", "work"], due: nil)
         #expect(model.allTags.map(\.color) == [nil, nil])
         #expect(try openModel().allTags.map(\.name) == ["home", "work"])
     }
@@ -198,7 +229,7 @@ import Testing
     @Test func cancellingTheDeleteConfirmationChangesNothing() throws {
         let model = try openModel()
         #expect(model.add(title: "Buy milk"))
-        model.edit(model.tasks[0], title: "Buy milk", description: "", priority: 4, tags: ["work"])
+        model.edit(model.tasks[0], title: "Buy milk", description: "", priority: 4, tags: ["work"], due: nil)
         var delete = TagDeletion()
         delete.ask(for: "work")
         #expect(delete.pending == "work")
@@ -286,7 +317,7 @@ import Testing
         let text = "## Shops\n- *a* [b](https://c.d)\n1. x\n1. y\n```\n`z`\n```"
         #expect(model.add(title: "Buy milk", description: text))
         #expect(model.tasks.map(\.description) == [text])
-        #expect(model.edit(model.tasks[0], title: "Buy milk", description: text, priority: 4, tags: []))
+        #expect(model.edit(model.tasks[0], title: "Buy milk", description: text, priority: 4, tags: [], due: nil))
         #expect(model.tasks.map(\.description) == [text])
     }
 
@@ -418,9 +449,9 @@ import Testing
         let (a, b) = (model.tasks[1], model.tasks[0])
         model.setBlockedBy(a, to: [b.id])
         model.startEditing(a)
-        model.edit(a, title: " ", description: "", priority: 4, tags: [])
+        model.edit(a, title: " ", description: "", priority: 4, tags: [], due: nil)
         #expect(!model.open(id: b.id))
-        model.edit(a, title: "a", description: "", priority: 4, tags: [])
+        model.edit(a, title: "a", description: "", priority: 4, tags: [], due: nil)
         #expect(model.open(id: b.id))
         model.back()
         model.close(model.tasks[0], as: .rejected)
@@ -437,10 +468,10 @@ import Testing
         model.setBlockedBy(a, to: [b.id])
         model.startEditing(a)
         model.open(id: model.tasks[1].blockedBy[0].id)
-        model.edit(b, title: "", description: "", priority: 4, tags: [])
+        model.edit(b, title: "", description: "", priority: 4, tags: [], due: nil)
         model.back()
         #expect(model.editing == [a.id, b.id])
-        model.edit(b, title: "b2", description: "", priority: 4, tags: [])
+        model.edit(b, title: "b2", description: "", priority: 4, tags: [], due: nil)
         model.back()
         #expect(model.task(id: a.id)?.blockedBy.map(\.title) == ["b2"])
     }
@@ -451,14 +482,16 @@ import Testing
         model.add(title: "a")
         let far = model.tasks[0]
         model.setBlockedBy(model.tasks[1], to: [far.id])
-        model.edit(far, title: "far2", description: "", priority: 4, tags: [])
+        model.edit(far, title: "far2", description: "", priority: 4, tags: [], due: nil)
         #expect(model.task(id: far.id)?.title == "far2")
     }
 
     @Test func editingChangesTheRowAndStaysAcrossLaunches() throws {
         let model = try openModel()
         model.add(title: "Buy milk")
-        #expect(model.edit(model.tasks[0], title: "Buy oat milk", description: "Two litres", priority: 1, tags: []))
+        #expect(
+            model.edit(
+                model.tasks[0], title: "Buy oat milk", description: "Two litres", priority: 1, tags: [], due: nil))
         #expect(model.tasks.map(\.title) == ["Buy oat milk"])
         #expect(model.tasks.map(\.description) == ["Two litres"])
         #expect(model.tasks.map(\.priority) == [1])
@@ -470,7 +503,7 @@ import Testing
         model.add(title: "Fix login", priority: 3, tags: ["home"])
         let quickAdd = TaskQuickAdd.fromTitle(title: "Fix login")
         quickAdd.replace(start: 9, end: 9, with: " p1 @bug")
-        let saved = model.commit(quickAdd, to: model.tasks[0], description: "", priority: 3, tags: ["home"])
+        let saved = model.commit(quickAdd, to: model.tasks[0], description: "", priority: 3, tags: ["home"], due: nil)
         #expect(saved?.title == "Fix login")
         #expect(saved?.priority == 1)
         #expect(saved?.tags.map(\.name) == ["home", "bug"])
@@ -480,7 +513,7 @@ import Testing
         let model = try openModel()
         model.add(title: "Ship p1 @bug", priority: 3)
         let quickAdd = TaskQuickAdd.fromTitle(title: "Ship p1 @bug")
-        let saved = model.commit(quickAdd, to: model.tasks[0], description: "", priority: 3, tags: [])
+        let saved = model.commit(quickAdd, to: model.tasks[0], description: "", priority: 3, tags: [], due: nil)
         #expect(saved?.title == "Ship p1 @bug")
         #expect(saved?.priority == 3)
         #expect(saved?.tags.isEmpty == true)
@@ -492,11 +525,11 @@ import Testing
         let quickAdd = TaskQuickAdd.fromTitle(title: "Fix")
         quickAdd.replace(start: 3, end: 3, with: " p1")
         quickAdd.ignorePriority()  // the picker was used
-        var saved = model.commit(quickAdd, to: model.tasks[0], description: "", priority: 3, tags: [])
+        var saved = model.commit(quickAdd, to: model.tasks[0], description: "", priority: 3, tags: [], due: nil)
         #expect(saved?.title == "Fix p1")
         #expect(saved?.priority == 3)
         quickAdd.replace(start: 6, end: 6, with: " p2 ")
-        saved = model.commit(quickAdd, to: model.tasks[0], description: "", priority: 3, tags: [])
+        saved = model.commit(quickAdd, to: model.tasks[0], description: "", priority: 3, tags: [], due: nil)
         #expect(saved?.title == "Fix p1")
         #expect(saved?.priority == 2)
     }
@@ -506,14 +539,14 @@ import Testing
         model.add(title: "Fix", priority: 4)
         let quickAdd = TaskQuickAdd.fromTitle(title: "")
         quickAdd.replace(start: 0, end: 0, with: "p1 @bug ")
-        #expect(model.commit(quickAdd, to: model.tasks[0], description: "", priority: 4, tags: []) == nil)
+        #expect(model.commit(quickAdd, to: model.tasks[0], description: "", priority: 4, tags: [], due: nil) == nil)
         #expect(model.tasks[0].priority == 4)
     }
 
     @Test func editingToAnEmptyTitleKeepsTheOldTitleAndSavesTheRest() throws {
         let model = try openModel()
         model.add(title: "Keep")
-        #expect(model.edit(model.tasks[0], title: " ", description: "x", priority: 1, tags: []))
+        #expect(model.edit(model.tasks[0], title: " ", description: "x", priority: 1, tags: [], due: nil))
         #expect(model.tasks.map(\.title) == ["Keep"])
         #expect(model.tasks.map(\.description) == ["x"])
         #expect(try openModel().tasks.map(\.title) == ["Keep"])
@@ -522,7 +555,7 @@ import Testing
     @Test func aTitleWithSurroundingSpacesIsSavedTrimmed() throws {
         let model = try openModel()
         model.add(title: "t")
-        #expect(model.edit(model.tasks[0], title: "  Spaced  ", description: "", priority: 4, tags: []))
+        #expect(model.edit(model.tasks[0], title: "  Spaced  ", description: "", priority: 4, tags: [], due: nil))
         #expect(try openModel().tasks.map(\.title) == ["Spaced"])
     }
 
@@ -530,8 +563,8 @@ import Testing
         let model = try openModel()
         model.add(title: "Old")
         let stale = model.tasks[0]
-        model.edit(stale, title: "New", description: "", priority: 4, tags: ["a"])
-        #expect(model.edit(stale, title: "", description: "", priority: 4, tags: []))
+        model.edit(stale, title: "New", description: "", priority: 4, tags: ["a"], due: nil)
+        #expect(model.edit(stale, title: "", description: "", priority: 4, tags: [], due: nil))
         #expect(model.tasks.map(\.title) == ["New"])
         #expect(model.tasks[0].tags.isEmpty)
     }
@@ -539,23 +572,25 @@ import Testing
     @Test func tagsAreAddedAndRemovedOnSave() throws {
         let model = try openModel()
         model.add(title: "t")
-        #expect(model.edit(model.tasks[0], title: "t", description: "", priority: 4, tags: ["home", "work/x"]))
+        #expect(
+            model.edit(model.tasks[0], title: "t", description: "", priority: 4, tags: ["home", "work/x"], due: nil))
         #expect(model.tasks[0].tags.map(\.name) == ["home", "work/x"])
-        #expect(model.edit(model.tasks[0], title: "t", description: "", priority: 4, tags: ["work/x"]))
+        #expect(model.edit(model.tasks[0], title: "t", description: "", priority: 4, tags: ["work/x"], due: nil))
         #expect(try openModel().tasks[0].tags.map(\.name) == ["work/x"])
     }
 
     @Test func anInvalidTagSavesNothing() throws {
         let model = try openModel()
         model.add(title: "t")
-        #expect(!model.edit(model.tasks[0], title: "new", description: "", priority: 4, tags: ["Bad"]))
+        #expect(!model.edit(model.tasks[0], title: "new", description: "", priority: 4, tags: ["Bad"], due: nil))
         #expect(model.tasks[0].title == "t")
     }
 
     @Test func knownTagsAreSuggestedByPrefixThenAnywhere() throws {
         let model = try openModel()
         model.add(title: "t")
-        model.edit(model.tasks[0], title: "t", description: "", priority: 4, tags: ["home", "work", "network"])
+        model.edit(
+            model.tasks[0], title: "t", description: "", priority: 4, tags: ["home", "work", "network"], due: nil)
         #expect(model.suggestTags("w", leaveOut: []).matches == ["work", "network"])
         #expect(model.suggestTags("w", leaveOut: ["work"]).matches == ["network"])
         #expect(
@@ -989,7 +1024,7 @@ import Testing
         let parent = model.tasks[0]
         model.addSubtask(title: "s", priority: 4, under: parent)
         model.startEditing(parent)
-        model.edit(parent, title: " ", description: "", priority: 4, tags: [])  // blocks leaving
+        model.edit(parent, title: " ", description: "", priority: 4, tags: [], due: nil)  // blocks leaving
         model.setPriority(model.subtasks(of: parent.id)[0], to: 1)
         #expect(model.subtasks(of: parent.id)[0].priority == 1)
         #expect(model.editing == [parent.id])
@@ -1045,7 +1080,7 @@ import Testing
         let parent = model.tasks[0]
         model.addSubtask(title: "s", under: parent)
         model.startEditing(parent)
-        model.edit(parent, title: " ", description: "", priority: 4, tags: [])  // blocks leaving
+        model.edit(parent, title: " ", description: "", priority: 4, tags: [], due: nil)  // blocks leaving
         model.toggleTag(model.subtasks(of: parent.id)[0], "work")
         #expect(model.subtasks(of: parent.id)[0].tags.map(\.name) == ["work"])
         #expect(model.editing == [parent.id])
@@ -1069,11 +1104,13 @@ import Testing
         let moved = model.tasks[0]
 
         model.list = .filter(model.filters[1].id)
-        model.edit(moved, title: moved.title, description: moved.description, priority: moved.priority, tags: [])
+        model.edit(
+            moved, title: moved.title, description: moved.description, priority: moved.priority, tags: [], due: nil)
         // Any write of the Filter's file drops the places of Tasks it no longer shows.
         model.editFilter(model.filters[0].id, title: "Work", query: "@work", groupBy: "")
         let away = model.tasks.first { $0.id == moved.id }!
-        model.edit(away, title: away.title, description: away.description, priority: away.priority, tags: ["work"])
+        model.edit(
+            away, title: away.title, description: away.description, priority: away.priority, tags: ["work"], due: nil)
         model.list = filter
         #expect(model.tasks.map(\.title) == ["one", "two", "three"])
     }

@@ -146,6 +146,38 @@ describe("the Tasks list", () => {
     });
   });
 
+  it("saves a Due date and clears it with null; leaving it out keeps it", () => {
+    model.add("Pay rent", { due: "2025-06-03" });
+    expect(first().due).toBe("2025-06-03");
+
+    model.edit(first(), { title: "Pay rent", description: "", priority: 1, tags: [] });
+    model.setPriority(first(), 2);
+    model.toggleTag(first(), "home");
+    expect(first().due).toBe("2025-06-03");
+
+    model.edit(first(), {
+      title: "Pay rent",
+      description: "",
+      priority: 2,
+      tags: [],
+      due: "2025-06-04T14:00+02:00",
+    });
+    expect(first().due).toBe("2025-06-04T14:00+02:00");
+    model.edit(first(), {
+      title: "Pay rent",
+      description: "",
+      priority: 2,
+      tags: ["home"],
+      due: null,
+    });
+    expect(first().due).toBeUndefined();
+  });
+
+  it("refuses an impossible Due date", () => {
+    expect(model.add("x", { due: "2025-02-30" })).toBe(false);
+    expect(model.tasks).toEqual([]);
+  });
+
   it("saves a Title with surrounding spaces trimmed", () => {
     model.add("t");
     model.edit(first(), { title: "  Spaced  ", description: "", priority: 4, tags: [] });

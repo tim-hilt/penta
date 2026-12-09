@@ -5,11 +5,13 @@
 //! plain Rust with no FFI concerns; foreign-language clients go through
 //! `penta-bindings`.
 
+mod due;
 mod query;
 mod quick_add;
 mod store;
 pub mod sync;
 
+pub use due::{Day, Due, TimeOfDay};
 pub use penta_base::files::{DiskFiles, Files, Listed, MemoryFiles, Stamp};
 pub use penta_search::Snippet;
 pub use query::{Query, QueryError, typed as typed_query, unfinished_tag};
