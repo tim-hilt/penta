@@ -5,7 +5,7 @@ The Context for things to do, seen through Filters. App-wide terms (Context, Ite
 ## Language
 
 **Task**:
-One thing to do, with a Title, a Description, a Priority and Tags.
+One thing to do, with a Title, a Description, a Priority, Tags and optionally a Due date.
 _Avoid_: Todo, item (when meaning a Task specifically)
 
 **Title**:
@@ -28,6 +28,10 @@ _Avoid_: Attachment, picture, file
 How urgent a Task is: P1 (highest) to P4, the default.
 _Avoid_: Importance, level
 
+**Due date**:
+The optional day a Task is due, with an optional **Due time**. A Due time is a moment in time, kept as such across time zones. Silent until it comes: a Due date alone notifies at 9:00, a Due time at that time, on every Device that has the Task. Nothing is sent for a moment already past when it is set, and Closing the Task or clearing its Due date cancels it. A Task past its Due date is **overdue**, which is only a comparison and never a state. Not a Priority, and a Tag such as `@backlog` stays the user's own marking.
+_Avoid_: Deadline, Reminder, Scheduled, Date
+
 ### Quick Add
 
 **Quick Add**:
@@ -35,7 +39,7 @@ Typing a Task's Title with Shortcuts in it, picked out as they are typed.
 _Avoid_: Smart recognition, magic input, natural language input
 
 **Shortcut**:
-A part of the typed Title that sets a property instead, like `p1` for a Priority or `@work` for a Tag.
+A part of the typed Title that sets a property instead, like `p1` for a Priority, `@work` for a Tag or `tomorrow` for a Due date. A Due date comes from `today`/`tod`, `tomorrow`/`tom`, a weekday (`mon` to `sun`, the next one) or `2025-06-03`; a Due time from `14:00`, only beside a Due date shortcut. Lowercase only; the last of each kind wins.
 _Avoid_: Token, magic input, marker
 
 **Ignore**:
@@ -67,7 +71,7 @@ The one order of a Parent's Subtasks, the same in its sheet and in every Filter:
 _Avoid_: Sibling order, child order
 
 **Sort**:
-A Filter's automatic order by a **Sort key** (for now only Priority) in a **Direction** (Ascending or Descending), Subtasks by their own; Tasks with the same Sort key keep their Manual order, and Subtasks of one Parent always keep their Subtask order. A Filter is either **Sorted** or in Manual order; dragging a Task to a different Sort key puts it in Manual order.
+A Filter's automatic order by a **Sort key** (Priority or Due date, undated Tasks last) in a **Direction** (Ascending or Descending), Subtasks by their own; Tasks with the same Sort key keep their Manual order, and Subtasks of one Parent always keep their Subtask order. A Filter is either **Sorted** or in Manual order; dragging a Task to a different Sort key puts it in Manual order.
 _Avoid_: View, sort order, arrangement
 
 **Group by**:
@@ -85,7 +89,7 @@ A Title and a Query, showing the Open Tasks the Query matches, in its own Manual
 _Avoid_: View, smart list, saved search, perspective, Active, Backlog, inbox
 
 **Query**:
-The expression a Filter matches Tasks by, on their own Tags, e.g. `@work & !@in-review`.
+The expression a Filter matches Tasks by, on their own Tags and Due date, e.g. `@work & !@in-review` or `(due<=today | !due) & !@backlog`; `due` compares with `today`, `tomorrow` or an ISO date.
 _Avoid_: Filter (that is the saved whole), rule, search
 
 **Wildcard**:
