@@ -10,7 +10,8 @@
             let navigation = AppNavigation(remembering: nil)
             navigation.selected = selected
             let buttons = AddButtons()
-            let controller = ContextTabController(navigation: navigation, addButtons: buttons)
+            let controller = ContextTabController(
+                navigation: navigation, addButtons: buttons, gallerySwipe: GallerySwipe())
             controller.update(makeRoot: { _ in AnyView(EmptyView()) }, palette: Palette(.penta), style: .light)
             return (controller, navigation, buttons)
         }

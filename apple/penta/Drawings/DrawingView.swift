@@ -79,6 +79,10 @@ struct DrawingView: View {
             if gallery.picking == .saveAs, case .success(let url) = result { onSaveAs(url) }
         }
         .sheet(item: $exported) { ExportSheet(exported: $0) }
+        #if os(iOS)
+            // A touch elsewhere only closes a phone popover (ADR-0013); so does one at the edge.
+            .preference(key: GallerySwipeBlocked.self, value: actionRow.open != nil || family.open != nil)
+        #endif
         .alert(
             drawing.notice ?? "",
             isPresented: Binding(get: { drawing.notice != nil }, set: { if !$0 { drawing.dismissNotice() } })

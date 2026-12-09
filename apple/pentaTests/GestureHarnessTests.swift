@@ -147,5 +147,63 @@
             try await harness.swipe(from: CGPoint(x: width - 4, y: y), to: CGPoint(x: 4, y: y))
             #expect(harness.outcome == .init(context: .notes, isFirstScreen: false, revealedAction: nil))
         }
+
+        // MARK: An open Drawing or Book
+
+        /// Drags a finger from the left edge `distance` points across the middle of the window.
+        private func dragFromLeftEdge(_ harness: GestureHarness, by distance: CGFloat) async throws {
+            let y = harness.window.bounds.midY
+            try await harness.swipe(from: CGPoint(x: 4, y: y), to: CGPoint(x: 4 + distance, y: y))
+        }
+
+        @Test func theLeftEdgeOnAnOpenDrawingGoesBackToTheGallery() async throws {
+            let harness = try GestureHarness(showing: .drawings)
+            try await harness.openDrawing()
+            defer { harness.closeItem() }
+            #expect(harness.outcome.isItemOpen)
+            try await dragFromLeftEdge(harness, by: harness.window.bounds.width * 0.7)
+            #expect(harness.outcome == .init(context: .drawings, isFirstScreen: true, isItemOpen: false))
+        }
+
+        @Test func aShortDragFromTheLeftEdgeKeepsTheDrawingOpen() async throws {
+            let harness = try GestureHarness(showing: .drawings)
+            try await harness.openDrawing()
+            defer { harness.closeItem() }
+            try await harness.swipe(
+                from: CGPoint(x: 4, y: harness.window.bounds.midY),
+                to: CGPoint(x: 40, y: harness.window.bounds.midY), over: .milliseconds(600))
+            #expect(harness.outcome.isItemOpen)
+            #expect(!harness.showsContexts, "hidden again once it springs back")
+        }
+
+        @Test func theGalleryShowsUnderADrawingDraggedFromTheLeftEdge() async throws {
+            let harness = try GestureHarness(showing: .drawings)
+            try await harness.openDrawing()
+            defer { harness.closeItem() }
+            #expect(!harness.showsContexts)
+            let y = harness.window.bounds.midY
+            try await harness.drag(from: CGPoint(x: 4, y: y), to: CGPoint(x: 150, y: y))
+            #expect(harness.showsContexts)
+            #expect(harness.outcome.isItemOpen, "until the finger lets go")
+            try await harness.lift()
+            #expect(!harness.outcome.isItemOpen)
+        }
+
+        @Test func aSwipeRightMidCanvasKeepsTheDrawingOpen() async throws {
+            let harness = try GestureHarness(showing: .drawings)
+            try await harness.openDrawing()
+            defer { harness.closeItem() }
+            try await harness.swipe(from: harness.point(x: 0.3, y: 0.5), to: harness.point(x: 0.9, y: 0.5))
+            #expect(harness.outcome.isItemOpen)
+        }
+
+        @Test func theLeftEdgeOnAnOpenBookGoesBackToItsGallery() async throws {
+            let harness = try GestureHarness(showing: .books)
+            try await harness.openBook()
+            defer { harness.closeItem() }
+            #expect(harness.outcome.isItemOpen)
+            try await dragFromLeftEdge(harness, by: harness.window.bounds.width * 0.7)
+            #expect(harness.outcome == .init(context: .books, isFirstScreen: true, isItemOpen: false))
+        }
     }
 #endif

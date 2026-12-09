@@ -14,6 +14,10 @@ _Avoid_: Section, space, area, module, concern
 The horizontal swipe that switches to a Context's neighbour in tab order (iPhone): on a first screen, or from a screen edge, also over rows and on a Filter.
 _Avoid_: Page swipe, tab swipe
 
+**Gallery Swipe**:
+The swipe right from the left screen edge, with a finger, that slides an open Drawing or Book off to its Gallery (iPhone, iPad).
+_Avoid_: Back swipe (Back is the Reader's return after a Jump)
+
 **Item**:
 One Task, Note, Drawing, Bookmark or Book: what a Context holds, and what a Link points to.
 _Avoid_: Entry, object, document

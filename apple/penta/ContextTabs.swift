@@ -22,7 +22,7 @@
         /// The Theme's text colour the tab items show while unselected; none without a Theme.
         private var itemColor: UIColor?
 
-        init(navigation: AppNavigation, addButtons: AddButtons) {
+        init(navigation: AppNavigation, addButtons: AddButtons, gallerySwipe: GallerySwipe) {
             self.navigation = navigation
             self.addButtons = addButtons
             super.init(nibName: nil, bundle: nil)
@@ -41,8 +41,17 @@
             } apply: { [unowned self] in
                 show($0)
             }
+            // Under an open Drawing or Book (`ItemCover`), but while a Gallery Swipe shows them.
             observe {
-                addButtons.button(for: navigation.selected) != nil
+                navigation.isItemOpen && !gallerySwipe.isRevealing
+            } apply: { [unowned self] in
+                view.isHidden = $0
+                // Hidden, its tab bar and Gallery still reach VoiceOver (and UI tests) through SwiftUI.
+                view.accessibilityElements = $0 ? [] : nil
+            }
+            // Not under an open Drawing or Book: the accessory is outside the hidden view.
+            observe {
+                addButtons.button(for: navigation.selected) != nil && !navigation.isItemOpen
             } apply: { [unowned self] in
                 setBottomAccessory(
                     $0 ? UITabAccessory(contentView: AccessoryView(addButtons, navigation)) : nil, animated: true)
@@ -249,6 +258,7 @@
     struct ContextTabs: UIViewControllerRepresentable {
         let navigation: AppNavigation
         let addButtons: AddButtons
+        let gallerySwipe: GallerySwipe
         let makeRoot: (AppContext) -> AnyView
         @Environment(TasksModel.self) private var tasks
         @Environment(NotesModel.self) private var notes
@@ -257,7 +267,7 @@
         @Environment(\.colorScheme) private var colorScheme
 
         func makeUIViewController(context: Context) -> ContextTabController {
-            ContextTabController(navigation: navigation, addButtons: addButtons)
+            ContextTabController(navigation: navigation, addButtons: addButtons, gallerySwipe: gallerySwipe)
         }
 
         func updateUIViewController(_ controller: ContextTabController, context: Context) {

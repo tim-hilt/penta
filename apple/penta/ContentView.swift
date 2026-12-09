@@ -2,12 +2,14 @@ import SwiftUI
 
 /// The single window: the five Contexts as tabs (a tab bar on an iPhone, a sidebar on an iPad),
 /// or in a Mac's sidebar, whose Tasks section lists the Filters; each with its own stack of
-/// pushed screens; or, while a Drawing or a Book is open, that alone. On
+/// pushed screens; while a Drawing or a Book is open, that alone (over the tabs, which a Gallery
+/// Swipe shows: `ItemCover`). On
 /// iPhone and iPad Settings is a sheet over the tabs.
 struct ContentView: View {
-    @State private var gallery = Gallery.forLaunch()
+    @State private var gallery: Gallery
     #if os(iOS)
         @State private var addButtons = AddButtons()
+        @State private var gallerySwipe = GallerySwipe()
     #endif
     @Environment(AppNavigation.self) private var navigation
     @Environment(LibraryModel.self) private var library
@@ -25,25 +27,19 @@ struct ContentView: View {
         @Environment(\.openSettings) private var openSettings
     #endif
 
+    init(gallery: Gallery = .forLaunch()) { _gallery = State(initialValue: gallery) }
+
     var body: some View {
         Group {
-            if let drawing = gallery.open {
-                DrawingView(
-                    drawing: drawing, export: DrawingCopy(name: drawing.name, gallery: gallery),
-                    onSaveAs: gallery.saveAs(to:), onBack: gallery.close
-                )
-                // A fresh view per Drawing: its geometry is requested once.
-                .id(drawing.name)
-            } else if let book = library.open {
-                // A new Reader per Book, so that nothing of the previous one carries over.
-                OpenBookView(book: book, onGoToGallery: library.closeBook).id(book.id)
-            } else {
-                #if os(macOS)
-                    split
-                #else
+            #if os(macOS)
+                if isShowingItem { openItem(goToGallery: closeItem) } else { split }
+            #else
+                ItemCover(swipe: gallerySwipe, isOpen: isShowingItem, close: closeItem) {
                     tabs
-                #endif
-            }
+                } item: {
+                    openItem(goToGallery: $0)
+                }
+            #endif
         }
         // A Task sheet shows the menu itself, over it.
         .commandMenuLayer(isCovered: navigation.selected == .tasks && tasks.isShowingSheet)
@@ -59,9 +55,7 @@ struct ContentView: View {
             ).follow($0, cloudFolder: cloud.drawingsFolder)
         }
         .task { attachCloudBacking() }
-        .onChange(of: gallery.open != nil || library.open != nil, initial: true) {
-            navigation.isItemOpen = gallery.open != nil || library.open != nil
-        }
+        .onChange(of: isShowingItem, initial: true) { navigation.isItemOpen = isShowingItem }
         .onChange(of: openedItem?.id) {
             if let item = openedItem { RecentItems().record(item.context, id: item.id) }
         }
@@ -98,6 +92,28 @@ struct ContentView: View {
 }
 
 extension ContentView {
+    private var isShowingItem: Bool { gallery.open != nil || library.open != nil }
+
+    /// The open Drawing or Book, which `goToGallery` leaves.
+    @ViewBuilder private func openItem(goToGallery: @escaping () -> Void) -> some View {
+        if let drawing = gallery.open {
+            DrawingView(
+                drawing: drawing, export: DrawingCopy(name: drawing.name, gallery: gallery),
+                onSaveAs: gallery.saveAs(to:), onBack: goToGallery
+            )
+            // A fresh view per Drawing: its geometry is requested once.
+            .id(drawing.name)
+        } else if let book = library.open {
+            // A new Reader per Book, so that nothing of the previous one carries over.
+            OpenBookView(book: book, onGoToGallery: goToGallery).id(book.id)
+        }
+    }
+
+    /// Closes the open Drawing or Book at once.
+    private func closeItem() {
+        if gallery.open != nil { gallery.close() } else { library.closeBook() }
+    }
+
     /// The Item shown in front, whichever Context and however it was opened, if any; what the
     /// Command Menu lists as recent.
     private var openedItem: (context: AppContext, id: String)? {
@@ -161,7 +177,7 @@ extension ContentView {
         /// environment, its hosting controllers get here.
         private var phoneTabs: some View {
             ContextTabs(
-                navigation: navigation, addButtons: addButtons,
+                navigation: navigation, addButtons: addButtons, gallerySwipe: gallerySwipe,
                 makeRoot: { context in
                     AnyView(
                         ContextRoot(context: context, gallery: gallery)
@@ -235,6 +251,8 @@ extension ContentView {
             .filterRequests()
             .tabBarMinimizeBehavior(.onScrollDown)
             .addButtonAccessory(addButtons)
+            // Nor their keyboard shortcuts under an open Drawing or Book.
+            .disabled(isShowingItem)
         }
 
         /// The Context's tab label; unselected under a Theme, its symbol in the Theme's text colour.

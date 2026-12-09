@@ -1,5 +1,6 @@
 #if os(iOS)
     import SwiftUI
+    import Testing
     import UIKit
 
     @testable import penta
@@ -16,6 +17,8 @@
             var isFirstScreen: Bool
             /// The title of a row action a swipe revealed, if one is showing.
             var revealedAction: String?
+            /// Whether a Drawing or a Book is open over the Contexts.
+            var isItemOpen = false
         }
 
         let window: UIWindow
@@ -23,6 +26,8 @@
         let navigation: AppNavigation
         let tasks: TasksModel
         let notes: NotesModel
+        let gallery: Gallery
+        let library: LibraryModel
         private let finger: TouchSynthesizer
 
         /// The window of a phone showing `context`; for Tasks, with its first Filter open if `opensFilter`;
@@ -40,11 +45,15 @@
             tasks = TasksModel(store: taskStore)
             notes = NotesModel(store: noteStore)
             let bookmarks = BookmarksModel(store: bookmarkStore)
-            let library = LibraryModel(
+            library = LibraryModel(
                 core: try Library.open(root: root.appending(path: "Books").path),
                 coversFolder: root.appending(path: "Covers"), defaults: defaults)
             tasks.list = opensFilter ? .filter(tasks.filters[0].id) : .filters
             if opensNote { notes.openID = notes.notes.first?.id }
+
+            let store = DrawingStore.appDrawings(temporary: true)
+            _ = try store.add(Data(contentsOf: SampleDrawing.url), named: "sample")
+            gallery = Gallery(store: store)
 
             let themes = ThemeStore(directory: root.appending(path: "Themes"))
             let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
@@ -52,7 +61,7 @@
             window.frame = scene?.screen.bounds ?? CGRect(x: 0, y: 0, width: 393, height: 852)
             // As `PentaApp` builds it.
             window.rootViewController = UIHostingController(
-                rootView: ContentView().environment(CloudBackingModel(credentials: .forLaunch()))
+                rootView: ContentView(gallery: gallery).environment(CloudBackingModel(credentials: .forLaunch()))
                     .environment(navigation).environment(ReaderSettings(defaults: defaults)).environment(library)
                     .environment(tasks).environment(notes).environment(bookmarks).appliesAppearance()
                     .appliesTheme().environment(themes))
@@ -64,13 +73,35 @@
             finger = TouchSynthesizer(window: window)
         }
 
-        enum HarnessError: Error { case noTabs }
+        enum HarnessError: Error { case noTabs, noBook }
 
         /// What the window shows now.
         var outcome: Outcome {
             Outcome(
                 context: navigation.selected, isFirstScreen: tabs.showsFirstScreen,
-                revealedAction: revealedAction())
+                revealedAction: revealedAction(), isItemOpen: navigation.isItemOpen)
+        }
+
+        /// Opens the seeded Drawing over the Contexts.
+        func openDrawing() async throws {
+            gallery.openDrawing(itemID: try #require(gallery.drawings.first).id)
+            try await settle()
+        }
+
+        /// Closes the open Drawing or Book, so that it doesn't keep drawing in the window the harness keeps
+        /// after the test.
+        func closeItem() {
+            gallery.close()
+            library.closeBook()
+        }
+
+        /// Opens a two-page PDF in the Reader, once it has read it.
+        func openBook() async throws {
+            guard case .imported(let book) = await library.import(try writePDF(named: "a.pdf", pageCount: 2))
+            else { throw HarnessError.noBook }
+            library.openBook(id: book.id)
+            for _ in 0..<100 where !window.contains(ReaderPDFView.self) { try await Task.sleep(for: .milliseconds(50)) }
+            try await settle()
         }
 
         /// A point of the window, as fractions of its width and height.
@@ -113,6 +144,26 @@
             finger.up()
             try await settle()
         }
+
+        /// Drags a finger from `start` to `end` and holds it there, for `lift()`.
+        func drag(from start: CGPoint, to end: CGPoint) async throws {
+            finger.down(at: start)
+            for step in 1...12 {
+                try await Task.sleep(for: .milliseconds(20))
+                let t = CGFloat(step) / 12
+                finger.move(to: CGPoint(x: start.x + (end.x - start.x) * t, y: start.y + (end.y - start.y) * t))
+            }
+            try await Task.sleep(for: .milliseconds(100))
+        }
+
+        /// Lifts the finger a `drag` left down, and waits for what it set off to settle.
+        func lift() async throws {
+            finger.up()
+            try await settle()
+        }
+
+        /// Whether the Contexts show, rather than hide under an open Drawing or Book.
+        var showsContexts: Bool { !tabs.view.isHidden }
 
         /// Waits until the transitions and springs a gesture set off are over.
         func settle() async throws {
@@ -162,6 +213,8 @@
     }
 
     extension UIView {
+        fileprivate func contains<T: UIView>(_ type: T.Type) -> Bool { firstSubview(ofType: type) != nil }
+
         fileprivate func firstSubview<T: UIView>(ofType type: T.Type) -> T? {
             if let match = self as? T { return match }
             return subviews.lazy.compactMap { $0.firstSubview(ofType: type) }.first
