@@ -33,6 +33,24 @@
             Issue.record("The Reader never showed")
         }
 
+        /// Opening counts as reading: it saves Reading Progress.
+        @Test func openingAPDFSavesItsReadingProgress() async throws {
+            let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+            let defaults = try #require(UserDefaults(suiteName: root.lastPathComponent))
+            let library = LibraryModel(
+                core: try Library.open(root: root.appending(path: "Books").path),
+                coversFolder: root.appending(path: "covers"),
+                defaults: defaults)
+            guard case .imported(let book) = await library.import(try writePDF(named: "a.pdf", pageCount: 2))
+            else { throw ImportFailure() }
+            _ = try await host(book, library: library, settings: ReaderSettings(defaults: defaults))
+            for _ in 0..<200 {
+                if library.book(id: book.id)?.progress != nil { return }
+                try await Task.sleep(for: .milliseconds(10))
+            }
+            Issue.record("Opening saved no Reading Progress")
+        }
+
         @Test func anEPUBOpensInTheWebView() async throws {
             let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
             let defaults = try #require(UserDefaults(suiteName: root.lastPathComponent))

@@ -58,7 +58,7 @@ struct ReaderView: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.horizontalSizeClass) private var sizeClass
     @State private var handle = ReaderHandle()
-    @State private var saver: ReadingProgressSaver?
+    @State private var saverSlot = SaverSlot()
     @State private var isShowingContents = false
     @State private var isShowingPageStyle = false
     @State private var results = SearchResults()
@@ -91,11 +91,8 @@ struct ReaderView: View {
         }
         .animation(.default, value: showsResultsSidebar)
         .sheet(isPresented: $isShowingResults) { SearchResultsSheet(results: results) }
-        .task {
-            if saver == nil { saver = ReadingProgressSaver(library: library, book: book, handle: handle) }
-        }
-        .onDisappear { saver?.saveIfMoved() }
-        .onChange(of: scenePhase) { if scenePhase == .background { saver?.saveIfMoved() } }
+        .onDisappear { saver.saveIfMoved() }
+        .onChange(of: scenePhase) { if scenePhase == .background { saver.saveIfMoved() } }
         // Buttons only: no title (it's in the settings info).
         // Immersive Mode hides the bar, buttons and all: removing them instead, iOS would morph
         // their glass across the bar as it fades.
@@ -156,6 +153,15 @@ struct ReaderView: View {
         #endif
     }
 
+    /// Made on first use, as the Reader may report opening from its layout,
+    /// before a `.task` would run. Kept in a slot, so making it doesn't update the view.
+    private var saver: ReadingProgressSaver {
+        if let saver = saverSlot.saver { return saver }
+        let made = ReadingProgressSaver(library: library, book: book, handle: handle)
+        saverSlot.saver = made
+        return made
+    }
+
     #if os(iOS)
         /// Invisible button giving ⇧⌘D to iPad keyboards; on macOS the View menu has it.
         private var switchPageStyleShortcut: some View {
@@ -174,8 +180,8 @@ struct ReaderView: View {
             place: book.place,
             contents: loaded.contents, textSize: settings.epubTextSize,
             callbacks: ReaderCallbacks(
-                onSingleTap: toggleImmersive, onOpen: { saver?.opened() }, onDragScroll: enterImmersive,
-                onScroll: { saver?.scrolled() },
+                onSingleTap: toggleImmersive, onOpen: { saver.opened() }, onDragScroll: enterImmersive,
+                onScroll: { saver.scrolled() },
                 onHighlight: highlight,
                 onHighlightTap: { openMarkup = OpenMarkup(target: .highlight($0.id), point: $1) },
                 onAddComment: addPageComment,
@@ -387,3 +393,8 @@ private struct BackCapsule: View {
         }
     }
 #endif
+
+/// Holds the Reader's `ReadingProgressSaver` once made.
+@MainActor private final class SaverSlot {
+    var saver: ReadingProgressSaver?
+}
