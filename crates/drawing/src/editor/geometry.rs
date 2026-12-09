@@ -203,6 +203,7 @@ impl Editor {
         // Found the first time an arrow has a label: most Scenes have none.
         let labels = OnceCell::new();
         let measurer = self.measurer.as_ref().map(|m| &*m.0);
+        let editing = self.text.as_ref().map(TextEditing::handle);
         // Elements are drawn in their own colours (outline arrowheads in the
         // Canvas colour as written) and transformed as a whole, once.
         let shown = |mut drawn: Geometry| {
@@ -234,15 +235,16 @@ impl Editor {
                         .get_or_init(|| text::labels(&self.scene))
                         .get(element.id());
                     // The arrow looks different when its label does.
+                    let editing = label.is_some_and(|l| editing == Some(l.handle()));
                     let version = label.map_or(element.version(), |label| {
-                        text::version(label, Some(&element))
+                        text::version(label, Some(&element)) ^ u32::from(editing)
                     });
                     cache.get(handle, version, |background| {
                         let mut drawn = Geometry::new();
                         shape::draw(&element, background, &mut drawn);
-                        if let Some(hole) = label
-                            .and_then(|label| text::arrow_label_hole(label, &element, measurer))
-                        {
+                        if let Some(hole) = label.and_then(|label| {
+                            text::arrow_label_hole(label, &element, editing, measurer)
+                        }) {
                             drawn.cut(hole, version);
                         }
                         shown(drawn)

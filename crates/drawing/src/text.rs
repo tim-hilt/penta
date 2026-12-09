@@ -188,14 +188,16 @@ pub(crate) fn draw(
 
 /// Where the `arrow` that `label` is bound to is cut so that it does not run
 /// through the label: the label's box with padding around, as Excalidraw
-/// clips arrows (`renderElement`). `None` if the label shows nothing.
+/// clips arrows (`renderElement`). `None` if the label shows nothing, unless
+/// it is `editing`: then the empty label leaves room for the cursor.
 pub(crate) fn arrow_label_hole(
     label: &Element,
     arrow: &Element,
+    editing: bool,
     measurer: Option<&dyn TextMeasurer>,
 ) -> Option<Hole> {
     let block = layout(label, Some(arrow), measurer);
-    if block.lines.iter().all(String::is_empty) {
+    if !editing && block.lines.iter().all(String::is_empty) {
         return None;
     }
     Some(Hole {
@@ -1063,6 +1065,15 @@ mod tests {
                 holes.iter().all(|&h| h == (220.0, 82.5, 60.0, 35.0)),
                 "{holes:?}"
             );
+        }
+
+        #[test]
+        fn an_arrow_is_cut_around_the_cursor_of_a_new_label() {
+            let mut editor = scene(&[&arrow()]);
+            double_tap(&mut editor, ON_ARROW);
+
+            let holes = holes(&editor);
+            assert!(holes.iter().all(|h| h.2 > 0.0 && h.3 > 0.0), "{holes:?}");
         }
 
         #[test]
