@@ -681,8 +681,8 @@ impl TaskStore {
             .make_subtask_in_filter(&id, group.as_deref(), &task, &parent, now)?)
     }
 
-    /// Sorts a Filter; Manual keeps the order shown, Priority from Manual
-    /// discards it. No Task changes.
+    /// Sorts a Filter; Manual keeps the order shown, a Sort key from
+    /// Manual discards it. No Task changes.
     pub fn set_sort(&self, id: String, sort: FilterSort, now: Now) -> Result<(), TasksError> {
         Ok(self.0.set_sort(&id, sort, now)?)
     }

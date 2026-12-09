@@ -2,11 +2,29 @@ import SwiftUI
 
 extension Now {
     /// The current instant and the Device's zone, which the core judges a Filter's dates by.
-    static var current: Now {
-        let now = Date.now
-        return Now(
-            unixSeconds: Int64(now.timeIntervalSince1970.rounded(.down)),
-            offsetMinutes: Int16(TimeZone.current.secondsFromGMT(for: now) / 60))
+    static var current: Now { Now(.now) }
+
+    /// `moment` in `zone`.
+    init(_ moment: Date, zone: TimeZone = .current) {
+        self.init(
+            unixSeconds: Int64(moment.timeIntervalSince1970.rounded(.down)),
+            offsetMinutes: Int16(zone.secondsFromGMT(for: moment) / 60))
+    }
+}
+
+extension TaskQuickAdd {
+    /// The Due date the Shortcuts set at `now`, if any. The core gives a Due time the UTC offset of
+    /// `now`; this one has the offset `calendar`'s zone has on the Due date, which differs across a
+    /// daylight-saving change (`mon 14:00` typed on the Friday before).
+    func due(at now: Date = .now, calendar: Calendar = .current) -> Due? {
+        guard let due = self.due(now: Now(now, zone: calendar.timeZone)) else { return nil }
+        guard let time = due.time,
+            let moment = calendar.date(
+                from: DateComponents(
+                    year: Int(due.date.year), month: Int(due.date.month), day: Int(due.date.day),
+                    hour: Int(time.hour), minute: Int(time.minute)))
+        else { return due }
+        return Due(moment: moment, withTime: true, calendar: calendar)
     }
 }
 

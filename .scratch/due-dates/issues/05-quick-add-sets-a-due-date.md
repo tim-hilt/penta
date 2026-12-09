@@ -7,7 +7,7 @@ Spec: .scratch/due-dates/spec.md
 
 **Blocked by:** 01
 
-**Status:** in-review
+**Status:** done
 
 - [x] `Call mom tom 14:00` gives Title "Call mom", due tomorrow at 14:00; `14:00 tom` the same
 - [x] A lone `14:00`, `Today`, `tomato` and `2025-13-45` stay plain

@@ -7,7 +7,7 @@ Spec: .scratch/due-dates/spec.md
 
 **Blocked by:** 01
 
-**Status:** in-review
+**Status:** done
 
 - [x] Right-aligned date, left-aligned Tags, one line
 - [x] The row shows for a date without Tags

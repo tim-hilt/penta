@@ -237,7 +237,7 @@ final class TasksModel {
     func add(_ quickAdd: TaskQuickAdd, description: String, priority: UInt8, tags: [String]) -> Bool {
         add(
             title: quickAdd.title(), description: description, priority: quickAdd.priority() ?? priority,
-            tags: tags + quickAdd.tags().filter { !tags.contains($0) }, due: quickAdd.due(now: .current))
+            tags: tags + quickAdd.tags().filter { !tags.contains($0) }, due: quickAdd.due())
     }
 
     /// Adds a Subtask under `parent`, with a Description, Priority, Tags and Due date if given, and shows it.
@@ -346,7 +346,7 @@ final class TasksModel {
         guard
             edit(
                 task, title: quickAdd.title(), description: description, priority: quickAdd.priority() ?? priority,
-                tags: merged, due: quickAdd.due(now: .current) ?? due)
+                tags: merged, due: quickAdd.due() ?? due)
         else { return nil }
         return self.task(id: task.id)
     }

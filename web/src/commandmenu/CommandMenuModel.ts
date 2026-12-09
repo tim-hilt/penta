@@ -1,7 +1,7 @@
 import type { BookmarkStore, NoteStore, TaskStore } from "../core/Core";
 import { CommandInputs, CommandSearch, TaskQuickAdd } from "../core/Core";
 import type { AppearanceChoice } from "../settings/Appearance";
-import { clientNow } from "../tasks/TasksModel";
+import { quickAddDue } from "../tasks/TasksModel";
 import type { ItemRef } from "./RecentItems";
 
 /** The Contexts whose Items the Command Menu finds. */
@@ -328,7 +328,7 @@ export class CommandMenuModel {
       title,
       priority: quickAdd.priority(),
       tags: quickAdd.tags(),
-      due: quickAdd.due(...clientNow()),
+      due: quickAddDue(quickAdd),
     };
     if (title === "") {
       this.close();

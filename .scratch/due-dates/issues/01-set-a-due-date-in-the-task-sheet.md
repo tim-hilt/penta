@@ -7,7 +7,7 @@ Spec: .scratch/due-dates/spec.md
 
 **Blocked by:** None (can start immediately)
 
-**Status:** in-review
+**Status:** done
 
 - [x] Set, change and clear a Due date and Due time in the sheet on Mac, iPad and iPhone; the phone properties sheet has the same row (the Task sheet's row is the same on every Device; there is no separate phone sheet)
 - [x] A time without a date is refused; clearing the date clears the time

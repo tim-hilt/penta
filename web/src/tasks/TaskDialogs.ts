@@ -7,7 +7,7 @@ import { SubtasksSection } from "./SubtasksSection";
 import { pickTagsDialog } from "./TagPicker";
 import { tagLabel } from "./TagLabel";
 import { titleNodes } from "./TitleText";
-import { type Blocker, type ListedTask, TasksModel, clientNow } from "./TasksModel";
+import { type Blocker, type ListedTask, TasksModel, quickAddDue } from "./TasksModel";
 
 /** How the edit view moves between Tasks, each of which has an address of its own. */
 export interface TaskPlaces {
@@ -128,7 +128,7 @@ export function newTaskDialog(model: TasksModel, host: HTMLElement): void {
       description: description.value,
       priority: quickAdd.priority(),
       tags: quickAdd.tags(),
-      due: quickAdd.due(...clientNow()),
+      due: quickAddDue(quickAdd),
     };
     if (model.add(title.title, extras)) {
       quickAdd.free();
@@ -201,7 +201,7 @@ export function editTaskDialog(
     const pending =
       quickAdd.priority() !== undefined ||
       quickAdd.tags().length > 0 ||
-      quickAdd.due(...clientNow()) !== undefined;
+      quickAddDue(quickAdd) !== undefined;
     const edit = {
       description: description.value,
       priority,

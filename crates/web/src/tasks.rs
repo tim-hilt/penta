@@ -747,9 +747,9 @@ impl TaskStore {
             .map_err(error)
     }
 
-    /// Sorts a Filter by `key`; Manual keeps the order shown, Priority from
+    /// Sorts a Filter by `key`; Manual keeps the order shown, a Sort key from
     /// Manual discards it. A key with a Direction takes `direction`, or its
-    /// default (P1 first) if none. No Task changes.
+    /// default (Ascending) if none. No Task changes.
     #[wasm_bindgen(js_name = setSort)]
     pub fn set_sort(
         &self,

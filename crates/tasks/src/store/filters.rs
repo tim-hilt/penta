@@ -48,7 +48,8 @@ pub enum FilterSort {
     /// By Priority; Tasks of one Priority keep their Manual order.
     Priority(Direction),
     /// By Due date, undated Tasks last in either Direction; Tasks of one day
-    /// (or none) keep their Manual order.
+    /// (or none) keep their Manual order. The day is the one the Due date
+    /// falls on in the client's zone, as for Queries.
     Due(Direction),
 }
 
@@ -100,8 +101,9 @@ impl FilterSort {
         }
     }
 
-    /// The position of `task` among the others: lower is first.
-    fn rank(self, task: &Task) -> Rank {
+    /// The position of `task` among the others, its day judged in the zone of
+    /// `now`: lower is first.
+    fn rank(self, task: &Task, now: Now) -> Rank {
         let signed = |direction, value: i64| match direction {
             Direction::Ascending => value,
             Direction::Descending => -value,
@@ -110,7 +112,10 @@ impl FilterSort {
             Self::Manual => (false, 0),
             Self::Priority(direction) => (false, signed(direction, i64::from(task.priority))),
             Self::Due(direction) => match task.due {
-                Some(due) => (false, signed(direction, due.date.epoch_days())),
+                Some(due) => {
+                    let day = due.day_in(now.offset_minutes);
+                    (false, signed(direction, day.epoch_days()))
+                }
                 None => (true, 0),
             },
         }
@@ -360,7 +365,7 @@ impl Tasks {
         if to == from {
             return Ok(());
         }
-        let rank = |n: &Node| sort.rank(&n.task);
+        let rank = |n: &Node| sort.rank(&n.task, now);
         let own = rank(moved);
         let in_own_key = sort != FilterSort::Manual
             && shown[..to].last().is_none_or(|n| rank(n) <= own)
@@ -701,16 +706,22 @@ fn by_creation(nodes: &Nodes) -> Vec<&Node> {
 /// Every Open Task in the Manual order of a Filter without places: the order
 /// created, Subtasks in their Subtask order, see `ordered`.
 pub(super) fn all_in_order(nodes: &Nodes) -> Vec<&Node> {
-    ordered(by_creation(nodes), &[], FilterSort::Manual)
+    in_subtask_order(by_creation(nodes))
 }
 
 /// `found` (in the order created) in the Filter's order: by `places`, then by
 /// `created`, then by Item ID (see `in_filter_order`); then by `sort`, Tasks of
 /// one key keeping that order; then the rows of each Parent's Subtasks are
-/// refilled in their Subtask order (`in_subtask_order`).
-fn ordered<'a>(found: Vec<&'a Node>, places: &[(String, f64)], sort: FilterSort) -> Vec<&'a Node> {
+/// refilled in their Subtask order (`in_subtask_order`). `now` judges the
+/// days of Due dates.
+fn ordered<'a>(
+    found: Vec<&'a Node>,
+    places: &[(String, f64)],
+    sort: FilterSort,
+    now: Now,
+) -> Vec<&'a Node> {
     let mut found = in_filter_order(found, places);
-    found.sort_by_key(|n| sort.rank(&n.task)); // stable
+    found.sort_by_key(|n| sort.rank(&n.task, now)); // stable
     in_subtask_order(found)
 }
 
@@ -746,7 +757,7 @@ fn shown_groups<'a>(
                 .filter(|n| is_in_group(n, group.as_deref(), group_by))
                 .collect();
             let places = filter.places.get(&group).map_or(&[][..], Vec::as_slice);
-            (group, ordered(members, places, *sort))
+            (group, ordered(members, places, *sort, now))
         })
         .collect()
 }
@@ -1887,6 +1898,31 @@ mod tests {
             tasks.stored_filters().unwrap()[0].filter.sort,
             due(Direction::Descending)
         );
+    }
+
+    #[test]
+    fn a_due_time_sorts_by_the_day_it_falls_on_in_the_clients_zone() {
+        let (_, tasks) = open();
+        for (title, due) in [
+            ("plain", "2025-06-04"),
+            ("late", "2025-06-03T23:30+02:00"), // 06:30 on the 4th in Tokyo
+            ("early", "2025-06-03"),
+        ] {
+            tasks.create(title, 4, &[], Due::parse(due)).unwrap();
+        }
+        let f = tasks.create_filter("All", "*", "", NOW).unwrap();
+        let ascending = FilterSort::Due(Direction::Ascending);
+        tasks.set_sort(&f.id, ascending, NOW).unwrap();
+        let in_zone = |offset_minutes| {
+            let now = Now {
+                offset_minutes,
+                ..NOW
+            };
+            let rows = tasks.filter_groups(&f.id, now).unwrap().remove(0).rows;
+            titles(rows)
+        };
+        assert_eq!(in_zone(120), ["late", "early", "plain"]);
+        assert_eq!(in_zone(540), ["early", "plain", "late"]);
     }
 
     #[test]

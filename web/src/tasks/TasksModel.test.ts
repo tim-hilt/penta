@@ -3,7 +3,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { Direction, FilterSortKey, TaskQuickAdd, loadCore, sortKeys } from "../core/Core";
 import { MemoryStorage } from "../storage/MemoryStorage";
 import { TaskFiles } from "./TaskFiles";
-import { type ListedTask, TasksModel } from "./TasksModel";
+import { type ListedTask, TasksModel, quickAddDue } from "./TasksModel";
 
 const generated = new URL("../../generated/", import.meta.url);
 beforeAll(async () => {
@@ -223,6 +223,25 @@ describe("the Tasks list", () => {
     });
     quickAdd.free();
     expect(saved).toMatchObject({ title: "Buy milk", due: "2030-05-06" });
+  });
+
+  it("gives a Quick Add Due time the offset of its day across a daylight-saving change", () => {
+    const zone = process.env.TZ;
+    process.env.TZ = "Europe/Berlin";
+    // Friday 28 March 2025, 10:00 in winter time (+01:00); Monday is in summer time (+02:00).
+    vi.useFakeTimers({ now: new Date("2025-03-28T09:00:00Z"), toFake: ["Date"] });
+    try {
+      const quickAdd = new TaskQuickAdd();
+      quickAdd.replace(0, 0, "Call mom mon 14:00 ");
+      expect(quickAddDue(quickAdd)).toBe("2025-03-31T14:00+02:00");
+      quickAdd.replace(0, 19, "x tom ");
+      expect(quickAddDue(quickAdd)).toBe("2025-03-29");
+      quickAdd.free();
+    } finally {
+      vi.useRealTimers();
+      if (zone === undefined) delete process.env.TZ;
+      else process.env.TZ = zone;
+    }
   });
 
   it("commits with the Priority as it is when no Priority Shortcut is pending", () => {

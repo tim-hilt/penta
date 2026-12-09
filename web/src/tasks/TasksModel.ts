@@ -14,6 +14,23 @@ export function clientNow(): [number, number] {
   return [Date.now() / 1000, -new Date().getTimezoneOffset()];
 }
 
+/**
+ * The Due date Quick Add's Shortcuts set now, if any, as `ListedTask.due` has it. The core gives a
+ * Due time the UTC offset of now; this one has the offset the zone has on the Due date, which
+ * differs across a daylight-saving change (`mon 14:00` typed on the Friday before).
+ */
+export function quickAddDue(quickAdd: TaskQuickAdd): string | undefined {
+  const due = quickAdd.due(...clientNow());
+  const wallTime = due?.match(/^(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d)/);
+  if (!due || !wallTime) return due;
+  const [year, month, day, hour, minute] = wallTime.slice(1).map(Number);
+  const offset = -new Date(year, month - 1, day, hour, minute).getTimezoneOffset();
+  const two = (n: number) => String(n).padStart(2, "0");
+  const sign = offset < 0 ? "-" : "+";
+  const hours = Math.floor(Math.abs(offset) / 60);
+  return `${due.slice(0, 16)}${sign}${two(hours)}:${two(Math.abs(offset) % 60)}`;
+}
+
 /** A Task as a row of the list shows it: a plain copy, as the core's objects must be freed. */
 export interface ListedTask {
   id: string;
@@ -404,7 +421,7 @@ export class TasksModel {
       description,
       priority: quickAdd.priority() ?? priority,
       tags: merged,
-      due: quickAdd.due(...clientNow()) ?? due,
+      due: quickAddDue(quickAdd) ?? due,
     };
     return this.edit(task, edit) ? this.find(task.id) : undefined;
   }
@@ -484,7 +501,7 @@ export class TasksModel {
 
   /**
    * Sorts a Filter by `key`, in `direction` if the key has one (else its
-   * default). Manual keeps the order shown, Priority from Manual discards it.
+   * default). Manual keeps the order shown, a Sort key from Manual discards it.
    */
   setSort(filter: Filter, key: FilterSortKey, direction?: Direction): void {
     this.apply(() => this.files.store.setSort(filter.id, key, direction, ...clientNow()));

@@ -77,7 +77,7 @@ private struct AddSubtaskRow: View {
         guard
             model.addSubtask(
                 title: title, priority: quickAdd.priority() ?? 4, tags: quickAdd.tags(),
-                due: quickAdd.due(now: .current), under: parent)
+                due: quickAdd.due(), under: parent)
         else { return }
         self.quickAdd = model.newQuickAdd()
         revision += 1

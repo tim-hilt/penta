@@ -28,6 +28,17 @@ import Testing
         let shown = newYork.dateComponents([.day, .hour], from: due.moment(in: newYork))
         #expect((shown.day, shown.hour) == (3, 8))
     }
+
+    @Test func aQuickAddTimeTakesTheOffsetOfItsDayAcrossADaylightSavingChange() {
+        let berlin = calendar("Europe/Berlin")
+        // Friday 28 March 2025 in winter time (+01:00); Monday 31 March is in summer time (+02:00).
+        let friday = berlin.date(from: DateComponents(year: 2025, month: 3, day: 28, hour: 10))!
+        let quickAdd = TaskQuickAdd()
+        quickAdd.replace(start: 0, end: 0, with: "Call mom mon 14:00 ")
+        let due = quickAdd.due(at: friday, calendar: berlin)
+        #expect(due?.date == Day(year: 2025, month: 3, day: 31))
+        #expect(due?.time == TimeOfDay(hour: 14, minute: 0, offsetMinutes: 120))
+    }
 }
 
 @Suite struct DueLabelTests {

@@ -7,7 +7,7 @@ Spec: .scratch/due-dates/spec.md
 
 **Blocked by:** 01
 
-**Status:** in-review
+**Status:** done
 
 - [x] Each operator against today, tomorrow and an ISO date
 - [x] `(due<=today | !due) & !@backlog` matches as expected and works as a Filter on Apple, with its count in the Filters list

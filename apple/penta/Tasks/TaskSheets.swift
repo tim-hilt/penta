@@ -358,7 +358,7 @@ private struct EditTaskForm: View {
     /// Applies the Shortcuts in the Title field: they leave the field, the Priority and Tags buttons
     /// show the result. With none pending it just saves.
     private func commitQuickAdd() {
-        guard quickAdd.priority() != nil || !quickAdd.tags().isEmpty || quickAdd.due(now: .current) != nil,
+        guard quickAdd.priority() != nil || !quickAdd.tags().isEmpty || quickAdd.due() != nil,
             let saved = model.commit(
                 quickAdd, to: task, description: description, priority: priority, tags: tags, due: due)
         else { return save() }
