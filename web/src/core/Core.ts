@@ -80,6 +80,7 @@ export type {
   ArticleMatch,
   Details,
   Palette,
+  QuickShortcut,
 } from "../../generated/penta_web.js";
 
 export {

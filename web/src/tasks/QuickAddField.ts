@@ -1,5 +1,6 @@
-import { type Inline, type TaskQuickAdd, toggleInline } from "../core/Core";
+import { type Inline, type QuickShortcut, type TaskQuickAdd, toggleInline } from "../core/Core";
 import { button, make } from "../Dom";
+import { dueLabel } from "./Due";
 import { tagLabel } from "./TagLabel";
 import { type Range, drawRanges, formatKey, formatRanges } from "./TitleText";
 import { type TasksModel, clientNow } from "./TasksModel";
@@ -7,11 +8,19 @@ import { caretOffset, placeCaret, selectRange, selectionOffsets, textEdit } from
 
 let nextId = 0;
 
+/** What a Shortcut sets, in words. */
+function meaning(shortcut: QuickShortcut): string {
+  if (shortcut.priority !== undefined) return `Priority ${shortcut.priority}`;
+  if (shortcut.day !== undefined) return dueLabel(shortcut.day, new Date()).spoken;
+  if (shortcut.time !== undefined) return "Due time";
+  return `Tag ${shortcut.tag}`;
+}
+
 /** A Shortcut to draw: plain copy of the core's, which must be freed. */
 interface Highlight {
   start: number;
   end: number;
-  /** What it sets, for screen readers: "Priority 1" or "Tag bug". */
+  /** What it sets, for screen readers: "Priority 1", "Tag bug", "Due tomorrow" or "Due time". */
   meaning: string;
 }
 
@@ -253,8 +262,7 @@ export class QuickAddField {
       const plain = {
         start: shortcut.start,
         end: shortcut.end,
-        meaning:
-          shortcut.priority !== undefined ? `Priority ${shortcut.priority}` : `Tag ${shortcut.tag}`,
+        meaning: meaning(shortcut),
       };
       shortcut.free();
       return plain;

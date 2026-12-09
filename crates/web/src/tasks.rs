@@ -142,7 +142,7 @@ pub struct TagSuggestions {
 }
 
 /// A Shortcut in a Quick Add text, at `start..end` in UTF-16 code units. It
-/// sets a Priority or adds a Tag, never both.
+/// sets a Priority, adds a Tag, or sets a day or a time of day; one of them.
 #[wasm_bindgen(getter_with_clone)]
 pub struct QuickShortcut {
     pub start: u32,
@@ -151,6 +151,10 @@ pub struct QuickShortcut {
     pub priority: Option<u8>,
     /// The Tag it adds, without the `@`.
     pub tag: Option<String>,
+    /// The day it sets, as `2025-06-03`.
+    pub day: Option<String>,
+    /// The Due time it sets, as `14:00`.
+    pub time: Option<String>,
 }
 
 /// What to suggest while the cursor is in an `@` word.
@@ -221,17 +225,25 @@ impl TaskQuickAdd {
         let found = self.0.highlights(now(seconds, offset_minutes)).into_iter();
         found
             .map(|s| {
-                let (priority, tag) = match s.meaning {
-                    ShortcutMeaning::Priority(p) => (Some(p), None),
-                    ShortcutMeaning::Tag(t) => (None, Some(t)),
-                    ShortcutMeaning::Day(_) | ShortcutMeaning::Time { .. } => (None, None),
-                };
-                QuickShortcut {
+                let mut shortcut = QuickShortcut {
                     start: s.start,
                     end: s.end,
-                    priority,
-                    tag,
+                    priority: None,
+                    tag: None,
+                    day: None,
+                    time: None,
+                };
+                match s.meaning {
+                    ShortcutMeaning::Priority(p) => shortcut.priority = Some(p),
+                    ShortcutMeaning::Tag(t) => shortcut.tag = Some(t),
+                    ShortcutMeaning::Day(date) => {
+                        shortcut.day = Some(Due { date, time: None }.to_string());
+                    }
+                    ShortcutMeaning::Time { hour, minute } => {
+                        shortcut.time = Some(format!("{hour:02}:{minute:02}"));
+                    }
                 }
+                shortcut
             })
             .collect()
     }

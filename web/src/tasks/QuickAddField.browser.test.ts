@@ -34,3 +34,18 @@ it("puts the caret at the end of a prefilled text", () => {
   expect(selectionOffsets(editor)).toEqual({ start: 5, end: 5 });
   field.element.remove();
 });
+
+it("highlights Due date Shortcuts with their meaning and an Ignore button", () => {
+  const quickAdd = new TaskQuickAdd();
+  quickAdd.replace(0, 0, "Call mom tom 14:00 ");
+  const field = new QuickAddField({ allTags: [] } as unknown as TasksModel, quickAdd);
+  document.body.append(field.element);
+  const marks = [...field.element.querySelectorAll("mark")];
+  expect(marks.map((m) => m.getAttribute("aria-label"))).toEqual([
+    "tom, Due tomorrow",
+    "14:00, Due time",
+  ]);
+  const ignores = [...field.element.querySelectorAll("button")].map((b) => b.textContent);
+  expect(ignores).toEqual(["Ignore tom, Due tomorrow", "Ignore 14:00, Due time"]);
+  field.element.remove();
+});

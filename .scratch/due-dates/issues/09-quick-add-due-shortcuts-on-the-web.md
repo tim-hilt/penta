@@ -7,8 +7,8 @@ Spec: .scratch/due-dates/spec.md
 
 **Blocked by:** 05, 08
 
-**Status:** ready-for-agent
+**Status:** in-review
 
-- [ ] The same words and rules as Apple, from the shared core
-- [ ] Highlighted, with aria meaning and an Ignore action
-- [ ] Works in create, Subtask create and edit
+- [x] The same words and rules as Apple, from the shared core
+- [x] Highlighted, with aria meaning and an Ignore action
+- [x] Works in create, Subtask create and edit
