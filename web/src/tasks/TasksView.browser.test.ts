@@ -80,3 +80,18 @@ describe("the Tasks Context's toast", () => {
     view.element.remove();
   });
 });
+
+describe("a Task row's Due date", () => {
+  it("shows for a Task without Tags, in its urgency colour, with its meaning", async () => {
+    const model = new TasksModel(await TaskFiles.open(new MemoryStorage()));
+    model.addFilter("All", "*");
+    model.list = { kind: "filter", id: model.filters[0].id };
+    model.add("Pay rent", { due: "2020-01-01" });
+    const view = new TasksView(model, { open: () => {}, back: () => {}, close: () => {} });
+    document.body.append(view.element);
+    const due = view.element.querySelector<HTMLElement>(".task-meta > .task-due")!;
+    expect(due.classList.contains("due-overdue")).toBe(true);
+    expect(due.getAttribute("aria-label")).toMatch(/^Due .*, overdue$/);
+    view.element.remove();
+  });
+});

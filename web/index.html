@@ -1613,6 +1613,20 @@
       .task-meta > .task-tags {
         min-width: 0;
       }
+      /* The Due date: red overdue, green today, violet later; right-aligned beside the left-aligned Tags. */
+      .task-due {
+        flex: none;
+        margin-left: auto;
+      }
+      .due-overdue {
+        color: light-dark(#d1453b, #ff7066);
+      }
+      .due-today {
+        color: light-dark(#248a3d, #30d158);
+      }
+      .due-later {
+        color: light-dark(#8944ab, #bf5af2);
+      }
       .task-blocked {
         flex: none;
         margin-top: 12px;
@@ -2438,6 +2452,23 @@
         overflow: hidden;
         clip-path: inset(50%);
         list-style: none;
+      }
+      .tasks-due {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        margin: 0;
+        padding: 0;
+        border: 0;
+      }
+      .tasks-due legend {
+        padding: 0;
+        font-size: 0.85rem;
+      }
+      .tasks-due-row {
+        display: flex;
+        align-items: center;
+        gap: 12px;
       }
       .tasks-choice,
       .tasks-blocked,

@@ -1170,6 +1170,49 @@ describe("Filters", () => {
     expect(model.subtasks(first().id).map((t) => t.title)).toEqual(["y", "x"]);
   });
 
+  describe("Due dates", () => {
+    const day = (offset: number) => {
+      const d = new Date(Date.now() + offset * 86_400_000);
+      const two = (n: number) => String(n).padStart(2, "0");
+      return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
+    };
+    beforeEach(() => {
+      model.add("late", { due: day(-1) });
+      model.add("today", { due: day(0) });
+      model.add("soon", { due: day(3) });
+      model.add("never");
+      model.add("backlog", { tags: ["backlog"] });
+    });
+
+    it("matches `due` in Queries by the client's day", () => {
+      model.addFilter("Today", "(due<=today | !due) & !@backlog");
+      model.addFilter("Later", "due>today");
+      model.addFilter("One day", `due=${day(3)}`);
+      model.list = { kind: "filter", id: filter("Today").id };
+      expect(titles()).toEqual(["late", "today", "never"]);
+      expect(filter("Today").matches).toBe(3);
+      model.list = { kind: "filter", id: filter("Later").id };
+      expect(titles()).toEqual(["soon"]);
+      model.list = { kind: "filter", id: filter("One day").id };
+      expect(titles()).toEqual(["soon"]);
+    });
+
+    it("refuses a bad date in a Query", () => {
+      expect(model.addFilter("Bad", "due<=2025-99-01")).toBe(false);
+      expect(model.addFilter("Bad", "due<=soon")).toBe(false);
+    });
+
+    it("sorts by Due date, undated last in both Directions", () => {
+      model.addFilter("All", "*");
+      model.list = { kind: "filter", id: filter("All").id };
+      model.setSort(filter("All"), FilterSortKey.Due);
+      expect(titles()).toEqual(["late", "today", "soon", "never", "backlog"]);
+      model.setSort(filter("All"), FilterSortKey.Due, Direction.Descending);
+      expect(titles().slice(0, 3)).toEqual(["soon", "today", "late"]);
+      expect(titles().slice(3).sort()).toEqual(["backlog", "never"]);
+    });
+  });
+
   describe("Sort", () => {
     beforeEach(() => {
       for (const [title, priority] of [

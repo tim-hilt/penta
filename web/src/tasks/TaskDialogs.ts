@@ -2,6 +2,7 @@ import { TaskQuickAdd, imageTargets } from "../core/Core";
 import { button, make } from "../Dom";
 import { DescriptionImages } from "./DescriptionImages";
 import { DescriptionField } from "./DescriptionField";
+import { DueField } from "./DueField";
 import { QuickAddField } from "./QuickAddField";
 import { SubtasksSection } from "./SubtasksSection";
 import { pickTagsDialog } from "./TagPicker";
@@ -185,6 +186,11 @@ export function editTaskDialog(
   const started = imageTargets(task.description);
   const description = new DescriptionField(task.description, images);
   let priority = task.priority;
+  let due = task.due;
+  const dueField = new DueField(due, (picked) => {
+    due = picked;
+    save();
+  });
   let pause: ReturnType<typeof setTimeout> | undefined;
   const save = () => {
     clearTimeout(pause);
@@ -194,6 +200,7 @@ export function editTaskDialog(
       description: description.value,
       priority,
       tags: tags.chosen(),
+      due: due ?? null,
     });
   };
   /** Applies the Shortcuts of the Title: they leave the field, the Priority control and the Tags show the result. With none pending it just saves. */
@@ -206,6 +213,7 @@ export function editTaskDialog(
       description: description.value,
       priority,
       tags: tags.chosen(),
+      due: due ?? null,
     };
     const saved = pending ? model.commitQuickAdd(quickAdd, task, edit) : undefined;
     if (!saved) return save();
@@ -213,6 +221,8 @@ export function editTaskDialog(
     priority = saved.priority;
     showPriority();
     tags.set(saved.tags);
+    due = saved.due;
+    dueField.set(due);
     quickAdd.free();
     quickAdd = TaskQuickAdd.fromTitle(saved.title);
     title.use(quickAdd);
@@ -258,6 +268,7 @@ export function editTaskDialog(
       titleHint,
       field("Description", description.element),
       priorityChoice,
+      dueField.element,
       tags.element,
       ...(task.parent === undefined
         ? []

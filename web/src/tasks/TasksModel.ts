@@ -7,6 +7,7 @@ import {
   typedQuery,
   unfinishedQueryTag,
 } from "../core/Core";
+import { composeDue } from "./Due";
 import type { TaskFiles } from "./TaskFiles";
 
 /** The instant (seconds) and zone (minutes east of UTC) the core judges a Filter's dates by. */
@@ -21,14 +22,7 @@ export function clientNow(): [number, number] {
  */
 export function quickAddDue(quickAdd: TaskQuickAdd): string | undefined {
   const due = quickAdd.due(...clientNow());
-  const wallTime = due?.match(/^(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d)/);
-  if (!due || !wallTime) return due;
-  const [year, month, day, hour, minute] = wallTime.slice(1).map(Number);
-  const offset = -new Date(year, month - 1, day, hour, minute).getTimezoneOffset();
-  const two = (n: number) => String(n).padStart(2, "0");
-  const sign = offset < 0 ? "-" : "+";
-  const hours = Math.floor(Math.abs(offset) / 60);
-  return `${due.slice(0, 16)}${sign}${two(hours)}:${two(Math.abs(offset) % 60)}`;
+  return due && composeDue({ date: due.slice(0, 10), time: due.slice(11, 16) });
 }
 
 /** A Task as a row of the list shows it: a plain copy, as the core's objects must be freed. */

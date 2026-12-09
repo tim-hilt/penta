@@ -7,9 +7,11 @@ Spec: .scratch/due-dates/spec.md
 
 **Blocked by:** 01, 03, 04
 
-**Status:** ready-for-agent
+**Status:** in-review
 
-- [ ] Set, change and clear a Due date and time in the sheet
-- [ ] Row shows the date right-aligned in red, green or violet
-- [ ] Queries and Sort match the Apple client
-- [ ] Model tests in `TasksModel.test.ts`; `.wasm` growth reported
+- [x] Set, change and clear a Due date and time in the sheet
+- [x] Row shows the date right-aligned in red, green or violet
+- [x] Queries and Sort match the Apple client
+- [x] Model tests in `TasksModel.test.ts`; `.wasm` growth reported
+
+`.wasm` growth for all of Due dates (from before 01 to now): +10,352 B raw (1,674,209 → 1,684,561), +6,176 B `gzip -9` (570,963 → 577,139).

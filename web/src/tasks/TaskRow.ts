@@ -1,5 +1,6 @@
 import { rowPreview } from "../core/Core";
 import { make } from "../Dom";
+import { dueLabel } from "./Due";
 import type { RowMenuItem } from "./RowMenu";
 import { pickTagsDialog } from "./TagPicker";
 import { tagLabel } from "./TagLabel";
@@ -30,11 +31,13 @@ export function taskLine(
   const preview = rowPreview(task.description);
   if (preview) text.append(make("span", "task-description", titleNodes(preview)));
   const marks = markers(task, showsParent);
-  if (marks.length > 0 || task.tags.length > 0) {
+  if (marks.length > 0 || task.tags.length > 0 || task.due) {
     const labels = task.tags.map((tag) => tagLabel(tag, task.tagColors[tag]));
     // Separate nodes of one line, by name, without chips.
     const tags = make("span", "task-tags", labels.flatMap((label) => [label, " "]).slice(0, -1));
-    text.append(make("span", "task-meta", [...marks, tags]));
+    const meta = make("span", "task-meta", [...marks, tags]);
+    if (task.due) meta.append(dueText(task.due));
+    text.append(meta);
   }
   const open = make("button", "task-open", [text]);
   open.type = "button";
@@ -100,4 +103,13 @@ function markers(task: ListedTask, showsParent: boolean): HTMLElement[] {
     marks.push(mark);
   }
   return marks;
+}
+
+/** A Due date right-aligned in the Tags row, coloured by urgency and spoken with its meaning. */
+function dueText(due: string): HTMLElement {
+  const { text, spoken, urgency } = dueLabel(due, new Date());
+  const label = make("span", `task-due due-${urgency}`, [text]);
+  label.setAttribute("role", "img");
+  label.setAttribute("aria-label", spoken);
+  return label;
 }
