@@ -69,13 +69,14 @@ import UniformTypeIdentifiers
         inbox.save(fresh, title: "Shared", tags: ["rust"], keepsArticle: true)
         inbox.save(article, title: "", keepsArticle: true)
 
-        app.exchangeWithShareExtension(tags: ["mine"])
+        let arrived = app.exchangeWithShareExtension(tags: ["mine"])
 
         #expect(Set(app.bookmarks.map(\.address)) == ["https://example.com/new", "https://example.com/plain"])
         let new = try #require(app.bookmarks.first { $0.address == "https://example.com/new" })
         #expect(new.title == "Shared" && new.tags == ["rust"] && new.hasArticle)
         #expect(app.bookmarks.first { $0.id == kept.id }?.hasArticle == true)
         #expect(try handoff.openInbox().bookmarks().isEmpty)
+        #expect(arrived != nil && arrived?.hasArticle == true)
         let published = handoff.published()
         #expect(published.tags == ["mine"] && published.bookmarks.count == 2)
         #expect(

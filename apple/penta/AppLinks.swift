@@ -30,6 +30,16 @@ struct AppLinks {
         }
     }
 
+    /// A Bookmark the Share extension Saved: leaves what is open, shows the Bookmarks and opens it.
+    func show(_ bookmark: Bookmark) {
+        navigation.isShowingSettings = false
+        navigation.selected = .bookmarks
+        gallery.close()
+        library.closeBook()
+        tasks.openLinked(id: nil)
+        bookmarks.show(bookmark)
+    }
+
     /// A `.excalidraw` file handed over by the system: shows the Drawings and opens it.
     private func open(file url: URL, cloudFolder: URL?) {
         navigation.isShowingSettings = false

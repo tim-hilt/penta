@@ -6,6 +6,17 @@ import SwiftUI
     /// The Share extension's principal class: hosts the Save sheet.
     @objc(ShareViewController)
     final class ShareViewController: UIViewController {
+        /// Opens the app: an extension has no `UIApplication.shared`, so the URL goes to the first
+        /// responder that opens URLs. `penta://share` names no Context, so only brings the app forward.
+        func openApp() {
+            let selector = sel_registerName("openURL:")
+            var responder: UIResponder? = self
+            while let current = responder {
+                if current is UIApplication { _ = current.perform(selector, with: URL(string: "penta://share")) }
+                responder = current.next
+            }
+        }
+
         override func viewDidLoad() {
             super.viewDidLoad()
             let host = UIHostingController(rootView: root)
@@ -31,7 +42,12 @@ import SwiftUI
 extension ShareViewController {
     @MainActor fileprivate var root: some View {
         ShareRoot(items: extensionContext?.inputItems.compactMap { $0 as? NSExtensionItem } ?? []) {
-            [weak extensionContext] in extensionContext?.completeRequest(returningItems: nil)
+            [weak extensionContext] in
+            extensionContext?.completeRequest(returningItems: nil)
+        } openApp: { [weak self] in
+            #if canImport(UIKit)
+                self?.openApp()
+            #endif
         }
     }
 }

@@ -11,6 +11,8 @@ struct SaveSheet<TagsField: View>: View {
     let page: SharedPage?
     let found: ((Bookmark) -> Void)?
     let close: () -> Void
+    /// Told of the Bookmark just Saved, before the sheet is `close`d.
+    var saved: (Bookmark) -> Void = { _ in }
     @ViewBuilder let tagsField: (Binding<[String]>) -> TagsField
     @State private var address = ""
     @State private var title = ""
@@ -40,7 +42,9 @@ struct SaveSheet<TagsField: View>: View {
                     switch stage {
                     case .draft(let draft):
                         Button("Save") {
-                            model.save(draft, title: title, tags: tags, keepsArticle: keepsArticle)
+                            if let bookmark = model.save(draft, title: title, tags: tags, keepsArticle: keepsArticle) {
+                                saved(bookmark)
+                            }
                             close()
                         }
                     // Also while adding an Article to a Bookmark Saved already.

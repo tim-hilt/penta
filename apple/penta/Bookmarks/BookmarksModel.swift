@@ -71,6 +71,16 @@ final class BookmarksModel {
         detailsID = id.flatMap { id in bookmarks.contains { $0.id == id } ? id : nil }
     }
 
+    /// Opens the Bookmark: its Article in the Reader, else its Details.
+    func show(_ bookmark: Bookmark) {
+        if bookmark.hasArticle {
+            detailsID = nil
+            openID = bookmark.id
+        } else {
+            openLinked(id: bookmark.id)
+        }
+    }
+
     /// What is pushed over the list: the Reader of `openID`.
     var pushedPath: [String] {
         get { openID.map { [$0] } ?? [] }
@@ -191,12 +201,20 @@ final class BookmarksModel {
 
     /// Takes in what the Share extension Saved, and tells it what is Saved and which Tags there are,
     /// for it to find duplicates and suggest Tags: done whenever the app comes to the front or leaves it.
-    func exchangeWithShareExtension(tags: [String]) {
-        guard let handoff else { return }
-        if let inbox = try? handoff.openInbox(), let taken = try? store.takeFrom(other: inbox), taken > 0 {
-            reload()
+    /// Gives the Bookmark taken in, or that gained an Article, to open; the first if there are several.
+    @discardableResult
+    func exchangeWithShareExtension(tags: [String]) -> Bookmark? {
+        guard let handoff else { return nil }
+        var arrived: Bookmark?
+        if let inbox = try? handoff.openInbox() {
+            let before = Dictionary(bookmarks.map { ($0.id, $0.hasArticle) }, uniquingKeysWith: { $1 })
+            if let taken = try? store.takeFrom(other: inbox), taken > 0 {
+                reload()
+                arrived = bookmarks.first { before[$0.id] != $0.hasArticle }
+            }
         }
         handoff.publish(bookmarks, tags: tags)
+        return arrived
     }
 
     /// Renames the Bookmark; a blank `title` changes nothing.

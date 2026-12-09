@@ -1,10 +1,11 @@
 import SwiftUI
 
 /// What the Share extension shows: the Save sheet for the page that was shared, into the Bookmarks
-/// the app takes in when it comes to the front, without the app opening.
+/// the app takes in when it comes to the front: once Saved, the app is opened, on the Bookmark.
 struct ShareRoot: View {
     let items: [NSExtensionItem]
     let complete: () -> Void
+    let openApp: () -> Void
     @State private var model: BookmarksModel?
     @State private var page: SharedPage?
     @State private var tags: [String] = []
@@ -13,8 +14,10 @@ struct ShareRoot: View {
     var body: some View {
         Group {
             if let model, let page {
-                SaveSheet(page: page, found: nil, close: complete) { ShareTagsField(tags: $0, known: tags) }
-                    .environment(model)
+                SaveSheet(page: page, found: nil, close: complete, saved: { _ in openApp() }) {
+                    ShareTagsField(tags: $0, known: tags)
+                }
+                .environment(model)
             } else if failed {
                 ContentUnavailableView(
                     "Can't Save This", systemImage: "bookmark.slash",

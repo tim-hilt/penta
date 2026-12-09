@@ -68,7 +68,11 @@ struct ContentView: View {
         .onChange(of: cloud.status, initial: true) { gallery.syncStatus = cloud.status }
         // Takes in what the Share extension Saved, and tells it what is Saved.
         .onChange(of: scenePhase, initial: true) {
-            bookmarks.exchangeWithShareExtension(tags: tasks.allTags.map(\.name))
+            guard let arrived = bookmarks.exchangeWithShareExtension(tags: tasks.allTags.map(\.name)) else { return }
+            AppLinks(
+                navigation: navigation, gallery: gallery, library: library, tasks: tasks, notes: notes,
+                bookmarks: bookmarks
+            ).show(arrived)
         }
         .onChange(of: scenePhase) {
             cloud.appBecame(inFront: scenePhase == .active)
