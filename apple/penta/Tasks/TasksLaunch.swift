@@ -35,7 +35,8 @@ extension TasksModel {
     static func forLaunch() -> TasksModel {
         let arguments = ProcessInfo.processInfo.arguments
         guard arguments.contains(where: { $0.hasPrefix("-UITesting") }) else {
-            return TasksModel(store: openOrTemporary(documentsFolder), defaults: .standard)
+            return TasksModel(
+                store: openOrTemporary(documentsFolder), defaults: .standard, notifier: DueNotifier())
         }
         let store = openOrTemporary(temporaryFolder())
         let setups = arguments.compactMap { launchSetups[$0] }

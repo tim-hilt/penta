@@ -6,6 +6,7 @@ import UniformTypeIdentifiers
 /// (⌘,), a sheet with its own stack and a close button on iPhone and iPad.
 struct SettingsView: View {
     @Environment(CloudBackingModel.self) private var cloud
+    @Environment(TasksModel.self) private var tasks
     #if os(iOS)
         @Environment(\.dismiss) private var dismiss
     #endif
@@ -42,6 +43,13 @@ struct SettingsView: View {
                 .accessibilityIdentifier("cloud-backing")
             }
             .themedRows()
+            if tasks.notifier?.isDenied == true {
+                Section {
+                    Text("Due date notifications are off. Turn them on in System Settings.")
+                        .accessibilityIdentifier("notifications-denied")
+                }
+                .themedRows()
+            }
             Section("Contexts") {
                 NavigationLink("Books") {
                     Form { BooksSettingsSection() }.formStyle(.grouped).navigationTitle("Books")
@@ -51,6 +59,7 @@ struct SettingsView: View {
             .themedRows()
         }
         .formStyle(.grouped)
+        .task { await tasks.notifier?.refreshStatus() }
     }
 }
 

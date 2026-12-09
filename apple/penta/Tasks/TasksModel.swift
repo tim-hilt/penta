@@ -56,6 +56,8 @@ final class TasksModel {
     private let revertWindow: Duration
     private var commitTimer: Task<Void, Never>?
     @ObservationIgnored private let defaults: UserDefaults?
+    /// Registers the Due notifications after every change; nil registers none (tests, UI tests).
+    let notifier: DueNotifier?
     private static let lastListKey = "lastTasksList"
 
     /// The list shown; this Device opens on it again.
@@ -188,9 +190,13 @@ final class TasksModel {
 
     /// The Closes are saved once `revertWindow` has passed since the last. `defaults` holds the last
     /// list, which opens again unless it is a Filter that is gone; then the Filters list. `nil` remembers
-    /// nothing.
-    init(store: TaskStore, revertWindow: Duration = .seconds(5), defaults: UserDefaults? = nil) {
+    /// nothing. `notifier` registers the Due notifications.
+    init(
+        store: TaskStore, revertWindow: Duration = .seconds(5), defaults: UserDefaults? = nil,
+        notifier: DueNotifier? = nil
+    ) {
         self.store = store
+        self.notifier = notifier
         self.revertWindow = revertWindow
         self.defaults = defaults
         reload()
@@ -224,6 +230,7 @@ final class TasksModel {
         else {
             return false
         }
+        if due != nil { notifier?.requestPermission() }
         describe(task, description)
         reload()
         return true
@@ -251,6 +258,7 @@ final class TasksModel {
             let task = try? store.createSubtask(
                 parent: parent.id, title: title, priority: priority, tags: tags, due: due)
         else { return false }
+        if due != nil { notifier?.requestPermission() }
         describe(task, description)
         reload()
         return true
@@ -298,6 +306,7 @@ final class TasksModel {
                 id: task.id, title: title, description: description, priority: priority, tags: tags, due: due))
                 != nil
         else { return false }
+        if due != nil && due != task.due { notifier?.requestPermission() }
         if task.id == editing.last { isLeavingBlocked = title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
         reload()
         return true
@@ -596,6 +605,7 @@ final class TasksModel {
         groups = groups(in: list)
         tasks = groups.flatMap(\.tasks)
         allTags = store.tags()
+        if let notifier, let plan = try? store.notifications(now: .current) { notifier.register(plan) }
     }
 }
 

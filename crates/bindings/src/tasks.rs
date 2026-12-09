@@ -5,8 +5,8 @@ use std::sync::{Arc, Mutex};
 
 use penta_base::tags::{Entry as TagEntry, Suggestions as TagSuggestions, Tags};
 use penta_tasks::{
-    Blocker, Day, Direction, Due, Error, Filter, FilterSort, FilterSortKey, Now, QuickAdd,
-    QuickShortcut, Row, ShortcutMeaning, TagQuery, Task, Tasks, TimeOfDay,
+    Blocker, Day, Direction, Due, DueNotification, Error, Filter, FilterSort, FilterSortKey, Now,
+    QuickAdd, QuickShortcut, Row, ShortcutMeaning, TagQuery, Task, Tasks, TimeOfDay,
 };
 
 /// Why a Task wasn't saved or the Tasks couldn't be read.
@@ -109,6 +109,17 @@ pub struct Now {
     pub unix_seconds: i64,
     /// Minutes east of UTC at that instant.
     pub offset_minutes: i16,
+}
+
+/// One local notification to register; see `penta_tasks::DueNotification`.
+#[uniffi::remote(Record)]
+pub struct DueNotification {
+    /// Stable per Task: registering it again replaces the last.
+    pub id: String,
+    /// Seconds since 1970-01-01T00:00:00Z.
+    pub unix_seconds: i64,
+    pub title: String,
+    pub task_id: String,
 }
 
 /// An Open Task another Task is Blocked by.
@@ -595,6 +606,12 @@ impl TaskStore {
     /// Every Open Task, Subtasks included, in the order of All Tasks.
     pub fn tasks(&self) -> Result<Vec<ListedTask>, TasksError> {
         Ok(self.listed_rows(self.0.rows()?))
+    }
+
+    /// The notifications to register for the Open Tasks' Due dates at `now`,
+    /// soonest first, at most 64; replace whatever was registered.
+    pub fn notifications(&self, now: Now) -> Result<Vec<DueNotification>, TasksError> {
+        Ok(self.0.notifications(now)?)
     }
 
     /// Creates a Filter at the end of the Filters list, refusing an empty

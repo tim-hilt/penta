@@ -6,12 +6,14 @@
 //! `penta-bindings`.
 
 mod due;
+mod notifications;
 mod query;
 mod quick_add;
 mod store;
 pub mod sync;
 
 pub use due::{Day, Due, Now, TimeOfDay};
+pub use notifications::DueNotification;
 pub use penta_base::files::{DiskFiles, Files, Listed, MemoryFiles, Stamp};
 pub use penta_search::Snippet;
 pub use query::{Query, QueryError, typed as typed_query, unfinished_tag};

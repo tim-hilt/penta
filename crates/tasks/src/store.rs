@@ -9,7 +9,8 @@ use filters::all_in_order;
 pub(crate) use filters::is_filter;
 pub use filters::{Direction, Filter, FilterSort, FilterSortKey};
 
-use crate::due::Due;
+use crate::due::{Due, Now};
+use crate::notifications::{self, DueNotification};
 
 use crate::query::QueryError;
 use penta_base::clock::{iso8601, now_ms};
@@ -666,6 +667,13 @@ impl Tasks {
     pub fn rows(&self) -> io::Result<Vec<Row>> {
         let nodes = self.shown()?;
         Ok(rows_of(&nodes, all_in_order(&nodes)))
+    }
+
+    /// The notifications to register for the Open Tasks at `now`; see
+    /// `notifications::plan`.
+    pub fn notifications(&self, now: Now) -> io::Result<Vec<DueNotification>> {
+        let tasks: Vec<Task> = self.rows()?.into_iter().map(|row| row.task).collect();
+        Ok(notifications::plan(&tasks, now))
     }
 
     /// The Open Tasks whose Title or Description has `query`, ignoring case

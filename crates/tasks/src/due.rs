@@ -58,7 +58,7 @@ pub(crate) const NOW: Now = Now {
     offset_minutes: 0,
 };
 
-const SECONDS_PER_DAY: i64 = 86_400;
+pub(crate) const SECONDS_PER_DAY: i64 = 86_400;
 
 /// The calendar day of the instant `unix_seconds` in a zone `offset_minutes`
 /// east of UTC.

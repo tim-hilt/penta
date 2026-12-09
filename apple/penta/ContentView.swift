@@ -74,6 +74,7 @@ struct ContentView: View {
         .onReceive(NotificationCenter.default.publisher(for: NSNotification.Name.NSSystemTimeZoneDidChange)) { _ in
             tasks.syncDidChange()
         }
+        .onReceive(NotificationCenter.default.publisher(for: .NSSystemClockDidChange)) { _ in tasks.syncDidChange() }
         .onChange(of: scenePhase) {
             cloud.appBecame(inFront: scenePhase == .active)
             if scenePhase == .background { tasks.commit() }
