@@ -55,6 +55,15 @@ struct ContentView: View {
             ).follow($0, cloudFolder: cloud.drawingsFolder)
         }
         .task { attachCloudBacking() }
+        // A tapped Due notification opens its Task's sheet.
+        .onChange(of: tasks.notifier?.tappedTask, initial: true) {
+            guard let id = tasks.notifier?.tappedTask, let link = URL(string: "penta://tasks/\(id)") else { return }
+            AppLinks(
+                navigation: navigation, gallery: gallery, library: library, tasks: tasks, notes: notes,
+                bookmarks: bookmarks
+            ).follow(link)
+            tasks.notifier?.handledTap()
+        }
         .onChange(of: isShowingItem, initial: true) { navigation.isItemOpen = isShowingItem }
         .onChange(of: openedItem?.id) {
             if let item = openedItem { RecentItems().record(item.context, id: item.id) }

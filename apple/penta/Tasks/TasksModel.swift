@@ -207,6 +207,7 @@ final class TasksModel {
         } else {
             list = .filters
         }
+        notifier?.onDone = { [weak self] in self?.markDone(id: $0) }
     }
 
     /// Quick Add for a new Task. In a Filter it starts with the Tags the Query requires, typed as
@@ -447,6 +448,15 @@ final class TasksModel {
             try? await Task.sleep(for: revertWindow)
             if !Task.isCancelled { commit() }
         }
+    }
+
+    /// Closes the Open Task `id` as Done with its Open Subtasks and saves at once, with no toast to
+    /// Revert (a notification's Done action). Nothing if it is Closed or gone.
+    func markDone(id: String) {
+        guard (try? store.close(id: id)) != nil else { return }
+        pendingCloses.append(.done)
+        editing.removeAll { $0 == id }
+        commit()
     }
 
     /// Takes every pending Close back, as if none happened.

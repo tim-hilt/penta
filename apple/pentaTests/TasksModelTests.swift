@@ -299,6 +299,16 @@ import Testing
         #expect(try openModel().tasks.isEmpty)
     }
 
+    @Test func markingDoneClosesTheTaskAndItsSubtasksAtOnceWithNothingToRevert() throws {
+        let model = try openModel()
+        model.add(title: "Parent")
+        model.addSubtask(title: "Child", under: model.tasks[0])
+        model.markDone(id: model.tasks[0].id)
+        #expect(model.tasks.isEmpty && model.pendingCloses.isEmpty)
+        #expect(try openModel().tasks.isEmpty)
+        model.markDone(id: "gone")  // quiet
+    }
+
     @Test func closesPileUpAndRevertBringsThemAllBack() throws {
         let model = try openModel()
         for title in ["a", "b", "c"] { model.add(title: title) }

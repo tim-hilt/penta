@@ -7,9 +7,9 @@ Spec: .scratch/due-dates/spec.md
 
 **Blocked by:** 06
 
-**Status:** ready-for-agent
+**Status:** in-review
 
-- [ ] Tap opens the Task's sheet
-- [ ] Done Closes the Task and its Open Subtasks and Syncs
-- [ ] Rejecting is not offered
+- [x] Tap opens the Task's sheet
+- [x] Done Closes the Task and its Open Subtasks and Syncs
+- [x] Rejecting is not offered
 - [ ] Checked by hand on a Device

@@ -3,13 +3,46 @@ import Observation
 import UserNotifications
 
 /// Registers the core's notification plan as local notifications (ADR-0042) and asks for permission.
-/// It decides nothing: the plan has every rule.
+/// It decides nothing: the plan has every rule. Also hears the user's answer to a notification: a tap
+/// (`tappedTask`) or its Done action (`onDone`), the only one: Rejecting is not offered.
 @MainActor @Observable
-final class DueNotifier {
+final class DueNotifier: NSObject, UNUserNotificationCenterDelegate {
     /// Whether the user refused notifications, which Settings points out.
     private(set) var isDenied = false
+    /// The Task whose notification was tapped, until `handledTap`.
+    private(set) var tappedTask: String?
+    /// Closes the Task the Done action names; may run with the app in the background.
+    @ObservationIgnored var onDone: ((String) -> Void)?
+    private nonisolated static let doneCategory = "due", doneAction = "done"
     @ObservationIgnored private var registered: [DueNotification]?
     @ObservationIgnored private let center = UNUserNotificationCenter.current()
+
+    override init() {
+        super.init()
+        center.delegate = self
+        let done = UNNotificationAction(
+            identifier: Self.doneAction, title: String(localized: "Done"), options: [])
+        center.setNotificationCategories([
+            UNNotificationCategory(identifier: Self.doneCategory, actions: [done], intentIdentifiers: [])
+        ])
+    }
+
+    /// Forgets the tap once the Task's sheet is open.
+    func handledTap() { tappedTask = nil }
+
+    nonisolated func userNotificationCenter(
+        _ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse
+    ) async {
+        guard let id = response.notification.request.content.userInfo["task"] as? String else { return }
+        let action = response.actionIdentifier
+        await MainActor.run {
+            if action == Self.doneAction {
+                onDone?(id)
+            } else if action == UNNotificationDefaultActionIdentifier {
+                tappedTask = id
+            }
+        }
+    }
 
     /// Replaces the registered notifications with `plan`; quiet if it is the one registered already.
     func register(_ plan: [DueNotification]) {
@@ -20,6 +53,7 @@ final class DueNotifier {
             let content = UNMutableNotificationContent()
             content.title = item.title
             content.sound = .default
+            content.categoryIdentifier = Self.doneCategory
             content.userInfo = ["task": item.taskId]
             let moment = Date(timeIntervalSince1970: TimeInterval(item.unixSeconds))
             let parts = Calendar.current.dateComponents(in: .current, from: moment)
