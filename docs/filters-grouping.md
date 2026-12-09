@@ -33,7 +33,7 @@ Built-in examples: All Tasks `*`, Active `!@backlog`, Backlog `@backlog`. Anothe
 
 ## Sort
 
-`sort:` is `manual` (default), `priority ascending` or `priority descending`. Unknown values read as Manual.
+`sort:` is `manual` (default), or `priority` or `due` followed by `ascending` or `descending`. Undated Tasks come last in both Directions of `due`. Unknown values read as Manual.
 
 Manual order is kept in `places`; Tasks without a place follow by `created`.
 

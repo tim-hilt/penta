@@ -2,7 +2,7 @@
 //! and a Query over the Open Tasks, optionally Grouped by Tags (ADR-0027).
 
 use super::{
-    Anchor, Error, Group, Node, Nodes, Tasks, compare_positions, end_key, in_subtask_order,
+    Anchor, Error, Group, Node, Nodes, Task, Tasks, compare_positions, end_key, in_subtask_order,
 };
 use super::{place, place_among, rows_of};
 use crate::due::Now;
@@ -22,19 +22,20 @@ use std::path::PathBuf;
 pub enum FilterSortKey {
     Manual,
     Priority,
+    Due,
 }
 
 impl FilterSortKey {
     /// Every key, in the order a menu lists them.
-    pub const ALL: [Self; 2] = [Self::Manual, Self::Priority];
+    pub const ALL: [Self; 3] = [Self::Manual, Self::Priority, Self::Due];
 }
 
 /// Which end of a Sort key comes first.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Direction {
-    /// P1 first.
+    /// P1 first, the soonest Due date first.
     Ascending,
-    /// P4 first.
+    /// P4 first, the latest Due date first.
     Descending,
 }
 
@@ -46,24 +47,34 @@ pub enum FilterSort {
     Manual,
     /// By Priority; Tasks of one Priority keep their Manual order.
     Priority(Direction),
+    /// By Due date, undated Tasks last in either Direction; Tasks of one day
+    /// (or none) keep their Manual order.
+    Due(Direction),
 }
+
+/// Where a Task falls in a Sort: lower is first, equal ranks are one key.
+type Rank = (bool, i64);
 
 impl FilterSort {
     pub fn key(self) -> FilterSortKey {
         match self {
             Self::Manual => FilterSortKey::Manual,
             Self::Priority(_) => FilterSortKey::Priority,
+            Self::Due(_) => FilterSortKey::Due,
         }
     }
 
-    /// This Sort with another key: the same Direction if the key stays
-    /// Priority, else the key's default (P1 first).
+    /// This Sort with another key: the same Direction if the key stays, else
+    /// the key's default (Ascending).
     #[must_use]
     pub fn with_key(self, key: FilterSortKey) -> Self {
-        match (key, self) {
-            (FilterSortKey::Manual, _) => Self::Manual,
-            (FilterSortKey::Priority, Self::Priority(_)) => self,
-            (FilterSortKey::Priority, Self::Manual) => Self::Priority(Direction::Ascending),
+        if self.key() == key {
+            return self;
+        }
+        match key {
+            FilterSortKey::Manual => Self::Manual,
+            FilterSortKey::Priority => Self::Priority(Direction::Ascending),
+            FilterSortKey::Due => Self::Due(Direction::Ascending),
         }
     }
 
@@ -73,6 +84,8 @@ impl FilterSort {
         match value {
             Some("priority ascending") => Self::Priority(Direction::Ascending),
             Some("priority descending") => Self::Priority(Direction::Descending),
+            Some("due ascending") => Self::Due(Direction::Ascending),
+            Some("due descending") => Self::Due(Direction::Descending),
             _ => Self::Manual,
         }
     }
@@ -82,15 +95,24 @@ impl FilterSort {
             Self::Manual => file.remove("sort"),
             Self::Priority(Direction::Ascending) => file.set_scalar("sort", "priority ascending"),
             Self::Priority(Direction::Descending) => file.set_scalar("sort", "priority descending"),
+            Self::Due(Direction::Ascending) => file.set_scalar("sort", "due ascending"),
+            Self::Due(Direction::Descending) => file.set_scalar("sort", "due descending"),
         }
     }
 
-    /// The position of a Task of `priority` among the others: lower is first.
-    fn rank(self, priority: u8) -> i16 {
+    /// The position of `task` among the others: lower is first.
+    fn rank(self, task: &Task) -> Rank {
+        let signed = |direction, value: i64| match direction {
+            Direction::Ascending => value,
+            Direction::Descending => -value,
+        };
         match self {
-            Self::Manual => 0,
-            Self::Priority(Direction::Ascending) => i16::from(priority),
-            Self::Priority(Direction::Descending) => -i16::from(priority),
+            Self::Manual => (false, 0),
+            Self::Priority(direction) => (false, signed(direction, i64::from(task.priority))),
+            Self::Due(direction) => match task.due {
+                Some(due) => (false, signed(direction, due.date.epoch_days())),
+                None => (true, 0),
+            },
         }
     }
 }
@@ -338,7 +360,7 @@ impl Tasks {
         if to == from {
             return Ok(());
         }
-        let rank = |n: &Node| sort.rank(n.task.priority);
+        let rank = |n: &Node| sort.rank(&n.task);
         let own = rank(moved);
         let in_own_key = sort != FilterSort::Manual
             && shown[..to].last().is_none_or(|n| rank(n) <= own)
@@ -430,18 +452,21 @@ impl Tasks {
     }
 
     /// Sorts the Filter `id`. Manual keeps the order shown: every Task shown
-    /// in every Group gets a place for it. Priority from Manual discards the
-    /// places; a new Direction of Priority keeps them, so the Tasks of one
-    /// Priority stay in their order. Writes no Task file. The Filter's dates
+    /// in every Group gets a place for it. A key from Manual discards the
+    /// places; a new key or Direction keeps them, so the Tasks of one key stay
+    /// in their order. Writes no Task file. The Filter's dates
     /// are judged by `now`. Fails with `NotFound` if there is no such Filter.
     pub fn set_sort(&self, id: &str, sort: FilterSort, now: Now) -> io::Result<()> {
         let filter = self.stored_filter(id)?;
         let was = filter.filter.sort;
         let places = match (sort, was) {
             (FilterSort::Manual, FilterSort::Manual)
-            | (FilterSort::Priority(_), FilterSort::Priority(_)) => filter.places,
-            (FilterSort::Priority(_), FilterSort::Manual) => Places::new(),
-            (FilterSort::Manual, FilterSort::Priority(_)) => {
+            | (
+                FilterSort::Priority(_) | FilterSort::Due(_),
+                FilterSort::Priority(_) | FilterSort::Due(_),
+            ) => filter.places,
+            (_, FilterSort::Manual) => Places::new(),
+            (FilterSort::Manual, _) => {
                 let nodes: Nodes = self.shown()?;
                 (shown_groups(&nodes, &filter, now).into_iter())
                     .map(|(tag, rows)| (tag, numbered(&rows)))
@@ -685,7 +710,7 @@ pub(super) fn all_in_order(nodes: &Nodes) -> Vec<&Node> {
 /// refilled in their Subtask order (`in_subtask_order`).
 fn ordered<'a>(found: Vec<&'a Node>, places: &[(String, f64)], sort: FilterSort) -> Vec<&'a Node> {
     let mut found = in_filter_order(found, places);
-    found.sort_by_key(|n| sort.rank(n.task.priority)); // stable
+    found.sort_by_key(|n| sort.rank(&n.task)); // stable
     in_subtask_order(found)
 }
 
@@ -738,8 +763,8 @@ fn numbered(list: &[&Node]) -> Vec<(String, f64)> {
 fn among_own_key<'a>(
     shown: &[&'a Node],
     to: usize,
-    own: i16,
-    rank: impl Fn(&Node) -> i16,
+    own: Rank,
+    rank: impl Fn(&Node) -> Rank,
 ) -> (Vec<&'a Node>, usize) {
     let at = shown[..to].iter().filter(|n| rank(n) == own).count();
     let group = shown.iter().copied().filter(|n| rank(n) == own);
@@ -1821,6 +1846,81 @@ mod tests {
         );
     }
 
+    /// "a" 06-05, "b" undated, "c" 06-03T09:00, "d" 06-05T08:00, "e" undated,
+    /// "f" 06-03 in this Manual order, in a Filter `@work`.
+    fn due_fixture() -> (Tasks, Filter, Vec<String>) {
+        let (_, tasks) = open();
+        let ids = [
+            ("a", Some("2025-06-05")),
+            ("b", None),
+            ("c", Some("2025-06-03T09:00+00:00")),
+            ("d", Some("2025-06-05T08:00+00:00")),
+            ("e", None),
+            ("f", Some("2025-06-03")),
+        ]
+        .map(|(title, due)| {
+            let due = due.and_then(Due::parse);
+            tasks.create(title, 4, &["work".into()], due).unwrap().id
+        })
+        .to_vec();
+        let filter = tasks.create_filter("Work", "@work", "", NOW).unwrap();
+        (tasks, filter, ids)
+    }
+
+    #[test]
+    fn both_directions_sort_by_due_date_with_undated_last_and_ties_in_manual_order() {
+        let (tasks, f, ids) = due_fixture();
+        let due = |direction| FilterSort::Due(direction);
+        tasks
+            .set_sort(&f.id, due(Direction::Ascending), NOW)
+            .unwrap();
+        assert_eq!(shown(&tasks, &f), ["c", "f", "a", "d", "b", "e"]);
+        tasks
+            .move_in_filter(&f.id, None, &ids[5], Some(&ids[2]), NOW)
+            .unwrap(); // f before c
+        assert_eq!(shown(&tasks, &f), ["f", "c", "a", "d", "b", "e"]);
+        tasks
+            .set_sort(&f.id, due(Direction::Descending), NOW)
+            .unwrap();
+        assert_eq!(shown(&tasks, &f), ["a", "d", "f", "c", "b", "e"]);
+        assert_eq!(
+            tasks.stored_filters().unwrap()[0].filter.sort,
+            due(Direction::Descending)
+        );
+    }
+
+    #[test]
+    fn due_sorted_subtasks_keep_their_subtask_order() {
+        let (tasks, f, ids) = due_fixture();
+        tasks
+            .create_subtask(&ids[1], "s1", 4, &["work".into()], Due::parse("2025-06-09"))
+            .unwrap();
+        tasks
+            .create_subtask(&ids[1], "s2", 4, &["work".into()], Due::parse("2025-06-01"))
+            .unwrap();
+        tasks
+            .set_sort(&f.id, FilterSort::Due(Direction::Ascending), NOW)
+            .unwrap();
+        // s2 (06-01) sorts first, but the rows of s1 and s2 are refilled in Subtask order.
+        assert_eq!(
+            shown(&tasks, &f),
+            ["s1", "c", "f", "a", "d", "s2", "b", "e"]
+        );
+    }
+
+    #[test]
+    fn the_due_key_is_stored_and_switching_keys_resets_the_direction() {
+        let (tasks, f, _) = due_fixture();
+        let descending = FilterSort::Due(Direction::Descending);
+        tasks.set_sort(&f.id, descending, NOW).unwrap();
+        assert_eq!(tasks.stored_filters().unwrap()[0].filter.sort, descending);
+        assert_eq!(descending.with_key(FilterSortKey::Due), descending);
+        assert_eq!(
+            descending.with_key(FilterSortKey::Priority),
+            FilterSort::Priority(Direction::Ascending)
+        );
+    }
+
     #[test]
     fn an_unknown_sort_reads_as_manual_and_survives_a_write() {
         let (files, tasks, f, ids) = priority_fixture();
@@ -1844,7 +1944,11 @@ mod tests {
     fn the_menu_keys_and_their_directions() {
         assert_eq!(
             FilterSortKey::ALL.map(|k| FilterSort::Manual.with_key(k)),
-            [FilterSort::Manual, ASCENDING]
+            [
+                FilterSort::Manual,
+                ASCENDING,
+                FilterSort::Due(Direction::Ascending)
+            ]
         );
         assert_eq!(DESCENDING.with_key(FilterSortKey::Priority), DESCENDING);
         assert_eq!(

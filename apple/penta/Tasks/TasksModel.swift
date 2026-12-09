@@ -370,7 +370,7 @@ final class TasksModel {
         filters.first { $0.id == list.filterID }?.sort
     }
 
-    /// Sorts the Filter shown (see the store: Manual keeps the order shown, Priority discards it).
+    /// Sorts the Filter shown (see the store: Manual keeps the order shown, a key from Manual discards it).
     func setSort(_ sort: FilterSort) {
         guard let id = list.filterID else { return }
         try? store.setSort(id: id, sort: sort, now: .current)
@@ -600,3 +600,22 @@ final class TasksModel {
 
 extension ListedTask: Identifiable {}
 extension Filter: Identifiable {}
+
+extension FilterSort {
+    /// The Direction of a Sorted Filter; `nil` in Manual order.
+    var direction: Direction? {
+        switch self {
+        case .manual: nil
+        case .priority(let direction), .due(let direction): direction
+        }
+    }
+
+    /// The same Sort key in `direction`.
+    func with(direction: Direction) -> FilterSort {
+        switch self {
+        case .manual: .manual
+        case .priority: .priority(direction)
+        case .due: .due(direction)
+        }
+    }
+}

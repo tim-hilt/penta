@@ -7,9 +7,9 @@ Spec: .scratch/due-dates/spec.md
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** in-review
 
-- [ ] Ascending and descending, undated last in both
-- [ ] Ties keep Manual order
-- [ ] Subtasks of one Parent keep their Subtask order
-- [ ] The key is selectable in the Filter's Sort control on Apple
+- [x] Ascending and descending, undated last in both
+- [x] Ties keep Manual order
+- [x] Subtasks of one Parent keep their Subtask order
+- [x] The key is selectable in the Filter's Sort control on Apple

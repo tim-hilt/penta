@@ -1088,7 +1088,7 @@ import Testing
     }
 
     @Test func theSortKeysComeFromTheCore() {
-        #expect(sortKeys() == [.manual, .priority])
+        #expect(sortKeys() == [.manual, .priority, .due])
         #expect(sortWithKey(sort: .manual, key: .priority) == .priority(.ascending))
         #expect(sortWithKey(sort: .priority(.descending), key: .priority) == .priority(.descending))
     }

@@ -130,6 +130,7 @@ pub enum Direction {
 pub enum FilterSortKey {
     Manual,
     Priority,
+    Due,
 }
 
 /// How a Filter orders its Tasks, see `penta_tasks::FilterSort`.
@@ -137,6 +138,7 @@ pub enum FilterSortKey {
 pub enum FilterSort {
     Manual,
     Priority(Direction),
+    Due(Direction),
 }
 
 /// Every Sort key, in the order a menu lists them.
@@ -151,7 +153,7 @@ pub fn sort_key(sort: FilterSort) -> FilterSortKey {
     sort.key()
 }
 
-/// `sort` with another key: the same Direction if it stays Priority, else the
+/// `sort` with another key: the same Direction if the key stays, else the
 /// key's default.
 #[uniffi::export]
 pub fn sort_with_key(sort: FilterSort, key: FilterSortKey) -> FilterSort {

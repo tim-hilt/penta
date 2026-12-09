@@ -93,7 +93,7 @@ impl Day {
     }
 
     /// Days since 1970-01-01, the inverse of `from_epoch_days`.
-    fn epoch_days(self) -> i64 {
+    pub(crate) fn epoch_days(self) -> i64 {
         let year = i64::from(self.year) - i64::from(self.month <= 2);
         let era = year.div_euclid(400);
         let year_of_era = year.rem_euclid(400);

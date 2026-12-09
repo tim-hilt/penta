@@ -313,14 +313,15 @@ private struct SortMenu: View {
                         switch key {
                         case .manual: Text("Manual").tag(key)
                         case .priority: Text("Priority").tag(key)
+                        case .due: Text("Due date").tag(key)
                         }
                     }
                 }
-                if case .priority(let direction) = sort {
+                if let direction = sort.direction {
                     Section("Direction") {
                         Picker(
                             "Direction",
-                            selection: Binding(get: { direction }, set: { model.setSort(.priority($0)) })
+                            selection: Binding(get: { direction }, set: { model.setSort(sort.with(direction: $0)) })
                         ) {
                             Text("Ascending").tag(Direction.ascending)
                             Text("Descending").tag(Direction.descending)

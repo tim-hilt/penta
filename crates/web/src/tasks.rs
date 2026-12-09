@@ -13,7 +13,7 @@ use wasm_bindgen::prelude::*;
 
 mirror_enum!(
     /// What a Sort orders by.
-    FilterSortKey in penta_tasks::FilterSortKey { Manual, Priority }
+    FilterSortKey in penta_tasks::FilterSortKey { Manual, Priority, Due }
 );
 
 mirror_enum!(
@@ -79,7 +79,9 @@ impl From<penta_tasks::Filter> for Filter {
             sort_key: f.sort.key().into(),
             sort_direction: match f.sort {
                 FilterSort::Manual => None,
-                FilterSort::Priority(direction) => Some(direction.into()),
+                FilterSort::Priority(direction) | FilterSort::Due(direction) => {
+                    Some(direction.into())
+                }
             },
             group_by: (f.group_by.iter())
                 .map(|tag| format!("@{tag}"))
@@ -751,6 +753,7 @@ impl TaskStore {
     ) -> Result<(), JsError> {
         let sort = match (key, direction) {
             (FilterSortKey::Priority, Some(direction)) => FilterSort::Priority(direction.into()),
+            (FilterSortKey::Due, Some(direction)) => FilterSort::Due(direction.into()),
             (key, _) => FilterSort::Manual.with_key(key.into()),
         };
         (self.tasks)

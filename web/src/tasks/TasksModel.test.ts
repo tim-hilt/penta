@@ -1181,7 +1181,7 @@ describe("Filters", () => {
     });
 
     it("lists the keys the core has, Manual first", () => {
-      expect(sortKeys()).toEqual([FilterSortKey.Manual, FilterSortKey.Priority]);
+      expect(sortKeys()).toEqual([FilterSortKey.Manual, FilterSortKey.Priority, FilterSortKey.Due]);
     });
   });
 

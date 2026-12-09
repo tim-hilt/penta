@@ -2,7 +2,7 @@
 
 Builds on ADR-0024; supersedes the Active/Backlog `state` and the `position` of ADR-0021.
 
-Active and the Backlog are no longer lists of their own. Backlog is the Tag `backlog`, and every list is a Filter: All Tasks is `*`, Active is `!@backlog`, Backlog is `@backlog`, and each can be edited or Deleted like any other. A Filter's file keeps its Manual order (`places`) and its Sort (`sort: manual | priority ascending | priority descending`). Task files keep neither, only a `created` time that orders the Tasks no Filter has placed yet, and a Subtask's `subtask-position` among its siblings: its Subtask order, the same in its Parent's sheet and every Filter. One way of listing and ordering serves every list, and the Sort Syncs with the Filter.
+Active and the Backlog are no longer lists of their own. Backlog is the Tag `backlog`, and every list is a Filter: All Tasks is `*`, Active is `!@backlog`, Backlog is `@backlog`, and each can be edited or Deleted like any other. A Filter's file keeps its Manual order (`places`) and its Sort (`sort: manual | priority ascending | priority descending | due ascending | due descending`). Task files keep neither, only a `created` time that orders the Tasks no Filter has placed yet, and a Subtask's `subtask-position` among its siblings: its Subtask order, the same in its Parent's sheet and every Filter. One way of listing and ordering serves every list, and the Sort Syncs with the Filter.
 
 ## Considered Options
 

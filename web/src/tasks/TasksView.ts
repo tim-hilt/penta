@@ -11,7 +11,11 @@ import { type Filter, type ListedTask, type TasksList, type TasksModel } from ".
 
 const sortGlyph = `<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 4v16M4 16l4 4 4-4M16 20V4M12 8l4-4 4 4"/></svg>`;
 
-const sortKeyLabels = { [FilterSortKey.Manual]: "Manual", [FilterSortKey.Priority]: "Priority" };
+const sortKeyLabels = {
+  [FilterSortKey.Manual]: "Manual",
+  [FilterSortKey.Priority]: "Priority",
+  [FilterSortKey.Due]: "Due date",
+};
 const directionLabels = {
   [Direction.Ascending]: "Ascending",
   [Direction.Descending]: "Descending",
