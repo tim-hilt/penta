@@ -650,6 +650,29 @@ fn saving_again_replaces_the_reading_progress_as_a_whole() {
 }
 
 #[test]
+fn saving_progress_keeps_what_sync_wrote_since_the_last_listing() {
+    let scratch = Scratch::new();
+    let library = scratch.library();
+    let book = import_new(&library, &scratch.file("a.pdf", PDF));
+    library.books().unwrap();
+    // Sync writes the state as another Device left it.
+    let synced = highlight(&scratch.library(), &book.id, "synced", 1);
+
+    library
+        .save_progress(&book.id, &progress(3, 2_000), by_date())
+        .unwrap();
+    highlight(&library, &book.id, "local", 3);
+
+    let markup = scratch.library().markup(&book.id).unwrap();
+    assert!(markup.highlights.contains(&synced));
+    assert_eq!(markup.highlights.len(), 2);
+    assert_eq!(
+        listed_progress(&library, &book.id),
+        Some(progress(3, 2_000))
+    );
+}
+
+#[test]
 fn the_state_and_progress_files_do_not_hide_the_file() {
     let scratch = Scratch::new();
     let library = scratch.library();

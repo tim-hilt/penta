@@ -613,7 +613,7 @@ impl Library {
     ) -> io::Result<bool> {
         check_id(id)?;
         let mut books = self.catalog();
-        let Some(state) = books.get(id) else {
+        let Some(state) = self.take_in_synced(&mut books, id) else {
             return Ok(false);
         };
         let before = self.book_of(state, self.details_of(id));
@@ -816,7 +816,28 @@ impl Library {
     fn edit_state(&self, id: &str, change: impl FnOnce(&mut BookState)) -> io::Result<bool> {
         check_id(id)?;
         let mut books = self.catalog();
+        self.take_in_synced(&mut books, id);
         self.store(&mut books, id, change)
+    }
+
+    /// The state of Book `id` among `books`, merged with what is stored now:
+    /// Sync may have written it since the last listing, and a change made on
+    /// the state in memory alone would overwrite that. None if the Book isn't
+    /// there.
+    fn take_in_synced<'a>(
+        &self,
+        books: &'a mut HashMap<String, BookState>,
+        id: &str,
+    ) -> Option<&'a mut BookState> {
+        let state = books.get_mut(id)?;
+        let stored = fs::read(self.folder.state_file(id))
+            .ok()
+            .and_then(|bytes| BookState::decode(&bytes))
+            .filter(|stored| stored.id == state.id && stored != state);
+        if let Some(stored) = stored {
+            *state = state.merged(&stored);
+        }
+        Some(state)
     }
 
     /// Makes `change` to the state of Book `id` among `books`, and writes it
