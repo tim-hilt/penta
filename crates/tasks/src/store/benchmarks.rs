@@ -7,6 +7,7 @@
 
 use super::tests::Scratch;
 use super::*;
+use crate::due::NOW;
 use std::time::{Duration, Instant};
 
 const TASKS: usize = 1000;
@@ -40,7 +41,7 @@ fn generate(tasks: &Tasks) -> Vec<ItemId> {
         tasks.write(id, &file, Overwrite::No).unwrap();
     }
     for (title, query, group_by) in [("All", "*", "@a @b"), ("A", "@a", ""), ("B", "@b", "")] {
-        tasks.create_filter(title, query, group_by).unwrap();
+        tasks.create_filter(title, query, group_by, NOW).unwrap();
     }
     ids
 }
@@ -49,8 +50,8 @@ fn generate(tasks: &Tasks) -> Vec<ItemId> {
 /// the first Filter's Groups, and the Subtasks of each row that has some (the
 /// ones a client can unfold).
 fn screen(tasks: &Tasks) -> usize {
-    let filters = tasks.filters().unwrap();
-    let groups = tasks.filter_groups(&filters[0].id).unwrap();
+    let filters = tasks.filters(NOW).unwrap();
+    let groups = tasks.filter_groups(&filters[0].id, NOW).unwrap();
     let mut subtasks = 0;
     for row in groups
         .iter()
@@ -70,7 +71,7 @@ fn the_generated_folder_has_subtasks_and_blockers() {
     let rows = tasks.rows().unwrap();
     assert_eq!(rows.len(), TASKS);
     assert_eq!(rows.iter().filter(|r| r.task.parent.is_some()).count(), 300);
-    assert_eq!(tasks.filters().unwrap().len(), 3);
+    assert_eq!(tasks.filters(NOW).unwrap().len(), 3);
     let parent = rows.iter().find(|r| r.task.parent.is_none()).unwrap();
     assert_eq!(parent.open_subtasks, 3);
 }

@@ -9,6 +9,11 @@ import {
 } from "../core/Core";
 import type { TaskFiles } from "./TaskFiles";
 
+/** The instant (seconds) and zone (minutes east of UTC) the core judges a Filter's dates by. */
+function clientNow(): [number, number] {
+  return [Date.now() / 1000, -new Date().getTimezoneOffset()];
+}
+
 /** A Task as a row of the list shows it: a plain copy, as the core's objects must be freed. */
 export interface ListedTask {
   id: string;
@@ -459,7 +464,9 @@ export class TasksModel {
   moveBefore(task: ListedTask, before: ListedTask | undefined, group?: string): void {
     const list = this.shownList;
     if (list.kind !== "filter") return;
-    this.apply(() => this.files.store.moveInFilter(list.id, group, task.id, before?.id));
+    this.apply(() =>
+      this.files.store.moveInFilter(list.id, group, task.id, before?.id, ...clientNow()),
+    );
   }
 
   /**
@@ -470,7 +477,9 @@ export class TasksModel {
   dropOnto(task: ListedTask, parent: ListedTask, group?: string): void {
     const list = this.shownList;
     if (list.kind !== "filter") return;
-    this.apply(() => this.files.store.makeSubtaskInFilter(list.id, group, task.id, parent.id));
+    this.apply(() =>
+      this.files.store.makeSubtaskInFilter(list.id, group, task.id, parent.id, ...clientNow()),
+    );
   }
 
   /**
@@ -478,13 +487,13 @@ export class TasksModel {
    * default). Manual keeps the order shown, Priority from Manual discards it.
    */
   setSort(filter: Filter, key: FilterSortKey, direction?: Direction): void {
-    this.apply(() => this.files.store.setSort(filter.id, key, direction));
+    this.apply(() => this.files.store.setSort(filter.id, key, direction, ...clientNow()));
   }
 
   /** Creates a Filter at the end of the Filters list and shows it. False, creating nothing, if the Title is empty or the Query can't be read. */
   addFilter(title: string, query: string, groupBy = ""): boolean {
     return this.apply(() => {
-      const created = this.files.store.createFilter(title, query, groupBy);
+      const created = this.files.store.createFilter(title, query, groupBy, ...clientNow());
       this.shownList = { kind: "filter", id: created.id };
       created.free();
     });
@@ -492,7 +501,9 @@ export class TasksModel {
 
   /** Changes a Filter's Title, Query and Group by (`@work @private`). False, changing nothing, if `addFilter` would refuse them. */
   editFilter(id: string, title: string, query: string, groupBy: string): boolean {
-    return this.apply(() => this.files.store.editFilter(id, title, query, groupBy).free());
+    return this.apply(() =>
+      this.files.store.editFilter(id, title, query, groupBy, ...clientNow()).free(),
+    );
   }
 
   /** Deletes a Filter; no Task changes. Shown, the Filters list shows instead. */
@@ -702,7 +713,7 @@ export class TasksModel {
   /** Reads the list shown and the Filters again; a Filter that is gone shows the Filters list. */
   private reload(): void {
     const { store } = this.files;
-    this.all = store.filters().map((row) => {
+    this.all = store.filters(...clientNow()).map((row) => {
       const filter = {
         id: row.id,
         title: row.title,
@@ -727,7 +738,7 @@ export class TasksModel {
     const { store } = this.files;
     if (list.kind !== "filter") return [];
     const colors = new Map(this.allTags.map((tag) => [tag.name, tag.color]));
-    return store.filterGroups(list.id).map((group) => {
+    return store.filterGroups(list.id, ...clientNow()).map((group) => {
       const tag = group.tag ?? undefined;
       const rows = group.takeTasks();
       group.free();

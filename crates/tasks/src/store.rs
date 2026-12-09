@@ -5,8 +5,8 @@ mod benchmarks;
 mod filters;
 mod images;
 
+use filters::all_in_order;
 pub(crate) use filters::is_filter;
-use filters::shown_in;
 pub use filters::{Direction, Filter, FilterSort, FilterSortKey};
 
 use crate::due::Due;
@@ -665,10 +665,7 @@ impl Tasks {
     /// broken is repaired here, not in the files.
     pub fn rows(&self) -> io::Result<Vec<Row>> {
         let nodes = self.shown()?;
-        Ok(rows_of(
-            &nodes,
-            shown_in(&nodes, "*", &[], FilterSort::Manual),
-        ))
+        Ok(rows_of(&nodes, all_in_order(&nodes)))
     }
 
     /// The Open Tasks whose Title or Description has `query`, ignoring case

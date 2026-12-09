@@ -154,7 +154,7 @@ final class TasksModel {
 
     /// The Groups `list` shows; none for the Filters list.
     private func groups(in list: TasksList) -> [ListedGroup] {
-        list.filterID.flatMap { try? store.filterGroups(id: $0) } ?? []
+        list.filterID.flatMap { try? store.filterGroups(id: $0, now: .current) } ?? []
     }
 
     /// The Tasks `list` shows, in its order; none for the Filters list.
@@ -373,7 +373,7 @@ final class TasksModel {
     /// Sorts the Filter shown (see the store: Manual keeps the order shown, Priority discards it).
     func setSort(_ sort: FilterSort) {
         guard let id = list.filterID else { return }
-        try? store.setSort(id: id, sort: sort)
+        try? store.setSort(id: id, sort: sort, now: .current)
         reload()
     }
 
@@ -383,7 +383,7 @@ final class TasksModel {
     /// of the Task's Priority group turns it Manual.
     func move(_ id: String, before: String?, in tag: String? = nil) {
         guard let filter = list.filterID, groups.contains(where: { $0.tag == tag }) else { return }
-        try? store.moveInFilter(id: filter, group: tag, task: id, before: before)
+        try? store.moveInFilter(id: filter, group: tag, task: id, before: before, now: .current)
         reload()
     }
 
@@ -407,7 +407,7 @@ final class TasksModel {
     /// `task` or one of its Subtasks.
     func dropOnto(_ task: ListedTask, parent: ListedTask, in tag: String? = nil) {
         guard let filter = list.filterID else { return }
-        try? store.makeSubtaskInFilter(id: filter, group: tag, task: task.id, parent: parent.id)
+        try? store.makeSubtaskInFilter(id: filter, group: tag, task: task.id, parent: parent.id, now: .current)
         reload()
     }
 
@@ -459,7 +459,9 @@ final class TasksModel {
     /// Title is empty, the Query can't be read (see `checkQuery`) or the Group by is refused (see `checkGroupBy`).
     @discardableResult
     func addFilter(title: String, query: String, groupBy: String = "") -> Bool {
-        guard let filter = try? store.createFilter(title: title, query: query, groupBy: groupBy) else { return false }
+        guard let filter = try? store.createFilter(title: title, query: query, groupBy: groupBy, now: .current) else {
+            return false
+        }
         reload()
         list = .filter(filter.id)
         return true
@@ -484,7 +486,9 @@ final class TasksModel {
     /// Changes a Filter's Title, Query and Group by. False, changing nothing, if `addFilter` would refuse them.
     @discardableResult
     func editFilter(_ id: String, title: String, query: String, groupBy: String) -> Bool {
-        guard (try? store.editFilter(id: id, title: title, query: query, groupBy: groupBy)) != nil else { return false }
+        guard (try? store.editFilter(id: id, title: title, query: query, groupBy: groupBy, now: .current)) != nil else {
+            return false
+        }
         reload()
         return true
     }
@@ -571,7 +575,8 @@ final class TasksModel {
     /// `text` without the characters a Tag can never contain.
     static func allowedTagText(_ text: String) -> String { stripForbiddenTagCharacters(text: text) }
 
-    /// Sync wrote or deleted Task files: the list shows what is there now.
+    /// Sync wrote or deleted Task files, or the day or zone changed (which a Filter on dates
+    /// follows): the list shows what is there now.
     func syncDidChange() { reload() }
 
     /// `task` as last saved, if it is in either list; else as given.
@@ -582,7 +587,7 @@ final class TasksModel {
     /// Reads the list shown and the Filters again; a Filter that is gone (Deleted here or by Sync)
     /// shows the Filters list instead.
     private func reload() {
-        filters = (try? store.filters()) ?? []
+        filters = (try? store.filters(now: .current)) ?? []
         if let id = list.filterID, !filters.contains(where: { $0.id == id }) {
             list = .filters  // reloads
             return

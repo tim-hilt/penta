@@ -12,6 +12,12 @@ use crate::{
     DirStorage, Drawings, Filters, Merge, Notes as NoteFiles, Progress, Storage, SyncState,
     TagsFile, Tasks, Themes, sync_context_folders, sync_step,
 };
+
+/// The day Filters are judged on; no test here depends on it.
+const NOW: penta_tasks::Now = penta_tasks::Now {
+    unix_seconds: 0,
+    offset_minutes: 0,
+};
 use penta_base::highlight_colors::Preferences;
 use penta_base::json;
 use penta_base::markup::Rgb;
@@ -2809,7 +2815,7 @@ impl TaggingDevice {
     fn filter_titles(&self) -> Vec<String> {
         let store = self.store();
         store
-            .filters()
+            .filters(NOW)
             .unwrap()
             .into_iter()
             .map(|f| f.title)
@@ -2909,7 +2915,7 @@ fn a_tag_put_in_a_group_by_while_another_device_deleted_it_comes_back_grey() {
     let milk = store.create("Milk", 4, &[], None).unwrap();
     store.add_tag(&milk.id, "work").unwrap();
     store.set_tag_color("work", Some("#d0021b")).unwrap();
-    let work = store.create_filter("Work", "*", "").unwrap();
+    let work = store.create_filter("Work", "*", "", NOW).unwrap();
     for device in [&phone, &tablet] {
         device.sync(&tags, &tasks);
         device.sync_filters(&filters);
@@ -2918,7 +2924,7 @@ fn a_tag_put_in_a_group_by_while_another_device_deleted_it_comes_back_grey() {
     // The phone Deletes `work`; the tablet Groups a Filter by it.
     store.delete_tag("work").unwrap();
     (tablet.store())
-        .edit_filter(&work.id, "Work", "*", "@work")
+        .edit_filter(&work.id, "Work", "*", "@work", NOW)
         .unwrap();
     for device in [&phone, &tablet, &phone] {
         device.sync(&tags, &tasks);
@@ -2926,7 +2932,7 @@ fn a_tag_put_in_a_group_by_while_another_device_deleted_it_comes_back_grey() {
     }
 
     for device in [&phone, &tablet] {
-        let listed = device.store().filters().unwrap(); // reads what Sync brought
+        let listed = device.store().filters(NOW).unwrap(); // reads what Sync brought
         assert_eq!(listed[0].group_by, ["work"]);
         assert_eq!(device.tags(), [tag("work", None)]);
     }
@@ -2937,23 +2943,25 @@ fn filters_sync_and_merge_between_devices_and_a_delete_wins() {
     let filters = Cloud::new();
     let (phone, tablet) = (TaggingDevice::new(), TaggingDevice::new());
     let store = phone.store();
-    let work = store.create_filter("Work", "@work", "").unwrap();
-    let home = store.create_filter("Home", "@home", "").unwrap();
-    let gone = store.create_filter("Gone", "@gone", "").unwrap();
+    let work = store.create_filter("Work", "@work", "", NOW).unwrap();
+    let home = store.create_filter("Home", "@home", "", NOW).unwrap();
+    let gone = store.create_filter("Gone", "@gone", "", NOW).unwrap();
     phone.sync_filters(&filters);
     tablet.sync_filters(&filters);
     assert_eq!(tablet.filter_titles(), ["Work", "Home", "Gone"]);
 
     // Different fields of one Filter, a Delete of another one.
-    store.edit_filter(&work.id, "Job", "@work", "").unwrap();
+    store
+        .edit_filter(&work.id, "Job", "@work", "", NOW)
+        .unwrap();
     store.delete_filter(&gone.id).unwrap();
     std::thread::sleep(std::time::Duration::from_millis(1100));
     let other = tablet.store();
     other
-        .edit_filter(&gone.id, "Gone for good", "@gone", "")
+        .edit_filter(&gone.id, "Gone for good", "@gone", "", NOW)
         .unwrap();
     other
-        .edit_filter(&home.id, "Home", "@home & !@wait", "")
+        .edit_filter(&home.id, "Home", "@home & !@wait", "", NOW)
         .unwrap();
     for device in [&phone, &tablet, &phone] {
         device.sync_filters(&filters);
@@ -2961,7 +2969,7 @@ fn filters_sync_and_merge_between_devices_and_a_delete_wins() {
 
     for device in [&phone, &tablet] {
         assert_eq!(device.filter_titles(), ["Job", "Home"]);
-        let listed = device.store().filters().unwrap();
+        let listed = device.store().filters(NOW).unwrap();
         assert_eq!(listed[1].query, "@home & !@wait");
     }
 }

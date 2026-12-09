@@ -7,8 +7,8 @@
 
 use std::fmt;
 
-/// A calendar day.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// A calendar day; days compare by the calendar.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Day {
     pub year: u16,
     /// 1 to 12.
@@ -34,6 +34,82 @@ pub struct Due {
     pub time: Option<TimeOfDay>,
 }
 
+/// The current instant and the zone the client is in, which every date rule
+/// is judged by: the core never reads the clock for these.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Now {
+    /// Seconds since 1970-01-01T00:00:00Z.
+    pub unix_seconds: i64,
+    /// Minutes east of UTC at that instant: +120 for Berlin in summer.
+    pub offset_minutes: i16,
+}
+
+impl Now {
+    /// The calendar day it is in the client's zone.
+    pub fn today(&self) -> Day {
+        day_at(self.unix_seconds, self.offset_minutes)
+    }
+}
+
+/// A fixed instant for tests, 2025-06-03T10:00:00Z, in UTC.
+#[cfg(test)]
+pub(crate) const NOW: Now = Now {
+    unix_seconds: 1_748_944_800,
+    offset_minutes: 0,
+};
+
+const SECONDS_PER_DAY: i64 = 86_400;
+
+/// The calendar day of the instant `unix_seconds` in a zone `offset_minutes`
+/// east of UTC.
+fn day_at(unix_seconds: i64, offset_minutes: i16) -> Day {
+    let local = unix_seconds + i64::from(offset_minutes) * 60;
+    Day::from_epoch_days(local.div_euclid(SECONDS_PER_DAY))
+}
+
+impl Day {
+    /// The day `days` after day 0 (1970-01-01), by the civil-calendar
+    /// algorithm of Howard Hinnant's `civil_from_days`.
+    fn from_epoch_days(days: i64) -> Self {
+        let z = days + 719_468;
+        let era = z.div_euclid(146_097);
+        let day_of_era = z.rem_euclid(146_097);
+        let year_of_era =
+            (day_of_era - day_of_era / 1460 + day_of_era / 36_524 - day_of_era / 146_096) / 365;
+        let day_of_year = day_of_era - (365 * year_of_era + year_of_era / 4 - year_of_era / 100);
+        let shifted_month = (5 * day_of_year + 2) / 153;
+        let day = day_of_year - (153 * shifted_month + 2) / 5 + 1;
+        let month = if shifted_month < 10 {
+            shifted_month + 3
+        } else {
+            shifted_month - 9
+        };
+        let year = year_of_era + era * 400 + i64::from(month <= 2);
+        Self {
+            year: u16::try_from(year).unwrap_or(u16::MAX),
+            month: u8::try_from(month).unwrap_or(1),
+            day: u8::try_from(day).unwrap_or(1),
+        }
+    }
+
+    /// Days since 1970-01-01, the inverse of `from_epoch_days`.
+    fn epoch_days(self) -> i64 {
+        let year = i64::from(self.year) - i64::from(self.month <= 2);
+        let era = year.div_euclid(400);
+        let year_of_era = year.rem_euclid(400);
+        let shifted_month = (i64::from(self.month) + 9) % 12;
+        let day_of_year = (153 * shifted_month + 2) / 5 + i64::from(self.day) - 1;
+        let day_of_era = year_of_era * 365 + year_of_era / 4 - year_of_era / 100 + day_of_year;
+        era * 146_097 + day_of_era - 719_468
+    }
+
+    /// The day after this one.
+    #[must_use]
+    pub fn next(self) -> Self {
+        Self::from_epoch_days(self.epoch_days() + 1)
+    }
+}
+
 /// Offsets of real zones stay within ±14 hours.
 const MAX_OFFSET: i16 = 14 * 60;
 
@@ -45,6 +121,19 @@ impl Due {
         let on_clock =
             |c: &TimeOfDay| c.hour < 24 && c.minute < 60 && c.offset_minutes.abs() <= MAX_OFFSET;
         year <= 9999 && in_month && self.time.as_ref().is_none_or(on_clock)
+    }
+
+    /// The calendar day it falls on in a zone `offset_minutes` east of UTC: a
+    /// date alone is the same day everywhere, a Due time is the day of that
+    /// moment there (14:00 in Berlin is the same day in Tokyo, 23:30 the next).
+    pub fn day_in(&self, offset_minutes: i16) -> Day {
+        let Some(time) = self.time else {
+            return self.date;
+        };
+        let local_seconds = i64::from(time.hour) * 3600 + i64::from(time.minute) * 60;
+        let instant = self.date.epoch_days() * SECONDS_PER_DAY + local_seconds
+            - i64::from(time.offset_minutes) * 60;
+        day_at(instant, offset_minutes)
     }
 
     /// The Due date a front-matter value holds; none if it is no valid one.
@@ -189,6 +278,51 @@ mod tests {
         assert!(Due::parse("2024-02-29").is_some());
         assert!(Due::parse("2000-02-29").is_some());
         assert_eq!(Due::parse("1900-02-29"), None);
+    }
+
+    fn day(year: u16, month: u8, day: u8) -> Day {
+        Day { year, month, day }
+    }
+
+    #[test]
+    fn now_says_the_day_in_its_zone() {
+        // 2025-06-03T22:30:00Z
+        let at = |offset_minutes| Now {
+            unix_seconds: 1_748_989_800,
+            offset_minutes,
+        };
+        assert_eq!(at(0).today(), day(2025, 6, 3));
+        assert_eq!(at(120).today(), day(2025, 6, 4));
+        assert_eq!(at(-300).today(), day(2025, 6, 3));
+    }
+
+    #[test]
+    fn the_day_after_crosses_months_years_and_leap_days() {
+        for (from, to) in [
+            (day(2025, 6, 3), day(2025, 6, 4)),
+            (day(2025, 6, 30), day(2025, 7, 1)),
+            (day(2025, 12, 31), day(2026, 1, 1)),
+            (day(2024, 2, 28), day(2024, 2, 29)),
+            (day(2024, 2, 29), day(2024, 3, 1)),
+            (day(2025, 2, 28), day(2025, 3, 1)),
+        ] {
+            assert_eq!(from.next(), to);
+        }
+    }
+
+    #[test]
+    fn a_date_alone_is_one_day_everywhere_and_a_time_moves_with_the_zone() {
+        let alone = due(2025, 6, 3, None);
+        assert_eq!(alone.day_in(-720), day(2025, 6, 3));
+        assert_eq!(alone.day_in(840), day(2025, 6, 3));
+        // 23:30 in Berlin (+02:00) is 06:30 the next day in Tokyo (+09:00).
+        let late = due(2025, 6, 3, Some((23, 30, 120)));
+        assert_eq!(late.day_in(120), day(2025, 6, 3));
+        assert_eq!(late.day_in(540), day(2025, 6, 4));
+        assert_eq!(late.day_in(-300), day(2025, 6, 3));
+        // 00:30 in Berlin is the day before in New York.
+        let early = due(2025, 6, 3, Some((0, 30, 120)));
+        assert_eq!(early.day_in(-240), day(2025, 6, 2));
     }
 
     #[test]

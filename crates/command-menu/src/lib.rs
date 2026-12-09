@@ -606,6 +606,12 @@ mod tests {
     use penta_bookmarks::MemoryFiles as BookmarkFiles;
     use penta_notes::MemoryFiles as NoteFiles;
     use penta_tasks::MemoryFiles as TaskFiles;
+    use penta_tasks::Now;
+
+    const NOW: Now = Now {
+        unix_seconds: 0,
+        offset_minutes: 0,
+    };
     use std::path::Path;
     use std::sync::Arc;
 
@@ -1108,7 +1114,7 @@ mod tests {
         let work = f
             .tasks
             .1
-            .create_filter("Weekly review", "@work", "")
+            .create_filter("Weekly review", "@work", "", NOW)
             .unwrap();
         assert_eq!(
             commands_of(&f, "REVIEW"),

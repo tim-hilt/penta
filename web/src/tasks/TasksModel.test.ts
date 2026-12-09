@@ -20,7 +20,7 @@ beforeEach(async () => {
     ["Active", "!@backlog"],
     ["Backlog", "@backlog"],
   ]) {
-    files.store.createFilter(title, query, "");
+    files.store.createFilter(title, query, "", 0, 0);
   }
   await files.save();
   model = new TasksModel(files);
@@ -553,7 +553,7 @@ describe("order and moving", () => {
     await model.saved();
     expect(
       (await TaskFiles.open(storage)).store
-        .filterGroups(model.filters[0].id)
+        .filterGroups(model.filters[0].id, 0, 0)
         .flatMap((g) => g.takeTasks())
         .map((t) => t.title),
     ).toEqual(["c", "a", "b"]);
@@ -1256,7 +1256,7 @@ describe("a Query being typed", () => {
   it("reports why it can't be read, with the position, and what Tags it names are unknown", () => {
     expect(model.checkQuery("@a & (").problem).toEqual({
       position: 6,
-      message: "Expected @tag, ! or (",
+      message: "Expected @tag, due, ! or (",
     });
     expect(model.checkQuery("@work | !@nope")).toEqual({
       problem: undefined,

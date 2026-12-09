@@ -5,7 +5,7 @@ use std::sync::{Arc, Mutex};
 
 use penta_base::tags::{Entry as TagEntry, Suggestions as TagSuggestions, Tags};
 use penta_tasks::{
-    Blocker, Day, Direction, Due, Error, Filter, FilterSort, FilterSortKey, QuickAdd,
+    Blocker, Day, Direction, Due, Error, Filter, FilterSort, FilterSortKey, Now, QuickAdd,
     QuickShortcut, Row, ShortcutMeaning, TagQuery, Task, Tasks, TimeOfDay,
 };
 
@@ -99,6 +99,16 @@ pub struct TimeOfDay {
 pub struct Due {
     pub date: Day,
     pub time: Option<TimeOfDay>,
+}
+
+/// The current instant and the zone the Device is in, which a Filter's dates
+/// are judged by; see `penta_tasks::Now`.
+#[uniffi::remote(Record)]
+pub struct Now {
+    /// Seconds since 1970-01-01T00:00:00Z.
+    pub unix_seconds: i64,
+    /// Minutes east of UTC at that instant.
+    pub offset_minutes: i16,
 }
 
 /// An Open Task another Task is Blocked by.
@@ -586,8 +596,9 @@ impl TaskStore {
         title: String,
         query: String,
         group_by: String,
+        now: Now,
     ) -> Result<Filter, TasksError> {
-        Ok(self.0.create_filter(&title, &query, &group_by)?)
+        Ok(self.0.create_filter(&title, &query, &group_by, now)?)
     }
 
     /// Changes a Filter's Title, Query and Group by, refusing what
@@ -598,8 +609,9 @@ impl TaskStore {
         title: String,
         query: String,
         group_by: String,
+        now: Now,
     ) -> Result<Filter, TasksError> {
-        Ok(self.0.edit_filter(&id, &title, &query, &group_by)?)
+        Ok(self.0.edit_filter(&id, &title, &query, &group_by, now)?)
     }
 
     /// Moves a Filter before another, or to the end of the Filters list.
@@ -613,15 +625,15 @@ impl TaskStore {
     }
 
     /// Every Filter with its match count, in the Filters list's order.
-    pub fn filters(&self) -> Result<Vec<Filter>, TasksError> {
-        Ok(self.0.filters()?)
+    pub fn filters(&self, now: Now) -> Result<Vec<Filter>, TasksError> {
+        Ok(self.0.filters(now)?)
     }
 
     /// A Filter's Groups in display order, each with the Open Tasks it shows.
-    pub fn filter_groups(&self, id: String) -> Result<Vec<ListedGroup>, TasksError> {
+    pub fn filter_groups(&self, id: String, now: Now) -> Result<Vec<ListedGroup>, TasksError> {
         Ok(self
             .0
-            .filter_groups(&id)?
+            .filter_groups(&id, now)?
             .into_iter()
             .map(|g| ListedGroup {
                 tag: g.tag,
@@ -638,10 +650,11 @@ impl TaskStore {
         group: Option<String>,
         task: String,
         before: Option<String>,
+        now: Now,
     ) -> Result<(), TasksError> {
         Ok(self
             .0
-            .move_in_filter(&id, group.as_deref(), &task, before.as_deref())?)
+            .move_in_filter(&id, group.as_deref(), &task, before.as_deref(), now)?)
     }
 
     /// Makes a Task a Subtask of another it was dropped onto in a Group of a
@@ -652,16 +665,17 @@ impl TaskStore {
         group: Option<String>,
         task: String,
         parent: String,
+        now: Now,
     ) -> Result<(), TasksError> {
         Ok(self
             .0
-            .make_subtask_in_filter(&id, group.as_deref(), &task, &parent)?)
+            .make_subtask_in_filter(&id, group.as_deref(), &task, &parent, now)?)
     }
 
     /// Sorts a Filter; Manual keeps the order shown, Priority from Manual
     /// discards it. No Task changes.
-    pub fn set_sort(&self, id: String, sort: FilterSort) -> Result<(), TasksError> {
-        Ok(self.0.set_sort(&id, sort)?)
+    pub fn set_sort(&self, id: String, sort: FilterSort, now: Now) -> Result<(), TasksError> {
+        Ok(self.0.set_sort(&id, sort, now)?)
     }
 
     /// Checks a Query text without saving: what is wrong with it, or which of
@@ -725,6 +739,11 @@ pub fn is_valid_tag(tag: String) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const NOW: Now = Now {
+        unix_seconds: 0,
+        offset_minutes: 0,
+    };
 
     fn colors(task: &ListedTask) -> Vec<(&str, Option<&str>)> {
         let tags = task.tags.iter();
@@ -800,21 +819,21 @@ mod tests {
             .unwrap();
         store.create("u".into(), 4, vec![], None).unwrap();
         let filter = store
-            .create_filter("Work".into(), "@work".into(), String::new())
+            .create_filter("Work".into(), "@work".into(), String::new(), NOW)
             .unwrap();
         let tasks = store
-            .filter_groups(filter.id.clone())
+            .filter_groups(filter.id.clone(), NOW)
             .unwrap()
             .remove(0)
             .tasks;
         assert_eq!(tasks.len(), 1);
         assert_eq!(tasks[0].title, "t");
         assert!(matches!(
-            store.create_filter("Work".into(), "@work &".into(), String::new()),
+            store.create_filter("Work".into(), "@work &".into(), String::new(), NOW),
             Err(TasksError::InvalidQuery(_))
         ));
         let other = store
-            .create_filter("Other".into(), "@x".into(), String::new())
+            .create_filter("Other".into(), "@x".into(), String::new(), NOW)
             .unwrap();
         let edited = store
             .edit_filter(
@@ -822,6 +841,7 @@ mod tests {
                 "Home".into(),
                 "@work".into(),
                 String::new(),
+                NOW,
             )
             .unwrap();
         assert_eq!(edited.matches, 1);
@@ -830,17 +850,23 @@ mod tests {
                 other.id.clone(),
                 "Home".into(),
                 "@work".into(),
-                "@nope".into()
+                "@nope".into(),
+                NOW
             ),
             Err(TasksError::InvalidGroupBy(_))
         ));
         assert!(store.check_group_by("@work".into()).is_none());
         assert!(store.check_group_by("@nope".into()).is_some());
-        let grouped =
-            (store.edit_filter(other.id.clone(), "Home".into(), "*".into(), "@work".into()))
-                .unwrap();
+        let grouped = (store.edit_filter(
+            other.id.clone(),
+            "Home".into(),
+            "*".into(),
+            "@work".into(),
+            NOW,
+        ))
+        .unwrap();
         assert_eq!(grouped.group_by, ["work"]);
-        let groups = store.filter_groups(other.id.clone()).unwrap();
+        let groups = store.filter_groups(other.id.clone(), NOW).unwrap();
         assert_eq!(groups[1].tag.as_deref(), Some("work"));
         store
             .edit_filter(
@@ -848,13 +874,14 @@ mod tests {
                 "Home".into(),
                 "@work".into(),
                 String::new(),
+                NOW,
             )
             .unwrap();
         store.move_filter(other.id.clone(), None).unwrap();
         store
             .move_filter(other.id.clone(), Some(filter.id.clone()))
             .unwrap();
-        assert_eq!(store.filters().unwrap()[0].title, "Home");
+        assert_eq!(store.filters(NOW).unwrap()[0].title, "Home");
         let first = store
             .create("a".into(), 4, vec!["work".into()], None)
             .unwrap();
@@ -862,10 +889,10 @@ mod tests {
             .create("b".into(), 4, vec!["work".into()], None)
             .unwrap();
         store
-            .move_in_filter(filter.id.clone(), None, first.id.clone(), None)
+            .move_in_filter(filter.id.clone(), None, first.id.clone(), None, NOW)
             .unwrap();
         let order: Vec<String> = (store
-            .filter_groups(filter.id.clone())
+            .filter_groups(filter.id.clone(), NOW)
             .unwrap()
             .remove(0)
             .tasks
@@ -874,13 +901,13 @@ mod tests {
         .collect();
         assert_eq!(order.last().map(String::as_str), Some("a"));
         store.delete_filter(other.id).unwrap();
-        assert_eq!(store.filters().unwrap().len(), 1);
+        assert_eq!(store.filters(NOW).unwrap().len(), 1);
         assert_eq!(store.tasks().unwrap().len(), 4);
 
         let problem = store.check_query("@a & (".into()).problem.unwrap();
         assert_eq!(
             (problem.position, problem.message.as_str()),
-            (6, "Expected @tag, ! or (")
+            (6, "Expected @tag, due, ! or (")
         );
         let checked = store.check_query("@work | !@b".into());
         assert!(checked.problem.is_none());

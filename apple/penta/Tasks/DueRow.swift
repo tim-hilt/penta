@@ -1,5 +1,15 @@
 import SwiftUI
 
+extension Now {
+    /// The current instant and the Device's zone, which the core judges a Filter's dates by.
+    static var current: Now {
+        let now = Date.now
+        return Now(
+            unixSeconds: Int64(now.timeIntervalSince1970.rounded(.down)),
+            offsetMinutes: Int16(TimeZone.current.secondsFromGMT(for: now) / 60))
+    }
+}
+
 extension Due {
     /// The hour a Due time starts at when the Time toggle is switched on; the hour a Due date alone notifies.
     static let defaultHour = 9

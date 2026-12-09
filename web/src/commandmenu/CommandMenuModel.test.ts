@@ -350,7 +350,7 @@ describe("the Command Menu", () => {
     const midnight = { kind: "theme", id: "midnight" };
 
     it("run a Filter Command by its Title", () => {
-      const filter = tasks.store.createFilter("Weekly review", "@work", "");
+      const filter = tasks.store.createFilter("Weekly review", "@work", "", 0, 0);
       menu.open();
       type("review");
       expect(shown()).toEqual(["Weekly review"]);

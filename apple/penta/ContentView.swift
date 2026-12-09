@@ -69,6 +69,11 @@ struct ContentView: View {
                 bookmarks: bookmarks
             ).show(arrived)
         }
+        // A Filter on dates shows other Tasks once the day, or the zone, has changed.
+        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in tasks.syncDidChange() }
+        .onReceive(NotificationCenter.default.publisher(for: NSNotification.Name.NSSystemTimeZoneDidChange)) { _ in
+            tasks.syncDidChange()
+        }
         .onChange(of: scenePhase) {
             cloud.appBecame(inFront: scenePhase == .active)
             if scenePhase == .background { tasks.commit() }

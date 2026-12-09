@@ -1205,6 +1205,21 @@ import Testing
         #expect(model.task(id: task.id)?.title == "Reply")
     }
 
+    @Test func aFilterOnDueDatesCountsAndListsWhatIsDueTodayOrUndated() throws {
+        let model = try openModelWithoutFilters()
+        let today = Due(moment: .now, withTime: false)
+        let tomorrow = Due(moment: Calendar.current.date(byAdding: .day, value: 1, to: .now)!, withTime: false)
+        model.add(title: "undated")
+        model.add(title: "today", due: today)
+        model.add(title: "tomorrow", due: tomorrow)
+        model.add(title: "parked", tags: ["backlog"])
+        #expect(model.addFilter(title: "Today", query: "(due<=today | !due) & !@backlog"))
+        #expect(model.filters.map(\.matches) == [2])
+        model.list = .filter(model.filters[0].id)
+        #expect(Set(model.tasks.map(\.title)) == ["undated", "today"])
+        #expect(!model.addFilter(title: "Bad", query: "due<=soon"))
+    }
+
     @Test func filtersAreReorderedAndCountTheirActiveTasks() throws {
         let model = try openModelWithoutFilters()
         model.add(title: "one", tags: ["a"])
@@ -1226,9 +1241,9 @@ extension TaskStore {
     /// lists most tests start from; created once, when there are no Filters.
     static func withFilters(root: String) throws -> TaskStore {
         let store = try TaskStore.open(root: root)
-        guard try store.filters().isEmpty else { return store }
+        guard try store.filters(now: .current).isEmpty else { return store }
         for (title, query) in [("All Tasks", "*"), ("Active", "!@backlog"), ("Backlog", "@backlog")] {
-            try store.createFilter(title: title, query: query, groupBy: "")
+            try store.createFilter(title: title, query: query, groupBy: "", now: .current)
         }
         return store
     }

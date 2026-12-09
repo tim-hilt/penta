@@ -42,7 +42,8 @@ extension TasksModel {
         if !setups.isEmpty { addSamples(to: store, moreFilters: setups.contains { $0.moreFilters }) }
         var grouped: Filter?
         if setups.contains(where: { $0.groupedFilter }) {
-            grouped = try? store.createFilter(title: "Projects", query: "!@backlog", groupBy: "@home @backlog")
+            grouped = try? store.createFilter(
+                title: "Projects", query: "!@backlog", groupBy: "@home @backlog", now: .current)
         }
         let model = TasksModel(store: store)
         if !setups.contains(where: { $0.showsFilters }), let first = model.filters.first {
@@ -55,7 +56,7 @@ extension TasksModel {
 
     private static func addSamples(to store: TaskStore, moreFilters: Bool) {
         for (title, query) in [("All Tasks", "*"), ("Active", "!@backlog"), ("Backlog", "@backlog")] {
-            _ = try? store.createFilter(title: title, query: query, groupBy: "")
+            _ = try? store.createFilter(title: title, query: query, groupBy: "", now: .current)
         }
         let samples = [
             (
@@ -99,7 +100,7 @@ extension TasksModel {
                 ("Home and health", "@home | @health"), ("Shopping", "@shopping"), ("Work", "@work"),
                 ("Errands", "@errands"), ("Someday", "@someday"),
             ] {
-                _ = try? store.createFilter(title: title, query: query, groupBy: "")
+                _ = try? store.createFilter(title: title, query: query, groupBy: "", now: .current)
             }
         }
     }

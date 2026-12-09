@@ -5,6 +5,7 @@ use super::{
     Anchor, Error, Group, Node, Nodes, Tasks, compare_positions, end_key, in_subtask_order,
 };
 use super::{place, place_among, rows_of};
+use crate::due::Now;
 use crate::query::{Query, QueryError};
 use penta_base::clock::{iso8601, now_ms};
 use penta_base::front_matter::{Document, Value};
@@ -131,8 +132,15 @@ impl Tasks {
     /// Creates a Filter at the end of the Filters list. The Title is trimmed and
     /// kept to one line (as a Task's). `group_by` is typed as `@work @private`,
     /// see `check_group_by`. Fails with `EmptyFilterTitle`, `InvalidQuery` or
-    /// a Group-by error before saving anything.
-    pub fn create_filter(&self, title: &str, query: &str, group_by: &str) -> Result<Filter, Error> {
+    /// a Group-by error before saving anything. `now` is what the Query's
+    /// dates are judged by, for the match count.
+    pub fn create_filter(
+        &self,
+        title: &str,
+        query: &str,
+        group_by: &str,
+        now: Now,
+    ) -> Result<Filter, Error> {
         let title = checked(title, query)?;
         let group_by = self.check_group_by(group_by)?;
         let positions: Vec<f64> = self.stored_filters()?.iter().map(|s| s.position).collect();
@@ -152,7 +160,7 @@ impl Tasks {
             file.set_scalar("position", position.to_string());
             file.set_scalar("updated", iso8601(now_ms()));
             self.files.write(&path, &file.render())?;
-            return Ok(self.filter(id.as_str())?);
+            return Ok(self.filter(id.as_str(), now)?);
         }
     }
 
@@ -160,18 +168,20 @@ impl Tasks {
     /// place and order. A Tag newly in Group by starts its Group
     /// in the order the Filter showed before; one taken out loses its Group's
     /// order. Refuses what `create_filter` refuses, before saving anything,
-    /// and fails with `NotFound` if there is no such Filter.
+    /// and fails with `NotFound` if there is no such Filter. `now` is what
+    /// the Query's dates are judged by.
     pub fn edit_filter(
         &self,
         id: &str,
         title: &str,
         query: &str,
         group_by: &str,
+        now: Now,
     ) -> Result<Filter, Error> {
         let title = checked(title, query)?;
         let group_by = self.check_group_by(group_by)?;
-        let seeds = self.seeded_places(id, query, &group_by)?;
-        self.rewrite_filter(id, |file| {
+        let seeds = self.seeded_places(id, query, &group_by, now)?;
+        self.rewrite_filter(id, now, |file| {
             file.set_scalar("title", &title);
             file.set_scalar("query", query);
             write_group_by(file, &group_by);
@@ -179,7 +189,7 @@ impl Tasks {
             places.extend(seeds);
             set_places(file, &places);
         })?;
-        Ok(self.filter(id)?)
+        Ok(self.filter(id, now)?)
     }
 
     /// Moves the Filter `id` before the Filter `before` in the Filters list, or
@@ -218,14 +228,14 @@ impl Tasks {
     }
 
     /// Every Filter in the Filters list's order, with how many Open Tasks it
-    /// matches.
-    pub fn filters(&self) -> io::Result<Vec<Filter>> {
+    /// matches, the Query's dates judged by `now`.
+    pub fn filters(&self, now: Now) -> io::Result<Vec<Filter>> {
         let stored = self.stored_filters()?;
         let nodes: Nodes = self.shown()?;
         let open: Vec<&Node> = nodes.values().collect();
         Ok(stored
             .into_iter()
-            .map(|s| described(s.filter, &open))
+            .map(|s| described(s.filter, &open, now))
             .collect())
     }
 
@@ -237,8 +247,8 @@ impl Tasks {
             .collect())
     }
 
-    fn filter(&self, id: &str) -> io::Result<Filter> {
-        (self.filters()?.into_iter())
+    fn filter(&self, id: &str, now: Now) -> io::Result<Filter> {
+        (self.filters(now)?.into_iter())
             .find(|f| f.id == id)
             .ok_or_else(|| io::ErrorKind::NotFound.into())
     }
@@ -252,12 +262,13 @@ impl Tasks {
     /// Tasks with a place come first in the Filter's order, then the others by
     /// `created`; if the Filter is Sorted, then by that, Tasks of one key
     /// keeping that order; the Subtasks of one Parent keep their Subtask
-    /// order among themselves. A Query that can't be read matches nothing.
-    /// Fails with `NotFound` if there is no such Filter.
-    pub fn filter_groups(&self, id: &str) -> io::Result<Vec<Group>> {
+    /// order among themselves. A Query that can't be read matches nothing; its
+    /// dates are judged by `now`. Fails with `NotFound` if there is no such
+    /// Filter.
+    pub fn filter_groups(&self, id: &str, now: Now) -> io::Result<Vec<Group>> {
         let filter = self.stored_filter(id)?;
         let nodes: Nodes = self.shown()?;
-        Ok(shown_groups(&nodes, &filter)
+        Ok(shown_groups(&nodes, &filter, now)
             .into_iter()
             .map(|(tag, found)| Group {
                 tag,
@@ -296,18 +307,20 @@ impl Tasks {
     /// to just after the last sibling it now follows, or before the first
     /// it now precedes; that writes its Task file (and those sharing its key).
     /// Fails with `NotFound` for an unknown Filter, a `group` the Filter
-    /// doesn't have, or a `task` or `before` the Group doesn't show.
+    /// doesn't have, or a `task` or `before` the Group doesn't show. The
+    /// Filter's dates are judged by `now`, here and in the next two.
     pub fn move_in_filter(
         &self,
         id: &str,
         group: Option<&str>,
         task: &str,
         before: Option<&str>,
+        now: Now,
     ) -> io::Result<()> {
         let mut filter = self.stored_filter(id)?;
         let sort = filter.filter.sort;
         let nodes: Nodes = self.shown()?;
-        let mut groups = shown_groups(&nodes, &filter);
+        let mut groups = shown_groups(&nodes, &filter, now);
         let group_at = (groups.iter().position(|(tag, _)| tag.as_deref() == group))
             .ok_or(io::ErrorKind::NotFound)?;
         let (group_tag, mut shown) = groups.remove(group_at);
@@ -347,7 +360,7 @@ impl Tasks {
             );
         }
         places.insert(group_tag, moved_places);
-        self.rewrite_filter(id, |file| {
+        self.rewrite_filter(id, now, |file| {
             set_places(file, &places);
             if turns_manual {
                 FilterSort::Manual.write(file);
@@ -384,6 +397,7 @@ impl Tasks {
         group: Option<&str>,
         task: &str,
         parent: &str,
+        now: Now,
     ) -> Result<(), Error> {
         let filter = self.stored_filter(id)?;
         self.make_subtask(task, parent)?;
@@ -391,7 +405,7 @@ impl Tasks {
             return Ok(());
         }
         let nodes = self.shown()?;
-        let groups = shown_groups(&nodes, &filter);
+        let groups = shown_groups(&nodes, &filter, now);
         let Some((_, rows)) = groups.iter().find(|(tag, _)| tag.as_deref() == group) else {
             return Ok(());
         };
@@ -412,15 +426,15 @@ impl Tasks {
         let Some(last) = others.iter().rposition(|r| family.contains(*r)) else {
             return Ok(());
         };
-        Ok(self.move_in_filter(id, group, task, others.get(last + 1).copied())?)
+        Ok(self.move_in_filter(id, group, task, others.get(last + 1).copied(), now)?)
     }
 
     /// Sorts the Filter `id`. Manual keeps the order shown: every Task shown
     /// in every Group gets a place for it. Priority from Manual discards the
     /// places; a new Direction of Priority keeps them, so the Tasks of one
-    /// Priority stay in their order. Writes no Task file. Fails with `NotFound` if there is no
-    /// such Filter.
-    pub fn set_sort(&self, id: &str, sort: FilterSort) -> io::Result<()> {
+    /// Priority stay in their order. Writes no Task file. The Filter's dates
+    /// are judged by `now`. Fails with `NotFound` if there is no such Filter.
+    pub fn set_sort(&self, id: &str, sort: FilterSort, now: Now) -> io::Result<()> {
         let filter = self.stored_filter(id)?;
         let was = filter.filter.sort;
         let places = match (sort, was) {
@@ -429,12 +443,12 @@ impl Tasks {
             (FilterSort::Priority(_), FilterSort::Manual) => Places::new(),
             (FilterSort::Manual, FilterSort::Priority(_)) => {
                 let nodes: Nodes = self.shown()?;
-                (shown_groups(&nodes, &filter).into_iter())
+                (shown_groups(&nodes, &filter, now).into_iter())
                     .map(|(tag, rows)| (tag, numbered(&rows)))
                     .collect()
             }
         };
-        self.rewrite_filter(id, |file| {
+        self.rewrite_filter(id, now, |file| {
             set_places(file, &places);
             sort.write(file);
         })
@@ -475,7 +489,13 @@ impl Tasks {
     /// The places of the Groups `group_by` adds to the Filter `id`, so that each
     /// starts in the order the Filter showed before (a Task of several Groups
     /// at its first place); Tasks it didn't show follow in the order created.
-    fn seeded_places(&self, id: &str, query: &str, group_by: &[String]) -> io::Result<Places> {
+    fn seeded_places(
+        &self,
+        id: &str,
+        query: &str,
+        group_by: &[String],
+        now: Now,
+    ) -> io::Result<Places> {
         let filter = self.stored_filter(id)?;
         let added: Vec<&String> = (group_by.iter())
             .filter(|tag| !filter.filter.group_by.contains(tag))
@@ -485,13 +505,13 @@ impl Tasks {
         }
         let nodes: Nodes = self.shown()?;
         let mut shown_at: HashMap<&str, usize> = HashMap::new();
-        for (_, rows) in shown_groups(&nodes, &filter) {
+        for (_, rows) in shown_groups(&nodes, &filter, now) {
             for n in rows {
                 let next = shown_at.len();
                 shown_at.entry(n.task.id.as_str()).or_insert(next);
             }
         }
-        let mut found = matching(by_creation(&nodes), query);
+        let mut found = matching(by_creation(&nodes), query, now);
         found.sort_by_key(|n| {
             shown_at
                 .get(n.task.id.as_str())
@@ -514,10 +534,12 @@ impl Tasks {
     pub(super) fn remove_from_group_bys(&self, tag: &str) -> io::Result<()> {
         for s in self.stored_filters()? {
             if s.filter.group_by.iter().any(|t| t == tag) {
-                self.rewrite_filter(&s.filter.id, |file| {
+                self.edit_file(&s.filter.id, |file| {
                     let mut group_by = group_by_of(file);
                     group_by.retain(|t| t != tag);
                     write_group_by(file, &group_by);
+                    drop_groups_outside(file, &group_by);
+                    Ok(())
                 })?;
             }
         }
@@ -540,36 +562,59 @@ impl Tasks {
     }
 
     fn set_position(&self, id: &str, position: f64) -> io::Result<()> {
-        self.rewrite_filter(id, |file| file.set_scalar("position", position.to_string()))
+        self.edit_file(id, |file| {
+            file.set_scalar("position", position.to_string());
+            Ok(())
+        })
     }
 
     /// Applies `change` to the file of the Filter `id`, drops the places of
     /// Tasks it no longer shows in their Group and of Groups no longer in its
     /// Group by (ADR-0024, ADR-0027) and stamps it `updated`; a change
-    /// that leaves the file as it was writes nothing, as for Tasks. Fails with
-    /// `NotFound` if there is no such Filter.
-    fn rewrite_filter(&self, id: &str, change: impl FnOnce(&mut Document)) -> io::Result<()> {
+    /// that leaves the file as it was writes nothing, as for Tasks. `now`
+    /// judges what the Query shows. Fails with `NotFound` if there is no such
+    /// Filter.
+    fn rewrite_filter(
+        &self,
+        id: &str,
+        now: Now,
+        change: impl FnOnce(&mut Document),
+    ) -> io::Result<()> {
+        self.edit_file(id, |file| {
+            change(file);
+            // Not `shown`: a pending Close keeps its place, to be Reverted.
+            let nodes = self.load()?;
+            let query = file.scalar("query").unwrap_or_default();
+            let shown: HashMap<&str, &Node> = (matching(nodes.values().collect(), query, now)
+                .into_iter())
+            .map(|n| (n.task.id.as_str(), n))
+            .collect();
+            let group_by = group_by_of(file);
+            drop_groups_outside(file, &group_by);
+            let mut places = places_of(file);
+            for (group, list) in &mut places {
+                list.retain(|(task, _)| {
+                    (shown.get(task.as_str()))
+                        .is_some_and(|n| is_in_group(n, group.as_deref(), &group_by))
+                });
+            }
+            set_places(file, &places);
+            Ok(())
+        })
+    }
+
+    /// Applies `change` to the file of the Filter `id` and stamps it
+    /// `updated`; a change that leaves the file as it was writes nothing.
+    fn edit_file(
+        &self,
+        id: &str,
+        change: impl FnOnce(&mut Document) -> io::Result<()>,
+    ) -> io::Result<()> {
         let path = self.filter_path(&filter_id(id)?);
         let mut file =
             Document::parse(&self.files.read(&path)?).ok_or(io::ErrorKind::InvalidData)?;
         let before = file.render();
-        change(&mut file);
-        // Not `shown`: a pending Close keeps its place, to be Reverted.
-        let nodes = self.load()?;
-        let query = file.scalar("query").unwrap_or_default();
-        let shown: HashMap<&str, &Node> = (matching(nodes.values().collect(), query).into_iter())
-            .map(|n| (n.task.id.as_str(), n))
-            .collect();
-        let group_by = group_by_of(&file);
-        let mut places = places_of(&file);
-        places.retain(|group, _| group.as_ref().is_none_or(|tag| group_by.contains(tag)));
-        for (group, list) in &mut places {
-            list.retain(|(task, _)| {
-                (shown.get(task.as_str()))
-                    .is_some_and(|n| is_in_group(n, group.as_deref(), &group_by))
-            });
-        }
-        set_places(&mut file, &places);
+        change(&mut file)?;
         if file.render() == before {
             return Ok(());
         }
@@ -602,14 +647,21 @@ fn filter_id(id: &str) -> io::Result<ItemId> {
     ItemId::parse(id).ok_or_else(|| io::ErrorKind::NotFound.into())
 }
 
-/// The Open Tasks `query` matches, in the order of `found`; none if it can't
-/// be read.
-pub(super) fn matching<'a>(found: Vec<&'a Node>, query: &str) -> Vec<&'a Node> {
+/// Takes the places of Groups `group_by` no longer has out of `file`.
+fn drop_groups_outside(file: &mut Document, group_by: &[String]) {
+    let mut places = places_of(file);
+    places.retain(|group, _| group.as_ref().is_none_or(|tag| group_by.contains(tag)));
+    set_places(file, &places);
+}
+
+/// The Open Tasks `query` matches, in the order of `found`, its dates judged
+/// by `now`; none if it can't be read.
+fn matching<'a>(found: Vec<&'a Node>, query: &str, now: Now) -> Vec<&'a Node> {
     let Ok(query) = Query::parse(query) else {
         return Vec::new();
     };
     (found.into_iter())
-        .filter(|n| query.matches(&n.task.tags))
+        .filter(|n| query.matches(&n.task.tags, n.task.due, now))
         .collect()
 }
 
@@ -621,14 +673,10 @@ fn by_creation(nodes: &Nodes) -> Vec<&Node> {
     open
 }
 
-/// The Open Tasks `query` matches in the Filter's order, see `ordered`.
-pub(super) fn shown_in<'a>(
-    nodes: &'a Nodes,
-    query: &str,
-    places: &[(String, f64)],
-    sort: FilterSort,
-) -> Vec<&'a Node> {
-    ordered(matching(by_creation(nodes), query), places, sort)
+/// Every Open Task in the Manual order of a Filter without places: the order
+/// created, Subtasks in their Subtask order, see `ordered`.
+pub(super) fn all_in_order(nodes: &Nodes) -> Vec<&Node> {
+    ordered(by_creation(nodes), &[], FilterSort::Manual)
 }
 
 /// `found` (in the order created) in the Filter's order: by `places`, then by
@@ -654,14 +702,18 @@ fn is_in_group(node: &Node, group: Option<&str>, group_by: &[String]) -> bool {
 /// The Groups of a Filter in display order, each with the Tasks it shows in
 /// that Group's own order: first the Group without a Tag, then one per
 /// Group-by Tag.
-fn shown_groups<'a>(nodes: &'a Nodes, filter: &Stored) -> Vec<(Option<String>, Vec<&'a Node>)> {
+fn shown_groups<'a>(
+    nodes: &'a Nodes,
+    filter: &Stored,
+    now: Now,
+) -> Vec<(Option<String>, Vec<&'a Node>)> {
     let Filter {
         query,
         sort,
         group_by,
         ..
     } = &filter.filter;
-    let found = matching(by_creation(nodes), query);
+    let found = matching(by_creation(nodes), query, now);
     let tags = group_by.iter().cloned().map(Some);
     (iter::once(None).chain(tags))
         .map(|group| {
@@ -794,10 +846,10 @@ fn checked(title: &str, query: &str) -> Result<String, Error> {
 }
 
 /// `filter` with its match count and Query error, over the `open` Tasks.
-fn described(mut filter: Filter, open: &[&Node]) -> Filter {
+fn described(mut filter: Filter, open: &[&Node], now: Now) -> Filter {
     match Query::parse(&filter.query) {
         Ok(query) => {
-            let matching = open.iter().filter(|n| query.matches(&n.task.tags));
+            let matching = (open.iter()).filter(|n| query.matches(&n.task.tags, n.task.due, now));
             filter.matches = u32::try_from(matching.count()).unwrap_or(u32::MAX);
         }
         Err(e) => filter.error = Some(e.to_string()),
@@ -833,6 +885,7 @@ fn stored_of(file: &Document) -> Option<Stored> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::due::{Due, NOW};
     use crate::{Files, MemoryFiles, Row};
     use std::path::Path;
     use std::sync::Arc;
@@ -851,8 +904,8 @@ mod tests {
     #[test]
     fn filter_titles_come_in_list_order_without_counting() {
         let (_, tasks) = open();
-        let work = tasks.create_filter("Work", "@work", "").unwrap();
-        let home = tasks.create_filter("Home", "@home", "").unwrap();
+        let work = tasks.create_filter("Work", "@work", "", NOW).unwrap();
+        let home = tasks.create_filter("Home", "@home", "", NOW).unwrap();
         assert_eq!(
             tasks.filter_titles().unwrap(),
             [(work.id, "Work".to_owned()), (home.id, "Home".to_owned())]
@@ -865,7 +918,7 @@ mod tests {
 
     /// The rows of the Filter's only Group, which has no Tag.
     fn rows_of_filter(tasks: &Tasks, id: &str) -> Vec<Row> {
-        let mut groups = tasks.filter_groups(id).unwrap();
+        let mut groups = tasks.filter_groups(id, NOW).unwrap();
         assert_eq!(groups.len(), 1);
         let group = groups.remove(0);
         assert_eq!(group.tag, None);
@@ -875,12 +928,12 @@ mod tests {
     #[test]
     fn a_new_filter_goes_at_the_end_of_the_list() {
         let (_, tasks) = open();
-        assert!(tasks.filters().unwrap().is_empty());
+        assert!(tasks.filters(NOW).unwrap().is_empty());
         let work = tasks
-            .create_filter("Work", "@work & !@in-review", "")
+            .create_filter("Work", "@work & !@in-review", "", NOW)
             .unwrap();
-        tasks.create_filter("  Home\n", "@home", "").unwrap();
-        let listed = tasks.filters().unwrap();
+        tasks.create_filter("  Home\n", "@home", "", NOW).unwrap();
+        let listed = tasks.filters(NOW).unwrap();
         assert_eq!(listed[0], work);
         assert_eq!(
             listed.iter().map(|f| f.title.as_str()).collect::<Vec<_>>(),
@@ -892,7 +945,7 @@ mod tests {
     #[test]
     fn a_filter_is_a_file_beside_the_tasks() {
         let (files, tasks) = open();
-        let filter = tasks.create_filter("Work", "@work | @a", "").unwrap();
+        let filter = tasks.create_filter("Work", "@work | @a", "", NOW).unwrap();
         let text = files
             .read(Path::new(&format!("Filters/{}.md", filter.id)))
             .unwrap();
@@ -909,10 +962,10 @@ mod tests {
     fn an_empty_title_or_an_unparsable_query_is_refused_and_saves_nothing() {
         let (files, tasks) = open();
         assert!(matches!(
-            tasks.create_filter(" \n ", "@a", ""),
+            tasks.create_filter(" \n ", "@a", "", NOW),
             Err(Error::EmptyFilterTitle)
         ));
-        let Err(Error::InvalidQuery(e)) = tasks.create_filter("Work", "@a &", "") else {
+        let Err(Error::InvalidQuery(e)) = tasks.create_filter("Work", "@a &", "", NOW) else {
             panic!("expected InvalidQuery");
         };
         assert_eq!(e.position, 4);
@@ -937,9 +990,9 @@ mod tests {
     fn deleting_a_tag_leaves_every_filters_query_as_it_is() {
         let (_, tasks) = open();
         add(&tasks, "t", &["x"]);
-        tasks.create_filter("F", "!@x & @y", "").unwrap();
+        tasks.create_filter("F", "!@x & @y", "", NOW).unwrap();
         tasks.delete_tag("x").unwrap();
-        let filter = &tasks.filters().unwrap()[0];
+        let filter = &tasks.filters(NOW).unwrap()[0];
         assert_eq!(filter.query, "!@x & @y");
         assert_eq!(
             tasks.check_query(&filter.query),
@@ -950,7 +1003,7 @@ mod tests {
     #[test]
     fn a_file_with_the_retired_favorite_field_reads_and_keeps_it() {
         let (files, tasks) = open();
-        let a = tasks.create_filter("A", "@a", "").unwrap();
+        let a = tasks.create_filter("A", "@a", "", NOW).unwrap();
         let path = format!("Filters/{}.md", a.id);
         let text = files.read(Path::new(&path)).unwrap();
         files
@@ -960,7 +1013,7 @@ mod tests {
             )
             .unwrap();
         assert_eq!(names(&tasks), ["A"]);
-        tasks.edit_filter(&a.id, "A2", "@a", "").unwrap();
+        tasks.edit_filter(&a.id, "A2", "@a", "", NOW).unwrap();
         let file = Document::parse(&files.read(Path::new(&path)).unwrap()).unwrap();
         assert_eq!(file.scalar("favorite"), Some("true"));
     }
@@ -968,9 +1021,9 @@ mod tests {
     #[test]
     fn two_filters_may_share_a_title() {
         let (_, tasks) = open();
-        tasks.create_filter("Same", "@a", "").unwrap();
-        tasks.create_filter("Same", "@b", "").unwrap();
-        assert_eq!(tasks.filters().unwrap().len(), 2);
+        tasks.create_filter("Same", "@a", "", NOW).unwrap();
+        tasks.create_filter("Same", "@b", "", NOW).unwrap();
+        assert_eq!(tasks.filters(NOW).unwrap().len(), 2);
     }
 
     #[test]
@@ -982,7 +1035,7 @@ mod tests {
         add(&tasks, "reviewing", &["work", "in-review"]);
         add(&tasks, "later", &["work", "backlog"]);
         let filter = tasks
-            .create_filter("Work", "@work & !@in-review", "")
+            .create_filter("Work", "@work & !@in-review", "", NOW)
             .unwrap();
         assert_eq!(
             titles(rows_of_filter(&tasks, &filter.id)),
@@ -1004,7 +1057,7 @@ mod tests {
             .create_subtask(&parent, "untagged sub", 4, &[], None)
             .unwrap();
         tasks.remove_tag(&untagged.id, "work").unwrap();
-        let filter = tasks.create_filter("Work", "@work", "").unwrap();
+        let filter = tasks.create_filter("Work", "@work", "", NOW).unwrap();
         let rows = rows_of_filter(&tasks, &filter.id);
         assert_eq!(
             rows.iter()
@@ -1021,11 +1074,11 @@ mod tests {
         let (_, tasks) = open();
         let tags_in = |id: &str| tasks.required_tags(id).unwrap();
         let work = tasks
-            .create_filter("F", "@work & !@review & @a", "")
+            .create_filter("F", "@work & !@review & @a", "", NOW)
             .unwrap();
         assert_eq!(tags_in(&work.id), ["work", "a"]);
         for query in ["@a | @b", "@*x", "*"] {
-            let filter = tasks.create_filter("F", query, "").unwrap();
+            let filter = tasks.create_filter("F", query, "", NOW).unwrap();
             assert!(tags_in(&filter.id).is_empty());
         }
         assert!(tags_in("aaaaaaaaaaaa").is_empty()); // gone
@@ -1036,7 +1089,7 @@ mod tests {
         let (_, tasks) = open();
         add(&tasks, "Plain", &[]);
         add(&tasks, "Tagged", &["a"]);
-        let filter = tasks.create_filter("All", "*", "").unwrap();
+        let filter = tasks.create_filter("All", "*", "", NOW).unwrap();
         assert_eq!(
             titles(rows_of_filter(&tasks, &filter.id)),
             ["Plain", "Tagged"]
@@ -1047,7 +1100,7 @@ mod tests {
     fn a_task_leaves_the_filter_when_it_no_longer_matches() {
         let (_, tasks) = open();
         let id = add(&tasks, "t", &["work"]);
-        let filter = tasks.create_filter("Work", "@work", "").unwrap();
+        let filter = tasks.create_filter("Work", "@work", "", NOW).unwrap();
         assert_eq!(titles(rows_of_filter(&tasks, &filter.id)), ["t"]);
         tasks.remove_tag(&id, "work").unwrap();
         assert!(rows_of_filter(&tasks, &filter.id).is_empty());
@@ -1063,20 +1116,20 @@ mod tests {
     fn an_unreadable_query_matches_nothing_and_an_unknown_filter_is_not_found() {
         let (files, tasks) = open();
         add(&tasks, "t", &["work"]);
-        let filter = tasks.create_filter("Work", "@work", "").unwrap();
+        let filter = tasks.create_filter("Work", "@work", "", NOW).unwrap();
         let path = format!("Filters/{}.md", filter.id);
         let mut file = Document::parse(&files.read(Path::new(&path)).unwrap()).unwrap();
         file.set_scalar("query", "@work &");
         files.write(Path::new(&path), &file.render()).unwrap();
-        assert_eq!(tasks.filters().unwrap().len(), 1);
+        assert_eq!(tasks.filters(NOW).unwrap().len(), 1);
         assert!(rows_of_filter(&tasks, &filter.id).is_empty());
-        let missing = tasks.filter_groups("aaaaaaaaaaaa").unwrap_err();
+        let missing = tasks.filter_groups("aaaaaaaaaaaa", NOW).unwrap_err();
         assert_eq!(missing.kind(), io::ErrorKind::NotFound);
     }
 
     fn names(tasks: &Tasks) -> Vec<String> {
         tasks
-            .filters()
+            .filters(NOW)
             .unwrap()
             .into_iter()
             .map(|f| f.title)
@@ -1086,9 +1139,11 @@ mod tests {
     #[test]
     fn editing_changes_title_and_query_and_keeps_the_place() {
         let (_, tasks) = open();
-        let a = tasks.create_filter("A", "@a", "").unwrap();
-        tasks.create_filter("B", "@b", "").unwrap();
-        let edited = tasks.edit_filter(&a.id, " New\n", "@x | @y", "").unwrap();
+        let a = tasks.create_filter("A", "@a", "", NOW).unwrap();
+        tasks.create_filter("B", "@b", "", NOW).unwrap();
+        let edited = tasks
+            .edit_filter(&a.id, " New\n", "@x | @y", "", NOW)
+            .unwrap();
         assert_eq!(
             (edited.title.as_str(), edited.query.as_str()),
             ("New", "@x | @y")
@@ -1099,18 +1154,18 @@ mod tests {
     #[test]
     fn editing_refuses_what_creating_refuses_and_saves_nothing() {
         let (_, tasks) = open();
-        let a = tasks.create_filter("A", "@a", "").unwrap();
+        let a = tasks.create_filter("A", "@a", "", NOW).unwrap();
         assert!(matches!(
-            tasks.edit_filter(&a.id, " ", "@a", ""),
+            tasks.edit_filter(&a.id, " ", "@a", "", NOW),
             Err(Error::EmptyFilterTitle)
         ));
         assert!(matches!(
-            tasks.edit_filter(&a.id, "A", "@a |", ""),
+            tasks.edit_filter(&a.id, "A", "@a |", "", NOW),
             Err(Error::InvalidQuery(_))
         ));
-        assert_eq!(tasks.filters().unwrap()[0], a);
+        assert_eq!(tasks.filters(NOW).unwrap()[0], a);
         assert!(matches!(
-            tasks.edit_filter("aaaaaaaaaaaa", "A", "@a", ""),
+            tasks.edit_filter("aaaaaaaaaaaa", "A", "@a", "", NOW),
             Err(Error::Io(e)) if e.kind() == io::ErrorKind::NotFound
         ));
     }
@@ -1120,7 +1175,7 @@ mod tests {
         let (_, tasks) = open();
         let ids: Vec<String> = ["A", "B", "C", "D"]
             .iter()
-            .map(|t| tasks.create_filter(t, "@a", "").unwrap().id)
+            .map(|t| tasks.create_filter(t, "@a", "", NOW).unwrap().id)
             .collect();
         tasks.move_filter(&ids[3], Some(&ids[1])).unwrap();
         assert_eq!(names(&tasks), ["A", "D", "B", "C"]);
@@ -1141,7 +1196,7 @@ mod tests {
         let (files, tasks) = open();
         let ids: Vec<String> = ["A", "B", "C"]
             .iter()
-            .map(|t| tasks.create_filter(t, "@a", "").unwrap().id)
+            .map(|t| tasks.create_filter(t, "@a", "", NOW).unwrap().id)
             .collect();
         for id in &ids {
             let path = format!("Filters/{id}.md");
@@ -1150,7 +1205,7 @@ mod tests {
             files.write(Path::new(&path), &file.render()).unwrap();
         }
         let order = names(&tasks);
-        let listed = tasks.filters().unwrap();
+        let listed = tasks.filters(NOW).unwrap();
         let before = files.read(Path::new(&format!("Filters/{}.md", listed[0].id)));
         tasks
             .move_filter(&listed[2].id, Some(&listed[1].id))
@@ -1167,10 +1222,10 @@ mod tests {
         let (files, tasks) = open();
         let id = add(&tasks, "t", &["work"]);
         let before = files.read(Path::new(&format!("Tasks/{id}.md"))).unwrap();
-        let a = tasks.create_filter("A", "@work", "").unwrap();
-        let b = tasks.create_filter("B", "@work", "").unwrap();
+        let a = tasks.create_filter("A", "@work", "", NOW).unwrap();
+        let b = tasks.create_filter("B", "@work", "", NOW).unwrap();
         tasks.delete_filter(&a.id).unwrap();
-        assert_eq!(tasks.filters().unwrap(), [b]);
+        assert_eq!(tasks.filters(NOW).unwrap(), [b]);
         assert!(!files.exists(Path::new(&format!("Filters/{}.md", a.id))));
         assert_eq!(
             files.read(Path::new(&format!("Tasks/{id}.md"))).unwrap(),
@@ -1188,26 +1243,71 @@ mod tests {
         add(&tasks, "one", &["work"]);
         add(&tasks, "two", &["work"]);
         add(&tasks, "later", &["work", "backlog"]);
-        tasks.create_filter("Work", "@work", "").unwrap();
-        tasks.create_filter("None", "@nothing", "").unwrap();
-        let counts: Vec<u32> = tasks.filters().unwrap().iter().map(|f| f.matches).collect();
+        tasks.create_filter("Work", "@work", "", NOW).unwrap();
+        tasks.create_filter("None", "@nothing", "", NOW).unwrap();
+        let counts: Vec<u32> = tasks
+            .filters(NOW)
+            .unwrap()
+            .iter()
+            .map(|f| f.matches)
+            .collect();
         assert_eq!(counts, [3, 0]);
+    }
+
+    #[test]
+    fn a_filter_on_dates_follows_the_day_and_groups_like_any_other() {
+        let (_, tasks) = open();
+        let due = |text| Due::parse(text);
+        let tags =
+            |names: &[&str]| -> Vec<String> { names.iter().map(|t| (*t).to_owned()).collect() };
+        tasks.create("undated", 4, &tags(&["work"]), None).unwrap();
+        tasks
+            .create("today", 4, &tags(&["private"]), due("2025-06-03"))
+            .unwrap();
+        tasks
+            .create("late", 4, &tags(&["work"]), due("2025-06-01T09:00+00:00"))
+            .unwrap();
+        tasks
+            .create("tomorrow", 4, &tags(&["work"]), due("2025-06-04"))
+            .unwrap();
+        tasks
+            .create("parked", 4, &tags(&["backlog"]), None)
+            .unwrap();
+        let filter = tasks
+            .create_filter(
+                "Today",
+                "(due<=today | !due) & !@backlog",
+                "@work @private",
+                NOW,
+            )
+            .unwrap();
+        assert_eq!(filter.matches, 3);
+        let day_later = Now {
+            unix_seconds: NOW.unix_seconds + 86_400,
+            ..NOW
+        };
+        assert_eq!(tasks.filters(day_later).unwrap()[0].matches, 4);
+        let groups = tasks.filter_groups(&filter.id, NOW).unwrap();
+        let shown: Vec<Vec<String>> = groups.into_iter().map(|g| titles(g.rows)).collect();
+        assert_eq!(shown, [vec![], vec!["undated", "late"], vec!["today"]]);
     }
 
     #[test]
     fn a_filter_with_an_unreadable_query_is_listed_with_its_error_and_can_be_edited() {
         let (files, tasks) = open();
         add(&tasks, "t", &["work"]);
-        let filter = tasks.create_filter("Work", "@work", "").unwrap();
+        let filter = tasks.create_filter("Work", "@work", "", NOW).unwrap();
         assert_eq!(filter.error, None);
         let path = format!("Filters/{}.md", filter.id);
         let mut file = Document::parse(&files.read(Path::new(&path)).unwrap()).unwrap();
         file.set_scalar("query", "@work &");
         files.write(Path::new(&path), &file.render()).unwrap();
-        let listed = &tasks.filters().unwrap()[0];
+        let listed = &tasks.filters(NOW).unwrap()[0];
         assert!(listed.error.is_some());
         assert_eq!(listed.matches, 0);
-        let fixed = tasks.edit_filter(&filter.id, "Work", "@work", "").unwrap();
+        let fixed = tasks
+            .edit_filter(&filter.id, "Work", "@work", "", NOW)
+            .unwrap();
         assert_eq!((fixed.error, fixed.matches), (None, 1));
     }
 
@@ -1216,7 +1316,7 @@ mod tests {
         let ids = ["a", "b", "c", "d"]
             .map(|t| add(&tasks, t, &["work"]))
             .to_vec();
-        let filter = tasks.create_filter("Work", "@work", "").unwrap();
+        let filter = tasks.create_filter("Work", "@work", "", NOW).unwrap();
         (files, tasks, filter, ids)
     }
 
@@ -1228,21 +1328,23 @@ mod tests {
     fn a_task_moves_before_another_in_a_filter_or_to_the_end() {
         let (_, tasks, f, ids) = order_fixture();
         tasks
-            .move_in_filter(&f.id, None, &ids[3], Some(&ids[1]))
+            .move_in_filter(&f.id, None, &ids[3], Some(&ids[1]), NOW)
             .unwrap();
         assert_eq!(shown(&tasks, &f), ["a", "d", "b", "c"]);
         tasks
-            .move_in_filter(&f.id, None, &ids[3], Some(&ids[0]))
+            .move_in_filter(&f.id, None, &ids[3], Some(&ids[0]), NOW)
             .unwrap();
         assert_eq!(shown(&tasks, &f), ["d", "a", "b", "c"]);
-        tasks.move_in_filter(&f.id, None, &ids[3], None).unwrap();
+        tasks
+            .move_in_filter(&f.id, None, &ids[3], None, NOW)
+            .unwrap();
         assert_eq!(shown(&tasks, &f), ["a", "b", "c", "d"]);
         tasks
-            .move_in_filter(&f.id, None, &ids[0], Some(&ids[2]))
+            .move_in_filter(&f.id, None, &ids[0], Some(&ids[2]), NOW)
             .unwrap();
         assert_eq!(shown(&tasks, &f), ["b", "a", "c", "d"]);
         tasks
-            .move_in_filter(&f.id, None, &ids[0], Some(&ids[0]))
+            .move_in_filter(&f.id, None, &ids[0], Some(&ids[0]), NOW)
             .unwrap();
         assert_eq!(shown(&tasks, &f), ["b", "a", "c", "d"]);
     }
@@ -1256,11 +1358,13 @@ mod tests {
             (other.as_str(), None),
             (ids[0].as_str(), Some(other.as_str())),
         ] {
-            let e = tasks.move_in_filter(&f.id, None, task, before).unwrap_err();
+            let e = tasks
+                .move_in_filter(&f.id, None, task, before, NOW)
+                .unwrap_err();
             assert_eq!(e.kind(), io::ErrorKind::NotFound);
         }
         let e = tasks
-            .move_in_filter("aaaaaaaaaaaa", None, &ids[0], None)
+            .move_in_filter("aaaaaaaaaaaa", None, &ids[0], None, NOW)
             .unwrap_err();
         assert_eq!(e.kind(), io::ErrorKind::NotFound);
     }
@@ -1274,7 +1378,7 @@ mod tests {
             Places::new()
         );
         tasks
-            .move_in_filter(&f.id, None, &ids[3], Some(&ids[0]))
+            .move_in_filter(&f.id, None, &ids[3], Some(&ids[0]), NOW)
             .unwrap();
         let file = Document::parse(&files.read(Path::new(&path)).unwrap()).unwrap();
         let mut placed: Vec<String> = (places_of(&file).remove(&None).unwrap())
@@ -1291,14 +1395,16 @@ mod tests {
     fn later_moves_write_the_filter_file_only_and_leave_actives_order() {
         let (files, tasks, f, ids) = order_fixture();
         tasks
-            .move_in_filter(&f.id, None, &ids[3], Some(&ids[0]))
+            .move_in_filter(&f.id, None, &ids[3], Some(&ids[0]), NOW)
             .unwrap();
         let tasks_before: Vec<String> = ids
             .iter()
             .map(|id| files.read(Path::new(&format!("Tasks/{id}.md"))).unwrap())
             .collect();
-        let other = tasks.create_filter("Other", "@work", "").unwrap();
-        tasks.move_in_filter(&f.id, None, &ids[1], None).unwrap();
+        let other = tasks.create_filter("Other", "@work", "", NOW).unwrap();
+        tasks
+            .move_in_filter(&f.id, None, &ids[1], None, NOW)
+            .unwrap();
         assert_eq!(shown(&tasks, &f), ["d", "a", "c", "b"]);
         assert_eq!(shown(&tasks, &other), ["a", "b", "c", "d"]);
         assert_eq!(titles(tasks.rows().unwrap()), ["a", "b", "c", "d"]);
@@ -1313,7 +1419,7 @@ mod tests {
     fn tasks_without_a_place_follow_the_placed_ones_in_the_order_created() {
         let (_, tasks, f, ids) = order_fixture();
         tasks
-            .move_in_filter(&f.id, None, &ids[2], Some(&ids[0]))
+            .move_in_filter(&f.id, None, &ids[2], Some(&ids[0]), NOW)
             .unwrap();
         add(&tasks, "e", &["work"]);
         add(&tasks, "f", &["work"]);
@@ -1323,7 +1429,7 @@ mod tests {
     #[test]
     fn unplaced_tasks_follow_the_placed_ones_by_created_then_item_id() {
         let (files, tasks) = open();
-        let f = tasks.create_filter("F", "*", "").unwrap();
+        let f = tasks.create_filter("F", "*", "", NOW).unwrap();
         // `x` and `y` tie.
         for (id, created) in [
             ("aaaaaaaaaaaa", "2024-03-01T00:00:00Z"),
@@ -1346,7 +1452,7 @@ mod tests {
             ]
         );
         tasks
-            .move_in_filter(&f.id, None, "aaaaaaaaaaaa", Some("bbbbbbbbbbbb"))
+            .move_in_filter(&f.id, None, "aaaaaaaaaaaa", Some("bbbbbbbbbbbb"), NOW)
             .unwrap();
         assert_eq!(shown(&tasks, &f)[0], "aaaaaaaaaaaa");
     }
@@ -1355,12 +1461,12 @@ mod tests {
     fn places_of_tasks_no_longer_shown_are_dropped_so_a_returning_task_starts_at_the_end() {
         let (files, tasks, f, ids) = order_fixture();
         tasks
-            .move_in_filter(&f.id, None, &ids[3], Some(&ids[0]))
+            .move_in_filter(&f.id, None, &ids[3], Some(&ids[0]), NOW)
             .unwrap();
         assert_eq!(shown(&tasks, &f), ["d", "a", "b", "c"]);
         tasks.remove_tag(&ids[3], "work").unwrap();
         // Any write of the Filter's file drops the place.
-        tasks.edit_filter(&f.id, "Work", "@work", "").unwrap();
+        tasks.edit_filter(&f.id, "Work", "@work", "", NOW).unwrap();
         let text = files
             .read(Path::new(&format!("Filters/{}.md", f.id)))
             .unwrap();
@@ -1375,9 +1481,11 @@ mod tests {
         let path = format!("Filters/{}.md", f.id);
         let before = files.read(Path::new(&path)).unwrap();
         tasks
-            .move_in_filter(&f.id, None, &ids[1], Some(&ids[2]))
+            .move_in_filter(&f.id, None, &ids[1], Some(&ids[2]), NOW)
             .unwrap();
-        tasks.move_in_filter(&f.id, None, &ids[3], None).unwrap();
+        tasks
+            .move_in_filter(&f.id, None, &ids[3], None, NOW)
+            .unwrap();
         assert_eq!(files.read(Path::new(&path)).unwrap(), before);
     }
 
@@ -1385,11 +1493,13 @@ mod tests {
     fn a_pending_close_keeps_its_place_to_be_reverted() {
         let (_, tasks, f, ids) = order_fixture();
         tasks
-            .move_in_filter(&f.id, None, &ids[3], Some(&ids[0]))
+            .move_in_filter(&f.id, None, &ids[3], Some(&ids[0]), NOW)
             .unwrap();
         tasks.close(&ids[3]).unwrap();
         assert_eq!(shown(&tasks, &f), ["a", "b", "c"]);
-        tasks.edit_filter(&f.id, "Renamed", "@work", "").unwrap();
+        tasks
+            .edit_filter(&f.id, "Renamed", "@work", "", NOW)
+            .unwrap();
         tasks.revert();
         assert_eq!(shown(&tasks, &f), ["d", "a", "b", "c"]);
     }
@@ -1404,7 +1514,7 @@ mod tests {
         files.write(Path::new(&path), &file.render()).unwrap();
         assert_eq!(shown(&tasks, &f), ["a", "b", "c", "d"]);
         tasks
-            .move_in_filter(&f.id, None, &ids[3], Some(&ids[2]))
+            .move_in_filter(&f.id, None, &ids[3], Some(&ids[2]), NOW)
             .unwrap();
         assert_eq!(shown(&tasks, &f), ["a", "b", "d", "c"]);
     }
@@ -1422,7 +1532,7 @@ mod tests {
         for title in ["t1", "t2", "t3"] {
             ids.push(add(&tasks, title, &["work"]));
         }
-        let filter = tasks.create_filter("Work", "@work", "").unwrap();
+        let filter = tasks.create_filter("Work", "@work", "", NOW).unwrap();
         (files, tasks, filter, ids)
     }
 
@@ -1435,11 +1545,11 @@ mod tests {
         let (_, tasks, f, ids) = subtask_fixture();
         let nested = tasks.create_subtask(&ids[3], "n", 4, &[], None).unwrap().id;
         tasks
-            .move_in_filter(&f.id, None, &nested, Some(&ids[4]))
+            .move_in_filter(&f.id, None, &nested, Some(&ids[4]), NOW)
             .unwrap();
         // Below the last row of p's Subtasks at any depth.
         tasks
-            .make_subtask_in_filter(&f.id, None, &ids[6], &ids[0])
+            .make_subtask_in_filter(&f.id, None, &ids[6], &ids[0], NOW)
             .unwrap();
         assert_eq!(
             shown(&tasks, &f),
@@ -1452,7 +1562,7 @@ mod tests {
     fn a_task_dropped_on_one_below_it_moves_down_to_it() {
         let (_, tasks, f, ids) = subtask_fixture();
         tasks
-            .make_subtask_in_filter(&f.id, None, &ids[4], &ids[5])
+            .make_subtask_in_filter(&f.id, None, &ids[4], &ids[5], NOW)
             .unwrap();
         assert_eq!(shown(&tasks, &f), ["p", "s1", "s2", "s3", "t2", "t1", "t3"]);
         assert_eq!(sheet(&tasks, &ids[5]), ["t1"]);
@@ -1462,7 +1572,7 @@ mod tests {
     fn a_task_dropped_on_another_in_a_sorted_filter_keeps_the_sort() {
         let (files, tasks, f, ids) = subtask_fixture();
         let sorted = FilterSort::Priority(Direction::Ascending);
-        tasks.set_sort(&f.id, sorted).unwrap();
+        tasks.set_sort(&f.id, sorted, NOW).unwrap();
         let filter_file = || {
             files
                 .read(Path::new(&format!("Filters/{}.md", f.id)))
@@ -1470,7 +1580,7 @@ mod tests {
         };
         let before = filter_file();
         tasks
-            .make_subtask_in_filter(&f.id, None, &ids[4], &ids[6])
+            .make_subtask_in_filter(&f.id, None, &ids[4], &ids[6], NOW)
             .unwrap();
         assert_eq!(filter_file(), before);
         assert_eq!(sheet(&tasks, &ids[6]), ["t1"]);
@@ -1487,12 +1597,12 @@ mod tests {
         };
         let before = snapshot();
         assert!(matches!(
-            tasks.make_subtask_in_filter(&f.id, None, &ids[0], &ids[1]),
+            tasks.make_subtask_in_filter(&f.id, None, &ids[0], &ids[1], NOW),
             Err(Error::SubtaskOfItself)
         ));
         assert!(
             tasks
-                .make_subtask_in_filter("zzzzzzzzzzzz", None, &ids[4], &ids[0])
+                .make_subtask_in_filter("zzzzzzzzzzzz", None, &ids[4], &ids[0], NOW)
                 .is_err()
         );
         assert_eq!(snapshot(), before);
@@ -1502,10 +1612,10 @@ mod tests {
     fn siblings_take_the_rows_the_filter_gives_them_in_subtask_order() {
         let (_, tasks, f, ids) = subtask_fixture();
         tasks
-            .move_in_filter(&f.id, None, &ids[4], Some(&ids[2]))
+            .move_in_filter(&f.id, None, &ids[4], Some(&ids[2]), NOW)
             .unwrap();
         tasks
-            .move_in_filter(&f.id, None, &ids[5], Some(&ids[3]))
+            .move_in_filter(&f.id, None, &ids[5], Some(&ids[3]), NOW)
             .unwrap();
         assert_eq!(shown(&tasks, &f), ["p", "s1", "t1", "s2", "t2", "s3", "t3"]);
         // The sheet reorders the Subtasks; the Filter keeps its rows for them.
@@ -1517,20 +1627,22 @@ mod tests {
     #[test]
     fn a_drag_in_a_filter_passing_a_sibling_changes_the_subtask_order_everywhere() {
         let (_, tasks, f, ids) = subtask_fixture();
-        let other = tasks.create_filter("Other", "@work", "").unwrap();
+        let other = tasks.create_filter("Other", "@work", "", NOW).unwrap();
         // s3 passes s2: just after the last sibling it now follows.
         tasks
-            .move_in_filter(&f.id, None, &ids[3], Some(&ids[2]))
+            .move_in_filter(&f.id, None, &ids[3], Some(&ids[2]), NOW)
             .unwrap();
         assert_eq!(sheet(&tasks, &ids[0]), ["s1", "s3", "s2"]);
         assert_eq!(shown(&tasks, &other)[..4], ["p", "s1", "s3", "s2"]);
         // To the front: before the first sibling it now precedes.
         tasks
-            .move_in_filter(&f.id, None, &ids[3], Some(&ids[1]))
+            .move_in_filter(&f.id, None, &ids[3], Some(&ids[1]), NOW)
             .unwrap();
         assert_eq!(sheet(&tasks, &ids[0]), ["s3", "s1", "s2"]);
         // To the end.
-        tasks.move_in_filter(&f.id, None, &ids[3], None).unwrap();
+        tasks
+            .move_in_filter(&f.id, None, &ids[3], None, NOW)
+            .unwrap();
         assert_eq!(sheet(&tasks, &ids[0]), ["s1", "s2", "s3"]);
         assert_eq!(shown(&tasks, &f)[6], "s3");
     }
@@ -1538,14 +1650,14 @@ mod tests {
     #[test]
     fn a_drag_passing_no_sibling_changes_only_that_filters_order() {
         let (files, tasks, f, ids) = subtask_fixture();
-        let other = tasks.create_filter("Other", "@work", "").unwrap();
+        let other = tasks.create_filter("Other", "@work", "", NOW).unwrap();
         tasks
-            .move_in_filter(&f.id, None, &ids[4], Some(&ids[2]))
+            .move_in_filter(&f.id, None, &ids[4], Some(&ids[2]), NOW)
             .unwrap();
         let task = |id: &str| files.read(Path::new(&format!("Tasks/{id}.md"))).unwrap();
         let before: Vec<_> = ids.iter().map(|id| task(id)).collect();
         tasks
-            .move_in_filter(&f.id, None, &ids[2], Some(&ids[4]))
+            .move_in_filter(&f.id, None, &ids[2], Some(&ids[4]), NOW)
             .unwrap();
         assert_eq!(shown(&tasks, &f)[..4], ["p", "s1", "s2", "t1"]);
         assert_eq!(sheet(&tasks, &ids[0]), ["s1", "s2", "s3"]);
@@ -1558,9 +1670,9 @@ mod tests {
         let (_, tasks, _, ids) = subtask_fixture();
         tasks.add_tag(&ids[1], "x").unwrap();
         tasks.add_tag(&ids[3], "x").unwrap();
-        let f = tasks.create_filter("X", "@x", "").unwrap();
+        let f = tasks.create_filter("X", "@x", "", NOW).unwrap();
         tasks
-            .move_in_filter(&f.id, None, &ids[3], Some(&ids[1]))
+            .move_in_filter(&f.id, None, &ids[3], Some(&ids[1]), NOW)
             .unwrap();
         assert_eq!(sheet(&tasks, &ids[0]), ["s3", "s1", "s2"]);
     }
@@ -1577,7 +1689,7 @@ mod tests {
                 task.id
             })
             .to_vec();
-        let filter = tasks.create_filter("Work", "@work", "").unwrap();
+        let filter = tasks.create_filter("Work", "@work", "", NOW).unwrap();
         (files, tasks, filter, ids)
     }
 
@@ -1587,13 +1699,13 @@ mod tests {
     #[test]
     fn both_directions_sort_by_priority_with_ties_in_manual_order() {
         let (_, tasks, f, ids) = priority_fixture();
-        tasks.set_sort(&f.id, ASCENDING).unwrap();
+        tasks.set_sort(&f.id, ASCENDING, NOW).unwrap();
         assert_eq!(shown(&tasks, &f), ["b", "e", "d", "a", "c"]);
         tasks
-            .move_in_filter(&f.id, None, &ids[4], Some(&ids[1]))
+            .move_in_filter(&f.id, None, &ids[4], Some(&ids[1]), NOW)
             .unwrap(); // e before b
         assert_eq!(shown(&tasks, &f), ["e", "b", "d", "a", "c"]);
-        tasks.set_sort(&f.id, DESCENDING).unwrap();
+        tasks.set_sort(&f.id, DESCENDING, NOW).unwrap();
         assert_eq!(shown(&tasks, &f), ["a", "c", "d", "e", "b"]); // groups flip only
         assert_eq!(tasks.stored_filters().unwrap()[0].filter.sort, DESCENDING);
     }
@@ -1603,18 +1715,18 @@ mod tests {
         let (files, tasks, f, ids) = priority_fixture();
         let task = |id: &str| files.read(Path::new(&format!("Tasks/{id}.md"))).unwrap();
         let before: Vec<_> = ids.iter().map(|id| task(id)).collect();
-        tasks.set_sort(&f.id, ASCENDING).unwrap();
+        tasks.set_sort(&f.id, ASCENDING, NOW).unwrap();
         tasks
-            .move_in_filter(&f.id, None, &ids[2], Some(&ids[0]))
+            .move_in_filter(&f.id, None, &ids[2], Some(&ids[0]), NOW)
             .unwrap();
-        tasks.set_sort(&f.id, FilterSort::Manual).unwrap();
+        tasks.set_sort(&f.id, FilterSort::Manual, NOW).unwrap();
         assert_eq!(ids.iter().map(|id| task(id)).collect::<Vec<_>>(), before);
     }
 
     #[test]
     fn new_newly_matching_and_reprioritised_tasks_take_their_sorted_place() {
         let (_, tasks, f, ids) = priority_fixture();
-        tasks.set_sort(&f.id, ASCENDING).unwrap();
+        tasks.set_sort(&f.id, ASCENDING, NOW).unwrap();
         add_priority(&tasks, "f", 3, &["work"]);
         assert_eq!(shown(&tasks, &f), ["b", "e", "d", "a", "c", "f"]);
         let x = add_priority(&tasks, "x", 1, &[]);
@@ -1634,12 +1746,14 @@ mod tests {
     #[test]
     fn a_drag_within_the_priority_group_keeps_the_sort() {
         let (_, tasks, f, ids) = priority_fixture();
-        tasks.set_sort(&f.id, ASCENDING).unwrap();
+        tasks.set_sort(&f.id, ASCENDING, NOW).unwrap();
         tasks
-            .move_in_filter(&f.id, None, &ids[2], Some(&ids[0]))
+            .move_in_filter(&f.id, None, &ids[2], Some(&ids[0]), NOW)
             .unwrap(); // c before a
         assert_eq!(shown(&tasks, &f), ["b", "e", "d", "c", "a"]);
-        tasks.move_in_filter(&f.id, None, &ids[2], None).unwrap(); // the end, still P3
+        tasks
+            .move_in_filter(&f.id, None, &ids[2], None, NOW)
+            .unwrap(); // the end, still P3
         assert_eq!(shown(&tasks, &f), ["b", "e", "d", "a", "c"]);
         assert_eq!(tasks.stored_filters().unwrap()[0].filter.sort, ASCENDING);
     }
@@ -1647,10 +1761,10 @@ mod tests {
     #[test]
     fn a_drag_across_groups_keeps_the_order_shown_and_turns_manual_in_one_write() {
         let (files, tasks, f, ids) = priority_fixture();
-        tasks.set_sort(&f.id, ASCENDING).unwrap();
+        tasks.set_sort(&f.id, ASCENDING, NOW).unwrap();
         files.take_changes();
         tasks
-            .move_in_filter(&f.id, None, &ids[0], Some(&ids[1]))
+            .move_in_filter(&f.id, None, &ids[0], Some(&ids[1]), NOW)
             .unwrap(); // a before b
         assert_eq!(files.take_changes().len(), 1);
         assert_eq!(shown(&tasks, &f), ["a", "b", "e", "d", "c"]);
@@ -1658,12 +1772,14 @@ mod tests {
             tasks.stored_filters().unwrap()[0].filter.sort,
             FilterSort::Manual
         );
-        tasks.set_sort(&f.id, DESCENDING).unwrap();
-        tasks.move_in_filter(&f.id, None, &ids[1], None).unwrap(); // P1 b to the end
+        tasks.set_sort(&f.id, DESCENDING, NOW).unwrap();
+        tasks
+            .move_in_filter(&f.id, None, &ids[1], None, NOW)
+            .unwrap(); // P1 b to the end
         assert_eq!(shown(&tasks, &f), ["a", "c", "d", "e", "b"]);
         assert_eq!(tasks.stored_filters().unwrap()[0].filter.sort, DESCENDING);
         tasks
-            .move_in_filter(&f.id, None, &ids[1], Some(&ids[3]))
+            .move_in_filter(&f.id, None, &ids[1], Some(&ids[3]), NOW)
             .unwrap(); // b before d
         assert_eq!(shown(&tasks, &f), ["a", "c", "b", "d", "e"]);
         assert_eq!(
@@ -1675,13 +1791,13 @@ mod tests {
     #[test]
     fn picking_manual_keeps_the_order_shown_and_picking_priority_clears_it() {
         let (_, tasks, f, ids) = priority_fixture();
-        tasks.set_sort(&f.id, ASCENDING).unwrap();
-        tasks.set_sort(&f.id, FilterSort::Manual).unwrap();
+        tasks.set_sort(&f.id, ASCENDING, NOW).unwrap();
+        tasks.set_sort(&f.id, FilterSort::Manual, NOW).unwrap();
         assert_eq!(shown(&tasks, &f), ["b", "e", "d", "a", "c"]);
         tasks
-            .move_in_filter(&f.id, None, &ids[4], Some(&ids[1]))
+            .move_in_filter(&f.id, None, &ids[4], Some(&ids[1]), NOW)
             .unwrap(); // e before b
-        tasks.set_sort(&f.id, ASCENDING).unwrap();
+        tasks.set_sort(&f.id, ASCENDING, NOW).unwrap();
         assert_eq!(shown(&tasks, &f), ["b", "e", "d", "a", "c"]); // places gone
         assert!(tasks.stored_filters().unwrap()[0].places.is_empty());
     }
@@ -1696,8 +1812,8 @@ mod tests {
         tasks
             .create_subtask(&p, "s2", 1, &["work".into()], None)
             .unwrap();
-        let f = tasks.create_filter("Work", "@work", "").unwrap();
-        tasks.set_sort(&f.id, ASCENDING).unwrap();
+        let f = tasks.create_filter("Work", "@work", "", NOW).unwrap();
+        tasks.set_sort(&f.id, ASCENDING, NOW).unwrap();
         // The rows of s1 (P3) and s2 (P1) are refilled in Subtask order.
         assert_eq!(
             shown(&tasks, &f),
@@ -1718,7 +1834,7 @@ mod tests {
             .unwrap();
         assert_eq!(shown(&tasks, &f), ["a", "b", "c", "d", "e"]);
         tasks
-            .move_in_filter(&f.id, None, &ids[4], Some(&ids[0]))
+            .move_in_filter(&f.id, None, &ids[4], Some(&ids[0]), NOW)
             .unwrap();
         let file = Document::parse(&files.read(Path::new(&path)).unwrap()).unwrap();
         assert_eq!(file.scalar("sort"), Some("created ascending"));
@@ -1739,7 +1855,7 @@ mod tests {
 
     /// The Filter's Groups as (Tag, Titles).
     fn grouped(tasks: &Tasks, id: &str) -> Vec<(Option<String>, Vec<String>)> {
-        let groups = tasks.filter_groups(id).unwrap();
+        let groups = tasks.filter_groups(id, NOW).unwrap();
         (groups.into_iter())
             .map(|g| (g.tag, titles(g.rows)))
             .collect()
@@ -1760,7 +1876,9 @@ mod tests {
         add(&tasks, "y", &["private"]);
         add(&tasks, "z", &[]);
         add(&tasks, "xy", &["private", "work"]);
-        let f = tasks.create_filter("All", "*", "@work @private").unwrap();
+        let f = tasks
+            .create_filter("All", "*", "@work @private", NOW)
+            .unwrap();
         (files, tasks, f)
     }
 
@@ -1783,7 +1901,7 @@ mod tests {
         let (_, tasks) = open();
         add(&tasks, "a", &["work"]);
         add(&tasks, "b", &["home"]);
-        let f = tasks.create_filter("F", "!@home", "@home").unwrap();
+        let f = tasks.create_filter("F", "!@home", "@home", NOW).unwrap();
         assert_eq!(
             grouped(&tasks, &f.id),
             [group(None, &["a"]), group(Some("home"), &[])]
@@ -1801,7 +1919,7 @@ mod tests {
         tasks
             .create_subtask(&parent, "s3", 4, &["b".into()], None)
             .unwrap();
-        let f = tasks.create_filter("F", "*", "@b").unwrap();
+        let f = tasks.create_filter("F", "*", "@b", NOW).unwrap();
         assert_eq!(
             grouped(&tasks, &f.id),
             [group(None, &["p", "s2"]), group(Some("b"), &["s1", "s3"])]
@@ -1816,8 +1934,8 @@ mod tests {
         tasks.create("high", 1, &tag, None).unwrap();
         tasks.create("plain low", 4, &[], None).unwrap();
         tasks.create("plain high", 1, &[], None).unwrap();
-        let f = tasks.create_filter("F", "*", "@w").unwrap();
-        tasks.set_sort(&f.id, ASCENDING).unwrap();
+        let f = tasks.create_filter("F", "*", "@w", NOW).unwrap();
+        tasks.set_sort(&f.id, ASCENDING, NOW).unwrap();
         assert_eq!(
             grouped(&tasks, &f.id),
             [
@@ -1859,7 +1977,7 @@ mod tests {
         let path = format!("Filters/{}.md", f.id);
         let file = Document::parse(&files.read(Path::new(&path)).unwrap()).unwrap();
         assert_eq!(file.scalar("group-by"), Some("work private"));
-        tasks.edit_filter(&f.id, "All", "*", "  ").unwrap();
+        tasks.edit_filter(&f.id, "All", "*", "  ", NOW).unwrap();
         let file = Document::parse(&files.read(Path::new(&path)).unwrap()).unwrap();
         assert_eq!(file.scalar("group-by"), None);
         assert_eq!(
@@ -1872,7 +1990,7 @@ mod tests {
     fn group_by_text_drops_repeats_and_at_signs() {
         let (_, tasks, f) = group_fixture();
         let edited = tasks
-            .edit_filter(&f.id, "All", "*", "@private work  @private")
+            .edit_filter(&f.id, "All", "*", "@private work  @private", NOW)
             .unwrap();
         assert_eq!(edited.group_by, ["private", "work"]);
     }
@@ -1888,7 +2006,7 @@ mod tests {
             ("@Work", false),
             ("@", false),
         ] {
-            let refused = tasks.edit_filter(&f.id, "Other", "*", text);
+            let refused = tasks.edit_filter(&f.id, "Other", "*", text, NOW);
             match refused {
                 Err(Error::UnknownGroupByTag(_)) if unknown => {}
                 Err(Error::InvalidGroupByTag(_)) if !unknown => {}
@@ -1897,7 +2015,7 @@ mod tests {
             assert!(tasks.check_group_by(text).is_err());
         }
         assert!(matches!(
-            tasks.create_filter("New", "*", "@nope"),
+            tasks.create_filter("New", "*", "@nope", NOW),
             Err(Error::UnknownGroupByTag(_))
         ));
         assert_eq!(files.read(Path::new(&path)).unwrap(), before);
@@ -1921,7 +2039,7 @@ mod tests {
     fn drag(tasks: &Tasks, f: &Filter, group: Option<&str>, task: &str, before: Option<&str>) {
         let (task, before) = (id_of(tasks, task), before.map(|b| id_of(tasks, b)));
         tasks
-            .move_in_filter(&f.id, group, &task, before.as_deref())
+            .move_in_filter(&f.id, group, &task, before.as_deref(), NOW)
             .unwrap();
     }
 
@@ -1951,7 +2069,7 @@ mod tests {
         add(&tasks, "a", &[]);
         add(&tasks, "b", &[]);
         add(&tasks, "w", &["work"]);
-        let f = tasks.create_filter("F", "*", "@work").unwrap();
+        let f = tasks.create_filter("F", "*", "@work", NOW).unwrap();
         drag(&tasks, &f, None, "b", Some("a"));
         assert_eq!(
             grouped(&tasks, &f.id),
@@ -1971,7 +2089,7 @@ mod tests {
             (Some("work"), &z, None),
         ] {
             let e = tasks
-                .move_in_filter(&f.id, group, task, before.map(String::as_str))
+                .move_in_filter(&f.id, group, task, before.map(String::as_str), NOW)
                 .unwrap_err();
             assert_eq!(e.kind(), io::ErrorKind::NotFound, "{group:?}");
         }
@@ -1986,16 +2104,16 @@ mod tests {
         tasks.create("b4", 4, &tag, None).unwrap();
         tasks.create("plain1", 1, &[], None).unwrap();
         tasks.create("plain4", 4, &[], None).unwrap();
-        let f = tasks.create_filter("F", "*", "@w").unwrap();
-        tasks.set_sort(&f.id, ASCENDING).unwrap();
+        let f = tasks.create_filter("F", "*", "@w", NOW).unwrap();
+        tasks.set_sort(&f.id, ASCENDING, NOW).unwrap();
         drag(&tasks, &f, Some("w"), "b4", Some("a4"));
-        assert_eq!(tasks.filters().unwrap()[0].sort, ASCENDING);
+        assert_eq!(tasks.filters(NOW).unwrap()[0].sort, ASCENDING);
         assert_eq!(
             grouped(&tasks, &f.id)[1],
             group(Some("w"), &["p1", "b4", "a4"])
         );
         drag(&tasks, &f, Some("w"), "b4", Some("p1"));
-        assert_eq!(tasks.filters().unwrap()[0].sort, FilterSort::Manual);
+        assert_eq!(tasks.filters(NOW).unwrap()[0].sort, FilterSort::Manual);
         assert_eq!(
             grouped(&tasks, &f.id),
             [
@@ -2013,9 +2131,9 @@ mod tests {
         tasks.create("high", 1, &tag, None).unwrap();
         tasks.create("plain low", 4, &[], None).unwrap();
         tasks.create("plain high", 1, &[], None).unwrap();
-        let f = tasks.create_filter("F", "*", "@w").unwrap();
-        tasks.set_sort(&f.id, ASCENDING).unwrap();
-        tasks.set_sort(&f.id, FilterSort::Manual).unwrap();
+        let f = tasks.create_filter("F", "*", "@w", NOW).unwrap();
+        tasks.set_sort(&f.id, ASCENDING, NOW).unwrap();
+        tasks.set_sort(&f.id, FilterSort::Manual, NOW).unwrap();
         assert_eq!(
             grouped(&tasks, &f.id),
             [
@@ -2031,16 +2149,16 @@ mod tests {
         add(&tasks, "a", &["w"]);
         add(&tasks, "b", &["w"]);
         add(&tasks, "c", &["w"]);
-        let f = tasks.create_filter("F", "*", "").unwrap();
+        let f = tasks.create_filter("F", "*", "", NOW).unwrap();
         drag(&tasks, &f, None, "c", Some("a"));
-        tasks.edit_filter(&f.id, "F", "*", "@w").unwrap();
+        tasks.edit_filter(&f.id, "F", "*", "@w", NOW).unwrap();
         assert_eq!(
             grouped(&tasks, &f.id)[1],
             group(Some("w"), &["c", "a", "b"])
         );
         drag(&tasks, &f, Some("w"), "b", Some("c"));
-        tasks.edit_filter(&f.id, "F", "*", "").unwrap();
-        tasks.edit_filter(&f.id, "F", "*", "@w").unwrap();
+        tasks.edit_filter(&f.id, "F", "*", "", NOW).unwrap();
+        tasks.edit_filter(&f.id, "F", "*", "@w", NOW).unwrap();
         // Started over: neither the Group's drag nor the old Filter order stays.
         assert_eq!(
             grouped(&tasks, &f.id)[1],
@@ -2073,7 +2191,9 @@ mod tests {
                 .iter()
                 .all(|(id, _)| *id != xy)
         );
-        tasks.edit_filter(&f.id, "All", "*", "@private").unwrap();
+        tasks
+            .edit_filter(&f.id, "All", "*", "@private", NOW)
+            .unwrap();
         assert!(!places_of_group(&files, &f, "work"));
     }
 
@@ -2081,9 +2201,11 @@ mod tests {
     fn deleting_a_tag_takes_it_out_of_every_group_by_with_its_places() {
         let (files, tasks, f) = group_fixture();
         drag(&tasks, &f, Some("work"), "xy", Some("x"));
-        let other = tasks.create_filter("O", "*", "@private @work").unwrap();
+        let other = tasks
+            .create_filter("O", "*", "@private @work", NOW)
+            .unwrap();
         tasks.delete_tag("work").unwrap();
-        let listed = tasks.filters().unwrap();
+        let listed = tasks.filters(NOW).unwrap();
         assert_eq!(listed[0].group_by, ["private"]);
         assert_eq!(listed[1].group_by, ["private"]);
         assert!(!places_of_group(&files, &f, "work"));
@@ -2101,7 +2223,7 @@ mod tests {
         let (_, tasks, _) = group_fixture();
         tasks.set_tag_color("work", Some("#d0021b")).unwrap();
         tasks.forget_tag("work").unwrap(); // a Delete racing the edit
-        tasks.filters().unwrap();
+        tasks.filters(NOW).unwrap();
         assert!(tasks.tags().contains("work"));
         assert_eq!(
             tasks
@@ -2130,7 +2252,7 @@ mod tests {
         let xy = id_of(&tasks, "xy");
         tasks.close(&xy).unwrap();
         tasks
-            .edit_filter(&f.id, "Renamed", "*", "@work @private")
+            .edit_filter(&f.id, "Renamed", "*", "@work @private", NOW)
             .unwrap();
         tasks.revert();
         let groups = grouped(&tasks, &f.id);

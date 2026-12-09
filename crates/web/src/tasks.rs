@@ -37,6 +37,16 @@ pub struct Blocker {
     pub title: String,
 }
 
+/// The client's instant, in seconds, and zone, in minutes east of UTC, which a
+/// Filter's dates are judged by.
+fn now(seconds: f64, offset_minutes: i16) -> penta_tasks::Now {
+    penta_tasks::Now {
+        // Whole seconds; the cast saturates.
+        unix_seconds: seconds.floor() as i64,
+        offset_minutes,
+    }
+}
+
 /// A Filter: a Title and a Query, see `penta_tasks::Filter`.
 #[wasm_bindgen(getter_with_clone)]
 pub struct Filter {
@@ -614,9 +624,11 @@ impl TaskStore {
         title: &str,
         query: &str,
         group_by: &str,
+        now_seconds: f64,
+        offset_minutes: i16,
     ) -> Result<Filter, JsError> {
         self.tasks
-            .create_filter(title, query, group_by)
+            .create_filter(title, query, group_by, now(now_seconds, offset_minutes))
             .map(Into::into)
             .map_err(error)
     }
@@ -630,9 +642,11 @@ impl TaskStore {
         title: &str,
         query: &str,
         group_by: &str,
+        now_seconds: f64,
+        offset_minutes: i16,
     ) -> Result<Filter, JsError> {
         self.tasks
-            .edit_filter(id, title, query, group_by)
+            .edit_filter(id, title, query, group_by, now(now_seconds, offset_minutes))
             .map(Into::into)
             .map_err(error)
     }
@@ -650,15 +664,24 @@ impl TaskStore {
     }
 
     /// Every Filter with its match count, in the Filters list's order.
-    pub fn filters(&self) -> Result<Vec<Filter>, JsError> {
-        let found = self.tasks.filters().map_err(error)?;
+    pub fn filters(&self, now_seconds: f64, offset_minutes: i16) -> Result<Vec<Filter>, JsError> {
+        let found = (self.tasks)
+            .filters(now(now_seconds, offset_minutes))
+            .map_err(error)?;
         Ok(found.into_iter().map(Into::into).collect())
     }
 
     /// A Filter's Groups in display order, each with the Open Tasks it shows.
     #[wasm_bindgen(js_name = filterGroups)]
-    pub fn filter_groups(&self, id: &str) -> Result<Vec<ListedGroup>, JsError> {
-        let groups = self.tasks.filter_groups(id).map_err(error)?;
+    pub fn filter_groups(
+        &self,
+        id: &str,
+        now_seconds: f64,
+        offset_minutes: i16,
+    ) -> Result<Vec<ListedGroup>, JsError> {
+        let groups = (self.tasks)
+            .filter_groups(id, now(now_seconds, offset_minutes))
+            .map_err(error)?;
         Ok(groups
             .into_iter()
             .map(|g| ListedGroup {
@@ -677,9 +700,17 @@ impl TaskStore {
         group: Option<String>,
         task: &str,
         before: Option<String>,
+        now_seconds: f64,
+        offset_minutes: i16,
     ) -> Result<(), JsError> {
         self.tasks
-            .move_in_filter(id, group.as_deref(), task, before.as_deref())
+            .move_in_filter(
+                id,
+                group.as_deref(),
+                task,
+                before.as_deref(),
+                now(now_seconds, offset_minutes),
+            )
             .map_err(error)
     }
 
@@ -692,9 +723,17 @@ impl TaskStore {
         group: Option<String>,
         task: &str,
         parent: &str,
+        now_seconds: f64,
+        offset_minutes: i16,
     ) -> Result<(), JsError> {
         self.tasks
-            .make_subtask_in_filter(id, group.as_deref(), task, parent)
+            .make_subtask_in_filter(
+                id,
+                group.as_deref(),
+                task,
+                parent,
+                now(now_seconds, offset_minutes),
+            )
             .map_err(error)
     }
 
@@ -707,12 +746,16 @@ impl TaskStore {
         id: &str,
         key: FilterSortKey,
         direction: Option<Direction>,
+        now_seconds: f64,
+        offset_minutes: i16,
     ) -> Result<(), JsError> {
         let sort = match (key, direction) {
             (FilterSortKey::Priority, Some(direction)) => FilterSort::Priority(direction.into()),
             (key, _) => FilterSort::Manual.with_key(key.into()),
         };
-        self.tasks.set_sort(id, sort).map_err(error)
+        (self.tasks)
+            .set_sort(id, sort, now(now_seconds, offset_minutes))
+            .map_err(error)
     }
 
     /// Checks a Query text without saving: what is wrong with it, or which of

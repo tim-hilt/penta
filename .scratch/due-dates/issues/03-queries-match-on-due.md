@@ -7,10 +7,10 @@ Spec: .scratch/due-dates/spec.md
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** in-review
 
-- [ ] Each operator against today, tomorrow and an ISO date
-- [ ] `(due<=today | !due) & !@backlog` matches as expected and works as a Filter on Apple, with its count in the Filters list
-- [ ] `@due` is an ordinary Tag
-- [ ] A Task due 23:30 in one zone falls on the next day in a zone ahead; a Task due 17:00 matches `due<=today` from the morning
-- [ ] `due<=2025-99-01` and `due<=soon` are refused
+- [x] Each operator against today, tomorrow and an ISO date
+- [x] `(due<=today | !due) & !@backlog` matches as expected and works as a Filter on Apple, with its count in the Filters list
+- [x] `@due` is an ordinary Tag
+- [x] A Task due 23:30 in one zone falls on the next day in a zone ahead; a Task due 17:00 matches `due<=today` from the morning
+- [x] `due<=2025-99-01` and `due<=soon` are refused
