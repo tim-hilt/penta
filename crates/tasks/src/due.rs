@@ -58,13 +58,20 @@ pub(crate) const NOW: Now = Now {
     offset_minutes: 0,
 };
 
-pub(crate) const SECONDS_PER_DAY: i64 = 86_400;
+const SECONDS_PER_DAY: i64 = 86_400;
 
 /// The calendar day of the instant `unix_seconds` in a zone `offset_minutes`
 /// east of UTC.
 fn day_at(unix_seconds: i64, offset_minutes: i16) -> Day {
     let local = unix_seconds + i64::from(offset_minutes) * 60;
     Day::from_epoch_days(local.div_euclid(SECONDS_PER_DAY))
+}
+
+/// The instant, in seconds since 1970-01-01T00:00:00Z, that is `hour:minute`
+/// on `date` in a zone `offset_minutes` east of UTC.
+pub(crate) fn instant(date: Day, hour: u8, minute: u8, offset_minutes: i16) -> i64 {
+    date.epoch_days() * SECONDS_PER_DAY + i64::from(hour) * 3600 + i64::from(minute) * 60
+        - i64::from(offset_minutes) * 60
 }
 
 impl Day {
@@ -141,10 +148,8 @@ impl Due {
         let Some(time) = self.time else {
             return self.date;
         };
-        let local_seconds = i64::from(time.hour) * 3600 + i64::from(time.minute) * 60;
-        let instant = self.date.epoch_days() * SECONDS_PER_DAY + local_seconds
-            - i64::from(time.offset_minutes) * 60;
-        day_at(instant, offset_minutes)
+        let at = instant(self.date, time.hour, time.minute, time.offset_minutes);
+        day_at(at, offset_minutes)
     }
 
     /// The Due date a front-matter value holds; none if it is no valid one.

@@ -1197,6 +1197,24 @@ describe("Filters", () => {
       expect(titles()).toEqual(["soon"]);
     });
 
+    it("lists again once the day changed", () => {
+      vi.useFakeTimers({ now: new Date(), toFake: ["Date"] });
+      try {
+        model.addFilter("Today", "due=today");
+        model.list = { kind: "filter", id: filter("Today").id };
+        const changed = vi.fn();
+        model.onChange = changed;
+        model.dayMayHaveChanged();
+        expect(changed).not.toHaveBeenCalled();
+        vi.setSystemTime(Date.now() + 3 * 86_400_000);
+        model.dayMayHaveChanged();
+        expect(changed).toHaveBeenCalled();
+        expect(titles()).toEqual(["soon"]);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
     it("refuses a bad date in a Query", () => {
       expect(model.addFilter("Bad", "due<=2025-99-01")).toBe(false);
       expect(model.addFilter("Bad", "due<=soon")).toBe(false);

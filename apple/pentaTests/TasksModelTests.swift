@@ -302,9 +302,12 @@ import Testing
     @Test func markingDoneClosesTheTaskAndItsSubtasksAtOnceWithNothingToRevert() throws {
         let model = try openModel()
         model.add(title: "Parent")
-        model.addSubtask(title: "Child", under: model.tasks[0])
-        model.markDone(id: model.tasks[0].id)
-        #expect(model.tasks.isEmpty && model.pendingCloses.isEmpty)
+        let parent = model.tasks[0]
+        model.addSubtask(title: "Child", under: parent)
+        model.startEditing(parent)
+        #expect(model.open(id: model.subtasks(of: parent.id)[0].id))
+        model.markDone(id: parent.id)
+        #expect(model.tasks.isEmpty && model.pendingCloses.isEmpty && model.editing.isEmpty)
         #expect(try openModel().tasks.isEmpty)
         model.markDone(id: "gone")  // quiet
     }

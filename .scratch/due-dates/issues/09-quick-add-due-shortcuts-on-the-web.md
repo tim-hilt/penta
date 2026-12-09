@@ -7,7 +7,7 @@ Spec: .scratch/due-dates/spec.md
 
 **Blocked by:** 05, 08
 
-**Status:** in-review
+**Status:** done
 
 - [x] The same words and rules as Apple, from the shared core
 - [x] Highlighted, with aria meaning and an Ignore action

@@ -7,7 +7,7 @@ Spec: .scratch/due-dates/spec.md
 
 **Blocked by:** 06
 
-**Status:** in-review
+**Status:** ready-for-human
 
 - [x] Tap opens the Task's sheet
 - [x] Done Closes the Task and its Open Subtasks and Syncs

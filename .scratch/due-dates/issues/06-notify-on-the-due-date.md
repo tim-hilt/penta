@@ -7,11 +7,12 @@ Spec: .scratch/due-dates/spec.md
 
 **Blocked by:** 01
 
-**Status:** in-review
+**Status:** ready-for-human
 
 - [x] A date alone notifies at 9:00 local; a Due time at its moment; the Title only is shown
 - [x] A zone change re-times a date alone, never a Due time
 - [x] Clearing the date, Closing or Deleting cancels; changing it replaces
 - [x] Nothing is sent for a moment already past; only the soonest 64 are registered
 - [x] Permission asked on the first Due date; a refusal leaves Queries and Sort working and shows the Settings line
-- [x] Plan rules tested in the core; the scheduling checked by hand on a Device
+- [x] Plan rules tested in the core
+- [ ] The scheduling checked by hand on a Device, including a date alone across a daylight-saving change

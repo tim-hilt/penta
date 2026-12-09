@@ -215,6 +215,20 @@ function startTasks(shell: Shell, navigation: Navigation, tasks: TasksModel, clo
     sidebar.update();
     if (!tasks.editing) navigation.showList(tasks.list);
   };
+  // `due` Queries and the rows' dates depend on the day. A timer may sleep past midnight, so also
+  // check when the page comes back to front.
+  const atMidnight = () => {
+    const now = new Date();
+    const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+    setTimeout(() => {
+      tasks.dayMayHaveChanged();
+      atMidnight();
+    }, midnight.getTime() - now.getTime());
+  };
+  atMidnight();
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") tasks.dayMayHaveChanged();
+  });
   return { tasksView, sidebar };
 }
 

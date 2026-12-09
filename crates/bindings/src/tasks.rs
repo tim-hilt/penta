@@ -5,8 +5,8 @@ use std::sync::{Arc, Mutex};
 
 use penta_base::tags::{Entry as TagEntry, Suggestions as TagSuggestions, Tags};
 use penta_tasks::{
-    Blocker, Day, Direction, Due, DueNotification, Error, Filter, FilterSort, FilterSortKey, Now,
-    QuickAdd, QuickShortcut, Row, ShortcutMeaning, TagQuery, Task, Tasks, TimeOfDay,
+    Blocker, Day, Direction, Due, DueNotification, Error, Filter, FilterSort, FilterSortKey,
+    NotifyAt, Now, QuickAdd, QuickShortcut, Row, ShortcutMeaning, TagQuery, Task, Tasks, TimeOfDay,
 };
 
 /// Why a Task wasn't saved or the Tasks couldn't be read.
@@ -114,12 +114,19 @@ pub struct Now {
 /// One local notification to register; see `penta_tasks::DueNotification`.
 #[uniffi::remote(Record)]
 pub struct DueNotification {
-    /// Stable per Task: registering it again replaces the last.
-    pub id: String,
-    /// Seconds since 1970-01-01T00:00:00Z.
-    pub unix_seconds: i64,
-    pub title: String,
+    /// Also the notification's id: registering one for the Task again replaces the last.
     pub task_id: String,
+    pub title: String,
+    pub at: NotifyAt,
+}
+
+/// When a notification comes; see `penta_tasks::NotifyAt`.
+#[uniffi::remote(Enum)]
+pub enum NotifyAt {
+    /// This moment, in seconds since 1970-01-01T00:00:00Z, wherever the Device is.
+    Instant { unix_seconds: i64 },
+    /// `hour`:00 on `day` by the Device's clock, in whatever zone it is in then.
+    WallClock { day: Day, hour: u8 },
 }
 
 /// An Open Task another Task is Blocked by.

@@ -2,56 +2,75 @@
 //! (ADR-0042). Clients only register this plan, replacing the last one, so a
 //! cleared, changed, Closed or Deleted Task needs no rule of its own.
 
-use crate::due::{Now, SECONDS_PER_DAY};
+use crate::due::{Day, Now, instant};
 use crate::store::Task;
 
 /// iOS keeps 64 pending local notifications; macOS gets the same.
 const MAX_PENDING: usize = 64;
 
 /// A Due date alone notifies at this hour of the Device's local day.
-const DATE_ALONE_HOUR: i64 = 9;
+const DATE_ALONE_HOUR: u8 = 9;
 
 /// One local notification to register.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DueNotification {
-    /// Stable per Task, so registering it again replaces the last.
-    pub id: String,
-    /// When to notify, in seconds since 1970-01-01T00:00:00Z.
-    pub unix_seconds: i64,
+    /// The Task's id, which also identifies the notification: registering
+    /// one for the same Task again replaces the last.
+    pub task_id: String,
     /// The Task's Title, which is all the notification shows.
     pub title: String,
-    pub task_id: String,
+    pub at: NotifyAt,
+}
+
+/// When a notification comes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NotifyAt {
+    /// A Due time: this one moment, in seconds since 1970-01-01T00:00:00Z,
+    /// wherever the Device is.
+    Instant { unix_seconds: i64 },
+    /// A date alone: `hour`:00 on `day` by the Device's clock, in whatever
+    /// zone it is in then, so travel and daylight saving keep it at 9:00.
+    WallClock { day: Day, hour: u8 },
 }
 
 /// The notifications for the Due dates of `tasks`, soonest first, at most 64.
 ///
-/// A date alone notifies at 9:00 in the zone of `now`; a Due time at its own
-/// moment, wherever the Device is. Moments not after `now` are left out.
-/// Subtasks and Blocked Tasks notify on their own dates.
+/// A date alone notifies at 9:00 local; a Due time at its own moment. Moments
+/// not after `now` are left out. Subtasks and Blocked Tasks notify on their
+/// own dates.
 pub fn plan(tasks: &[Task], now: Now) -> Vec<DueNotification> {
-    let mut plan: Vec<DueNotification> = tasks
+    let mut timed: Vec<(i64, DueNotification)> = tasks
         .iter()
         .filter_map(|task| {
             let due = task.due?;
-            let day_start = due.date.epoch_days() * SECONDS_PER_DAY;
-            let unix_seconds = match due.time {
+            // A date alone is judged and ordered at 9:00 in the zone of `now`,
+            // which its own day may differ from by a daylight-saving hour.
+            let (unix_seconds, at) = match due.time {
                 Some(t) => {
-                    day_start + i64::from(t.hour) * 3600 + i64::from(t.minute) * 60
-                        - i64::from(t.offset_minutes) * 60
+                    let unix_seconds = instant(due.date, t.hour, t.minute, t.offset_minutes);
+                    (unix_seconds, NotifyAt::Instant { unix_seconds })
                 }
-                None => day_start + DATE_ALONE_HOUR * 3600 - i64::from(now.offset_minutes) * 60,
+                None => (
+                    instant(due.date, DATE_ALONE_HOUR, 0, now.offset_minutes),
+                    NotifyAt::WallClock {
+                        day: due.date,
+                        hour: DATE_ALONE_HOUR,
+                    },
+                ),
             };
-            (unix_seconds > now.unix_seconds).then(|| DueNotification {
-                id: task.id.clone(),
-                unix_seconds,
-                title: task.title.clone(),
-                task_id: task.id.clone(),
+            (unix_seconds > now.unix_seconds).then(|| {
+                let notification = DueNotification {
+                    task_id: task.id.clone(),
+                    title: task.title.clone(),
+                    at,
+                };
+                (unix_seconds, notification)
             })
         })
         .collect();
-    plan.sort_by(|a, b| (a.unix_seconds, &a.id).cmp(&(b.unix_seconds, &b.id)));
-    plan.truncate(MAX_PENDING);
-    plan
+    timed.sort_by(|(a, x), (b, y)| (a, &x.task_id).cmp(&(b, &y.task_id)));
+    timed.truncate(MAX_PENDING);
+    timed.into_iter().map(|(_, n)| n).collect()
 }
 
 #[cfg(test)]
@@ -99,26 +118,24 @@ mod tests {
         })
     }
 
-    fn moments(tasks: &[Task], now: Now) -> Vec<(String, i64)> {
-        plan(tasks, now)
-            .into_iter()
-            .map(|n| (n.id, n.unix_seconds))
-            .collect()
+    fn ids(tasks: &[Task], now: Now) -> Vec<String> {
+        plan(tasks, now).into_iter().map(|n| n.task_id).collect()
     }
 
     /// 2025-06-04T00:00:00Z: NOW (2025-06-03T10:00Z) plus 14 hours.
     const JUNE_4: i64 = 1_748_944_800 + 14 * 3600;
 
     #[test]
-    fn a_date_alone_notifies_at_nine_local_with_the_title_only() {
-        let plan = plan(&[task("a", alone(4))], NOW);
+    fn a_date_alone_notifies_at_nine_on_the_clock_with_the_title_only() {
         assert_eq!(
-            plan,
+            plan(&[task("a", alone(4))], NOW),
             [DueNotification {
-                id: "a".into(),
-                unix_seconds: JUNE_4 + 9 * 3600,
-                title: "Title a".into(),
                 task_id: "a".into(),
+                title: "Title a".into(),
+                at: NotifyAt::WallClock {
+                    day: day(4),
+                    hour: 9
+                },
             }]
         );
     }
@@ -126,23 +143,22 @@ mod tests {
     #[test]
     fn a_due_time_notifies_at_its_moment() {
         // 14:00 in Berlin (+02:00) is 12:00Z.
-        let tasks = [task("a", at(4, 14, 0, 120))];
-        assert_eq!(moments(&tasks, NOW), [("a".into(), JUNE_4 + 12 * 3600)]);
+        let plan = plan(&[task("a", at(4, 14, 0, 120))], NOW);
+        let unix_seconds = JUNE_4 + 12 * 3600;
+        assert_eq!(plan[0].at, NotifyAt::Instant { unix_seconds });
     }
 
     #[test]
     fn a_zone_change_retimes_a_date_alone_but_not_a_due_time() {
-        let tasks = [task("a", alone(4)), task("b", at(4, 14, 0, 120))];
+        // 10:00Z is past 9:00 in UTC, but 06:00 in New York.
+        let tasks = [task("today", alone(3)), task("b", at(4, 14, 0, 120))];
         let new_york = Now {
             offset_minutes: -240,
             ..NOW
         };
-        let moment = |now, id: &str| {
-            let found = plan(&tasks, now).into_iter().find(|n| n.id == id);
-            found.unwrap().unix_seconds
-        };
-        assert_eq!(moment(new_york, "a") - moment(NOW, "a"), 4 * 3600);
-        assert_eq!(moment(new_york, "b"), moment(NOW, "b"));
+        assert_eq!(ids(&tasks, NOW), ["b"]);
+        assert_eq!(ids(&tasks, new_york), ["today", "b"]);
+        assert_eq!(plan(&tasks, NOW)[0], plan(&tasks, new_york)[1]);
     }
 
     #[test]
@@ -154,27 +170,30 @@ mod tests {
             task("later", at(3, 10, 1, 0)),
             task("none", None),
         ];
-        assert_eq!(
-            moments(&tasks, NOW),
-            [("later".into(), NOW.unix_seconds + 60)]
-        );
+        assert_eq!(ids(&tasks, NOW), ["later"]);
     }
 
     #[test]
-    fn only_the_soonest_64_are_kept_soonest_first() {
+    fn dates_alone_and_due_times_come_soonest_first() {
+        let tasks = [
+            task("9:30", at(4, 9, 30, 0)),
+            task("9:00", alone(4)),
+            task("8:30", at(4, 8, 30, 0)),
+        ];
+        assert_eq!(ids(&tasks, NOW), ["8:30", "9:00", "9:30"]);
+    }
+
+    #[test]
+    fn only_the_soonest_64_are_kept() {
         let tasks: Vec<Task> = (1..=28)
             .rev()
-            .flat_map(|d| {
-                (0..3).map(move |n| task(&format!("{d:02}-{n}"), at(d.max(4), 8 + n, 0, 0)))
-            })
+            .flat_map(|d| (0..3).map(move |n| task(&format!("{d:02}-{n}"), at(d, 8 + n, 0, 0))))
             .collect();
-        let plan = plan(&tasks, NOW);
-        assert_eq!(plan.len(), 64);
-        assert!(
-            plan.windows(2)
-                .all(|w| w[0].unix_seconds <= w[1].unix_seconds)
-        );
-        assert_eq!(plan[0].id, "01-0");
+        let mut soonest: Vec<String> = tasks.iter().map(|t| t.id.clone()).collect();
+        soonest.sort();
+        // June 3 at 08:00 to 10:00Z is not after NOW.
+        let expected: Vec<String> = soonest.into_iter().skip(9).take(64).collect();
+        assert_eq!(ids(&tasks, NOW), expected);
     }
 
     #[test]
@@ -184,7 +203,6 @@ mod tests {
         let mut blocked = task("blocked", alone(6));
         blocked.blocked = true;
         let tasks = [task("a", alone(4)), sub, blocked];
-        let ids: Vec<_> = plan(&tasks, NOW).into_iter().map(|n| n.id).collect();
-        assert_eq!(ids, ["a", "sub", "blocked"]);
+        assert_eq!(ids(&tasks, NOW), ["a", "sub", "blocked"]);
     }
 }

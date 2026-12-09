@@ -44,6 +44,11 @@ final class DueNotifier: NSObject, UNUserNotificationCenterDelegate {
         }
     }
 
+    /// Shows a notification while the app is in front too, as the system does when it isn't.
+    nonisolated func userNotificationCenter(
+        _ center: UNUserNotificationCenter, willPresent notification: UNNotification
+    ) async -> UNNotificationPresentationOptions { [.banner, .list, .sound] }
+
     /// Replaces the registered notifications with `plan`; quiet if it is the one registered already.
     func register(_ plan: [DueNotification]) {
         guard plan != registered else { return }
@@ -55,14 +60,21 @@ final class DueNotifier: NSObject, UNUserNotificationCenterDelegate {
             content.sound = .default
             content.categoryIdentifier = Self.doneCategory
             content.userInfo = ["task": item.taskId]
-            let moment = Date(timeIntervalSince1970: TimeInterval(item.unixSeconds))
-            let parts = Calendar.current.dateComponents(in: .current, from: moment)
-            let trigger = UNCalendarNotificationTrigger(
-                dateMatching: DateComponents(
-                    year: parts.year, month: parts.month, day: parts.day, hour: parts.hour,
-                    minute: parts.minute, second: parts.second),
-                repeats: false)
-            center.add(UNNotificationRequest(identifier: item.id, content: content, trigger: trigger))
+            let trigger: UNNotificationTrigger =
+                switch item.at {
+                case .instant(let unixSeconds):
+                    UNTimeIntervalNotificationTrigger(
+                        timeInterval: max(
+                            1, Date(timeIntervalSince1970: TimeInterval(unixSeconds)).timeIntervalSinceNow),
+                        repeats: false)
+                case .wallClock(let day, let hour):
+                    // No zone: it comes at this time on the clock of whatever zone the Device is in.
+                    UNCalendarNotificationTrigger(
+                        dateMatching: DateComponents(
+                            year: Int(day.year), month: Int(day.month), day: Int(day.day), hour: Int(hour)),
+                        repeats: false)
+                }
+            center.add(UNNotificationRequest(identifier: item.taskId, content: content, trigger: trigger))
         }
     }
 
@@ -70,7 +82,12 @@ final class DueNotifier: NSObject, UNUserNotificationCenterDelegate {
     /// Called when a Due date is set, never at launch.
     func requestPermission() {
         Task {
-            _ = try? await center.requestAuthorization(options: [.alert, .sound])
+            let granted = (try? await center.requestAuthorization(options: [.alert, .sound])) == true
+            // The system refused what was registered before the user allowed it: register it again.
+            if granted, let plan = registered {
+                registered = nil
+                register(plan)
+            }
             await refreshStatus()
         }
     }

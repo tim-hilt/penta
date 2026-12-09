@@ -435,14 +435,8 @@ final class TasksModel {
     /// Closes a Task with its Open Subtasks: they leave the lists and the sheet's stack at once,
     /// but nothing is saved until `commit`, `revertWindow` after the last Close.
     func close(_ task: ListedTask, as closing: Closing) {
-        guard (try? store.close(id: task.id)) != nil else { return reload() }
+        guard closeOpen(id: task.id) else { return reload() }
         pendingCloses.append(closing)
-        reload()
-        let open = Set(openTasks().map(\.id))
-        if editing.contains(where: { !open.contains($0) }) {
-            editing.removeAll { !open.contains($0) }
-            isLeavingBlocked = false
-        }
         commitTimer?.cancel()
         commitTimer = Task { [revertWindow] in
             try? await Task.sleep(for: revertWindow)
@@ -450,13 +444,23 @@ final class TasksModel {
         }
     }
 
-    /// Closes the Open Task `id` as Done with its Open Subtasks and saves at once, with no toast to
-    /// Revert (a notification's Done action). Nothing if it is Closed or gone.
+    /// Closes the Open Task `id` as Done with its Open Subtasks and saves at once, with any pending
+    /// Closes, leaving nothing to Revert (a notification's Done action). Nothing if it is Closed or gone.
     func markDone(id: String) {
-        guard (try? store.close(id: id)) != nil else { return }
-        pendingCloses.append(.done)
-        editing.removeAll { $0 == id }
-        commit()
+        if closeOpen(id: id) { commit() }
+    }
+
+    /// Closes `id` with its Open Subtasks, unsaved, and takes them off the sheet's stack; false if it
+    /// wasn't Open.
+    private func closeOpen(id: String) -> Bool {
+        guard (try? store.close(id: id)) != nil else { return false }
+        reload()
+        let open = Set(openTasks().map(\.id))
+        if editing.contains(where: { !open.contains($0) }) {
+            editing.removeAll { !open.contains($0) }
+            isLeavingBlocked = false
+        }
+        return true
     }
 
     /// Takes every pending Close back, as if none happened.

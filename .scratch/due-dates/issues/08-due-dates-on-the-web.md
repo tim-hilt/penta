@@ -7,7 +7,7 @@ Spec: .scratch/due-dates/spec.md
 
 **Blocked by:** 01, 03, 04
 
-**Status:** in-review
+**Status:** done
 
 - [x] Set, change and clear a Due date and time in the sheet
 - [x] Row shows the date right-aligned in red, green or violet

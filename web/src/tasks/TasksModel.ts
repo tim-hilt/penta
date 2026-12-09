@@ -167,6 +167,8 @@ export class TasksModel {
   private all: Filter[] = [];
   private saving: Promise<void> = Promise.resolve();
   private commitTimer: ReturnType<typeof setTimeout> | undefined;
+  /** The local day the lists were last read on, as `Date.toDateString` gives it. */
+  private listedOn = "";
 
   constructor(
     private readonly files: TaskFiles,
@@ -312,6 +314,16 @@ export class TasksModel {
     await this.files.reload();
     clearTimeout(this.commitTimer);
     this.pendingCloses = [];
+    this.reload();
+    this.onChange();
+  }
+
+  /**
+   * Reads the lists again if the day changed since they were last read, as `due` Queries and the
+   * rows' dates depend on it. Call it when the page comes to front and at midnight.
+   */
+  dayMayHaveChanged(): void {
+    if (new Date().toDateString() === this.listedOn) return;
     this.reload();
     this.onChange();
   }
@@ -724,6 +736,7 @@ export class TasksModel {
   /** Reads the list shown and the Filters again; a Filter that is gone shows the Filters list. */
   private reload(): void {
     const { store } = this.files;
+    this.listedOn = new Date().toDateString();
     this.all = store.filters(...clientNow()).map((row) => {
       const filter = {
         id: row.id,
