@@ -506,8 +506,8 @@ mod tests {
     //!
     //! A line or arrow that is alone in the Selection shows a handle on each of
     //! its points. Dragging one moves it, dragging the handle at the middle of a
-    //! segment adds a point there, tapping selects a point, and deleting removes
-    //! the selected ones.
+    //! segment adds a point there, tapping selects a point, deleting removes
+    //! the selected ones, and double-tapping a bend removes it.
 
     use crate::{Editor, PartKind};
     use penta_base::json::Value;
@@ -1095,6 +1095,112 @@ mod tests {
         );
         editor.redo();
         assert_eq!(saved_points(&line(&editor)), [(0.0, 0.0), (100.0, 100.0)]);
+    }
+
+    // --- Removing a bend by double-tap -------------------------------------------------
+
+    /// A double-tap of `kind` at `at`, starting at time `t`.
+    fn double_tap(editor: &mut Editor, kind: &str, at: (f64, f64), t: f64) {
+        tap(editor, kind, at, t);
+        tap(editor, kind, at, t + 0.2);
+    }
+
+    /// The arrow `a` bent at (150, 50), from (50, 50) to (150, 150), with the
+    /// label `t`, which sits on the bend.
+    fn bent_arrow() -> [String; 2] {
+        [
+            r#"{"id":"a","type":"arrow","x":50,"y":50,"width":100,"height":100,
+            "points":[[0,0],[100,0],[100,100]],"roughness":0,"roundness":null,
+            "strokeWidth":2,"boundElements":[{"id":"t","type":"text"}]}"#
+                .into(),
+            r#"{"id":"t","type":"text","x":140,"y":40,"width":20,"height":20,
+            "text":"Hi","originalText":"Hi","containerId":"a","fontSize":16,
+            "textAlign":"center","verticalAlign":"middle","autoResize":true}"#
+                .into(),
+        ]
+    }
+
+    /// An editor with the bent arrow and its label, which measures text.
+    fn with_bent_arrow() -> Editor {
+        let [arrow, label] = bent_arrow();
+        let mut editor = editor_with(&[&arrow, &label]);
+        editor.set_text_measurer(std::sync::Arc::new(common::FixedWidth));
+        editor
+    }
+
+    #[test]
+    fn double_tapping_a_bend_of_the_selected_line_removes_it() {
+        let mut editor = selected("mouse", &[&corner()]);
+
+        double_tap(&mut editor, "mouse", (150.0, 50.0), 1.0);
+
+        assert_eq!(saved_points(&line(&editor)), [(0.0, 0.0), (100.0, 100.0)]);
+        assert_eq!(editor.selection(), ["a"], "the line stays selected");
+        assert!(editor.selected_points().is_empty());
+    }
+
+    #[test]
+    fn double_tapping_removes_one_bend_after_another() {
+        let zigzag = line_json("a", (50.0, 50.0), "[[0,0],[100,0],[100,100],[200,100]]", "");
+        let mut editor = selected("finger", &[&zigzag]);
+
+        double_tap(&mut editor, "finger", (150.0, 150.0), 1.0);
+        double_tap(&mut editor, "finger", (150.0, 50.0), 2.0);
+
+        assert_eq!(saved_points(&line(&editor)), [(0.0, 0.0), (200.0, 100.0)]);
+    }
+
+    #[test]
+    fn double_tapping_an_end_removes_nothing() {
+        let mut editor = selected("mouse", &[&corner()]);
+
+        double_tap(&mut editor, "mouse", (150.0, 150.0), 1.0);
+
+        assert_eq!(saved_points(&line(&editor)).len(), 3);
+    }
+
+    #[test]
+    fn double_tapping_a_bend_of_the_selected_arrow_removes_it_and_keeps_the_label() {
+        let mut editor = with_bent_arrow();
+        tap(&mut editor, "mouse", (100.0, 50.0), 0.0);
+        assert_eq!(editor.selection(), ["a"]);
+
+        double_tap(&mut editor, "mouse", (150.0, 50.0), 1.0);
+
+        assert_eq!(saved_points(&line(&editor)), [(0.0, 0.0), (100.0, 100.0)]);
+        assert!(editor.text_editor().is_none(), "the label is not edited");
+        assert_eq!(editor.element_count(), 2, "the label stays");
+    }
+
+    #[test]
+    fn double_tapping_the_bend_of_an_unselected_arrow_edits_its_label() {
+        let mut editor = with_bent_arrow();
+
+        double_tap(&mut editor, "mouse", (150.0, 50.0), 1.0);
+
+        assert_eq!(saved_points(&line(&editor)).len(), 3);
+        assert!(editor.text_editor().is_some(), "the label is edited");
+    }
+
+    #[test]
+    fn double_tapping_a_segment_of_the_selected_arrow_edits_its_label() {
+        let mut editor = with_bent_arrow();
+        tap(&mut editor, "mouse", (100.0, 50.0), 0.0);
+
+        double_tap(&mut editor, "mouse", (150.0, 120.0), 1.0);
+
+        assert_eq!(saved_points(&line(&editor)).len(), 3);
+        assert!(editor.text_editor().is_some(), "the label is edited");
+    }
+
+    #[test]
+    fn undoing_a_removed_bend_brings_it_back() {
+        let mut editor = selected("mouse", &[&corner()]);
+        double_tap(&mut editor, "mouse", (150.0, 50.0), 1.0);
+
+        editor.undo();
+
+        assert_eq!(saved_points(&line(&editor)).len(), 3);
     }
 
     // --- History and interruptions -----------------------------------------------------

@@ -62,7 +62,7 @@ impl Editor {
     pub(super) fn tap(&mut self, tap: Tap, shift: bool) {
         // Before the handles: they are as big as a small text, which would
         // otherwise never be edited by a finger.
-        if tap.double && !shift && self.edit_text_tapped(tap) {
+        if tap.double && !shift && (self.remove_tapped_bend(tap) || self.edit_text_tapped(tap)) {
             return;
         }
         // A tap on a handle is a grab that never dragged: it neither selects
@@ -109,6 +109,24 @@ impl Editor {
         if self.selection != before {
             self.overlay_revision += 1;
         }
+    }
+
+    /// Removes the bend (a point between the ends) of the selected line or
+    /// arrow that a double-tap hit, if its first tap selected it: on an arrow
+    /// that was not selected yet, the double-tap edits the label instead.
+    /// Returns whether it did.
+    fn remove_tapped_bend(&mut self, tap: Tap) -> bool {
+        let Some((handles, Grab::Point(index))) = self.grabbed_point(tap.x, tap.y, tap.kind) else {
+            return false;
+        };
+        let last = handles.points().len() - 1;
+        if index == 0 || index == last || !self.points.contains(index) {
+            return false;
+        }
+        self.points.select_only(handles.id(), index);
+        self.delete_selected_points();
+        self.points.clear();
+        true
     }
 
     /// Opens the text view on what a double-tap hit, unless the double-tap
