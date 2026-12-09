@@ -77,13 +77,16 @@ extension TasksModel {
             ("Book the dentist", "", 2, ["health"]),
             ("Reply to Anna's email", "About the trip", 3, []),
         ]
+        // Overdue, today and later, so that the rows show every colour; one has no Tags.
+        let dues = ["Buy milk": -1, "Book the dentist": 0, "Reply to Anna's email": 3]
         for (title, var description, priority, tags) in samples {
             if title == "Buy milk", let reference = (try? store.addImage(bytes: sampleImage())) {
                 description += "\n![](\(reference))\nThe shopping list"
             }
             if let task = try? store.create(title: title, priority: 4, tags: []) {
                 _ = try? store.edit(
-                    id: task.id, title: title, description: description, priority: priority, tags: tags, due: nil)
+                    id: task.id, title: title, description: description, priority: priority, tags: tags,
+                    due: dues[title].map(sampleDue(inDays:)))
                 if title == "Buy milk" {
                     _ = try? store.createSubtask(parent: task.id, title: "Find the oat milk", priority: 4, tags: [])
                 }
@@ -99,6 +102,11 @@ extension TasksModel {
                 _ = try? store.createFilter(title: title, query: query, groupBy: "")
             }
         }
+    }
+
+    /// The Due date `days` from today.
+    private static func sampleDue(inDays days: Int) -> Due {
+        Due(moment: Calendar.current.date(byAdding: .day, value: days, to: .now) ?? .now, withTime: false)
     }
 
     /// A PNG of a gradient, for a sample Description's Image.

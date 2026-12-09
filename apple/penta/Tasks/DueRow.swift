@@ -86,3 +86,72 @@ struct DueRow: View {
             })
     }
 }
+
+/// How a Task's Due date reads in a row: `Today`, `Tomorrow`, a weekday within the week, otherwise
+/// `3 Jun`, plus the time if it has one, in the Device's zone. Its `urgency` colours the text.
+struct DueLabel: Equatable {
+    enum Urgency: Equatable {
+        case overdue, today, later
+
+        var color: Color {
+            switch self {
+            case .overdue: .red
+            case .today: .green
+            case .later: .purple
+            }
+        }
+    }
+
+    let text: String
+    /// The text as VoiceOver reads it, with the urgency in words: "Due tomorrow, 14:00, overdue".
+    let spoken: String
+    let urgency: Urgency
+
+    /// A Due time already past counts as overdue, a date alone only once its day is.
+    init(_ due: Due, now: Date, calendar: Calendar = .current) {
+        let moment = due.moment(in: calendar)
+        let days =
+            calendar.dateComponents(
+                [.day], from: calendar.startOfDay(for: now), to: calendar.startOfDay(for: moment)
+            ).day ?? 0
+        let day: String
+        switch days {
+        case 0: day = "Today"
+        case 1: day = "Tomorrow"
+        case 2...6: day = Self.format(moment, "EEEE", calendar)
+        default: day = Self.format(moment, "dMMM", calendar)
+        }
+        let time = due.time == nil ? nil : Self.format(moment, "HH:mm", calendar, fixed: true)
+        urgency = days < 0 || (due.time != nil && moment < now) ? .overdue : days == 0 ? .today : .later
+        text = ([day, time].compactMap { $0 }).joined(separator: " ")
+        // "Today" and "Tomorrow" read mid-sentence in lowercase; dates and weekdays stay as they are.
+        let spokenDay = days == 0 || days == 1 ? day.lowercased() : day
+        spoken = (["Due \(spokenDay)", time] + [urgency == .overdue ? "overdue" : nil])
+            .compactMap { $0 }.joined(separator: ", ")
+    }
+
+    /// `pattern` in the calendar's zone and locale: a localized template, or the exact pattern if `fixed`.
+    private static func format(_ moment: Date, _ pattern: String, _ calendar: Calendar, fixed: Bool = false) -> String {
+        let formatter = DateFormatter()
+        formatter.calendar = calendar
+        formatter.timeZone = calendar.timeZone
+        formatter.locale = fixed ? Locale(identifier: "en_US_POSIX") : calendar.locale ?? .current
+        if fixed { formatter.dateFormat = pattern } else { formatter.setLocalizedDateFormatFromTemplate(pattern) }
+        return formatter.string(from: moment)
+    }
+}
+
+/// A Due date in a row: its text, coloured by urgency, read by VoiceOver with its meaning.
+struct DueText: View {
+    let due: Due
+    var now: Date = .now
+
+    var body: some View {
+        let label = DueLabel(due, now: now)
+        Text(verbatim: label.text)
+            .foregroundStyle(label.urgency.color)
+            .lineLimit(1)
+            .fixedSize()
+            .accessibilityLabel(label.spoken)
+    }
+}

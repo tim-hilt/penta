@@ -404,6 +404,12 @@ import XCTest
         XCTAssertFalse(app.descendants(matching: .any)["task-due-time"].exists)
     }
 
+    func testTheRowShowsTheDueDate() {
+        // The sample Tasks are due yesterday, today and in three days; the last has no Tags.
+        XCTAssertTrue(app.staticTexts["Due today"].waitForExistence(timeout: 5))
+        XCTAssertEqual(app.staticTexts.matching(identifier: "task-due-text").count, 3)
+    }
+
     func testTagsArePickedInTheirOwnSheet() {
         app.staticTexts["Book the dentist"].tap()
         XCTAssertTrue(showsForm(of: "Book the dentist"))

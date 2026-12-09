@@ -371,7 +371,8 @@ private func marker(_ text: Text, symbol: String) -> some View {
 }
 
 /// One Task: a circle, coloured by Priority, that marks it Done, and beside
-/// it the Title, the Description faded on one line, and the Tags fainter still.
+/// it the Title, the Description faded on one line, and the Tags fainter still, with the Due date
+/// right-aligned on the Tags' line.
 /// A Parent shows how many of its Subtasks are Done, a Subtask its Parent's Title, before
 /// the Tags. A Blocked Task has a lock at the end. `onCircle` is a tap on the circle.
 struct TaskRow: View {
@@ -400,7 +401,7 @@ struct TaskRow: View {
                         .lineLimit(1)
                         .truncationMode(.tail)
                 }
-                if task.hasMarkers(showsParent: showsParent) || !task.tags.isEmpty {
+                if task.hasMarkers(showsParent: showsParent) || !task.tags.isEmpty || task.due != nil {
                     HStack(spacing: 8) {
                         if task.openSubtasks > 0 {
                             marker(Text(verbatim: "\(task.openSubtasks)"), symbol: "checklist")
@@ -413,6 +414,12 @@ struct TaskRow: View {
                                 .opacity(0.7)
                         }
                         if !task.tags.isEmpty { TagPills(tags: task.tags.map(\.name)) }
+                        if let due = task.due {
+                            Spacer(minLength: 0)
+                            DueText(due: due)
+                                .layoutPriority(1)
+                                .accessibilityIdentifier("task-due-text")
+                        }
                     }
                     // No grey of its own: a nested one resolves differently in a `List`.
                     .font(.subheadline)

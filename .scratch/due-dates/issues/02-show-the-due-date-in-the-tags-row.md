@@ -7,10 +7,10 @@ Spec: .scratch/due-dates/spec.md
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** in-review
 
-- [ ] Right-aligned date, left-aligned Tags, one line
-- [ ] The row shows for a date without Tags
-- [ ] Red, green and violet in light and Dark mode, checked with `make screenshot`
-- [ ] VoiceOver reads e.g. "Due tomorrow, 14:00, overdue"
-- [ ] A Due time reads in the Device's current zone
+- [x] Right-aligned date, left-aligned Tags, one line
+- [x] The row shows for a date without Tags
+- [x] Red, green and violet in light and Dark mode, checked with `make screenshot`
+- [x] VoiceOver reads e.g. "Due tomorrow, 14:00, overdue"
+- [x] A Due time reads in the Device's current zone
