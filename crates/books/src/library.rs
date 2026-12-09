@@ -203,7 +203,8 @@ pub struct DetailsPass {
 }
 
 impl DetailsPass {
-    /// Starts the pass on a background thread: it reads the details the
+    /// Starts the pass on a background thread: it finds the Books in the
+    /// folder again, so it sees those Sync brought, then reads the details the
     /// Library lacks, one Book at a time (PDFs with `reader`), and tells
     /// `observer` when the Gallery should list again — coalesced, so a burst
     /// of reads lists once. A File that can't be read, e.g. a PDF `reader`
@@ -259,6 +260,8 @@ fn run_pass(
     observer: &dyn GalleryObserver,
     cancelled: &AtomicBool,
 ) {
+    // Sync may have brought Books since the last listing.
+    let _ = library.refresh();
     let mut read = 0;
     let mut told = Instant::now();
     for id in library.books_lacking_details() {

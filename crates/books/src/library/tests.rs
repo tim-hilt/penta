@@ -1165,6 +1165,25 @@ fn the_pass_tells_the_gallery_nothing_for_a_pdf_it_refuses_and_retries_it_later(
 }
 
 #[test]
+fn the_pass_reads_the_details_of_a_book_synced_in_since_the_last_listing() {
+    let scratch = Scratch::new();
+    let library = Arc::new(scratch.library());
+    fs::write(scratch.0.join("library/b.pdf"), PDF).unwrap();
+    let moby = details(Some("Moby-Dick"), None, 635);
+    let told = Gallery::default();
+
+    let pass = DetailsPass::start(
+        library.clone(),
+        Arc::new(reading(moby.clone())),
+        Arc::new(told.clone()),
+    );
+
+    told.0.wait_until(|| told.0.count() >= 1);
+    assert_eq!(library.books().unwrap()[0].details, Some(moby));
+    drop(pass);
+}
+
+#[test]
 fn the_listing_orders_the_books_by_id() {
     use crate::listing::SortKey;
     let scratch = Scratch::new();
