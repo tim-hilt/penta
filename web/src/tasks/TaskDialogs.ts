@@ -7,7 +7,7 @@ import { SubtasksSection } from "./SubtasksSection";
 import { pickTagsDialog } from "./TagPicker";
 import { tagLabel } from "./TagLabel";
 import { titleNodes } from "./TitleText";
-import { type Blocker, type ListedTask, TasksModel } from "./TasksModel";
+import { type Blocker, type ListedTask, TasksModel, clientNow } from "./TasksModel";
 
 /** How the edit view moves between Tasks, each of which has an address of its own. */
 export interface TaskPlaces {
@@ -128,6 +128,7 @@ export function newTaskDialog(model: TasksModel, host: HTMLElement): void {
       description: description.value,
       priority: quickAdd.priority(),
       tags: quickAdd.tags(),
+      due: quickAdd.due(...clientNow()),
     };
     if (model.add(title.title, extras)) {
       quickAdd.free();
@@ -197,7 +198,10 @@ export function editTaskDialog(
   };
   /** Applies the Shortcuts of the Title: they leave the field, the Priority control and the Tags show the result. With none pending it just saves. */
   const commit = () => {
-    const pending = quickAdd.priority() !== undefined || quickAdd.tags().length > 0;
+    const pending =
+      quickAdd.priority() !== undefined ||
+      quickAdd.tags().length > 0 ||
+      quickAdd.due(...clientNow()) !== undefined;
     const edit = {
       description: description.value,
       priority,

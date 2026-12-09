@@ -217,13 +217,14 @@ impl TaskQuickAdd {
     }
 
     /// The Shortcuts to draw highlighted.
-    pub fn highlights(&self) -> Vec<QuickShortcut> {
-        let found = self.0.highlights().into_iter();
+    pub fn highlights(&self, seconds: f64, offset_minutes: i16) -> Vec<QuickShortcut> {
+        let found = self.0.highlights(now(seconds, offset_minutes)).into_iter();
         found
             .map(|s| {
                 let (priority, tag) = match s.meaning {
                     ShortcutMeaning::Priority(p) => (Some(p), None),
                     ShortcutMeaning::Tag(t) => (None, Some(t)),
+                    ShortcutMeaning::Day(_) | ShortcutMeaning::Time { .. } => (None, None),
                 };
                 QuickShortcut {
                     start: s.start,
@@ -243,6 +244,13 @@ impl TaskQuickAdd {
     /// The Priority to apply, if a Shortcut sets one.
     pub fn priority(&self) -> Option<u8> {
         self.0.priority()
+    }
+
+    /// The Due date to apply, as in a Task's file, if a Shortcut sets a day.
+    pub fn due(&self, seconds: f64, offset_minutes: i16) -> Option<String> {
+        self.0
+            .due(now(seconds, offset_minutes))
+            .map(|due| due.to_string())
     }
 
     /// The Tags to add.

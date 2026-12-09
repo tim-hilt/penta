@@ -10,7 +10,7 @@ import {
 import type { TaskFiles } from "./TaskFiles";
 
 /** The instant (seconds) and zone (minutes east of UTC) the core judges a Filter's dates by. */
-function clientNow(): [number, number] {
+export function clientNow(): [number, number] {
   return [Date.now() / 1000, -new Date().getTimezoneOffset()];
 }
 
@@ -404,7 +404,7 @@ export class TasksModel {
       description,
       priority: quickAdd.priority() ?? priority,
       tags: merged,
-      due,
+      due: quickAdd.due(...clientNow()) ?? due,
     };
     return this.edit(task, edit) ? this.find(task.id) : undefined;
   }

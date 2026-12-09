@@ -4,6 +4,7 @@
 //! Positions and ranges are in UTF-16 code units, which is how Swift's text
 //! views and JavaScript count.
 
+use crate::due::{Day, Due, Now, TimeOfDay};
 use penta_base::markdown::{self, Inline};
 
 /// What a Shortcut sets.
@@ -13,6 +14,64 @@ pub enum ShortcutMeaning {
     Priority(u8),
     /// `@tag`, holding the Tag without the `@`.
     Tag(String),
+    /// `today`, `tom`, `mon`, `2025-06-03`: the day it means.
+    Day(Day),
+    /// `14:00`, beside a Day Shortcut.
+    Time { hour: u8, minute: u8 },
+}
+
+/// What a word means, before the current day resolves it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Meaning {
+    Priority(u8),
+    Tag(String),
+    Day(DayWord),
+    Time { hour: u8, minute: u8 },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum DayWord {
+    Today,
+    Tomorrow,
+    /// Monday is 0.
+    Weekday(u8),
+    Date(Day),
+}
+
+impl DayWord {
+    /// The day it means when it is `today`; a weekday is its next occurrence,
+    /// never today.
+    fn resolve(self, today: Day) -> Day {
+        match self {
+            Self::Today => today,
+            Self::Tomorrow => today.plus_days(1),
+            Self::Weekday(w) => today.plus_days(i64::from((w + 6 - today.weekday()) % 7) + 1),
+            Self::Date(day) => day,
+        }
+    }
+}
+
+impl Meaning {
+    fn resolve(self, today: Day) -> ShortcutMeaning {
+        match self {
+            Self::Priority(p) => ShortcutMeaning::Priority(p),
+            Self::Tag(tag) => ShortcutMeaning::Tag(tag),
+            Self::Day(word) => ShortcutMeaning::Day(word.resolve(today)),
+            Self::Time { hour, minute } => ShortcutMeaning::Time { hour, minute },
+        }
+    }
+
+    fn is_same_kind(&self, other: &Self) -> bool {
+        std::mem::discriminant(self) == std::mem::discriminant(other)
+    }
+}
+
+/// A Shortcut found in the text, before the current day resolves it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Found {
+    start: u32,
+    end: u32,
+    meaning: Meaning,
 }
 
 /// A Shortcut in the text, at `start..end` (UTF-16 code units).
@@ -106,7 +165,7 @@ impl QuickAdd {
     pub fn ignore_priority(&mut self) {
         let found: Vec<_> = shortcut_words(&self.text)
             .filter(|(word, _)| !self.ignored.contains(word))
-            .filter(|(_, s)| matches!(s.meaning, ShortcutMeaning::Priority(_)))
+            .filter(|(_, s)| matches!(s.meaning, Meaning::Priority(_)))
             .map(|(word, _)| word)
             .collect();
         self.ignored.extend(found);
@@ -130,10 +189,19 @@ impl QuickAdd {
 
     /// The Shortcuts to draw highlighted: all but the one the cursor is in or
     /// at the end of, which the user may still be typing.
-    pub fn highlights(&self) -> Vec<QuickShortcut> {
-        let mut shortcuts: Vec<_> = self.shortcuts().into_iter().map(|(_, s)| s).collect();
-        shortcuts.retain(|s| !(s.start as usize..=s.end as usize).contains(&self.cursor));
-        shortcuts
+    /// `now` resolves the days they mean.
+    pub fn highlights(&self, now: Now) -> Vec<QuickShortcut> {
+        let today = now.today();
+        self.shortcuts()
+            .into_iter()
+            .map(|(_, s)| s)
+            .filter(|s| !(s.start as usize..=s.end as usize).contains(&self.cursor))
+            .map(|s| QuickShortcut {
+                start: s.start,
+                end: s.end,
+                meaning: s.meaning.resolve(today),
+            })
+            .collect()
     }
 
     /// The text without any Shortcut (even one under the cursor), whitespace
@@ -171,16 +239,37 @@ impl QuickAdd {
     /// The Priority to apply, if a Shortcut sets one; the last one wins.
     pub fn priority(&self) -> Option<u8> {
         self.shortcuts().iter().find_map(|(_, s)| match s.meaning {
-            ShortcutMeaning::Priority(p) => Some(p),
-            ShortcutMeaning::Tag(_) => None,
+            Meaning::Priority(p) => Some(p),
+            _ => None,
         })
+    }
+
+    /// The Due date to apply, if a Shortcut sets a day: that day, with the time
+    /// if one is set too, which keeps the UTC offset of `now`. The last day and
+    /// the last time win.
+    pub fn due(&self, now: Now) -> Option<Due> {
+        let (mut day, mut time) = (None, None);
+        for (_, s) in self.shortcuts() {
+            match s.meaning {
+                Meaning::Day(word) => day = Some(word.resolve(now.today())),
+                Meaning::Time { hour, minute } => {
+                    time = Some(TimeOfDay {
+                        hour,
+                        minute,
+                        offset_minutes: now.offset_minutes,
+                    });
+                }
+                _ => {}
+            }
+        }
+        Some(Due { date: day?, time })
     }
 
     /// The Tags to add: every Tag Shortcut, a repeated one once, in order.
     pub fn tags(&self) -> Vec<String> {
         let mut tags = Vec::new();
         for (_, s) in self.shortcuts() {
-            if let ShortcutMeaning::Tag(tag) = s.meaning
+            if let Meaning::Tag(tag) = s.meaning
                 && !tags.contains(&tag)
             {
                 tags.push(tag);
@@ -196,7 +285,7 @@ impl QuickAdd {
             .shortcuts()
             .into_iter()
             .filter_map(|(word, s)| match s.meaning {
-                ShortcutMeaning::Tag(tag) if word != (start, end) => Some(tag),
+                Meaning::Tag(tag) if word != (start, end) => Some(tag),
                 _ => None,
             });
         Some(TagQuery {
@@ -221,19 +310,32 @@ impl QuickAdd {
     }
 
     /// Every Shortcut in the text with the word holding it, in order, under
-    /// the cursor or not. Ignored ones are plain text. Of several Priority
-    /// Shortcuts only the last counts; earlier ones are plain.
-    fn shortcuts(&self) -> Vec<((usize, usize), QuickShortcut)> {
+    /// the cursor or not. Ignored ones are plain text. Of several Priority,
+    /// Day or Time Shortcuts only the last counts; earlier ones are plain. A
+    /// Time without a Day is plain.
+    fn shortcuts(&self) -> Vec<((usize, usize), Found)> {
         let mut found: Vec<_> = shortcut_words(&self.text)
             .filter(|(word, _)| !self.ignored.contains(word))
             .collect();
-        let is_priority = |s: &QuickShortcut| matches!(s.meaning, ShortcutMeaning::Priority(_));
-        if let Some(last) = found.iter().rposition(|(_, s)| is_priority(s)) {
+        for single in [
+            Meaning::Priority(0),
+            Meaning::Day(DayWord::Today),
+            Meaning::Time { hour: 0, minute: 0 },
+        ] {
+            let last = found
+                .iter()
+                .rposition(|(_, s)| s.meaning.is_same_kind(&single));
             let mut at = 0;
             found.retain(|(_, s)| {
                 at += 1;
-                !is_priority(s) || at - 1 == last
+                !s.meaning.is_same_kind(&single) || Some(at - 1) == last
             });
+        }
+        if !found
+            .iter()
+            .any(|(_, s)| matches!(s.meaning, Meaning::Day(_)))
+        {
+            found.retain(|(_, s)| !matches!(s.meaning, Meaning::Time { .. }));
         }
         found
     }
@@ -266,7 +368,7 @@ fn words(text: &[u16]) -> impl Iterator<Item = (usize, usize)> + '_ {
 /// the Shortcut (`*@work*`) are not part of it, and one inside a code span is
 /// plain text. They are found before any formatting, so formatting never
 /// hides a Shortcut.
-fn shortcut_words(text: &[u16]) -> impl Iterator<Item = ((usize, usize), QuickShortcut)> + '_ {
+fn shortcut_words(text: &[u16]) -> impl Iterator<Item = ((usize, usize), Found)> + '_ {
     let code: Vec<_> = markdown::parse_title(&String::from_utf16_lossy(text))
         .into_iter()
         .filter(|s| s.kind == Inline::Code)
@@ -286,7 +388,7 @@ fn shortcut_words(text: &[u16]) -> impl Iterator<Item = ((usize, usize), QuickSh
             .any(|c| c.start as usize <= start && end <= c.end as usize);
         (!in_code).then_some((
             (ws, we),
-            QuickShortcut {
+            Found {
                 start: start as u32,
                 end: end as u32,
                 meaning,
@@ -296,16 +398,22 @@ fn shortcut_words(text: &[u16]) -> impl Iterator<Item = ((usize, usize), QuickSh
 }
 
 /// What a word sets, if it is a Shortcut.
-fn meaning_of(word: &[u16]) -> Option<ShortcutMeaning> {
+fn meaning_of(word: &[u16]) -> Option<Meaning> {
     if let Some(p) = priority_of(word) {
-        return Some(ShortcutMeaning::Priority(p));
+        return Some(Meaning::Priority(p));
+    }
+    if let Some(day) = day_of(word) {
+        return Some(Meaning::Day(day));
+    }
+    if let Some((hour, minute)) = time_of(word) {
+        return Some(Meaning::Time { hour, minute });
     }
     let (at, tag) = word.split_first()?;
     if *at != u16::from(b'@') {
         return None;
     }
     let tag = String::from_utf16(tag).ok()?;
-    penta_base::tag::is_valid(&tag).then_some(ShortcutMeaning::Tag(tag))
+    penta_base::tag::is_valid(&tag).then_some(Meaning::Tag(tag))
 }
 
 /// The Priority a word sets: `p1` to `p4`, lowercase.
@@ -319,9 +427,46 @@ fn priority_of(word: &[u16]) -> Option<u8> {
     }
 }
 
+/// The day a word names: `today`/`tod`, `tomorrow`/`tom`, `mon` to `sun`, or a
+/// real ISO date; lowercase.
+fn day_of(word: &[u16]) -> Option<DayWord> {
+    let word = String::from_utf16(word).ok()?;
+    const WEEKDAYS: [&str; 7] = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"];
+    match word.as_str() {
+        "today" | "tod" => Some(DayWord::Today),
+        "tomorrow" | "tom" => Some(DayWord::Tomorrow),
+        _ => match WEEKDAYS.iter().position(|d| *d == word) {
+            Some(w) => Some(DayWord::Weekday(w as u8)),
+            None => Due::parse(&word)
+                .filter(|due| due.time.is_none())
+                .map(|due| DayWord::Date(due.date)),
+        },
+    }
+}
+
+/// The time a word names: `HH:mm`, 24 hours.
+fn time_of(word: &[u16]) -> Option<(u8, u8)> {
+    let digit = |u: u16| {
+        u8::try_from(u)
+            .ok()
+            .filter(u8::is_ascii_digit)
+            .map(|d| d - b'0')
+    };
+    let [h1, h2, colon, m1, m2] = *word else {
+        return None;
+    };
+    if colon != u16::from(b':') {
+        return None;
+    }
+    let hour = digit(h1)? * 10 + digit(h2)?;
+    let minute = digit(m1)? * 10 + digit(m2)?;
+    (hour < 24 && minute < 60).then_some((hour, minute))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::due::NOW;
 
     /// Types `text` at the end, as if pasted, with the cursor behind it.
     fn typed(text: &str) -> QuickAdd {
@@ -359,7 +504,7 @@ mod tests {
         assert_eq!(quick.text(), "");
         assert_eq!(quick.title(), "");
         assert_eq!(quick.priority(), None);
-        assert!(quick.highlights().is_empty());
+        assert!(quick.highlights(NOW).is_empty());
         assert!(quick.tags().is_empty());
     }
 
@@ -368,7 +513,7 @@ mod tests {
         let quick = typed_cursor_at_start("Fix login p1");
         assert_eq!(quick.priority(), Some(1));
         assert_eq!(quick.title(), "Fix login");
-        assert_eq!(quick.highlights(), [priority(10, 12, 1)]);
+        assert_eq!(quick.highlights(NOW), [priority(10, 12, 1)]);
         assert_eq!(quick.text(), "Fix login p1");
     }
 
@@ -386,7 +531,7 @@ mod tests {
         ] {
             let quick = typed_cursor_at_start(&format!("a {text}"));
             assert_eq!(quick.priority(), None, "{text}");
-            assert!(quick.highlights().is_empty(), "{text}");
+            assert!(quick.highlights(NOW).is_empty(), "{text}");
             assert_eq!(quick.title(), format!("a {text}"), "{text}");
         }
     }
@@ -401,7 +546,7 @@ mod tests {
     fn the_last_priority_wins_and_earlier_ones_stay_in_the_title() {
         let quick = typed_cursor_at_start("p1 Fix p2 login p3");
         assert_eq!(quick.priority(), Some(3));
-        assert_eq!(quick.highlights(), [priority(16, 18, 3)]);
+        assert_eq!(quick.highlights(NOW), [priority(16, 18, 3)]);
         assert_eq!(quick.title(), "p1 Fix p2 login");
     }
 
@@ -437,25 +582,25 @@ mod tests {
     fn the_shortcut_under_the_cursor_is_not_highlighted_but_counts() {
         let mut quick = typed("Fix login p1");
         // The cursor is behind `p1`.
-        assert!(quick.highlights().is_empty());
+        assert!(quick.highlights(NOW).is_empty());
         assert_eq!(quick.priority(), Some(1));
         assert_eq!(quick.title(), "Fix login");
 
         quick.move_cursor(11); // inside the word
-        assert!(quick.highlights().is_empty());
+        assert!(quick.highlights(NOW).is_empty());
         quick.move_cursor(10); // just before it
-        assert!(quick.highlights().is_empty());
+        assert!(quick.highlights(NOW).is_empty());
 
         quick.move_cursor(9); // in the space before it
-        assert_eq!(quick.highlights(), [priority(10, 12, 1)]);
+        assert_eq!(quick.highlights(NOW), [priority(10, 12, 1)]);
     }
 
     #[test]
     fn typing_a_space_after_a_shortcut_highlights_it() {
         let mut quick = typed("Fix p2");
-        assert!(quick.highlights().is_empty());
+        assert!(quick.highlights(NOW).is_empty());
         quick.replace(6, 6, " ");
-        assert_eq!(quick.highlights(), [priority(4, 6, 2)]);
+        assert_eq!(quick.highlights(NOW), [priority(4, 6, 2)]);
     }
 
     #[test]
@@ -474,14 +619,14 @@ mod tests {
         let mut quick = typed("Fix login");
         quick.replace(4, 9, "p4 ");
         assert_eq!(quick.text(), "Fix p4 ");
-        assert_eq!(quick.highlights(), [priority(4, 6, 4)]);
+        assert_eq!(quick.highlights(NOW), [priority(4, 6, 4)]);
     }
 
     #[test]
     fn positions_count_utf16_code_units() {
         // 🚀 is two code units, é one.
         let quick = typed_cursor_at_start("🚀 é p1");
-        assert_eq!(quick.highlights(), [priority(5, 7, 1)]);
+        assert_eq!(quick.highlights(NOW), [priority(5, 7, 1)]);
         assert_eq!(quick.title(), "🚀 é");
     }
 
@@ -499,7 +644,7 @@ mod tests {
         quick.replace(5, 9, "c");
         assert_eq!(quick.text(), "abc");
         quick.move_cursor(99);
-        assert_eq!(quick.highlights(), []);
+        assert_eq!(quick.highlights(NOW), []);
     }
 
     #[test]
@@ -507,7 +652,7 @@ mod tests {
         let quick = typed_cursor_at_start("Fix login @bug");
         assert_eq!(quick.tags(), ["bug"]);
         assert_eq!(quick.title(), "Fix login");
-        assert_eq!(quick.highlights(), [tag(10, 14, "bug")]);
+        assert_eq!(quick.highlights(NOW), [tag(10, 14, "bug")]);
     }
 
     #[test]
@@ -531,7 +676,7 @@ mod tests {
         ] {
             let quick = typed_cursor_at_start(&format!("x {text}"));
             assert!(quick.tags().is_empty(), "{text}");
-            assert!(quick.highlights().is_empty(), "{text}");
+            assert!(quick.highlights(NOW).is_empty(), "{text}");
             assert_eq!(quick.title(), format!("x {text}"), "{text}");
         }
     }
@@ -548,20 +693,20 @@ mod tests {
     fn a_repeated_tag_is_added_once_and_both_stay_highlighted() {
         let quick = typed_cursor_at_start(" @a x @a");
         assert_eq!(quick.tags(), ["a"]);
-        assert_eq!(quick.highlights(), [tag(1, 3, "a"), tag(6, 8, "a")]);
+        assert_eq!(quick.highlights(NOW), [tag(1, 3, "a"), tag(6, 8, "a")]);
     }
 
     #[test]
     fn a_losing_priority_does_not_hide_tags_between() {
         let quick = typed_cursor_at_start("p1 @a p2");
-        assert_eq!(quick.highlights(), [tag(3, 5, "a"), priority(6, 8, 2)]);
+        assert_eq!(quick.highlights(NOW), [tag(3, 5, "a"), priority(6, 8, 2)]);
         assert_eq!(quick.title(), "p1");
     }
 
     #[test]
     fn a_tag_under_the_cursor_is_not_highlighted_but_counts() {
         let quick = typed("Fix @bug");
-        assert!(quick.highlights().is_empty());
+        assert!(quick.highlights(NOW).is_empty());
         assert_eq!(quick.tags(), ["bug"]);
         assert_eq!(quick.title(), "Fix");
     }
@@ -569,7 +714,7 @@ mod tests {
     #[test]
     fn tag_positions_count_utf16_code_units() {
         let quick = typed_cursor_at_start("🚀 @a");
-        assert_eq!(quick.highlights(), [tag(3, 5, "a")]);
+        assert_eq!(quick.highlights(NOW), [tag(3, 5, "a")]);
     }
 
     #[test]
@@ -630,7 +775,7 @@ mod tests {
         assert_eq!(quick.tags(), ["bug"]);
         assert_eq!(quick.title(), "Fix");
         assert_eq!(quick.tag_query(), None); // the cursor is behind the space
-        assert_eq!(quick.highlights(), [tag(4, 8, "bug")]);
+        assert_eq!(quick.highlights(NOW), [tag(4, 8, "bug")]);
     }
 
     #[test]
@@ -647,7 +792,7 @@ mod tests {
         quick.ignore(8);
         assert_eq!(quick.priority(), None);
         assert!(quick.tags().is_empty());
-        assert!(quick.highlights().is_empty());
+        assert!(quick.highlights(NOW).is_empty());
         assert_eq!(quick.title(), "Fix p1 @bug");
     }
 
@@ -713,7 +858,7 @@ mod tests {
         assert_eq!(quick.title(), "Fix p1 @bug me@mail.com");
         assert_eq!(quick.priority(), None);
         assert!(quick.tags().is_empty());
-        assert!(quick.highlights().is_empty());
+        assert!(quick.highlights(NOW).is_empty());
         assert_eq!(quick.cursor(), 23);
     }
 
@@ -739,7 +884,7 @@ mod tests {
         quick.ignore_priority();
         assert_eq!(quick.priority(), None);
         assert_eq!(quick.title(), "p1 Fix p2");
-        assert!(quick.highlights().is_empty());
+        assert!(quick.highlights(NOW).is_empty());
     }
 
     #[test]
@@ -771,7 +916,7 @@ mod tests {
         let quick = typed_cursor_at_start("run `p1` and `x @work y` now");
         assert_eq!(quick.priority(), None);
         assert!(quick.tags().is_empty());
-        assert!(quick.highlights().is_empty());
+        assert!(quick.highlights(NOW).is_empty());
         assert_eq!(quick.title(), "run `p1` and `x @work y` now");
     }
 
@@ -823,7 +968,7 @@ mod tests {
     #[test]
     fn a_shortcut_inside_emphasis_is_highlighted_without_its_markers() {
         let quick = typed_cursor_at_start("a *@work* b");
-        assert_eq!(quick.highlights(), [tag(3, 8, "work")]);
+        assert_eq!(quick.highlights(NOW), [tag(3, 8, "work")]);
     }
 
     #[test]
@@ -846,5 +991,166 @@ mod tests {
         let quick = typed_cursor_at_start("2 * 3 @math");
         assert_eq!(quick.tags(), ["math"]);
         assert_eq!(quick.title(), "2 * 3");
+    }
+
+    // NOW is Tuesday 2025-06-03 10:00 UTC.
+    fn day(year: u16, month: u8, d: u8) -> Day {
+        Day {
+            year,
+            month,
+            day: d,
+        }
+    }
+
+    fn due_of(text: &str) -> Option<Due> {
+        typed(text).due(NOW)
+    }
+
+    fn at(text: &str) -> Option<String> {
+        due_of(text).map(|d| d.to_string())
+    }
+
+    #[test]
+    fn a_day_and_a_time_set_the_due_date_and_leave_the_title() {
+        for text in ["Call mom tom 14:00 ", "Call mom 14:00 tom "] {
+            let quick = typed(text);
+            assert_eq!(quick.title(), "Call mom", "{text}");
+            assert_eq!(
+                quick.due(NOW).map(|d| d.to_string()),
+                Some("2025-06-04T14:00+00:00".into())
+            );
+        }
+        assert_eq!(at("x tomorrow "), Some("2025-06-04".into()));
+        assert_eq!(at("x tod "), Some("2025-06-03".into()));
+        assert_eq!(at("x today "), Some("2025-06-03".into()));
+        assert_eq!(at("x 2025-12-24 "), Some("2025-12-24".into()));
+        assert_eq!(at("x 2020-01-01 "), Some("2020-01-01".into()));
+    }
+
+    #[test]
+    fn the_time_takes_the_offset_of_now() {
+        let berlin = Now {
+            offset_minutes: 120,
+            ..NOW
+        };
+        let due = typed("x tom 14:00 ").due(berlin).unwrap();
+        assert_eq!(due.to_string(), "2025-06-04T14:00+02:00");
+    }
+
+    #[test]
+    fn what_is_no_day_or_no_time_stays_plain() {
+        for text in [
+            "14:00",
+            "Today",
+            "Tom",
+            "tomato",
+            "today's",
+            "2025-13-45",
+            "2025-06-03T10:00+00:00",
+            "tom14:00",
+            "mon.",
+            "tues",
+            "9:00",
+        ] {
+            let quick = typed_cursor_at_start(&format!("a {text}"));
+            assert_eq!(quick.due(NOW), None, "{text}");
+            assert!(quick.highlights(NOW).is_empty(), "{text}");
+            assert_eq!(quick.title(), format!("a {text}"), "{text}");
+        }
+        assert_eq!(typed("x tom 24:00 ").title(), "x 24:00");
+        assert_eq!(typed("x tom 12:60 ").title(), "x 12:60");
+    }
+
+    #[test]
+    fn a_weekday_is_its_next_occurrence_never_today() {
+        // Tuesday.
+        assert_eq!(at("x wed "), Some("2025-06-04".into()));
+        assert_eq!(at("x mon "), Some("2025-06-09".into()));
+        assert_eq!(at("x tue "), Some("2025-06-10".into()));
+        assert_eq!(at("x sun "), Some("2025-06-08".into()));
+        assert_eq!(at("x sat "), Some("2025-06-07".into()));
+        assert_eq!(at("x thu "), Some("2025-06-05".into()));
+        assert_eq!(at("x fri "), Some("2025-06-06".into()));
+        // `today` stays today, on a Monday as on any day.
+        let monday = Now {
+            unix_seconds: NOW.unix_seconds - 86_400,
+            ..NOW
+        };
+        assert_eq!(typed("x mon ").due(monday).unwrap().date, day(2025, 6, 9));
+        assert_eq!(typed("x today ").due(monday).unwrap().date, day(2025, 6, 2));
+    }
+
+    #[test]
+    fn the_last_day_and_the_last_time_win_and_the_others_stay() {
+        let quick = typed("a tom b mon 10:00 c 11:30 ");
+        assert_eq!(
+            quick.due(NOW).map(|d| d.to_string()),
+            Some("2025-06-09T11:30+00:00".into())
+        );
+        assert_eq!(quick.title(), "a tom b 10:00 c");
+    }
+
+    #[test]
+    fn a_time_needs_a_day_that_counts() {
+        let mut quick = typed("a tom 14:00 ");
+        quick.ignore(2);
+        assert_eq!(quick.due(NOW), None);
+        assert_eq!(quick.title(), "a tom 14:00");
+    }
+
+    #[test]
+    fn ignore_clears_a_due_shortcut_and_editing_inside_it_reads_it_again() {
+        let mut quick = typed_cursor_at_start("move to tom");
+        assert_eq!(
+            quick.due(NOW).map(|d| d.to_string()),
+            Some("2025-06-04".into())
+        );
+        quick.ignore(9);
+        assert_eq!(quick.due(NOW), None);
+        assert_eq!(quick.title(), "move to tom");
+        // `tom` becomes `tod`.
+        quick.replace(10, 11, "d");
+        assert_eq!(
+            quick.due(NOW).map(|d| d.to_string()),
+            Some("2025-06-03".into())
+        );
+    }
+
+    #[test]
+    fn highlights_say_the_day_and_the_time() {
+        let quick = typed_cursor_at_start("a tom 14:00");
+        assert_eq!(
+            quick.highlights(NOW),
+            [
+                QuickShortcut {
+                    start: 2,
+                    end: 5,
+                    meaning: ShortcutMeaning::Day(day(2025, 6, 4)),
+                },
+                QuickShortcut {
+                    start: 6,
+                    end: 11,
+                    meaning: ShortcutMeaning::Time {
+                        hour: 14,
+                        minute: 0
+                    },
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn positions_stay_in_utf16_after_an_emoji() {
+        let quick = typed_cursor_at_start("😀 tom");
+        assert_eq!(quick.highlights(NOW)[0].start, 3);
+        assert_eq!(quick.highlights(NOW)[0].end, 6);
+        assert_eq!(quick.title(), "😀");
+    }
+
+    #[test]
+    fn a_saved_title_starts_with_its_due_words_ignored() {
+        let quick = QuickAdd::from_title("Meet tom at 14:00");
+        assert_eq!(quick.due(NOW), None);
+        assert_eq!(quick.title(), "Meet tom at 14:00");
     }
 }

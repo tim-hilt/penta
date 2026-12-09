@@ -283,6 +283,8 @@ impl ListedTask {
 pub enum ShortcutMeaning {
     Priority(u8),
     Tag(String),
+    Day(Day),
+    Time { hour: u8, minute: u8 },
 }
 
 /// A Shortcut in a Quick Add text, at `start..end` in UTF-16 code units.
@@ -356,9 +358,9 @@ impl TaskQuickAdd {
         self.lock().text()
     }
 
-    /// The Shortcuts to draw highlighted.
-    pub fn highlights(&self) -> Vec<QuickShortcut> {
-        self.lock().highlights()
+    /// The Shortcuts to draw highlighted; `now` resolves the days they mean.
+    pub fn highlights(&self, now: Now) -> Vec<QuickShortcut> {
+        self.lock().highlights(now)
     }
 
     /// The Title to save; empty if only Shortcuts were typed.
@@ -369,6 +371,11 @@ impl TaskQuickAdd {
     /// The Priority to apply, if a Shortcut sets one.
     pub fn priority(&self) -> Option<u8> {
         self.lock().priority()
+    }
+
+    /// The Due date to apply, if a Shortcut sets a day.
+    pub fn due(&self, now: Now) -> Option<Due> {
+        self.lock().due(now)
     }
 
     /// The Tags to add.

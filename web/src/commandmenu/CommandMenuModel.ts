@@ -1,6 +1,7 @@
 import type { BookmarkStore, NoteStore, TaskStore } from "../core/Core";
 import { CommandInputs, CommandSearch, TaskQuickAdd } from "../core/Core";
 import type { AppearanceChoice } from "../settings/Appearance";
+import { clientNow } from "../tasks/TasksModel";
 import type { ItemRef } from "./RecentItems";
 
 /** The Contexts whose Items the Command Menu finds. */
@@ -65,7 +66,12 @@ export interface Host {
   /** Opens the Item `id` of `context`; `match` is the text its Body matched, to scroll to and highlight, as written there. */
   openItem(context: ItemContext, id: string, match?: string): void;
   /** Adds a Task where the user is, without switching Context; false if it could not be added. */
-  addTask(task: { title: string; priority: number | undefined; tags: string[] }): boolean;
+  addTask(task: {
+    title: string;
+    priority: number | undefined;
+    tags: string[];
+    due: string | undefined;
+  }): boolean;
   /** Opens the New Task sheet in Tasks. */
   openNewTaskSheet(): void;
   /** Creates a Note with this Title (blank for none) and opens it. */
@@ -318,7 +324,12 @@ export class CommandMenuModel {
    */
   addTask(title = this.quickAdd.title()): void {
     const { quickAdd, host } = this;
-    const task = { title, priority: quickAdd.priority(), tags: quickAdd.tags() };
+    const task = {
+      title,
+      priority: quickAdd.priority(),
+      tags: quickAdd.tags(),
+      due: quickAdd.due(...clientNow()),
+    };
     if (title === "") {
       this.close();
       return host.openNewTaskSheet();

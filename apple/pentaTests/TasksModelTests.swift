@@ -79,6 +79,30 @@ import Testing
         #expect(!model.add(title: "Bad", due: impossible))
     }
 
+    @Test func aDueShortcutSetsTheDueDateOfANewTaskAndLeavesTheTitle() throws {
+        let model = try openModel()
+        let quickAdd = TaskQuickAdd()
+        quickAdd.replace(start: 0, end: 0, with: "Call mom tom 14:00 ")
+        #expect(model.add(quickAdd, description: "", priority: 4, tags: []))
+        let task = model.tasks[0]
+        #expect(task.title == "Call mom")
+        let tomorrow = Calendar.current.date(byAdding: .day, value: 1, to: .now)!
+        #expect(task.due?.date == Due(moment: tomorrow, withTime: false).date)
+        #expect(task.due?.time?.hour == 14 && task.due?.time?.minute == 0)
+    }
+
+    @Test func aDueShortcutIsCommittedFromTheEditSheetInOneWrite() throws {
+        let model = try openModel()
+        model.add(title: "Pay rent", due: june3)
+        let quickAdd = TaskQuickAdd.fromTitle(title: "Pay rent")
+        quickAdd.replace(start: 8, end: 8, with: " 2030-05-06 p1")
+        let saved = try #require(
+            model.commit(quickAdd, to: model.tasks[0], description: "", priority: 4, tags: [], due: june3))
+        #expect(saved.due == Due(date: Day(year: 2030, month: 5, day: 6), time: nil))
+        #expect(saved.priority == 1)
+        #expect(saved.title == "Pay rent")
+    }
+
     private func fileExists(_ reference: String) -> Bool {
         FileManager.default.fileExists(atPath: root.appending(path: "Tasks/\(reference)").path)
     }

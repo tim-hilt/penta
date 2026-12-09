@@ -312,7 +312,7 @@ function startCommandMenu(p: CommandMenuParts): void {
         if (context === "notes") notes.open(id, match);
         else navigation.openItem(id);
       },
-      addTask: ({ title, priority, tags }) => tasks.add(title, { priority, tags }),
+      addTask: ({ title, priority, tags, due }) => tasks.add(title, { priority, tags, due }),
       openNewTaskSheet: () => {
         navigation.select("tasks");
         p.tasksView.openNewTask();

@@ -106,7 +106,18 @@ impl Day {
     /// The day after this one.
     #[must_use]
     pub fn next(self) -> Self {
-        Self::from_epoch_days(self.epoch_days() + 1)
+        self.plus_days(1)
+    }
+
+    /// The day `days` later.
+    #[must_use]
+    pub(crate) fn plus_days(self, days: i64) -> Self {
+        Self::from_epoch_days(self.epoch_days() + days)
+    }
+
+    /// The day of the week, Monday being 0 (1970-01-01 was a Thursday).
+    pub(crate) fn weekday(self) -> u8 {
+        (self.epoch_days() + 3).rem_euclid(7) as u8
     }
 }
 

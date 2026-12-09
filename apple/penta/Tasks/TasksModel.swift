@@ -230,13 +230,14 @@ final class TasksModel {
     }
 
     /// Adds the Task Quick Add describes. A Priority Shortcut in it replaces the picked `priority`
-    /// (a pick made after it Ignored the Shortcut), and its Tags join the picked `tags`.
+    /// (a pick made after it Ignored the Shortcut), its Tags join the picked `tags` and its day, with
+    /// the time if any, is the Due date.
     /// False, adding nothing, if the Title is empty or a Tag invalid.
     @discardableResult
     func add(_ quickAdd: TaskQuickAdd, description: String, priority: UInt8, tags: [String]) -> Bool {
         add(
             title: quickAdd.title(), description: description, priority: quickAdd.priority() ?? priority,
-            tags: tags + quickAdd.tags().filter { !tags.contains($0) })
+            tags: tags + quickAdd.tags().filter { !tags.contains($0) }, due: quickAdd.due(now: .current))
     }
 
     /// Adds a Subtask under `parent`, with a Description, Priority, Tags and Due date if given, and shows it.
@@ -333,8 +334,8 @@ final class TasksModel {
     }
 
     /// Commits Quick Add's Shortcuts to a Task being edited: its Title without them, a Priority
-    /// Shortcut replacing `priority`, its Tags added to `tags` (never removed), saved in one write
-    /// like `edit`, with `due` as given. Returns the Task as saved, or nil, changing nothing, if only Shortcuts were typed
+    /// Shortcut replacing `priority`, its Tags added to `tags` (never removed), a day Shortcut
+    /// replacing `due`, saved in one write like `edit`. Returns the Task as saved, or nil, changing nothing, if only Shortcuts were typed
     /// or the save failed.
     func commit(
         _ quickAdd: TaskQuickAdd, to task: ListedTask, description: String, priority: UInt8, tags: [String],
@@ -345,7 +346,7 @@ final class TasksModel {
         guard
             edit(
                 task, title: quickAdd.title(), description: description, priority: quickAdd.priority() ?? priority,
-                tags: merged, due: due)
+                tags: merged, due: quickAdd.due(now: .current) ?? due)
         else { return nil }
         return self.task(id: task.id)
     }

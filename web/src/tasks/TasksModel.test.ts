@@ -212,6 +212,19 @@ describe("the Tasks list", () => {
     expect(first()).toMatchObject(saved!);
   });
 
+  it("commits a Due date Shortcut, replacing the saved Due date", () => {
+    model.add("Buy milk", { due: "2020-01-01" });
+    const quickAdd = TaskQuickAdd.fromTitle("Buy milk");
+    quickAdd.replace(9, 9, " 2030-05-06 ");
+    const saved = model.commitQuickAdd(quickAdd, first(), {
+      description: "",
+      priority: 4,
+      tags: [],
+    });
+    quickAdd.free();
+    expect(saved).toMatchObject({ title: "Buy milk", due: "2030-05-06" });
+  });
+
   it("commits with the Priority as it is when no Priority Shortcut is pending", () => {
     model.add("Buy milk");
     const quickAdd = TaskQuickAdd.fromTitle("Buy milk");

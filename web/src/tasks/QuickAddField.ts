@@ -2,7 +2,7 @@ import { type Inline, type TaskQuickAdd, toggleInline } from "../core/Core";
 import { button, make } from "../Dom";
 import { tagLabel } from "./TagLabel";
 import { type Range, drawRanges, formatKey, formatRanges } from "./TitleText";
-import type { TasksModel } from "./TasksModel";
+import { type TasksModel, clientNow } from "./TasksModel";
 import { caretOffset, placeCaret, selectRange, selectionOffsets, textEdit } from "./TextCaret";
 
 let nextId = 0;
@@ -249,7 +249,7 @@ export class QuickAddField {
   }
 
   private highlights(): Highlight[] {
-    return this.quickAdd.highlights().map((shortcut) => {
+    return this.quickAdd.highlights(...clientNow()).map((shortcut) => {
       const plain = {
         start: shortcut.start,
         end: shortcut.end,

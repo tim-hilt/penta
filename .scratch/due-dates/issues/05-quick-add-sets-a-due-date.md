@@ -7,12 +7,12 @@ Spec: .scratch/due-dates/spec.md
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** in-review
 
-- [ ] `Call mom tom 14:00` gives Title "Call mom", due tomorrow at 14:00; `14:00 tom` the same
-- [ ] A lone `14:00`, `Today`, `tomato` and `2025-13-45` stay plain
-- [ ] `mon` on a Monday is next week's; `today` is today
-- [ ] The last day and the last time win; losers stay in the Title
-- [ ] Ignore clears a Due Shortcut; editing inside it re-reads it
-- [ ] Positions stay in UTF-16 after an emoji
-- [ ] Works in New Task, New Subtask and the edit sheet
+- [x] `Call mom tom 14:00` gives Title "Call mom", due tomorrow at 14:00; `14:00 tom` the same
+- [x] A lone `14:00`, `Today`, `tomato` and `2025-13-45` stay plain
+- [x] `mon` on a Monday is next week's; `today` is today
+- [x] The last day and the last time win; losers stay in the Title
+- [x] Ignore clears a Due Shortcut; editing inside it re-reads it
+- [x] Positions stay in UTF-16 after an emoji
+- [x] Works in New Task, New Subtask and the edit sheet

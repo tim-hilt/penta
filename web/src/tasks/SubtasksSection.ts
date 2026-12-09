@@ -4,7 +4,7 @@ import { QuickAddField } from "./QuickAddField";
 import { RowDrag } from "./RowDrag";
 import { RowMenu } from "./RowMenu";
 import { taskLine, taskMenuItems } from "./TaskRow";
-import type { ListedTask, TasksModel } from "./TasksModel";
+import { type ListedTask, type TasksModel, clientNow } from "./TasksModel";
 
 const chevronGlyph = `<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>`;
 
@@ -91,7 +91,11 @@ export class SubtasksSection {
     if (!adding || !parent) return;
     const { field, quickAdd } = adding;
     if (field.title === "") return this.stopAdding();
-    const extras = { priority: quickAdd.priority(), tags: quickAdd.tags() };
+    const extras = {
+      priority: quickAdd.priority(),
+      tags: quickAdd.tags(),
+      due: quickAdd.due(...clientNow()),
+    };
     if (model.addSubtask(field.title, parent, extras)) {
       quickAdd.free();
       adding.quickAdd = this.model.newQuickAdd();

@@ -167,13 +167,15 @@ struct QuickAddField: View {
         }
     }
 
-    /// "p1, Priority 1" or "@bug, Tag bug".
+    /// "p1, Priority 1", "@bug, Tag bug", "tom, Due tomorrow" or "14:00, Due time".
     static func label(of shortcut: QuickShortcut, in text: String) -> LocalizedStringResource {
         let word = (text as NSString).substring(
             with: NSRange(location: Int(shortcut.start), length: Int(shortcut.end - shortcut.start)))
         switch shortcut.meaning {
         case .priority(let p): return "\(word), Priority \(Int(p))"
         case .tag(let tag): return "\(word), Tag \(tag)"
+        case .day(let day): return "\(word), \(DueLabel(Due(date: day, time: nil), now: .now).spoken)"
+        case .time: return "\(word), Due time"
         }
     }
 
@@ -251,14 +253,14 @@ struct QuickAddField: View {
             return
         }
         quickAdd.moveCursor(at: at)
-        if quickAdd.highlights() != highlighted || quickAdd.tagQuery() != query { draw() }
+        if quickAdd.highlights(now: .current) != highlighted || quickAdd.tagQuery() != query { draw() }
     }
 
     /// Shows Quick Add's text with its highlights, keeping the cursor where Quick Add has it.
     private func draw(placingCursor: Bool = false) {
         let plain = quickAdd.text()
         title = quickAdd.title()
-        highlighted = quickAdd.highlights()
+        highlighted = quickAdd.highlights(now: .current)
         onShortcutsChange()
         // Raw markers while focused; unfocused, formatted with the markers too small to see.
         var drawn = AttributedString(title: plain, markers: isFocused ? .shown : .hidden)
@@ -284,7 +286,7 @@ struct QuickAddField: View {
         }
     }
 
-    /// A Tag Shortcut in its Tag's color; the accent color for Default and for Priorities.
+    /// A Tag Shortcut in its Tag's color; the accent color for Default, Priorities and Due dates.
     private func color(of shortcut: QuickShortcut) -> Color {
         guard case .tag(let tag) = shortcut.meaning else { return .accentColor }
         return model.tagEntry(tag).color.flatMap(Color.init(tagColor:)) ?? .accentColor
