@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// The Reader: a Bookmark's Article Text (each link reduced to its text), read-only, in the Markdown
-/// styling of ADR-0028 with every marker hidden, in the app's Appearance. Links open in the browser, and so does Open Page. It
+/// styling of ADR-0028 with every marker hidden, in the app's Appearance. Open Page opens the page in the in-app browser. It
 /// reopens where the user left off (Reading Progress, saved whenever the Reader rests) and has
 /// Immersive Mode: a tap hides everything but the Article, on macOS full screen does. Selecting text
 /// offers Highlight, in the Default Highlight Color, and Comment, on the spot; a tap on either opens

@@ -80,12 +80,12 @@ struct BookmarksView: View {
         existing = nil
     }
 
-    /// Opens the Bookmark: its Article in the Reader, or else its page in the system's browser.
+    /// Opens the Bookmark: its Article in the Reader, or else its page in the in-app browser.
     private func open(_ bookmark: Bookmark) {
         if bookmark.hasArticle {
             model.openID = bookmark.id
         } else if let url = URL(string: bookmark.address) {
-            openURL(url, prefersInApp: true)
+            openURL(url)
         }
     }
 }

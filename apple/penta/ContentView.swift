@@ -48,6 +48,7 @@ struct ContentView: View {
         // A Task sheet shows the menu itself, over it.
         .commandMenuLayer(isCovered: navigation.selected == .tasks && tasks.isShowingSheet)
         .environment(gallery)
+        .opensWebLinksInApp()
         #if os(iOS)
             .sheet(isPresented: Bindable(navigation).isShowingSettings) { SettingsView().themed() }
         #endif
