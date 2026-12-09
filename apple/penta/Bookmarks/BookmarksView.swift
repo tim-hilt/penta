@@ -23,14 +23,6 @@ struct BookmarksView: View {
             }
             .buttonStyle(.plain)
             .themedRows()
-            // On the row, so the dialog's popover anchors there.
-            .confirmationDialog(
-                "Delete “\(bookmark.title)”?",
-                isPresented: Binding(
-                    get: { deleting?.id == bookmark.id }, set: { if !$0 { deleting = nil } })
-            ) {
-                Button("Delete", role: .destructive) { model.delete(id: bookmark.id) }
-            }
             .swipeActions(edge: .leading) {
                 SwipeAction("Edit", systemImage: "pencil") { model.detailsID = bookmark.id }
             }
@@ -43,6 +35,15 @@ struct BookmarksView: View {
             }
         }
         .listStyle(.plain)
+        // On the List, not a row: a row's swipe ends by recycling its cell, which takes the dialog and
+        // its Delete button with it.
+        .confirmationDialog(
+            "Delete “\(deleting?.title ?? "")”?",
+            isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
+            presenting: deleting
+        ) { bookmark in
+            Button("Delete", role: .destructive) { model.delete(id: bookmark.id) }
+        }
         .findOpensCommandMenu()
         .pullDownOpensCommandMenu()
         .overlay {
