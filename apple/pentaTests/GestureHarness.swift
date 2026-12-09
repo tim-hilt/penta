@@ -57,6 +57,8 @@
 
             let themes = ThemeStore(directory: root.appending(path: "Themes"))
             let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+            // A keyboard or find bar an earlier test left up would take the touches near the bottom.
+            for other in scene?.windows ?? [] { other.endEditing(true) }
             window = scene.map(UIWindow.init(windowScene:)) ?? UIWindow()
             window.frame = scene?.screen.bounds ?? CGRect(x: 0, y: 0, width: 393, height: 852)
             // As `PentaApp` builds it.
@@ -66,11 +68,16 @@
                     .environment(tasks).environment(notes).environment(bookmarks).appliesAppearance()
                     .appliesTheme().environment(themes))
             window.makeKeyAndVisible()
-            windows.append(window)
             window.layoutIfNeeded()
             guard let found = Self.tabController(in: window.rootViewController!) else { throw HarnessError.noTabs }
             tabs = found
             finger = TouchSynthesizer(window: window)
+        }
+
+        /// Takes the window off screen: a whole app left in it would slow down the tests after.
+        isolated deinit {
+            window.isHidden = true
+            window.rootViewController = nil
         }
 
         enum HarnessError: Error { case noTabs, noBook }
@@ -86,13 +93,6 @@
         func openDrawing() async throws {
             gallery.openDrawing(itemID: try #require(gallery.drawings.first).id)
             try await settle()
-        }
-
-        /// Closes the open Drawing or Book, so that it doesn't keep drawing in the window the harness keeps
-        /// after the test.
-        func closeItem() {
-            gallery.close()
-            library.closeBook()
         }
 
         /// Opens a two-page PDF in the Reader, once it has read it.

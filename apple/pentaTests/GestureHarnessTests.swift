@@ -159,7 +159,6 @@
         @Test func theLeftEdgeOnAnOpenDrawingGoesBackToTheGallery() async throws {
             let harness = try GestureHarness(showing: .drawings)
             try await harness.openDrawing()
-            defer { harness.closeItem() }
             #expect(harness.outcome.isItemOpen)
             try await dragFromLeftEdge(harness, by: harness.window.bounds.width * 0.7)
             #expect(harness.outcome == .init(context: .drawings, isFirstScreen: true, isItemOpen: false))
@@ -168,7 +167,6 @@
         @Test func aShortDragFromTheLeftEdgeKeepsTheDrawingOpen() async throws {
             let harness = try GestureHarness(showing: .drawings)
             try await harness.openDrawing()
-            defer { harness.closeItem() }
             try await harness.swipe(
                 from: CGPoint(x: 4, y: harness.window.bounds.midY),
                 to: CGPoint(x: 40, y: harness.window.bounds.midY), over: .milliseconds(600))
@@ -179,7 +177,6 @@
         @Test func theGalleryShowsUnderADrawingDraggedFromTheLeftEdge() async throws {
             let harness = try GestureHarness(showing: .drawings)
             try await harness.openDrawing()
-            defer { harness.closeItem() }
             #expect(!harness.showsContexts)
             let y = harness.window.bounds.midY
             try await harness.drag(from: CGPoint(x: 4, y: y), to: CGPoint(x: 150, y: y))
@@ -192,7 +189,6 @@
         @Test func aSwipeRightMidCanvasKeepsTheDrawingOpen() async throws {
             let harness = try GestureHarness(showing: .drawings)
             try await harness.openDrawing()
-            defer { harness.closeItem() }
             try await harness.swipe(from: harness.point(x: 0.3, y: 0.5), to: harness.point(x: 0.9, y: 0.5))
             #expect(harness.outcome.isItemOpen)
         }
@@ -200,7 +196,6 @@
         @Test func theLeftEdgeOnAnOpenBookGoesBackToItsGallery() async throws {
             let harness = try GestureHarness(showing: .books)
             try await harness.openBook()
-            defer { harness.closeItem() }
             #expect(harness.outcome.isItemOpen)
             try await dragFromLeftEdge(harness, by: harness.window.bounds.width * 0.7)
             #expect(harness.outcome == .init(context: .books, isFirstScreen: true, isItemOpen: false))

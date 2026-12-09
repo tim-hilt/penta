@@ -11,10 +11,11 @@ import Testing
     @MainActor private struct Launch {
         let editor = Editor()
         let controller: CanvasController
+        /// Kept here, as the controller holds it weakly, like the view does.
+        let canvas = CanvasMetalView()
 
         init(settings: UserDefaults) {
             controller = CanvasController(settings: settings)
-            let canvas = CanvasMetalView()
             canvas.editor = editor
             controller.canvas = canvas
         }

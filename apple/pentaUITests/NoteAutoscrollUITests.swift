@@ -6,6 +6,8 @@ import XCTest
     private var app: XCUIApplication!
     private var title: XCUIElement { app.textFields["note-title"] }
     private var body: XCUIElement { app.descendants(matching: .any)["note-body"] }
+    /// The Title's top on screen; `nil` far off screen, where it has no frame or leaves the tree.
+    private var titleTop: CGFloat? { title.exists && !title.frame.isNull ? title.frame.minY : nil }
 
     /// A Note longer than the screen, its Body being edited.
     private func openLongNote() {
@@ -43,7 +45,7 @@ import XCTest
         select(thenDrag: .start, to: 20)
 
         // Not `isHittable`: the edit menu may cover the Title.
-        XCTAssertTrue(title.exists && title.frame.minY >= 0, "scrolled up to the Title")
+        XCTAssertGreaterThanOrEqual(titleTop ?? -1, 0, "scrolled up to the Title")
     }
 
     func testHoldingTheEndHandleAtTheKeyboardScrollsDown() {
@@ -54,7 +56,6 @@ import XCTest
 
         select(thenDrag: .end, to: app.keyboards.firstMatch.frame.minY - 5)
 
-        // Far off screen, the Title may leave the accessibility tree.
-        XCTAssertTrue(!title.exists || title.frame.minY < before - 400, "scrolled down well past the screen")
+        XCTAssertLessThan(titleTop ?? -.infinity, before - 400, "scrolled down well past the screen")
     }
 }
