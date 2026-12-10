@@ -12,7 +12,7 @@ SIM ?= $(SIM_IPHONE)
 CORE_XCFRAMEWORK := apple/Generated/pentaCoreFFI.xcframework
 CORE_SOURCES := Cargo.toml Cargo.lock scripts/build-core-apple.sh $(shell find crates -type f)
 
-.PHONY: web-wasm web-install web-lint web-test web-cgi-test web-test-browser web-record-references web-fmt web-dev core-apple apple-project build ipa test test-ios test-ui record-references lint fmt check release-notes sim run clean golden-fixtures bench visual-parity visual-parity-app screenshot cli
+.PHONY: web-wasm web-install web-lint web-test web-cgi-test web-test-browser web-record-references web-fmt web-dev core-apple apple-project build ipa test test-ios test-ui record-references lint fmt check release-notes sim run clean golden-fixtures bench visual-parity visual-parity-app screenshot cli cli-archives
 
 # The web app (web/): the core as wasm in web/generated (rebuilt only when the
 # Rust sources change), Bun for packages and the dev server.
@@ -66,6 +66,13 @@ web-dev: web-install web-wasm
 # The standalone `penta` for machines without the app (ADR-0043): target/release/penta.
 cli:
 	cargo build --release --locked -p penta-cli
+
+# Standalone archives in target/archives: macOS (arm64) and Linux (x86_64, aarch64),
+# each penta-<target>.tar.gz holding `penta`. Needs `cargo install cargo-zigbuild`
+# and zig for the Linux targets; macOS builds natively.
+CLI_TARGETS := aarch64-apple-darwin x86_64-unknown-linux-musl aarch64-unknown-linux-musl
+cli-archives:
+	scripts/build-cli-archives.sh $(CLI_TARGETS)
 
 # Rust core -> XCFramework + Swift bindings in apple/Generated (rebuilt only
 # when the Rust sources change).

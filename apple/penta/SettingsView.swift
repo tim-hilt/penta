@@ -50,6 +50,9 @@ struct SettingsView: View {
                 }
                 .themedRows()
             }
+            #if os(macOS)
+                Section { CommandLineToolRow() }.themedRows()
+            #endif
             Section("Contexts") {
                 NavigationLink("Books") {
                     Form { BooksSettingsSection() }.formStyle(.grouped).navigationTitle("Books")
@@ -62,6 +65,30 @@ struct SettingsView: View {
         .task { await tasks.notifier?.refreshStatus() }
     }
 }
+
+#if os(macOS)
+    /// Links the app's executable as `penta` into a `PATH` folder and says where, or why not.
+    struct CommandLineToolRow: View {
+        @State private var message: String?
+
+        var body: some View {
+            Button("Install Command Line Tool", action: install)
+                .accessibilityIdentifier("install-cli")
+            if let message {
+                Text(message).font(.footnote).foregroundStyle(.secondary).textSelection(.enabled)
+                    .accessibilityIdentifier("install-cli-result")
+            }
+        }
+
+        private func install() {
+            guard let executable = Bundle.main.executableURL else { return }
+            switch CLIInstaller().install(executable: executable) {
+            case .linked(let link): message = "Linked \(link.path). Run penta in a terminal."
+            case .failed(let reason): message = reason
+            }
+        }
+    }
+#endif
 
 #if os(iOS)
     /// The Settings gear, last in the trailing toolbar of the Filters list on iPhone and

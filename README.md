@@ -29,4 +29,9 @@ make check      # lint and tests; run before committing
 make test-ui    # Apple UI tests
 ```
 
+## Install the CLI
+
+- **Mac:** Settings → Install Command Line Tool links the app's executable as `penta` into `~/.local/bin` (or `~/bin`, Homebrew's or `/usr/local/bin`), so `penta` works in any terminal and uses the app's Tasks.
+- **Linux, headless:** `make cli-archives` builds `target/archives/penta-<target>.tar.gz`; unpack `penta` onto your `PATH`. Its data lives in `$XDG_DATA_HOME/penta`.
+
 See `Makefile` for more targets (`ipa`, `run`, `screenshot`, `bench`).

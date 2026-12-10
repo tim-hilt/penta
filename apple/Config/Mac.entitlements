@@ -6,6 +6,11 @@
 	<array>
 		<string>group.com.timhilt.penta</string>
 	</array>
+	<key>com.apple.security.temporary-exception.files.home-relative-path.read-write</key>
+	<array>
+		<string>/.local/bin/</string>
+		<string>/bin/</string>
+	</array>
 	<key>com.apple.security.files.bookmarks.app-scope</key>
 	<true/>
 </dict>

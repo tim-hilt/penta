@@ -7,10 +7,10 @@ Spec: .scratch/cli/spec.md
 
 **Blocked by:** 02
 
-**Status:** ready-for-agent
+**Status:** in-review
 
-- [ ] Settings (Mac only) links the executable into a `PATH` folder and tells the user where, or why it couldn't
-- [ ] `penta` through the link runs CLI mode with the app's Tasks
-- [ ] A `make` target builds standalone archives for macOS and Linux
-- [ ] The README's install section names both ways in a few lines
-- [ ] `make check` passes
+- [x] Settings (Mac only) links the executable into a `PATH` folder and tells the user where, or why it couldn't
+- [x] `penta` through the link runs CLI mode with the app's Tasks
+- [x] A `make` target builds standalone archives for macOS and Linux
+- [x] The README's install section names both ways in a few lines
+- [x] `make check` passes
