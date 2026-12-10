@@ -15,10 +15,9 @@ use penta_cloud::{Busy, ConnectError, ContextFolder, Storage, SyncState, sync_on
 use crate::{Account, Args, Failure, Host};
 
 const HELP: &str = "\
-Usage: penta cloud connect --provider webdav --url <https-url> --user <user>
-                           [--password-stdin] [--json]
-       penta cloud disconnect [--json]
-       penta cloud status [--json]
+Usage: penta cloud connect --provider webdav --url <https-url> --user <user> [options]
+       penta cloud disconnect [options]
+       penta cloud status [options]
 
 connect checks the server, keeps the account in a file only you can read and
 Syncs at once, merging the Tasks of this Device with the server's. The password
@@ -26,14 +25,24 @@ is asked for with echo off, or read from standard input by --password-stdin;
 it is never an argument.
 disconnect stops Cloud Backing and keeps every Task on this Device.
 status shows the Cloud Provider, the server, the last Sync and any error.
+
+Options:
+  --provider webdav   connect: the Cloud Provider
+  --url <https-url>   connect: the server
+  --user <user>       connect: the account name
+  --password-stdin    connect: read the password from standard input
+  --json              Print the result as JSON
 ";
 
 pub(crate) const HELP_SYNC: &str = "\
-Usage: penta sync [--json]
+Usage: penta sync [options]
 
-Runs one Sync now and prints how many files it changed on this Device (--json:
-{\"changed\": n}). Fails if the Device is not Connected, another Sync is
-running or the Sync went wrong; nothing is lost then.
+Runs one Sync now and prints how many files it changed on this Device. Fails if
+the Device is not Connected, another Sync is running or the Sync went wrong;
+nothing is lost then.
+
+Options:
+  --json   Print {\"changed\": n}
 ";
 
 pub(crate) fn help() -> &'static str {

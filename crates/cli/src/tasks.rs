@@ -24,68 +24,92 @@ An <id> is a prefix of at least 4 characters of an Item ID.
 ";
 
 const HELP_NEW: &str = "\
-Usage: penta tasks new \"<Title>\" [--description <text>] [--priority 1-4]
-                       [--tag <tag>]... [--due <date>] [--parent <id>]
-                       [--blocked-by <id>]... [--json]
+Usage: penta tasks new \"<Title>\" [options]
        penta tasks new --json <object|->
 
 Creates a Task and prints its Item ID. The Title reads Quick Add Shortcuts:
 `p1`, `@tag`, `today`, `tom`, `mon`, `2025-06-03`, `14:00`. A flag overrides
-what Shortcuts set; --tag replaces their Tags. --due is YYYY-MM-DD or
-YYYY-MM-DDTHH:MM+HH:MM. --parent makes it that Task's last Subtask.
+what Shortcuts set.
+
+Options:
+  --description <text>   The Description
+  --priority 1-4         The Priority
+  --tag <tag>            A Tag; repeatable; replaces the Shortcuts' Tags
+  --due <date>           YYYY-MM-DD or YYYY-MM-DDTHH:MM+HH:MM
+  --parent <id>          Make it that Task's last Subtask
+  --blocked-by <id>      A Blocker; repeatable
+  --json                 Print the Task; with an object (or - for stdin), create
+                         from the Task object without `id` instead: only `title`
+                         is needed, and Shortcuts are not read
+
 <id> is an Item ID prefix of an Open Task.
---json with an object (or - for stdin) creates from the Task object without
-`id`; only `title` is needed, and Shortcuts are not read. Alone, --json prints
-the Task object.
 ";
 
 const HELP_LIST: &str = "\
-Usage: penta tasks list [--filter <title>] [--query <q>] [--json]
+Usage: penta tasks list [options]
 
 Prints one line per Open Task, oldest first: the shortest unique prefix of the
 Item ID (at least 4 characters), Priority (not for P4), Due date, Title, Tags.
 Subtasks are indented under their Parent.
---filter lists what the Filter with that Title shows, in its order.
---query lists the Tasks a Query matches; with --filter, those of the Filter
-that it matches too.
-With --json, prints an array of Task objects.
+
+Options:
+  --filter <title>   List what the Filter with that Title shows, in its order
+  --query <q>        List the Tasks a Query matches; with --filter, those of
+                     the Filter that it matches too
+  --json             Print an array of Task objects
 ";
 
 const HELP_SHOW: &str = "\
-Usage: penta tasks show <id> [--json | --markdown]
+Usage: penta tasks show <id> [options]
 
 Prints the Title, Priority, Due date, Tags, Parent, Blockers, Subtasks and
 Description of the Task. <id> is a prefix of at least 4 characters of its
-Item ID. With --json, prints the Task object; with --markdown, its file.
+Item ID.
+
+Options:
+  --json       Print the Task object
+  --markdown   Print the Task's file
 ";
 
 const HELP_EDIT: &str = "\
-Usage: penta tasks edit <id> [--title <text>] [--description <text>]
-                        [--priority 1-4] [--due <date>|none]
-                        [--add-tag <tag>]... [--remove-tag <tag>]...
-                        [--parent <id>|none] [--blocked-by <id>|none]... [--json]
+Usage: penta tasks edit <id> [options]
        penta tasks edit <id> --json <patch|->
        penta tasks edit <id> --markdown -
        penta tasks edit <id>
 
-Changes the fields given and nothing else, and prints the Item ID (--json: the
-Task). --due none clears the Due date, --parent none makes the Task top-level,
---blocked-by replaces the Blockers (none clears them). --json takes a partial
-Task object: only its fields change, null clears due and parent, tags
-replaces the Tags, an id must be the Task's own. --markdown - replaces
-the Task by the Markdown on stdin, as `show <id> --markdown` prints it.
+Changes the fields given and nothing else, and prints the Item ID.
+A change that is refused leaves the Task as it was.
+
+Options:
+  --title <text>           The Title
+  --description <text>     The Description
+  --priority 1-4           The Priority
+  --due <date>|none        The Due date; none clears it
+  --add-tag <tag>          Add a Tag; repeatable
+  --remove-tag <tag>       Remove a Tag; repeatable
+  --parent <id>|none       The Parent; none makes the Task top-level
+  --blocked-by <id>|none   Replace the Blockers; repeatable; none clears them
+  --json [<patch|->]       Print the Task, not the Item ID; given a partial Task
+                           object, only its fields change: null clears due and
+                           parent, tags replaces the Tags, an id must be the
+                           Task's own
+  --markdown -             Replace the Task by the Markdown on stdin, as
+                           `show <id> --markdown` prints it
+
 Without flags, opens the Task's Markdown in $VISUAL or $EDITOR (in a terminal
 only) and saves it on quit; unchanged text changes nothing.
-A change that is refused leaves the Task as it was.
 ";
 
 const HELP_CLOSE: &str = "\
-Usage: penta tasks done <id> [--json]
-       penta tasks reject <id> [--json]
+Usage: penta tasks done <id> [options]
+       penta tasks reject <id> [options]
 
 Closes the Task as Done or Rejected, with its Open Subtasks, at once: their
-files are Deleted and there is no Revert. Prints every Task it Closed (--json:
-an array of Tasks). A Task Blocked by a Closed one is no longer Blocked.
+files are Deleted and there is no Revert. Prints every Task it Closed.
+A Task Blocked by a Closed one is no longer Blocked.
+
+Options:
+  --json   Print an array of the Closed Tasks
 ";
 
 const HELP_SCHEMA: &str = "\
