@@ -169,9 +169,18 @@ fn is_hidden_or_chrome(dom: &Dom, id: usize) -> bool {
         return false;
     }
     let words = words(dom, id);
-    words.iter().any(|w| is_any(w, CHROME))
+    let marked = words.iter().any(|w| is_any(w, CHROME))
         || (words.iter().any(|w| is_any(w, MAYBE_CHROME))
-            && !words.iter().any(|w| ARTICLE.contains(&w.as_str())))
+            && !words.iter().any(|w| ARTICLE.contains(&w.as_str())));
+    marked && !holds_title(dom, id)
+}
+
+/// Whether the element holds an `<h1>`, the page's title: chrome never does, but a
+/// layout wrapper with a chrome word for a class (neovim.io's `newsletter`) does.
+fn holds_title(dom: &Dom, id: usize) -> bool {
+    dom.children(id)
+        .iter()
+        .any(|&c| dom.name(c) == "h1" || holds_title(dom, c))
 }
 
 /// The element a page names as its main text, whatever wraps it: its one
@@ -909,6 +918,24 @@ mod tests {
             article.markdown,
             format!("# Notes\n\n{}\n", prose(8).trim())
         );
+    }
+
+    #[test]
+    fn a_wrapper_holding_the_title_is_no_chrome_whatever_its_class() {
+        // As on neovim.io, whose layout class is `newsletter`.
+        let html = format!(
+            r#"<body><div class="newsletter container"><div class="col-wide">
+              <div class="post-header"><h1>Release</h1></div>
+              <div class="post-content"><p>{}</p><p>{}</p></div></div>
+              <div class="col-narrow"><h3>News</h3><p>More in the <a href="/a">archive</a>.</p></div>
+            </div><div class="newsletter"><p>Sign up, get mail, every week, forever.</p></div></body>"#,
+            prose(5),
+            prose(5)
+        );
+        let article = read_article(&html, ADDRESS);
+        assert!(article.reads_like_article);
+        assert!(article.markdown.starts_with("The quick"));
+        assert!(!article.markdown.contains("Sign up"));
     }
 
     #[test]
