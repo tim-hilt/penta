@@ -16,6 +16,8 @@ Commands:
   list            List the Open Tasks (--filter, --query; --json: an array of Tasks)
   show <id>       Print a whole Task (--json: the Task; --markdown: its file)
   edit <id>       Change a Task by field flags, --json <patch|-> or --markdown -
+  done <id>       Close a Task as Done, with its Open Subtasks
+  reject <id>     Close a Task as Rejected, with its Open Subtasks
   schema          Print the JSON Schema of the Task object
 
 An <id> is a prefix of at least 4 characters of an Item ID.
@@ -77,6 +79,15 @@ only) and saves it on quit; unchanged text changes nothing.
 A change that is refused leaves the Task as it was.
 ";
 
+const HELP_CLOSE: &str = "\
+Usage: penta tasks done <id> [--json]
+       penta tasks reject <id> [--json]
+
+Closes the Task as Done or Rejected, with its Open Subtasks, at once: their
+files are Deleted and there is no Revert. Prints every Task it Closed (--json:
+an array of Tasks). A Task Blocked by a Closed one is no longer Blocked.
+";
+
 const HELP_SCHEMA: &str = "\
 Usage: penta tasks schema
 
@@ -90,6 +101,7 @@ pub(crate) fn help(words: &[&str]) -> Result<String, Failure> {
         ["list"] => Ok(HELP_LIST),
         ["show"] => Ok(HELP_SHOW),
         ["edit"] => Ok(HELP_EDIT),
+        ["done" | "reject"] => Ok(HELP_CLOSE),
         ["schema"] => Ok(HELP_SCHEMA),
         [other, ..] => return Err(unknown(other)),
     }
@@ -122,6 +134,7 @@ pub(crate) fn run(
             let id = edit_task::edit(rest, args, stdin, host.editor(), &tasks)?;
             changed(&tasks, &id, json)
         }
+        ["done" | "reject", rest @ ..] => close(rest, json, host),
         ["list"] => {
             let (filter, query) = (args.value("--filter")?, args.value("--query")?);
             let tasks = open(host)?;
@@ -171,6 +184,39 @@ fn changed(tasks: &Tasks, id: &str, json: bool) -> Result<String, Failure> {
     }
     let index = Index::new(tasks.rows()?);
     Ok(line(task_json(&index.resolve(id)?.task, &index)))
+}
+
+/// Closes the Task the one prefix in `words` names, with its Open Subtasks,
+/// and prints what it Closed: the Task, then its Subtasks. Done and Rejected
+/// alike Delete the files (ADR-0026); the CLI has no Revert window, so the
+/// Close is committed at once.
+fn close(words: &[&str], json: bool, host: &dyn Host) -> Result<String, Failure> {
+    let [prefix] = words else {
+        return Err(Failure::Usage("done and reject take one <id>".into()));
+    };
+    let tasks = open(host)?;
+    let index = Index::new(tasks.rows()?);
+    let root = index.resolve(prefix)?;
+    let mut closed = vec![root];
+    let mut next = 0;
+    while let Some(row) = closed.get(next) {
+        next += 1;
+        let subtasks = index.subtasks(&row.task.id);
+        closed.extend(subtasks);
+    }
+    let out = if json {
+        line(Value::Array(
+            closed.iter().map(|r| task_json(&r.task, &index)).collect(),
+        ))
+    } else {
+        closed
+            .iter()
+            .map(|r| task_line(&r.task, &index) + "\n")
+            .collect()
+    };
+    tasks.close(&root.task.id)?;
+    tasks.commit()?;
+    Ok(out)
 }
 
 fn unknown(command: &str) -> Failure {

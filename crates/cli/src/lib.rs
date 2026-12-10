@@ -32,6 +32,8 @@ Commands:
   tasks list            List the Open Tasks, by --filter <title> and --query <q>
   tasks show <id>       Print a whole Task (--markdown: its file)
   tasks edit <id>       Change a Task by field flags, --json <patch|-> or --markdown -
+  tasks done <id>       Close a Task as Done, with its Open Subtasks
+  tasks reject <id>     Close a Task as Rejected, with its Open Subtasks
   tasks schema          Print the JSON Schema of a Task
 
 Every command accepts --json. Try `penta tasks --help`.
@@ -1089,6 +1091,65 @@ mod tests {
         let ran = penta(&*host, &["tasks", "new", "A", "--parent", "0000", "--json"]);
         assert_eq!((ran.code, ran.err.as_str()), (1, ""));
         assert!(parsed(&ran.out).get("error").unwrap().as_str().is_some());
+    }
+
+    fn file_count(host: &dyn Host) -> usize {
+        std::fs::read_dir(host.tasks_folder())
+            .map(|d| d.filter(|e| e.as_ref().unwrap().path().is_file()).count())
+            .unwrap_or(0)
+    }
+
+    #[test]
+    fn done_and_reject_delete_the_task_and_its_subtasks_and_print_them() {
+        for (command, json) in [("done", false), ("reject", true)] {
+            let host = TempHost::new();
+            let a = id_of(&created(&*host, &["tasks", "new", "A", "--json"]));
+            let b = id_of(&created(
+                &*host,
+                &["tasks", "new", "B", "--parent", &a, "--json"],
+            ));
+            let c = id_of(&created(&*host, &["tasks", "new", "C", "--json"]));
+            let d = id_of(&created(
+                &*host,
+                &["tasks", "new", "D", "--blocked-by", &a, "--json"],
+            ));
+            assert_eq!(file_count(&*host), 4);
+
+            let mut args = vec!["tasks", command, &a[..4]];
+            args.extend(json.then_some("--json"));
+            let ran = penta(&*host, &args);
+            assert_eq!(ran.code, 0, "{}", ran.err);
+            if json {
+                let closed = parsed(&ran.out);
+                let ids: Vec<&str> = (closed.as_array().unwrap().iter())
+                    .map(|t| t.get("id").unwrap().as_str().unwrap())
+                    .collect();
+                assert_eq!(ids, [a.as_str(), b.as_str()]);
+            } else {
+                assert_eq!(ran.out.lines().count(), 2, "{}", ran.out);
+                assert!(ran.out.contains(" A") && ran.out.contains(" B"));
+            }
+            assert_eq!(file_count(&*host), 2);
+            let list = penta(&*host, &["tasks", "list", "--json"]);
+            let open = parsed(&list.out);
+            assert_eq!(open.as_array().unwrap().len(), 2);
+            let blocked = created(&*host, &["tasks", "show", &d, "--json"]);
+            assert!(strings(&blocked, "blocked-by").is_empty());
+            assert!(penta(&*host, &["tasks", "show", &c]).code == 0);
+        }
+    }
+
+    #[test]
+    fn done_with_an_unknown_or_ambiguous_id_changes_nothing() {
+        let host = TempHost::new();
+        created(&*host, &["tasks", "new", "A", "--json"]);
+        let unknown = penta(&*host, &["tasks", "done", "zzzzzz"]);
+        assert_eq!(unknown.code, 1);
+        let short = penta(&*host, &["tasks", "reject", "ab"]);
+        assert_eq!(short.code, 2);
+        let none = penta(&*host, &["tasks", "done"]);
+        assert_eq!(none.code, 2);
+        assert_eq!(file_count(&*host), 1);
     }
 
     #[test]
