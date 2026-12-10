@@ -20,6 +20,59 @@ import Testing
         TasksModel(store: try TaskStore.open(root: root.appending(path: "Tasks").path))
     }
 
+    // MARK: Changes from outside
+
+    /// A model shown on All Tasks, following its folder, and a second store on that folder: the CLI.
+    func openModelWithOutsider() throws -> (model: TasksModel, outsider: TaskStore, stop: () -> Void) {
+        let folder = root.appending(path: "Tasks", directoryHint: .isDirectory)
+        let model = TasksModel(store: try TaskStore.withFilters(root: folder.path), folder: folder)
+        model.list = .filter(model.filters[0].id)
+        let following = Task { await model.followChangesFromOutside() }
+        return (model, try TaskStore.open(root: folder.path), { following.cancel() })
+    }
+
+    @Test func aTaskCreatedOutsideAppears() async throws {
+        let (model, outsider, stop) = try openModelWithOutsider()
+        defer { stop() }
+
+        _ = try outsider.create(title: "From the CLI", priority: 4, tags: [])
+
+        #expect(await eventually { model.tasks.map(\.title) == ["From the CLI"] })
+    }
+
+    @Test func aTaskChangedOutsideUpdatesItsRow() async throws {
+        let (model, outsider, stop) = try openModelWithOutsider()
+        defer { stop() }
+        #expect(model.add(title: "Old"))
+
+        let id = model.tasks[0].id
+        _ = try outsider.edit(id: id, title: "New", description: "", priority: 4, tags: [], due: nil)
+
+        #expect(await eventually { model.tasks.map(\.title) == ["New"] })
+    }
+
+    @Test func aTaskDeletedOutsideLeavesTheList() async throws {
+        let (model, _, stop) = try openModelWithOutsider()
+        defer { stop() }
+        #expect(model.add(title: "Gone"))
+
+        try FileManager.default.removeItem(
+            at: root.appending(path: "Tasks/\(model.tasks[0].id).md"))
+
+        #expect(await eventually { model.tasks.isEmpty })
+    }
+
+    @Test func theAppsOwnWritesLeaveTheListAsItIs() async throws {
+        let (model, _, stop) = try openModelWithOutsider()
+        defer { stop() }
+        #expect(model.add(title: "Mine"))
+        let before = model.tasks.map(\.id)
+
+        try await Task.sleep(for: .milliseconds(300))
+
+        #expect(model.tasks.map(\.id) == before)
+    }
+
     @Test func aTaskIsAddedWithTheTitleAndPriorityOfQuickAdd() throws {
         let model = try openModel()
         let quickAdd = TaskQuickAdd()

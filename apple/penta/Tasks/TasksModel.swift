@@ -53,6 +53,8 @@ enum FilterRequest: Identifiable {
 @MainActor @Observable
 final class TasksModel {
     let store: TaskStore
+    /// The folder `store` keeps the Tasks in, to watch for changes from outside; nil watches none.
+    private let folder: URL?
     private let revertWindow: Duration
     private var commitTimer: Task<Void, Never>?
     @ObservationIgnored private let defaults: UserDefaults?
@@ -190,12 +192,13 @@ final class TasksModel {
 
     /// The Closes are saved once `revertWindow` has passed since the last. `defaults` holds the last
     /// list, which opens again unless it is a Filter that is gone; then the Filters list. `nil` remembers
-    /// nothing. `notifier` registers the Due notifications.
+    /// nothing. `notifier` registers the Due notifications. `folder` is where `store` keeps the Tasks.
     init(
-        store: TaskStore, revertWindow: Duration = .seconds(5), defaults: UserDefaults? = nil,
-        notifier: DueNotifier? = nil
+        store: TaskStore, folder: URL? = nil, revertWindow: Duration = .seconds(5),
+        defaults: UserDefaults? = nil, notifier: DueNotifier? = nil
     ) {
         self.store = store
+        self.folder = folder
         self.notifier = notifier
         self.revertWindow = revertWindow
         self.defaults = defaults
@@ -603,6 +606,15 @@ final class TasksModel {
     /// follows): the list shows what is there now.
     func syncDidChange() { reload() }
 
+    /// Reloads whenever a Task file is created, replaced or Deleted in the folder, by the CLI or
+    /// anyone else, until the calling task is cancelled. Meant for as long as the app is open.
+    func followChangesFromOutside() async {
+        guard let folder else { return }
+        let changes = FolderChanges.stream(of: folder)
+        reload()  // after the watching starts, so that no change falls in between
+        for await _ in changes { reload() }
+    }
+
     /// `task` as last saved, if it is in either list; else as given.
     private func current(_ task: ListedTask) -> ListedTask {
         self.task(id: task.id) ?? task
@@ -611,14 +623,20 @@ final class TasksModel {
     /// Reads the list shown and the Filters again; a Filter that is gone (Deleted here or by Sync)
     /// shows the Filters list instead.
     private func reload() {
-        filters = (try? store.filters(now: .current)) ?? []
+        let all = (try? store.filters(now: .current)) ?? []
+        if all != filters { filters = all }
         if let id = list.filterID, !filters.contains(where: { $0.id == id }) {
             list = .filters  // reloads
             return
         }
-        groups = groups(in: list)
-        tasks = groups.flatMap(\.tasks)
-        allTags = store.tags()
+        // Each is set only if it differs: the app's own writes reload too, and must not redraw.
+        let shown = groups(in: list)
+        if shown != groups {
+            groups = shown
+            tasks = shown.flatMap(\.tasks)
+        }
+        let known = store.tags()
+        if known != allTags { allTags = known }
         if let notifier, let plan = try? store.notifications(now: .current) { notifier.register(plan) }
     }
 }

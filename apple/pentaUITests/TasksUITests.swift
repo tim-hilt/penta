@@ -12,6 +12,31 @@ import XCTest
         try XCTSkipUnless(app.staticTexts["Book the dentist"].waitForExistence(timeout: 10))
     }
 
+    /// A Task file written into the Tasks folder while the app is open, as the CLI does, shows up.
+    func testATaskWrittenIntoTheFolderWhileTheAppIsOpenAppears() throws {
+        let folder = FileManager.default.temporaryDirectory
+            .appending(path: "pentaUITests-\(UUID().uuidString)/Tasks", directoryHint: .isDirectory)
+        app.terminate()
+        app.launchArguments += ["-UITestingTasksFolder", folder.path]
+        app.launch()
+        XCTAssertTrue(app.staticTexts["Book the dentist"].waitForExistence(timeout: 10))
+
+        let file = """
+            ---
+            id: ab2cd3ef4gh5
+            title: Written by the CLI
+            priority: 4
+            state: active
+            updated: 2026-01-01T00:00:00Z
+            ---
+            """
+        let temporary = folder.appending(path: ".written")
+        try file.write(to: temporary, atomically: false, encoding: .utf8)
+        try FileManager.default.moveItem(at: temporary, to: folder.appending(path: "ab2cd3ef4gh5.md"))
+
+        XCTAssertTrue(app.staticTexts["Written by the CLI"].waitForExistence(timeout: 10))
+    }
+
     /// The form shown on top of the sheet, which is titled with its Task.
     private func showsForm(of title: String) -> Bool {
         app.navigationBars[title].waitForExistence(timeout: 5)

@@ -37,9 +37,11 @@ extension TasksModel {
         let arguments = ProcessInfo.processInfo.arguments
         guard arguments.contains(where: { $0.hasPrefix("-UITesting") }) else {
             return TasksModel(
-                store: openOrTemporary(documentsFolder), defaults: .standard, notifier: DueNotifier())
+                store: openOrTemporary(documentsFolder), folder: documentsFolder, defaults: .standard,
+                notifier: DueNotifier())
         }
-        let store = openOrTemporary(temporaryFolder())
+        let folder = launchFolder() ?? temporaryFolder()
+        let store = openOrTemporary(folder)
         let setups = arguments.compactMap { launchSetups[$0] }
         if !setups.isEmpty { addSamples(to: store, moreFilters: setups.contains { $0.moreFilters }) }
         var grouped: Filter?
@@ -47,7 +49,7 @@ extension TasksModel {
             grouped = try? store.createFilter(
                 title: "Projects", query: "!@backlog", groupBy: "@home @backlog", now: .current)
         }
-        let model = TasksModel(store: store)
+        let model = TasksModel(store: store, folder: folder)
         if !setups.contains(where: { $0.showsFilters }), let first = model.filters.first {
             model.list = .filter(first.id)
         }
@@ -129,6 +131,14 @@ extension TasksModel {
         CGImageDestinationAddImage(destination, context.makeImage()!, nil)
         CGImageDestinationFinalize(destination)
         return png as Data
+    }
+
+    /// The folder `-UITestingTasksFolder <path>` names, which a UI test writes Task files into.
+    private static func launchFolder() -> URL? {
+        let arguments = ProcessInfo.processInfo.arguments
+        return arguments.firstIndex(of: "-UITestingTasksFolder").map {
+            URL(filePath: arguments[$0 + 1], directoryHint: .isDirectory)
+        }
     }
 
     private static func temporaryFolder() -> URL {

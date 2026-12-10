@@ -7,10 +7,10 @@ Spec: .scratch/cli/spec.md
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** in-review
 
-- [ ] A Task file written into the Tasks folder while the app is open appears in the shown Filter
-- [ ] A Task file changed outside the app updates its row; one Deleted outside the app leaves the list
-- [ ] The app's own writes don't cause visible flicker or a reload loop
-- [ ] A UI test covers a Task written into the folder while the app is open
-- [ ] `make check` passes
+- [x] A Task file written into the Tasks folder while the app is open appears in the shown Filter
+- [x] A Task file changed outside the app updates its row; one Deleted outside the app leaves the list
+- [x] The app's own writes don't cause visible flicker or a reload loop
+- [x] A UI test covers a Task written into the folder while the app is open
+- [x] `make check` passes

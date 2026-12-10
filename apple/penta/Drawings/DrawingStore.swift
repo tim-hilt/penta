@@ -125,19 +125,7 @@ struct DrawingStore: Sendable {
     ///
     /// A file written in place, without its name changing, is not reported;
     /// whoever shows the Drawings lists them again when it comes to the front.
-    func changes() -> AsyncStream<Void> {
-        AsyncStream(bufferingPolicy: .bufferingNewest(1)) { continuation in
-            let descriptor = Darwin.open(directory.path, O_EVTONLY)
-            guard descriptor >= 0 else { return continuation.finish() }
-            let source = DispatchSource.makeFileSystemObjectSource(
-                fileDescriptor: descriptor, eventMask: [.write, .rename, .delete, .link],
-                queue: .global(qos: .utility))
-            source.setEventHandler { continuation.yield() }
-            source.setCancelHandler { close(descriptor) }
-            continuation.onTermination = { _ in source.cancel() }
-            source.resume()
-        }
-    }
+    func changes() -> AsyncStream<Void> { FolderChanges.stream(of: directory) }
 
     /// Makes a new Drawing named "Untitled <date time>" (made distinct if that
     /// name is taken) holding `contents`, and returns its name.
