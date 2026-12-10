@@ -11,7 +11,7 @@ struct BookmarksView: View {
     @State private var isSaving = false
     /// The Bookmark the Save sheet found Saved already, whose Details show once the sheet is gone.
     @State private var existing: String?
-    @State private var deleting: Bookmark?
+    @State private var deleting: String?
 
     var body: some View {
         @Bindable var model = model
@@ -23,27 +23,26 @@ struct BookmarksView: View {
             }
             .buttonStyle(.plain)
             .themedRows()
+            // On the row, so the dialog's popover anchors there.
+            .confirmationDialog(
+                "Delete “\(bookmark.title)”?",
+                isPresented: Binding(
+                    get: { deleting == bookmark.id }, set: { if !$0 { deleting = nil } })
+            ) {
+                Button("Delete", role: .destructive) { model.delete(id: bookmark.id) }
+            }
             .swipeActions(edge: .leading) {
                 SwipeAction("Edit", systemImage: "pencil") { model.detailsID = bookmark.id }
             }
             .swipeActions(edge: .trailing) {
-                SwipeAction("Delete", systemImage: "trash", role: .destructive) { deleting = bookmark }
+                SwipeAction("Delete", systemImage: "trash", role: .destructive) { deleting = bookmark.id }
             }
             .contextMenu {
                 Button("Edit", systemImage: "pencil") { model.detailsID = bookmark.id }
-                Button("Delete", systemImage: "trash", role: .destructive) { deleting = bookmark }
+                Button("Delete", systemImage: "trash", role: .destructive) { deleting = bookmark.id }
             }
         }
         .listStyle(.plain)
-        // On the List, not a row: a row's swipe ends by recycling its cell, which takes the dialog and
-        // its Delete button with it.
-        .confirmationDialog(
-            "Delete “\(deleting?.title ?? "")”?",
-            isPresented: Binding(get: { deleting != nil }, set: { if !$0 { deleting = nil } }),
-            presenting: deleting
-        ) { bookmark in
-            Button("Delete", role: .destructive) { model.delete(id: bookmark.id) }
-        }
         .findOpensCommandMenu()
         .pullDownOpensCommandMenu()
         .overlay {
