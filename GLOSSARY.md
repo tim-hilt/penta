@@ -127,8 +127,12 @@ _Avoid_: Swatch, thumbnail
 ### Cloud
 
 **Device**:
-One installation of the app; for the web app, one browser profile on its site (clearing the site's data removes that Device's items).
+One installation of the app; for the web app, one browser profile on its site (clearing the site's data removes that Device's items). The CLI is part of the app's Device where the app is installed, and a Device of its own where it is not.
 _Avoid_: Client, installation
+
+**CLI**:
+The `penta` command for a terminal, made for people and agents alike; it comes with the desktop app or is installed on its own.
+_Avoid_: Command (that is the Command Menu's), shell client, terminal app
 
 **Cloud Backing**:
 Keeping the items of every Context, and the Custom Themes, in the user's cloud storage as well, so that all their Devices share them.
