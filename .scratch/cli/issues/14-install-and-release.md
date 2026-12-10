@@ -7,7 +7,7 @@ Spec: .scratch/cli/spec.md
 
 **Blocked by:** 02
 
-**Status:** in-review
+**Status:** done
 
 - [x] Settings (Mac only) links the executable into a `PATH` folder and tells the user where, or why it couldn't
 - [x] `penta` through the link runs CLI mode with the app's Tasks

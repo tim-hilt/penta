@@ -13,8 +13,9 @@ import Testing
         return url
     }
 
-    private func executable() throws -> URL {
-        let url = try folder("app").appending(path: "Penta")
+    /// The app's executable, at `Contents/MacOS` of the bundle `app`.
+    private func executable(in app: String = "Penta.app") throws -> URL {
+        let url = try folder("\(app)/Contents/MacOS").appending(path: "Penta")
         try Data().write(to: url)
         return url
     }
@@ -39,7 +40,7 @@ import Testing
         let bin = try folder("bin")
         let installer = CLIInstaller(folders: [bin])
         _ = installer.install(executable: try executable())
-        let moved = try folder("moved").appending(path: "Penta")
+        let moved = try executable(in: "Moved/Penta.app")
         #expect(installer.install(executable: moved) == .linked(bin.appending(path: "penta")))
         #expect(
             try FileManager.default.destinationOfSymbolicLink(atPath: bin.appending(path: "penta").path) == moved.path)
@@ -53,6 +54,19 @@ import Testing
             return
         }
         #expect(reason.contains(bin.appending(path: "penta").path))
+    }
+
+    @Test func doesNotReplaceALinkToAnotherProgram() throws {
+        let bin = try folder("bin")
+        let link = bin.appending(path: "penta")
+        let standalone = try folder("standalone").appending(path: "penta")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: standalone)
+        guard case .failed(let reason) = CLIInstaller(folders: [bin]).install(executable: try executable()) else {
+            Issue.record("expected a failure")
+            return
+        }
+        #expect(reason.contains(link.path))
+        #expect(try FileManager.default.destinationOfSymbolicLink(atPath: link.path) == standalone.path)
     }
 
     @Test func failsWhenNoFolderIsUsable() throws {
