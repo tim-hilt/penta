@@ -7,10 +7,10 @@ Spec: .scratch/cli/spec.md
 
 **Blocked by:** 02, 11
 
-**Status:** ready-for-agent
+**Status:** in-review
 
-- [ ] `penta cloud status` in Terminal shows the Connection made in the app
-- [ ] A Connect or Disconnect in the CLI shows in the app after it comes to the front
-- [ ] A unit test round-trips the account between the Swift Host and the app's credentials
-- [ ] The Keychain asks no extra permission for the CLI
-- [ ] `make check` passes
+- [x] `penta cloud status` in Terminal shows the Connection made in the app
+- [x] A Connect or Disconnect in the CLI shows in the app after it comes to the front
+- [x] A unit test round-trips the account between the Swift Host and the app's credentials
+- [x] The Keychain asks no extra permission for the CLI
+- [x] `make check` passes

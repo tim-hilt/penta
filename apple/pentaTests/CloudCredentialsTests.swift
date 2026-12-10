@@ -35,4 +35,17 @@ import Testing
         secrets.delete("token")
         #expect(secrets.read("token") == nil)
     }
+
+    @Test func theCLIHostRoundTripsTheAccountThroughTheAppsCredentials() {
+        let credentials = CloudCredentials(defaults: .isolated(), secrets: MemorySecrets())
+        let host = AppCliHost(credentials: credentials)
+        let account = CliAccount(url: "https://dav.example.com", user: "me", password: "pw")
+
+        #expect(host.loadAccount() == nil)
+        #expect(host.saveAccount(account: account))
+        #expect(credentials.load() == WebDAVAccount(url: account.url, username: "me", password: "pw"))
+        #expect(host.loadAccount() == account)
+        host.clearAccount()
+        #expect(credentials.load() == nil)
+    }
 }

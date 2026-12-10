@@ -226,15 +226,21 @@ final class CloudBackingModel {
         self.credentials = credentials
         self.checkWebDAV = checkWebDAV
         self.showSignInPage = showSignInPage
+        connection = savedConnection()
+    }
+
+    /// The Connection the saved credentials stand for, if any.
+    private func savedConnection() -> CloudConnection? {
         if let google = credentials.loadGoogle() {
-            connection = CloudConnection(provider: .googleDrive, detail: google.email)
+            return CloudConnection(provider: .googleDrive, detail: google.email)
         } else if let oneDrive = credentials.loadOneDrive() {
-            connection = CloudConnection(provider: .oneDrive, detail: oneDrive.email)
+            return CloudConnection(provider: .oneDrive, detail: oneDrive.email)
         } else if let account = credentials.load() {
-            connection = CloudConnection(provider: .webDAV, detail: account.url)
+            return CloudConnection(provider: .webDAV, detail: account.url)
         } else if credentials.loadBookmark() != nil {
-            connection = Self.iCloudConnection
+            return Self.iCloudConnection
         }
+        return nil
     }
 
     private static let iCloudFolder = "penta"
@@ -373,10 +379,11 @@ final class CloudBackingModel {
         restartSync()
     }
 
-    /// The app came to the front (Sync at once) or went to the background
-    /// (nothing runs).
+    /// The app came to the front (Sync at once, after taking in a Connect or
+    /// Disconnect the CLI made meanwhile) or went to the background (nothing runs).
     func appBecame(inFront: Bool) {
         isInFront = inFront
+        if inFront { reloadConnection() }
         if inFront { sync?.cameToFront() } else { sync?.wentToBackground() }
     }
 
@@ -386,6 +393,18 @@ final class CloudBackingModel {
     private func networkChanged(online: Bool) {
         isOnline = online
         sync?.setOnline(online: online)
+    }
+
+    /// Takes in a Connection that changed in the credentials behind the app's
+    /// back, as the CLI does: a Disconnect stops Sync, another cloud starts
+    /// afresh (as `adopt` does).
+    private func reloadConnection() {
+        let saved = savedConnection()
+        guard saved != connection else { return }
+        clearSyncState()
+        connection = saved
+        (status, progress, lastSync, pendingSwitch) = (nil, nil, nil, nil)
+        if saved != nil { restartSync() }
     }
 
     /// Sync tells how it is doing: see `status`, `progress`, `lastSync`.

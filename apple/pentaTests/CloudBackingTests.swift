@@ -68,6 +68,26 @@ import Testing
         #expect(credentials.load() == nil)
     }
 
+    @Test func comingToTheFrontTakesInAConnectTheCLIMade() {
+        let cloud = model()
+
+        _ = AppCliHost(credentials: credentials).saveAccount(
+            account: CliAccount(url: "https://dav.example.com", user: "me", password: "pw"))
+        cloud.appBecame(inFront: true)
+
+        #expect(cloud.connection == CloudConnection(provider: .webDAV, detail: "https://dav.example.com"))
+    }
+
+    @Test func comingToTheFrontTakesInADisconnectTheCLIMade() async throws {
+        let cloud = model()
+        try await cloud.connect(url: "https://dav.example.com", username: "me", password: "pw")
+
+        AppCliHost(credentials: credentials).clearAccount()
+        cloud.appBecame(inFront: true)
+
+        #expect(cloud.connection == nil)
+    }
+
     @Test func disconnectingForgetsTheCredentialsAndReturnsToNotConnected() async throws {
         let cloud = model()
         try await cloud.connect(url: "https://dav.example.com", username: "me", password: "pw")

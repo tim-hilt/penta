@@ -23,7 +23,9 @@ enum CLIMode {
 
 /// The CLI's folders and account: those of the app, so both see the same Tasks and Connection.
 final class AppCliHost: CliHost, Sendable {
-    private let credentials = CloudCredentials.forLaunch()
+    private let credentials: CloudCredentials
+
+    init(credentials: CloudCredentials = .forLaunch()) { self.credentials = credentials }
 
     func tasksFolder() -> String { TasksModel.documentsFolder.path }
 
