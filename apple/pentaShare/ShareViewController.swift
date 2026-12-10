@@ -6,22 +6,20 @@ import SwiftUI
     /// The Share extension's principal class: hosts the Save sheet.
     @objc(ShareViewController)
     final class ShareViewController: UIViewController {
-        /// Opens the app: an extension has no `UIApplication.shared`, so the URL goes to the
-        /// `UIApplication` in the responder chain. `openURL:` does nothing since iOS 18, hence
-        /// `open:options:completionHandler:`. `penta://share` names no Context, so only brings the app forward.
-        func openApp() {
-            guard let url = URL(string: "penta://share") else { return }
-            typealias Open =
-                @convention(c) (AnyObject, Selector, URL, [UIApplication.OpenExternalURLOptionsKey: Any], Any?) -> Void
-            let selector = sel_registerName("open:options:completionHandler:")
+        /// Opens the app, then calls `done`: completing the request any sooner cancels the open. An
+        /// extension has no `UIApplication.shared`, so it takes the `UIApplication` in the responder chain.
+        /// `penta://share` names no Context, so only brings the app forward.
+        func openApp(then done: @escaping () -> Void) {
+            guard let url = URL(string: "penta://share") else { return done() }
             var responder: UIResponder? = self
             while let current = responder {
-                if current is UIApplication, let method = class_getInstanceMethod(type(of: current), selector) {
-                    unsafeBitCast(method_getImplementation(method), to: Open.self)(current, selector, url, [:], nil)
+                if let application = current as? UIApplication {
+                    application.open(url, options: [:]) { _ in done() }
                     return
                 }
                 responder = current.next
             }
+            done()
         }
 
         override func viewDidLoad() {
@@ -51,9 +49,12 @@ extension ShareViewController {
         ShareRoot(items: extensionContext?.inputItems.compactMap { $0 as? NSExtensionItem } ?? []) {
             [weak extensionContext] in
             extensionContext?.completeRequest(returningItems: nil)
-        } openApp: { [weak self] in
+        } openApp: { [weak self] done in
             #if canImport(UIKit)
-                self?.openApp()
+                guard let self else { return done() }
+                self.openApp(then: done)
+            #else
+                done()
             #endif
         }
     }

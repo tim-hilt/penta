@@ -5,7 +5,9 @@ import SwiftUI
 struct ShareRoot: View {
     let items: [NSExtensionItem]
     let complete: () -> Void
-    let openApp: () -> Void
+    /// Opens the app, then calls back.
+    let openApp: (@escaping () -> Void) -> Void
+    @State private var isOpening = false
     @State private var model: BookmarksModel?
     @State private var page: SharedPage?
     @State private var tags: [String] = []
@@ -14,7 +16,14 @@ struct ShareRoot: View {
     var body: some View {
         Group {
             if let model, let page {
-                SaveSheet(page: page, found: nil, close: complete, saved: { _ in openApp() }) {
+                // Once Saved, the request completes after the app is opened.
+                SaveSheet(
+                    page: page, found: nil, close: { if !isOpening { complete() } },
+                    saved: { _ in
+                        isOpening = true
+                        openApp(complete)
+                    }
+                ) {
                     ShareTagsField(tags: $0, known: tags)
                 }
                 .environment(model)
