@@ -5,8 +5,10 @@
 //! whose shape never changes.
 
 mod clock;
+mod edit_task;
 mod host;
 mod ids;
+mod input;
 mod listing;
 mod new_task;
 mod schema;
@@ -28,7 +30,8 @@ Usage:
 Commands:
   tasks new \"<Title>\"   Create a Task (Quick Add Shortcuts, field flags, --json) and print its Item ID
   tasks list            List the Open Tasks, by --filter <title> and --query <q>
-  tasks show <id>       Print a whole Task
+  tasks show <id>       Print a whole Task (--markdown: its file)
+  tasks edit <id>       Change a Task by field flags, --json <patch|-> or --markdown -
   tasks schema          Print the JSON Schema of a Task
 
 Every command accepts --json. Try `penta tasks --help`.
@@ -70,7 +73,8 @@ impl From<penta_tasks::Error> for Failure {
 }
 
 /// Flags that take the next word as their value. `--json` does too, but only
-/// a `-` (stdin) or a word starting with `{`: otherwise it asks for JSON output.
+/// a `-` (stdin) or a word starting with `{`, and `--markdown` only a `-`:
+/// otherwise they ask for that output.
 const WITH_VALUE: &[&str] = &[
     "--filter",
     "--query",
@@ -80,6 +84,9 @@ const WITH_VALUE: &[&str] = &[
     "--due",
     "--parent",
     "--blocked-by",
+    "--title",
+    "--add-tag",
+    "--remove-tag",
 ];
 
 /// A command line split into words and `--flags`.
@@ -101,6 +108,8 @@ impl<'a> Args<'a> {
             } else if arg == "--json" {
                 let input = args.next_if(|next| *next == "-" || next.starts_with('{'));
                 flags.push((arg, input));
+            } else if arg == "--markdown" {
+                flags.push((arg, args.next_if(|next| *next == "-")));
             } else {
                 flags.push((arg, None));
             }
@@ -135,6 +144,12 @@ impl<'a> Args<'a> {
     /// opposed to a bare `--json`, which asks for JSON output.
     pub fn json_input(&self) -> Option<&'a str> {
         self.flags.iter().find(|(f, _)| *f == "--json")?.1
+    }
+
+    /// `-` if `--markdown` was given to read stdin, as opposed to a bare
+    /// `--markdown`, which asks `show` for Markdown output.
+    pub fn markdown_input(&self) -> Option<&'a str> {
+        self.flags.iter().find(|(f, _)| *f == "--markdown")?.1
     }
 
     /// Refuses any flag but `--json`, `--help` and those in `takes`.
@@ -180,7 +195,7 @@ fn dispatch(args: &Args, stdin: &mut dyn Read, host: &dyn Host) -> Result<String
     if args.has("--version") {
         return Ok(format!("penta {}\n", env!("CARGO_PKG_VERSION")));
     }
-    args.only_flags(WITH_VALUE)?;
+    args.only_flags(&[WITH_VALUE, &["--markdown"]].concat())?;
     let (words, asked_for_help) = match args.words.as_slice() {
         ["help", rest @ ..] => (rest, true),
         all => (all, args.has("--help")),
@@ -447,6 +462,250 @@ mod tests {
         }
         assert_eq!(penta(&*host, &["tasks", "new", "p1 @a"]).code, 2);
         assert_eq!(penta(&*host, &["tasks", "list"]).out, "");
+    }
+
+    fn penta_with(host: &dyn Host, args: &[&str], stdin: &str) -> Ran {
+        let args: Vec<String> = args.iter().map(|a| a.to_string()).collect();
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let mut stdin = std::io::Cursor::new(stdin.to_owned());
+        let code = run(&args, &mut stdin, &mut out, &mut err, host);
+        Ran {
+            code,
+            out: String::from_utf8(out).unwrap(),
+            err: String::from_utf8(err).unwrap(),
+        }
+    }
+
+    /// The Task `prefix` as `show --json` prints it.
+    fn shown(host: &dyn Host, prefix: &str) -> json::Value {
+        created(host, &["tasks", "show", prefix, "--json"])
+    }
+
+    fn id_of(task: &json::Value) -> String {
+        task.get("id").unwrap().as_str().unwrap().to_owned()
+    }
+
+    #[test]
+    fn edit_flags_change_their_field_and_nothing_else() {
+        let host = TempHost::new();
+        let new = [
+            "tasks",
+            "new",
+            "Old p2 @a 2030-05-06",
+            "--description",
+            "D",
+            "--json",
+        ];
+        for (flags, field, value) in [
+            (&["--title", "New"][..], "title", r#""New""#),
+            (&["--description", "Other"], "description", r#""Other""#),
+            (&["--priority", "1"], "priority", "1"),
+            (&["--due", "2031-01-02"], "due", r#""2031-01-02""#),
+            (&["--add-tag", "b"], "tags", r#"["a","b"]"#),
+            (&["--remove-tag", "a"], "tags", "[]"),
+        ] {
+            let task = created(&*host, &new);
+            let id = id_of(&task);
+            let args = [&["tasks", "edit", &id[..4], "--json"][..], flags].concat();
+            let after = created(&*host, &args);
+            let mut expected = task.to_json();
+            let (old, new) = (task.get(field).unwrap().to_json(), value);
+            assert_eq!(after.get(field).unwrap().to_json(), new, "{flags:?}");
+            expected = expected.replacen(
+                &format!("\"{field}\":{old}"),
+                &format!("\"{field}\":{new}"),
+                1,
+            );
+            assert_eq!(after.to_json(), expected, "{flags:?} changed more");
+        }
+    }
+
+    #[test]
+    fn edit_due_none_clears_the_due_date() {
+        let host = TempHost::new();
+        let id = id_of(&created(
+            &*host,
+            &["tasks", "new", "A 2030-05-06", "--json"],
+        ));
+        let after = created(&*host, &["tasks", "edit", &id, "--due", "none", "--json"]);
+        assert!(matches!(after.get("due").unwrap(), json::Value::Null));
+        assert_eq!(penta(&*host, &["tasks", "edit", &id, "--due", "x"]).code, 2);
+    }
+
+    #[test]
+    fn edit_adding_a_tag_raises_its_relevance_and_removing_one_does_not() {
+        let host = TempHost::new();
+        let id = id_of(&created(&*host, &["tasks", "new", "A", "--json"]));
+        penta(&*host, &["tasks", "edit", &id, "--add-tag", "work"]);
+        let tasks = Tasks::open(host.tasks_folder()).unwrap();
+        assert_eq!(tasks.tags().relevance("work"), 1);
+        penta(&*host, &["tasks", "edit", &id, "--remove-tag", "work"]);
+        assert_eq!(tasks.tags().relevance("work"), 1);
+        assert!(strings(&shown(&*host, &id), "tags").is_empty());
+    }
+
+    #[test]
+    fn edit_parent_and_blockers_by_prefix() {
+        let host = TempHost::new();
+        let a = id_of(&created(&*host, &["tasks", "new", "A", "--json"]));
+        let b = id_of(&created(&*host, &["tasks", "new", "B", "--json"]));
+        let after = created(
+            &*host,
+            &["tasks", "edit", &b, "--parent", &a[..4], "--json"],
+        );
+        assert_eq!(after.get("parent").unwrap().as_str(), Some(a.as_str()));
+        let after = created(&*host, &["tasks", "edit", &b, "--parent", "none", "--json"]);
+        assert!(matches!(after.get("parent").unwrap(), json::Value::Null));
+        let after = created(
+            &*host,
+            &["tasks", "edit", &b, "--blocked-by", &a[..4], "--json"],
+        );
+        assert_eq!(strings(&after, "blocked-by"), [a.as_str()]);
+        let after = created(
+            &*host,
+            &["tasks", "edit", &b, "--blocked-by", "none", "--json"],
+        );
+        assert!(strings(&after, "blocked-by").is_empty());
+    }
+
+    #[test]
+    fn edit_refused_changes_leave_the_task_as_it_was() {
+        let host = TempHost::new();
+        let a = id_of(&created(&*host, &["tasks", "new", "A", "--json"]));
+        let b = id_of(&created(&*host, &["tasks", "new", "B", "--json"]));
+        let before = shown(&*host, &a).to_json();
+        for args in [
+            &["--title", " "][..],
+            &["--priority", "5"],
+            &["--add-tag", "a b"],
+            &["--parent", "0000"],
+            &["--title", "X", "--blocked-by", &b[..4], "--parent", &a[..4]],
+            &["--json", r#"{"title":"X","id":"other"}"#],
+            &["--json", r#"{"title":"X","priority":"1"}"#],
+            &["--json", r#"{"title":"X","subtasks":[]}"#],
+            &["--json", r#"{"title":"X""#],
+            &["--markdown", "-", "--title", "X"],
+            &[],
+        ] {
+            let args = [&["tasks", "edit", &a[..4]][..], args].concat();
+            let ran = penta(&*host, &args);
+            assert!(ran.code >= 1, "{args:?}");
+            assert_eq!(shown(&*host, &a).to_json(), before, "{args:?}");
+        }
+        // Refused only once the Task exists: rolled back.
+        penta(&*host, &["tasks", "edit", &b, "--blocked-by", &a]);
+        let before = shown(&*host, &a).to_json();
+        let ran = penta(
+            &*host,
+            &["tasks", "edit", &a, "--title", "X", "--blocked-by", &b],
+        );
+        assert_eq!(ran.code, 1, "{}", ran.err);
+        assert_eq!(shown(&*host, &a).to_json(), before);
+    }
+
+    #[test]
+    fn edit_json_changes_only_the_fields_present() {
+        let host = TempHost::new();
+        let a = id_of(&created(
+            &*host,
+            &[
+                "tasks",
+                "new",
+                "A p2 @x 2030-05-06",
+                "--description",
+                "D",
+                "--json",
+            ],
+        ));
+        let after = created(&*host, &["tasks", "edit", &a, "--json", r#"{"title":"B"}"#]);
+        assert_eq!(after.get("title").unwrap().as_str(), Some("B"));
+        assert_eq!(after.get("priority").unwrap().as_u64(), Some(2));
+        assert_eq!(after.get("description").unwrap().as_str(), Some("D"));
+        assert_eq!(strings(&after, "tags"), ["x"]);
+        assert_eq!(after.get("due").unwrap().as_str(), Some("2030-05-06"));
+
+        let ran = penta_with(
+            &*host,
+            &["tasks", "edit", &a, "--json", "-"],
+            r#"{"id":"A","due":null,"description":null,"tags":["y"],"priority":1}"#
+                .replace("\"A\"", &format!("\"{a}\""))
+                .as_str(),
+        );
+        assert_eq!(ran.code, 0, "{}", ran.err);
+        let after = shown(&*host, &a);
+        assert!(matches!(after.get("due").unwrap(), json::Value::Null));
+        assert_eq!(after.get("description").unwrap().as_str(), Some(""));
+        assert_eq!(strings(&after, "tags"), ["y"]);
+        assert_eq!(after.get("priority").unwrap().as_u64(), Some(1));
+        assert_eq!(after.get("title").unwrap().as_str(), Some("B"));
+    }
+
+    #[test]
+    fn markdown_round_trips_and_replaces_the_task() {
+        let host = TempHost::new();
+        let a = id_of(&created(
+            &*host,
+            &["tasks", "new", "A @x", "--description", "D", "--json"],
+        ));
+        let md = penta(&*host, &["tasks", "show", &a[..4], "--markdown"]);
+        assert_eq!(md.code, 0);
+        assert!(
+            md.out.starts_with("---\n") && md.out.contains("title: A") && md.out.ends_with("D\n")
+        );
+        let file = host.tasks_folder().join(format!("{a}.md"));
+        let bytes = std::fs::read(&file).unwrap();
+
+        let ran = penta_with(&*host, &["tasks", "edit", &a, "--markdown", "-"], &md.out);
+        assert_eq!(ran.code, 0, "{}", ran.err);
+        assert_eq!(std::fs::read(&file).unwrap(), bytes, "written again");
+
+        let changed = md.out.replace("title: A", "title: B").replace("D\n", "E\n");
+        let ran = penta_with(&*host, &["tasks", "edit", &a, "--markdown", "-"], &changed);
+        assert_eq!(ran.code, 0, "{}", ran.err);
+        let after = shown(&*host, &a);
+        assert_eq!(after.get("title").unwrap().as_str(), Some("B"));
+        assert_eq!(after.get("description").unwrap().as_str(), Some("E"));
+    }
+
+    #[test]
+    fn markdown_that_is_no_task_or_changes_the_id_is_refused() {
+        let host = TempHost::new();
+        let a = id_of(&created(&*host, &["tasks", "new", "A", "--json"]));
+        let md = penta(&*host, &["tasks", "show", &a, "--markdown"]).out;
+        let bytes = std::fs::read(host.tasks_folder().join(format!("{a}.md"))).unwrap();
+        let other_id = md.replacen(&a, "0000000000ab", 1);
+        for text in [
+            "just words".to_owned(),
+            "---\ntitle: x\n---\n".to_owned(),
+            "---\nid: a\n  nested: b\n".to_owned(),
+            other_id,
+            md.replace("title: A", "title: "),
+            md.replace("priority: 4", "priority: 9"),
+            md.replace("---\n", "---\ntags:\n  - a b\n"),
+            md.replace("---\n", "---\nparent: 0000\n"),
+            String::new(),
+        ] {
+            let ran = penta_with(&*host, &["tasks", "edit", &a, "--markdown", "-"], &text);
+            assert!(ran.code == 2 || ran.code == 1, "{text:?}");
+            assert_eq!(
+                std::fs::read(host.tasks_folder().join(format!("{a}.md"))).unwrap(),
+                bytes,
+                "{text:?}"
+            );
+        }
+        assert_eq!(
+            penta_with(
+                &*host,
+                &["tasks", "edit", &a, "--markdown", "-"],
+                "just words"
+            )
+            .code,
+            2
+        );
+        assert_eq!(
+            penta(&*host, &["tasks", "show", &a, "--markdown", "--json"]).code,
+            2
+        );
     }
 
     #[test]

@@ -116,6 +116,10 @@ pub enum Error {
     NotASibling,
     /// A Task can't be a Subtask of itself or of one of its own Subtasks.
     SubtaskOfItself,
+    /// Markdown that doesn't read as a Task.
+    NotATask,
+    /// Markdown that has another `id` than the Task it replaces.
+    IdChanged,
     Io(io::Error),
 }
 
@@ -157,6 +161,8 @@ impl std::fmt::Display for Error {
             Self::SubtaskOfItself => {
                 f.write_str("A Task can't be a Subtask of itself or of its own Subtask.")
             }
+            Self::NotATask => f.write_str("The Markdown isn't a Task."),
+            Self::IdChanged => f.write_str("A Task keeps its id."),
             Self::EmptyFilterTitle => f.write_str("A Filter needs a Title."),
             Self::InvalidQuery(e) => e.fmt(f),
             Self::UnknownGroupByTag(tag) => write!(f, "Group by: @{tag} doesn't exist."),
@@ -401,6 +407,73 @@ impl Tasks {
             file.set_scalar("parent", parent);
             file.set_scalar(SUBTASK_POSITION, position);
         })
+    }
+
+    /// Makes the Open Task `id` top-level, writing only its file; one that is
+    /// top-level already changes nothing. Fails with `NotFound` if there is no
+    /// such Task.
+    pub fn make_top_level(&self, id: &str) -> Result<Task, Error> {
+        self.modify(id, |file| {
+            file.remove("parent");
+            file.remove(SUBTASK_POSITION);
+        })
+    }
+
+    /// The file of the Open Task `id`: its front matter and Description. Fails
+    /// with `NotFound` if there is no such Task.
+    pub fn markdown(&self, id: &str) -> Result<String, Error> {
+        let id = ItemId::parse(id).ok_or(io::ErrorKind::NotFound)?;
+        Ok(self.read_open(&id)?.0.render())
+    }
+
+    /// Replaces the file of the Open Task `id` with `text`, as `markdown`
+    /// returns it: text that is the same writes nothing, other text bumps
+    /// `updated`. Fails with `NotATask` for text that isn't a Task (or whose
+    /// Priority isn't 1 to 4), `IdChanged` for another `id`, `EmptyTitle`,
+    /// `InvalidTag`, `InvalidDue`, the refusals of `make_subtask` and
+    /// `set_blocked_by` for a new Parent or Blocker, and `NotFound` if there
+    /// is no such Task, all before saving anything.
+    pub fn replace_markdown(&self, id: &str, text: &str) -> Result<Task, Error> {
+        let new = Document::parse(text)
+            .filter(is_task)
+            .ok_or(Error::NotATask)?;
+        if new.scalar("id") != Some(id) {
+            return Err(Error::IdChanged);
+        }
+        checked_title(new.scalar("title").unwrap_or_default())?;
+        if new
+            .scalar("priority")
+            .is_some_and(|p| !matches!(p, "1" | "2" | "3" | "4"))
+        {
+            return Err(Error::NotATask);
+        }
+        if !tag::all_valid(new.list(TAGS).unwrap_or_default()) {
+            return Err(Error::InvalidTag);
+        }
+        if new.scalar(DUE).is_some_and(|d| Due::parse(d).is_none()) {
+            return Err(Error::InvalidDue);
+        }
+        let nodes = self.load()?;
+        let old = nodes.get(id).ok_or(io::ErrorKind::NotFound)?;
+        if let Some(parent) = new.scalar("parent").filter(|p| !p.is_empty())
+            && old.task.parent.as_deref() != Some(parent)
+        {
+            nodes.get(parent).ok_or(io::ErrorKind::NotFound)?;
+            if open_subtree(&nodes, id)
+                .iter()
+                .any(|s| s.as_str() == parent)
+            {
+                return Err(Error::SubtaskOfItself);
+            }
+        }
+        for blocker in blockers_of(&new) {
+            if !old.blocked_by.contains(&blocker)
+                && let Some(refusal) = blocker_refusal(&nodes, id, &blocker)
+            {
+                return Err(refusal);
+            }
+        }
+        self.modify(id, |file| *file = new)
     }
 
     /// Puts the Subtask `moved` of `parent` at `anchor` among its siblings in
@@ -1249,6 +1322,44 @@ mod tests {
         fn drop(&mut self) {
             drop(fs::remove_dir_all(self.0.parent().unwrap()));
         }
+    }
+
+    #[test]
+    fn make_top_level_frees_a_subtask() {
+        let scratch = Scratch::new();
+        let tasks = scratch.store();
+        let parent = tasks.create("P", 4, &[], None).unwrap();
+        let sub = tasks.create_subtask(&parent.id, "S", 4, &[], None).unwrap();
+        assert_eq!(tasks.make_top_level(&sub.id).unwrap().parent, None);
+        assert_eq!(tasks.subtasks(&parent.id).unwrap(), []);
+    }
+
+    #[test]
+    fn replace_markdown_takes_the_same_text_as_no_change_and_refuses_the_rest() {
+        let scratch = Scratch::new();
+        let tasks = scratch.store();
+        let task = tasks.create("A", 4, &[], None).unwrap();
+        let text = tasks.markdown(&task.id).unwrap();
+        let path = scratch.0.join(format!("{}.md", task.id));
+        let bytes = fs::read(&path).unwrap();
+        tasks.replace_markdown(&task.id, &text).unwrap();
+        assert_eq!(fs::read(&path).unwrap(), bytes);
+
+        let new = tasks
+            .replace_markdown(&task.id, &text.replace("title: A", "title: B"))
+            .unwrap();
+        assert_eq!(new.title, "B");
+        let text = tasks.markdown(&task.id).unwrap();
+        let other = text.replace(&task.id, "0000000000ab");
+        assert!(matches!(
+            tasks.replace_markdown(&task.id, &other),
+            Err(Error::IdChanged)
+        ));
+        assert!(matches!(
+            tasks.replace_markdown(&task.id, "words"),
+            Err(Error::NotATask)
+        ));
+        assert_eq!(tasks.markdown(&task.id).unwrap(), text);
     }
 
     /// The Tasks of a list, as `rows` lists them.

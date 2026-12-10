@@ -8,6 +8,7 @@ use penta_base::tag;
 use penta_tasks::{Due, QuickAdd, Tasks};
 
 use crate::ids::Index;
+use crate::input::{self, read, strings, usage};
 use crate::{Args, Failure, clock};
 
 /// The flags that set a field, which `--json` replaces.
@@ -19,10 +20,6 @@ pub(crate) const FLAGS: &[&str] = &[
     "--parent",
     "--blocked-by",
 ];
-
-fn usage(message: impl Into<String>) -> Failure {
-    Failure::Usage(message.into())
-}
 
 /// What to create. Parent and Blockers are Item ID prefixes, as typed.
 struct Draft {
@@ -55,15 +52,6 @@ pub(crate) fn create(
     draft.checked()?.save(tasks)
 }
 
-fn read(source: &str, stdin: &mut dyn Read) -> Result<String, Failure> {
-    if source != "-" {
-        return Ok(source.to_owned());
-    }
-    let mut text = String::new();
-    stdin.read_to_string(&mut text)?;
-    Ok(text)
-}
-
 impl Draft {
     /// The Title goes through Quick Add; a flag overrides what its Shortcuts set.
     fn from_words(words: &[&str], args: &Args) -> Result<Self, Failure> {
@@ -78,20 +66,13 @@ impl Draft {
         quick.replace(0, u32::MAX, title);
         let now = clock::now();
         let priority = match args.value("--priority")? {
-            Some(p) => p
-                .parse::<u8>()
-                .ok()
-                .filter(|p| (1..=4).contains(p))
-                .ok_or_else(|| usage(format!("--priority takes 1 to 4, not {p}")))?,
+            Some(p) => input::priority(p)?,
             None => quick.priority().unwrap_or(4),
         };
-        let due =
-            match args.value("--due")? {
-                Some(d) => Some(Due::parse(d).ok_or_else(|| {
-                    usage(format!("--due takes YYYY-MM-DD[THH:MM+HH:MM], not {d}"))
-                })?),
-                None => quick.due(now),
-            };
+        let due = match args.value("--due")? {
+            Some(d) => Some(input::due(d)?),
+            None => quick.due(now),
+        };
         let flagged: Vec<String> = (args.values("--tag")?.into_iter())
             .map(str::to_owned)
             .collect();
@@ -209,10 +190,4 @@ impl Draft {
             }
         }
     }
-}
-
-fn strings(value: &Value) -> Option<Vec<String>> {
-    (value.as_array()?.iter())
-        .map(|v| v.as_str().map(str::to_owned))
-        .collect()
 }

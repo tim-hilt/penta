@@ -70,6 +70,8 @@ impl From<Error> for TasksError {
             e @ (Error::UnknownGroupByTag(_) | Error::InvalidGroupByTag(_)) => {
                 Self::InvalidGroupBy(e.to_string())
             }
+            // Only the CLI replaces a Task by Markdown.
+            e @ (Error::NotATask | Error::IdChanged) => Self::Failed(e.to_string()),
             Error::Io(e) => e.into(),
         }
     }

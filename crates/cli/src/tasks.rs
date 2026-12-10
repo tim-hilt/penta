@@ -6,7 +6,7 @@ use penta_base::json::{self, Value};
 use penta_tasks::{Task, Tasks};
 
 use crate::ids::Index;
-use crate::{Args, Failure, Host, listing, new_task, schema};
+use crate::{Args, Failure, Host, edit_task, listing, new_task, schema};
 
 const HELP: &str = "\
 Usage: penta tasks <command> [--json]
@@ -14,7 +14,8 @@ Usage: penta tasks <command> [--json]
 Commands:
   new \"<Title>\"   Create a Task and print its Item ID (--json: the Task)
   list            List the Open Tasks (--filter, --query; --json: an array of Tasks)
-  show <id>       Print a whole Task (--json: the Task)
+  show <id>       Print a whole Task (--json: the Task; --markdown: its file)
+  edit <id>       Change a Task by field flags, --json <patch|-> or --markdown -
   schema          Print the JSON Schema of the Task object
 
 An <id> is a prefix of at least 4 characters of an Item ID.
@@ -49,11 +50,28 @@ With --json, prints an array of Task objects.
 ";
 
 const HELP_SHOW: &str = "\
-Usage: penta tasks show <id> [--json]
+Usage: penta tasks show <id> [--json | --markdown]
 
 Prints the Title, Priority, Due date, Tags, Parent, Blockers, Subtasks and
 Description of the Task. <id> is a prefix of at least 4 characters of its
-Item ID. With --json, prints the Task object.
+Item ID. With --json, prints the Task object; with --markdown, its file.
+";
+
+const HELP_EDIT: &str = "\
+Usage: penta tasks edit <id> [--title <text>] [--description <text>]
+                        [--priority 1-4] [--due <date>|none]
+                        [--add-tag <tag>]... [--remove-tag <tag>]...
+                        [--parent <id>|none] [--blocked-by <id>|none]... [--json]
+       penta tasks edit <id> --json <patch|->
+       penta tasks edit <id> --markdown -
+
+Changes the fields given and nothing else, and prints the Item ID (--json: the
+Task). --due none clears the Due date, --parent none makes the Task top-level,
+--blocked-by replaces the Blockers (none clears them). --json takes a partial
+Task object: only its fields change, null clears description, due and parent,
+tags replaces the Tags, an id must be the Task's own. --markdown - replaces
+the Task by the Markdown on stdin, as `show <id> --markdown` prints it.
+A change that is refused leaves the Task as it was.
 ";
 
 const HELP_SCHEMA: &str = "\
@@ -68,6 +86,7 @@ pub(crate) fn help(words: &[&str]) -> Result<String, Failure> {
         ["new"] => Ok(HELP_NEW),
         ["list"] => Ok(HELP_LIST),
         ["show"] => Ok(HELP_SHOW),
+        ["edit"] => Ok(HELP_EDIT),
         ["schema"] => Ok(HELP_SCHEMA),
         [other, ..] => return Err(unknown(other)),
     }
@@ -84,6 +103,8 @@ pub(crate) fn run(
     let json = args.has("--json");
     args.only_flags(match words {
         ["list", ..] => &["--filter", "--query"],
+        ["show", ..] => &["--markdown"],
+        ["edit", ..] => edit_task::FLAGS,
         ["new", ..] => new_task::FLAGS,
         _ => &[],
     })?;
@@ -91,13 +112,12 @@ pub(crate) fn run(
         ["new", rest @ ..] => {
             let tasks = open(host)?;
             let id = new_task::create(rest, args, stdin, &tasks)?;
-            Ok(if json {
-                // Read back: a Task a change returns lacks its Blockers.
-                let index = Index::new(tasks.rows()?);
-                line(task_json(&index.resolve(&id)?.task, &index))
-            } else {
-                format!("{id}\n")
-            })
+            changed(&tasks, &id, json)
+        }
+        ["edit", rest @ ..] => {
+            let tasks = open(host)?;
+            let id = edit_task::edit(rest, args, stdin, &tasks)?;
+            changed(&tasks, &id, json)
         }
         ["list"] => {
             let (filter, query) = (args.value("--filter")?, args.value("--query")?);
@@ -114,8 +134,17 @@ pub(crate) fn run(
         }
         ["list", ..] => Err(Failure::Usage("list takes no arguments".into())),
         ["show", prefix] => {
-            let index = Index::new(open(host)?.rows()?);
+            let tasks = open(host)?;
+            let index = Index::new(tasks.rows()?);
             let task = &index.resolve(prefix)?.task;
+            if args.has("--markdown") {
+                if json {
+                    return Err(Failure::Usage(
+                        "--markdown and --json exclude each other".into(),
+                    ));
+                }
+                return Ok(tasks.markdown(&task.id)?);
+            }
             Ok(if json {
                 line(task_json(task, &index))
             } else {
@@ -129,6 +158,16 @@ pub(crate) fn run(
         [] => Err(Failure::Usage("tasks needs a command; see --help".into())),
         [other, ..] => Err(unknown(other)),
     }
+}
+
+/// What a command that changed the Task `id` prints: its Item ID, or with
+/// `json` the Task, read back, since a Task a change returns lacks its Blockers.
+fn changed(tasks: &Tasks, id: &str, json: bool) -> Result<String, Failure> {
+    if !json {
+        return Ok(format!("{id}\n"));
+    }
+    let index = Index::new(tasks.rows()?);
+    Ok(line(task_json(&index.resolve(id)?.task, &index)))
 }
 
 fn unknown(command: &str) -> Failure {

@@ -7,11 +7,11 @@ Spec: .scratch/cli/spec.md
 
 **Blocked by:** 04
 
-**Status:** ready-for-agent
+**Status:** in-review
 
-- [ ] Each flag changes its field and nothing else; `--due` can clear the Due date
-- [ ] Adding a Tag raises its Relevance; removing one doesn't
-- [ ] `--json` with a partial object changes only the fields present; `null` clears an optional field
-- [ ] `show --markdown` then `edit --markdown -` with the same text leaves the Task unchanged
-- [ ] Input that doesn't read as a Task, or changes `id`, is refused (exit 2) and the Task stays as it was
-- [ ] `make check` passes
+- [x] Each flag changes its field and nothing else; `--due` can clear the Due date
+- [x] Adding a Tag raises its Relevance; removing one doesn't
+- [x] `--json` with a partial object changes only the fields present; `null` clears an optional field
+- [x] `show --markdown` then `edit --markdown -` with the same text leaves the Task unchanged
+- [x] Input that doesn't read as a Task, or changes `id`, is refused (exit 2) and the Task stays as it was
+- [x] `make check` passes
