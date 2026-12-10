@@ -7,11 +7,11 @@ Spec: .scratch/cli/spec.md
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** in-review
 
-- [ ] `show <id>` prints the whole Task as text, and the Task object with `--json`
-- [ ] A prefix of at least 4 characters matching one Open Task works; shorter is a usage error (exit 2)
-- [ ] An ambiguous prefix is a usage error listing the Tasks it matches; an unknown one is a failure (exit 1)
-- [ ] `list` shows each Task's shortest unique prefix (at least 4 characters); JSON always has the full Item ID
-- [ ] `tasks schema` prints a draft 2020-12 JSON Schema; tests check every JSON output of `list` and `show` against it
-- [ ] `make check` passes
+- [x] `show <id>` prints the whole Task as text, and the Task object with `--json`
+- [x] A prefix of at least 4 characters matching one Open Task works; shorter is a usage error (exit 2)
+- [x] An ambiguous prefix is a usage error listing the Tasks it matches; an unknown one is a failure (exit 1)
+- [x] `list` shows each Task's shortest unique prefix (at least 4 characters); JSON always has the full Item ID
+- [x] `tasks schema` prints a draft 2020-12 JSON Schema; tests check every JSON output of `list` and `show` against it
+- [x] `make check` passes

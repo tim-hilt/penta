@@ -5,6 +5,8 @@
 //! whose shape never changes.
 
 mod host;
+mod ids;
+mod schema;
 mod tasks;
 
 use std::io::{Read, Write};
@@ -23,11 +25,14 @@ Usage:
 Commands:
   tasks new \"<Title>\"   Create a Task and print its Item ID
   tasks list            List the Open Tasks
+  tasks show <id>       Print a whole Task
+  tasks schema          Print the JSON Schema of a Task
 
 Every command accepts --json. Try `penta tasks --help`.
 ";
 
 /// Why a command did not succeed.
+#[derive(Debug)]
 pub(crate) enum Failure {
     /// The command line is wrong: exit code 2.
     Usage(String),
@@ -154,6 +159,7 @@ mod tests {
     use super::*;
     use penta_base::item_id::ItemId;
     use penta_base::random::Entropy;
+    use penta_tasks::Tasks;
 
     /// A Host in a temporary folder that removes itself.
     struct TempHost(StandaloneHost, std::path::PathBuf);
@@ -213,7 +219,7 @@ mod tests {
 
         let list = penta(&*host, &["tasks", "list"]);
         assert_eq!(list.code, 0);
-        assert_eq!(list.out, format!("{id} Buy milk\n"));
+        assert_eq!(list.out, format!("{} Buy milk\n", &id[..4]));
     }
 
     #[test]
@@ -262,6 +268,84 @@ mod tests {
     }
 
     #[test]
+    fn show_prints_the_whole_task_by_prefix() {
+        let host = TempHost::new();
+        let parent = penta(&*host, &["tasks", "new", "Parent", "--json"]);
+        let parent = parsed(&parent.out)
+            .get("id")
+            .unwrap()
+            .as_str()
+            .unwrap()
+            .to_owned();
+        let tasks = Tasks::open(host.tasks_folder()).unwrap();
+        tasks
+            .edit(&parent, "Parent", "Some words\n", 2, &["home".into()], None)
+            .unwrap();
+        let sub = tasks
+            .create_subtask(&parent, "Child", 4, &[], None)
+            .unwrap();
+
+        let show = penta(&*host, &["tasks", "show", &parent[..5]]);
+        assert_eq!(show.code, 0, "{}", show.err);
+        let (p, c) = (&parent[..4], &sub.id[..4]);
+        assert_eq!(
+            show.out,
+            format!("{p} Parent\nPriority: p2\nTags: @home\nSubtasks: {c} Child\n\nSome words\n")
+        );
+        let child = penta(&*host, &["tasks", "show", c]);
+        assert!(
+            child.out.contains(&format!("Parent: {p} Parent\n")),
+            "{}",
+            child.out
+        );
+
+        let json = parsed(&penta(&*host, &["tasks", "show", p, "--json"]).out);
+        assert_eq!(json.get("id").unwrap().as_str(), Some(parent.as_str()));
+        assert_eq!(json.get("priority").unwrap().as_u64(), Some(2));
+        let subtasks = json.get("subtasks").unwrap().as_array().unwrap();
+        assert_eq!(subtasks[0].as_str(), Some(sub.id.as_str()));
+    }
+
+    #[test]
+    fn show_refuses_bad_prefixes() {
+        let host = TempHost::new();
+        penta(&*host, &["tasks", "new", "A"]);
+        let short = penta(&*host, &["tasks", "show", "abc"]);
+        assert_eq!((short.code, short.out.as_str()), (2, ""));
+        let unknown = penta(&*host, &["tasks", "show", "0000"]);
+        assert_eq!(unknown.code, 1);
+        assert_eq!(penta(&*host, &["tasks", "show"]).code, 2);
+    }
+
+    #[test]
+    fn every_json_output_conforms_to_the_schema() {
+        let host = TempHost::new();
+        let schema = parsed(&penta(&*host, &["tasks", "schema"]).out);
+        assert_eq!(
+            schema.get("$schema").unwrap().as_str(),
+            Some("https://json-schema.org/draft/2020-12/schema")
+        );
+        let new = penta(&*host, &["tasks", "new", "A", "--json"]);
+        let id = parsed(&new.out)
+            .get("id")
+            .unwrap()
+            .as_str()
+            .unwrap()
+            .to_owned();
+        Tasks::open(host.tasks_folder())
+            .unwrap()
+            .create_subtask(&id, "B", 1, &["x".into()], None)
+            .unwrap();
+        let list = parsed(&penta(&*host, &["tasks", "list", "--json"]).out);
+        let tasks = list.as_array().unwrap();
+        assert_eq!(tasks.len(), 2);
+        let show = parsed(&penta(&*host, &["tasks", "show", &id[..4], "--json"]).out);
+        for task in tasks.iter().chain([&show, &parsed(&new.out)]) {
+            assert!(schema::conforms(task, &schema), "{}", task.to_json());
+        }
+    }
+
+    #[test]
     fn help_and_version_work_everywhere() {
         let host = TempHost::new();
         for args in [
@@ -270,6 +354,8 @@ mod tests {
             &["tasks", "--help"],
             &["tasks", "new", "--help"],
             &["tasks", "list", "--help"],
+            &["tasks", "show", "--help"],
+            &["tasks", "schema", "--help"],
             &["help", "tasks", "list"],
         ] {
             let ran = penta(&*host, args);
