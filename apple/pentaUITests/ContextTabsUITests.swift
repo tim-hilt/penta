@@ -163,12 +163,12 @@ import XCTest
         XCTAssertTrue(app.buttons["add-note"].exists, "still on Notes")
     }
 
-    /// Drags from 3 points inside the right (or left) screen edge across `row`, two thirds of the screen wide.
-    private func swipeFromEdge(right: Bool, on row: XCUIElement) {
+    /// Drags from 3 points inside the right (or left) screen edge across `row`, `reach` of the screen wide.
+    private func swipeFromEdge(right: Bool, on row: XCUIElement, reach: CGFloat = 2 / 3) {
         let width = app.windows.firstMatch.frame.width
         let origin = app.windows.firstMatch.coordinate(withNormalizedOffset: .zero)
         let point = { (x: CGFloat) in origin.withOffset(CGVector(dx: x, dy: row.frame.midY)) }
-        let (start, end) = right ? (width - 3, width / 3) : (3, width * 2 / 3)
+        let (start, end) = right ? (width - 3, width * (1 - reach)) : (3, width * reach)
         point(start).press(forDuration: 0.05, thenDragTo: point(end), withVelocity: .fast, thenHoldForDuration: 0)
     }
 
@@ -220,7 +220,9 @@ import XCTest
 
     func testSwipingFromTheLeftEdgeOnAFilterGoesBackToTheFiltersList() throws {
         try launch("-UITestingOpenTasks") { $0.staticTexts["Book the dentist"] }
-        swipeFromEdge(right: false, on: app.staticTexts["Book the dentist"])
+        // The system's back swipe cancels about every third drag that stops at two thirds of the screen,
+        // as the synthesized drag slows down at its end.
+        swipeFromEdge(right: false, on: app.staticTexts["Book the dentist"], reach: 0.95)
         XCTAssertTrue(app.buttons["add-filter"].waitForExistence(timeout: 5), "back on the Filters list")
     }
 

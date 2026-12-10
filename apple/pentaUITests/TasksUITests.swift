@@ -414,8 +414,12 @@ import XCTest
         app.staticTexts["Book the dentist"].tap()
         XCTAssertTrue(showsForm(of: "Book the dentist"))
 
+        // The sample is due today: clear it first.
+        let clear = app.buttons["task-due-clear"]
+        for _ in 0..<4 where !clear.isHittable { app.collectionViews.firstMatch.swipeUp() }
+        clear.tap()
         let add = app.buttons["task-due-add"]
-        for _ in 0..<4 where !add.isHittable { app.collectionViews.firstMatch.swipeUp() }
+        XCTAssertTrue(add.waitForExistence(timeout: 5))
         add.tap()
         XCTAssertTrue(app.datePickers["task-due-date"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.descendants(matching: .any)["task-due-time"].exists)
@@ -424,7 +428,7 @@ import XCTest
         XCTAssertTrue(app.descendants(matching: .any)["task-due-time"].waitForExistence(timeout: 5))
 
         // Clearing the date takes the time with it.
-        app.buttons["task-due-clear"].tap()
+        clear.tap()
         XCTAssertTrue(add.waitForExistence(timeout: 5))
         XCTAssertFalse(app.descendants(matching: .any)["task-due-time"].exists)
     }
