@@ -64,6 +64,7 @@ Usage: penta tasks edit <id> [--title <text>] [--description <text>]
                         [--parent <id>|none] [--blocked-by <id>|none]... [--json]
        penta tasks edit <id> --json <patch|->
        penta tasks edit <id> --markdown -
+       penta tasks edit <id>
 
 Changes the fields given and nothing else, and prints the Item ID (--json: the
 Task). --due none clears the Due date, --parent none makes the Task top-level,
@@ -71,6 +72,8 @@ Task). --due none clears the Due date, --parent none makes the Task top-level,
 Task object: only its fields change, null clears description, due and parent,
 tags replaces the Tags, an id must be the Task's own. --markdown - replaces
 the Task by the Markdown on stdin, as `show <id> --markdown` prints it.
+Without flags, opens the Task's Markdown in $VISUAL or $EDITOR (in a terminal
+only) and saves it on quit; unchanged text changes nothing.
 A change that is refused leaves the Task as it was.
 ";
 
@@ -116,7 +119,7 @@ pub(crate) fn run(
         }
         ["edit", rest @ ..] => {
             let tasks = open(host)?;
-            let id = edit_task::edit(rest, args, stdin, &tasks)?;
+            let id = edit_task::edit(rest, args, stdin, host.editor(), &tasks)?;
             changed(&tasks, &id, json)
         }
         ["list"] => {

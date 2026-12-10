@@ -1,9 +1,14 @@
 //! `penta tasks edit`: field flags, a JSON patch, or Markdown replacing the
 //! file. All or nothing: a refused change leaves the Task as it was.
 
-use std::io::Read;
+use std::fs;
+use std::io::{self, Read};
+use std::path::PathBuf;
+use std::process::Command;
 
+use penta_base::item_id::ItemId;
 use penta_base::json::{self, Value};
+use penta_base::random::Entropy;
 use penta_base::tag;
 use penta_tasks::{Due, Error, Tasks};
 
@@ -44,6 +49,7 @@ pub(crate) fn edit(
     words: &[&str],
     args: &Args,
     stdin: &mut dyn Read,
+    editor: Option<String>,
     tasks: &Tasks,
 ) -> Result<String, Failure> {
     let [prefix] = words else {
@@ -59,9 +65,14 @@ pub(crate) fn edit(
     let (json, markdown) = (args.json_input(), args.has("--markdown"));
     let replacing = usize::from(json.is_some()) + usize::from(markdown);
     if replacing + fields == 0 {
-        return Err(usage(
-            "edit needs a field flag, --json <patch|-> or --markdown -",
-        ));
+        let editor = editor.ok_or_else(|| {
+            usage(
+                "edit needs a field flag, --json <patch|-> or --markdown -, \
+                 or $EDITOR in a terminal (see show --markdown)",
+            )
+        })?;
+        edit_in_editor(&editor, &current.id, tasks)?;
+        return Ok(current.id.clone());
     }
     if replacing > 1 || (replacing == 1 && fields > 0) {
         return Err(usage(
@@ -84,6 +95,65 @@ pub(crate) fn edit(
         patch.apply(&index, &current.id, tasks)?;
     }
     Ok(current.id.clone())
+}
+
+/// Lets the user edit a copy of the Task's Markdown with `editor`, then saves
+/// it if it changed. A refused text, or an editor that fails, leaves the Task
+/// as it was.
+fn edit_in_editor(editor: &str, id: &str, tasks: &Tasks) -> Result<(), Failure> {
+    let before = tasks.markdown(id)?;
+    let copy = Copy::new(&format!("{id}.md"), &before)?;
+    // Through the shell, so that `code -w` and quoted paths work as in `git`.
+    let status = Command::new("sh")
+        .args(["-c", &format!("{editor} \"$1\""), "sh"])
+        .arg(&copy.path)
+        .status()
+        .map_err(|e| Failure::Failed(format!("could not run {editor}: {e}")))?;
+    if !status.success() {
+        return Err(Failure::Failed(format!(
+            "{editor} failed; Task unchanged. Without an editor, use \
+             `show --markdown` and `edit --markdown -`"
+        )));
+    }
+    let after = fs::read_to_string(&copy.path)?;
+    if after == before {
+        return Ok(());
+    }
+    tasks
+        .replace_markdown(id, &after)
+        .map(drop)
+        .map_err(refusal)
+}
+
+/// A file in a private temporary folder, removed with it.
+struct Copy {
+    folder: PathBuf,
+    path: PathBuf,
+}
+
+impl Copy {
+    fn new(name: &str, text: &str) -> io::Result<Self> {
+        let unique = ItemId::new(&mut Entropy::from_system());
+        let folder = std::env::temp_dir().join(format!("penta-edit-{unique}"));
+        fs::create_dir(&folder)?;
+        let copy = Self {
+            path: folder.join(name),
+            folder,
+        };
+        #[cfg(unix)]
+        fs::set_permissions(
+            &copy.folder,
+            std::os::unix::fs::PermissionsExt::from_mode(0o700),
+        )?;
+        fs::write(&copy.path, text)?;
+        Ok(copy)
+    }
+}
+
+impl Drop for Copy {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.folder);
+    }
 }
 
 /// Validation errors are the caller's to fix (usage); the rest are failures.

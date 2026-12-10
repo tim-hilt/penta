@@ -236,6 +236,13 @@ mod tests {
             ));
             Self(StandaloneHost::at(&root), root)
         }
+
+        /// One whose editor is the shell command `editor`.
+        fn editing(editor: &str) -> Self {
+            let mut host = Self::new();
+            host.0 = StandaloneHost::at(&host.1).with_editor(editor);
+            host
+        }
     }
 
     impl Drop for TempHost {
@@ -706,6 +713,59 @@ mod tests {
             penta(&*host, &["tasks", "show", &a, "--markdown", "--json"]).code,
             2
         );
+    }
+
+    /// The file of the Task `id`.
+    fn file(host: &dyn Host, id: &str) -> std::path::PathBuf {
+        host.tasks_folder().join(format!("{id}.md"))
+    }
+
+    #[test]
+    fn edit_alone_saves_what_the_editor_made_of_a_copy() {
+        let host = TempHost::editing("sed -i.bak -e 's/title: A/title: B/' -e 's/^D$/E/'");
+        let a = id_of(&created(
+            &*host,
+            &["tasks", "new", "A", "--description", "D", "--json"],
+        ));
+        let ran = penta(&*host, &["tasks", "edit", &a[..4]]);
+        assert_eq!((ran.code, ran.out), (0, format!("{a}\n")), "{}", ran.err);
+        let after = shown(&*host, &a);
+        assert_eq!(after.get("title").unwrap().as_str(), Some("B"));
+        assert_eq!(after.get("description").unwrap().as_str(), Some("E"));
+    }
+
+    #[test]
+    fn edit_alone_leaves_the_task_alone_when_the_text_is_unchanged() {
+        let host = TempHost::editing("true");
+        let a = id_of(&created(&*host, &["tasks", "new", "A", "--json"]));
+        let bytes = std::fs::read(file(&*host, &a)).unwrap();
+        assert_eq!(penta(&*host, &["tasks", "edit", &a]).code, 0);
+        assert_eq!(std::fs::read(file(&*host, &a)).unwrap(), bytes);
+    }
+
+    #[test]
+    fn edit_alone_refuses_invalid_text_and_a_failing_editor_keeping_the_task() {
+        for (editor, code) in [
+            ("echo just words >", 2),
+            ("sed -i.bak 's/id: /id: 0/'", 2),
+            ("false", 1),
+        ] {
+            let host = TempHost::editing(editor);
+            let a = id_of(&created(&*host, &["tasks", "new", "A", "--json"]));
+            let bytes = std::fs::read(file(&*host, &a)).unwrap();
+            let ran = penta(&*host, &["tasks", "edit", &a]);
+            assert_eq!(ran.code, code, "{editor}: {}", ran.err);
+            assert_eq!(std::fs::read(file(&*host, &a)).unwrap(), bytes, "{editor}");
+        }
+    }
+
+    #[test]
+    fn edit_alone_without_an_editor_explains_markdown_from_stdin() {
+        let host = TempHost::new();
+        let a = id_of(&created(&*host, &["tasks", "new", "A", "--json"]));
+        let ran = penta(&*host, &["tasks", "edit", &a]);
+        assert_eq!(ran.code, 2);
+        assert!(ran.err.contains("--markdown -"), "{}", ran.err);
     }
 
     #[test]

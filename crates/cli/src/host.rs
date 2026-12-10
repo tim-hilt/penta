@@ -1,7 +1,7 @@
 //! The Host: everything the CLI needs from the platform it runs on.
 
 use std::fs;
-use std::io::{self, Write};
+use std::io::{self, IsTerminal, Write};
 use std::path::PathBuf;
 
 /// The WebDAV account a Device Syncs with.
@@ -24,19 +24,43 @@ pub trait Host {
     fn save_account(&self, account: &Account) -> io::Result<()>;
     /// Forgets the account; fine if there is none.
     fn clear_account(&self) -> io::Result<()>;
+    /// The shell command that edits the file whose path it gets appended as
+    /// an argument, or none if there is no editor to run. By default `$VISUAL`
+    /// or `$EDITOR`, but only while standard input is a terminal: an editor
+    /// run by a script would wait forever.
+    fn editor(&self) -> Option<String> {
+        editor_from_environment()
+    }
+}
+
+fn editor_from_environment() -> Option<String> {
+    let var = |name| std::env::var(name).ok().filter(|v| !v.trim().is_empty());
+    let editor = var("VISUAL").or_else(|| var("EDITOR"));
+    editor.filter(|_| io::stdin().is_terminal())
 }
 
 /// A Device of its own: folders under `root`, the account in a file only the
 /// user can read.
 pub struct StandaloneHost {
     root: PathBuf,
+    editor: Option<String>,
 }
 
 impl StandaloneHost {
     const ACCOUNT_FILE: &'static str = "webdav-account";
 
+    /// A Host without an editor.
     pub fn at(root: impl Into<PathBuf>) -> Self {
-        Self { root: root.into() }
+        Self {
+            root: root.into(),
+            editor: None,
+        }
+    }
+
+    /// The same Host, editing with `editor` (see [`Host::editor`]).
+    pub fn with_editor(mut self, editor: impl Into<String>) -> Self {
+        self.editor = Some(editor.into());
+        self
     }
 
     /// Under `$XDG_DATA_HOME/penta`, or `~/.local/share/penta` without it.
@@ -46,7 +70,9 @@ impl StandaloneHost {
             Some(dir) => PathBuf::from(dir),
             None => PathBuf::from(var("HOME").unwrap_or_default()).join(".local/share"),
         };
-        Self::at(data.join("penta"))
+        let mut host = Self::at(data.join("penta"));
+        host.editor = editor_from_environment();
+        host
     }
 
     fn account_file(&self) -> PathBuf {
@@ -55,6 +81,10 @@ impl StandaloneHost {
 }
 
 impl Host for StandaloneHost {
+    fn editor(&self) -> Option<String> {
+        self.editor.clone()
+    }
+
     fn tasks_folder(&self) -> PathBuf {
         self.root.join("Tasks")
     }
