@@ -11,7 +11,7 @@ struct BookmarksView: View {
     @State private var isSaving = false
     /// The Bookmark the Save sheet found Saved already, whose Details show once the sheet is gone.
     @State private var existing: String?
-    @State private var deleting: String?
+    @State private var deleting: Bookmark?
 
     var body: some View {
         @Bindable var model = model
@@ -23,26 +23,22 @@ struct BookmarksView: View {
             }
             .buttonStyle(.plain)
             .themedRows()
-            // On the row, so the dialog's popover anchors there.
-            .confirmationDialog(
-                "Delete “\(bookmark.title)”?",
-                isPresented: Binding(
-                    get: { deleting == bookmark.id }, set: { if !$0 { deleting = nil } })
-            ) {
-                Button("Delete", role: .destructive) { model.delete(id: bookmark.id) }
-            }
+            .confirmationAnchor(deleting?.id == bookmark.id)
             .swipeActions(edge: .leading) {
                 SwipeAction("Edit", systemImage: "pencil") { model.detailsID = bookmark.id }
             }
             .swipeActions(edge: .trailing) {
-                SwipeAction("Delete", systemImage: "trash", role: .destructive) { deleting = bookmark.id }
+                SwipeAction("Delete", systemImage: "trash", role: .destructive) { deleting = bookmark }
             }
             .contextMenu {
                 Button("Edit", systemImage: "pencil") { model.detailsID = bookmark.id }
-                Button("Delete", systemImage: "trash", role: .destructive) { deleting = bookmark.id }
+                Button("Delete", systemImage: "trash", role: .destructive) { deleting = bookmark }
             }
         }
         .listStyle(.plain)
+        .rowConfirmationDialog(Text("Delete “\(deleting?.title ?? "")”?"), item: $deleting) { bookmark in
+            Button("Delete", role: .destructive) { model.delete(id: bookmark.id) }
+        }
         .findOpensCommandMenu()
         .pullDownOpensCommandMenu()
         .overlay {
