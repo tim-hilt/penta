@@ -468,6 +468,29 @@ import XCTest
         XCTAssertTrue(app.staticTexts["group-backlog"].exists)  // empty: the Query leaves it out
         XCTAssertFalse(app.staticTexts["Learn Rust"].exists)
     }
+
+    /// Tagging a Task from its sheet moves it to the Tag's Group, and its row shows the new Tag.
+    func testARowShowsTheTagsPickedInItsSheetAfterMovingGroups() throws {
+        let app = XCUIApplication()
+        app.launchArguments = ["-UITestingOpenGroupedFilter"]
+        app.launch()
+        let title = app.staticTexts["Book the dentist"]
+        XCTAssertTrue(title.waitForExistence(timeout: 10))
+        title.tap()
+        let tags = app.buttons["task-tags"]
+        XCTAssertTrue(tags.waitForExistence(timeout: 5))
+        for _ in 0..<4 where !tags.isHittable { app.collectionViews.firstMatch.swipeUp() }
+        tags.tap()
+        XCTAssertTrue(app.navigationBars["Tags"].waitForExistence(timeout: 5))
+        app.buttons["home"].firstMatch.tap()
+        app.navigationBars["Tags"].buttons["Done"].tap()
+        XCTAssertTrue(app.navigationBars["Book the dentist"].waitForExistence(timeout: 5))
+        app.navigationBars["Book the dentist"].buttons.firstMatch.tap()  // back to the list
+
+        let row = app.otherElements.matching(identifier: "task-row").containing(
+            .staticText, identifier: "Book the dentist")
+        XCTAssertTrue(row.firstMatch.staticTexts["home"].waitForExistence(timeout: 5))
+    }
 }
 
 /// On an iPhone, pulling down at the top of a Filter opens the Command Menu, as on the Filters list.

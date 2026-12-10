@@ -86,6 +86,7 @@ private struct TaskListView: View {
                                 }
                                 ForEach(group.tasks) { task in
                                     row(task, in: group.tag)
+                                        .id(GroupRow(id: task.id, tag: group.tag))
                                 }
                             }
                         }
@@ -134,7 +135,7 @@ private struct TaskListView: View {
 
 /// A row of a Group: its Task and the Group's Tag (none: the Tasks without a Group). A Task in
 /// several Groups has a row in each.
-private struct GroupRow: Equatable {
+private struct GroupRow: Hashable {
     let id: String
     let tag: String?
 }
