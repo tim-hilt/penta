@@ -13,10 +13,18 @@ The one line naming a Note; may be empty, and lists then show the Body's first l
 _Avoid_: Name, heading, file name
 
 **Body**:
-The Markdown text of a Note, everything but its Title: headings, Inline formatting, lists, links, Images, code blocks and quotes.
+The Markdown text of a Note, everything but its Title: headings, Inline formatting, lists, links, Attachments, code blocks and quotes.
 _Avoid_: Description (that is a Task's), content, text
 
+**Attachment**:
+An Image or a Video shown in a Body, kept beside its Note and Deleted with it, or once no Body shows it any more; as in a Task's Description.
+_Avoid_: File, media, embed
+
 **Image**:
-A picture pasted into a Body, kept beside its Note and Deleted with it, or once no Body shows it any more.
-_Avoid_: Attachment, picture, file
+A picture Attached to a Note.
+_Avoid_: Picture, photo, file
+
+**Video**:
+A recording Attached to a Note, viewable in place.
+_Avoid_: Movie, clip, file
 

@@ -56,7 +56,7 @@ review() {
   local context_file="logs/$name/$session.context.log"
   mkdir -p "logs/$name"
   write_review_context "$context_file"
-  run_pi "Reviewing $spec_file" claude-opus-5-5 high "$session" \
+  run_pi "Reviewing $spec_file" claude-opus-5-5 medium "$session" \
     "/skill:software-design the last $unreviewed commits implemented the tickets in @$tasks_dir. Please review \`git diff HEAD~$unreviewed\` according to @$spec_file. Also consider @$context_file, the loop log since the last review, to understand how we got to the current state. Pay special attention to correctness and simplicity. Fix found issues right away. If an issue is fully implemented, then please set its Status line to 'done'. Commit your changes using the commit-message 'Reviewed $spec_file'."
   log_section "$spec_file reviewed in $status_elapsed" "$pi_output"
   reviews=$((reviews + 1))

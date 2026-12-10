@@ -1,6 +1,6 @@
 # Images are files beside their Task, Deleted with it
 
-Builds on ADR-0021 and ADR-0026.
+Builds on ADR-0021 and ADR-0026. Amended by ADR-0044: Videos are kept the same way, and HEIC is stored as JPEG.
 
 A pasted Image is kept as `Tasks/<random-id>.<ext>` and referenced from the Description as `![](<random-id>.<ext>)`, which Obsidian also reads. Sync transfers Images unmerged, like Book Files (ADR-0020). PNG, JPEG, GIF and WebP are kept byte for byte. Anything else (such as TIFF, HEIC or SVG) is stored as PNG. Images are never downscaled.
 
