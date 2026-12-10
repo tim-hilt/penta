@@ -328,7 +328,9 @@ pub fn sync_step_reporting(
         storage,
         merge: Arc::new(Drawings),
     };
-    sync_context_folders(&[folder], cancel, progress).remove(0)
+    // No outcome if cancelled while waiting for the lock: nothing happened.
+    let outcomes = sync_context_folders(&[folder], cancel, progress);
+    outcomes.into_iter().next().unwrap_or_default()
 }
 
 fn sync_context_folder(

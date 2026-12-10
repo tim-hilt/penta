@@ -7,7 +7,7 @@ Spec: .scratch/cli/spec.md
 
 **Blocked by:** 04
 
-**Status:** in-review
+**Status:** done
 
 - [x] Each flag changes its field and nothing else; `--due` can clear the Due date
 - [x] Adding a Tag raises its Relevance; removing one doesn't

@@ -1,10 +1,10 @@
-//! Reading what a command line says: text from stdin or inline, and the
-//! values of the field flags `new` and `edit` share.
+//! Reading what a command line says: text from stdin or inline, the values of
+//! the field flags `new` and `edit` share, and the Task object `--json` takes.
 
 use std::io::Read;
 
-use penta_base::json::Value;
-use penta_tasks::Due;
+use penta_base::json::{self, Value};
+use penta_tasks::{Due, Error};
 
 use crate::Failure;
 
@@ -36,8 +36,58 @@ pub(crate) fn due(text: &str) -> Result<Due, Failure> {
         .ok_or_else(|| usage(format!("--due takes YYYY-MM-DD[THH:MM+HH:MM], not {text}")))
 }
 
+/// The fields a Task object gives; `None` for those it leaves out, and
+/// `Some(None)` for a `due` or `parent` that is `null`. Parent and Blockers
+/// are Item ID prefixes, as typed.
+#[derive(Default)]
+pub(crate) struct Fields {
+    pub title: Option<String>,
+    pub description: Option<String>,
+    pub priority: Option<u8>,
+    pub tags: Option<Vec<String>>,
+    pub due: Option<Option<Due>>,
+    pub parent: Option<Option<String>>,
+    pub blocked_by: Option<Vec<String>>,
+}
+
+/// The Task object (see `tasks schema`) in `text`, any subset of its fields.
+/// An `id` is taken only if it is `own_id`; `subtasks`, unknown fields and
+/// wrong types are usage errors.
+pub(crate) fn task_object(text: &str, own_id: Option<&str>) -> Result<Fields, Failure> {
+    let value = json::parse(text).map_err(|e| usage(format!("--json: {e}")))?;
+    let object = (value.as_object()).ok_or_else(|| usage("--json takes a Task object"))?;
+    let mut fields = Fields::default();
+    for (key, v) in object.iter() {
+        let wrong = || usage(format!("--json: {key} has the wrong type"));
+        let text = || v.as_str().map(str::to_owned).ok_or_else(wrong);
+        let nullable = || match v {
+            Value::Null => Ok(None),
+            _ => text().map(Some),
+        };
+        match key {
+            "id" if own_id.is_some() && v.as_str() == own_id => {}
+            "id" if own_id.is_some() => return Err(usage(Error::IdChanged.to_string())),
+            "title" => fields.title = Some(text()?),
+            "description" => fields.description = Some(text()?),
+            "priority" => {
+                let p = v.as_u64().filter(|p| (1..=4).contains(p));
+                fields.priority = Some(p.ok_or_else(wrong)? as u8);
+            }
+            "tags" => fields.tags = Some(strings(v).ok_or_else(wrong)?),
+            "due" => {
+                let due = nullable()?.map(|d| Due::parse(&d).ok_or_else(wrong));
+                fields.due = Some(due.transpose()?);
+            }
+            "parent" => fields.parent = Some(nullable()?),
+            "blocked-by" => fields.blocked_by = Some(strings(v).ok_or_else(wrong)?),
+            _ => return Err(usage(format!("--json: unknown field {key}"))),
+        }
+    }
+    Ok(fields)
+}
+
 /// The strings of a JSON array; `None` if it is anything else.
-pub(crate) fn strings(value: &Value) -> Option<Vec<String>> {
+fn strings(value: &Value) -> Option<Vec<String>> {
     (value.as_array()?.iter())
         .map(|v| v.as_str().map(str::to_owned))
         .collect()

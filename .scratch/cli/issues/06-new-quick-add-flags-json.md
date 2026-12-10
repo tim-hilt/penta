@@ -7,7 +7,7 @@ Spec: .scratch/cli/spec.md
 
 **Blocked by:** 04
 
-**Status:** in-review
+**Status:** done
 
 - [x] Shortcuts in the Title set Priority, Tags and Due date as in the app's Quick Add
 - [x] Flags override what Shortcuts set

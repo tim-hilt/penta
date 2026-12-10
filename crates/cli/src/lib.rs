@@ -94,7 +94,8 @@ const WITH_VALUE: &[&str] = &[
 /// A command line split into words and `--flags`.
 pub(crate) struct Args<'a> {
     pub words: Vec<&'a str>,
-    /// Each flag with its value, for those in [`WITH_VALUE`].
+    /// Each flag with its value, for those in [`WITH_VALUE`] and an input
+    /// `--json` or `--markdown`.
     flags: Vec<(&'a str, Option<&'a str>)>,
 }
 
@@ -592,6 +593,7 @@ mod tests {
             &["--json", r#"{"title":"X","id":"other"}"#],
             &["--json", r#"{"title":"X","priority":"1"}"#],
             &["--json", r#"{"title":"X","subtasks":[]}"#],
+            &["--json", r#"{"description":null}"#],
             &["--json", r#"{"title":"X""#],
             &["--markdown", "-", "--title", "X"],
             &[],
@@ -610,6 +612,34 @@ mod tests {
         );
         assert_eq!(ran.code, 1, "{}", ran.err);
         assert_eq!(shown(&*host, &a).to_json(), before);
+    }
+
+    #[test]
+    fn edit_refused_after_moving_a_subtask_puts_it_back_in_its_place() {
+        let host = TempHost::new();
+        let p = id_of(&created(&*host, &["tasks", "new", "P", "--json"]));
+        let q = id_of(&created(&*host, &["tasks", "new", "Q", "--json"]));
+        let sub = |title| {
+            id_of(&created(
+                &*host,
+                &["tasks", "new", title, "--parent", &p, "--json"],
+            ))
+        };
+        let order = [sub("S1"), sub("A"), sub("S2")];
+        let ran = penta(
+            &*host,
+            &[
+                "tasks",
+                "edit",
+                &order[1],
+                "--parent",
+                &q,
+                "--blocked-by",
+                &q,
+            ],
+        );
+        assert_eq!(ran.code, 1, "{}", ran.err);
+        assert_eq!(strings(&shown(&*host, &p), "subtasks"), order);
     }
 
     #[test]
@@ -636,7 +666,7 @@ mod tests {
         let ran = penta_with(
             &*host,
             &["tasks", "edit", &a, "--json", "-"],
-            r#"{"id":"A","due":null,"description":null,"tags":["y"],"priority":1}"#
+            r#"{"id":"A","due":null,"description":"","tags":["y"],"priority":1}"#
                 .replace("\"A\"", &format!("\"{a}\""))
                 .as_str(),
         );
@@ -1143,13 +1173,20 @@ mod tests {
     fn done_with_an_unknown_or_ambiguous_id_changes_nothing() {
         let host = TempHost::new();
         created(&*host, &["tasks", "new", "A", "--json"]);
+        for id in ["aaaaaaaaaaaa", "aaaabbbbbbbb"] {
+            let task = format!("---\nid: {id}\ntitle: T\npriority: 4\n---\n");
+            std::fs::write(file(&*host, id), task).unwrap();
+        }
+        let ambiguous = penta(&*host, &["tasks", "done", "aaaa"]);
+        assert_eq!(ambiguous.code, 2, "{}", ambiguous.err);
+        assert!(ambiguous.err.contains("aaaabbbbbbbb"), "{}", ambiguous.err);
         let unknown = penta(&*host, &["tasks", "done", "zzzzzz"]);
         assert_eq!(unknown.code, 1);
         let short = penta(&*host, &["tasks", "reject", "ab"]);
         assert_eq!(short.code, 2);
         let none = penta(&*host, &["tasks", "done"]);
         assert_eq!(none.code, 2);
-        assert_eq!(file_count(&*host), 1);
+        assert_eq!(file_count(&*host), 3);
     }
 
     #[test]

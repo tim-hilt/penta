@@ -7,7 +7,7 @@ Spec: .scratch/cli/spec.md
 
 **Blocked by:** None (can start immediately)
 
-**Status:** in-review
+**Status:** done
 
 - [x] A one-shot Sync over all Context folders exists in the cloud crate, using the existing engine
 - [x] The one-shot Sync and the Sync loop take the same exclusive lock in the Sync state folder

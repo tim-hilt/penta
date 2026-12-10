@@ -71,8 +71,8 @@ Usage: penta tasks edit <id> [--title <text>] [--description <text>]
 Changes the fields given and nothing else, and prints the Item ID (--json: the
 Task). --due none clears the Due date, --parent none makes the Task top-level,
 --blocked-by replaces the Blockers (none clears them). --json takes a partial
-Task object: only its fields change, null clears description, due and parent,
-tags replaces the Tags, an id must be the Task's own. --markdown - replaces
+Task object: only its fields change, null clears due and parent, tags
+replaces the Tags, an id must be the Task's own. --markdown - replaces
 the Task by the Markdown on stdin, as `show <id> --markdown` prints it.
 Without flags, opens the Task's Markdown in $VISUAL or $EDITOR (in a terminal
 only) and saves it on quit; unchanged text changes nothing.

@@ -3,12 +3,11 @@
 
 use std::io::Read;
 
-use penta_base::json::{self, Value};
 use penta_base::tag;
 use penta_tasks::{Due, QuickAdd, Tasks};
 
 use crate::ids::Index;
-use crate::input::{self, read, strings, usage};
+use crate::input::{self, read, usage};
 use crate::{Args, Failure, clock};
 
 /// The flags that set a field, which `--json` replaces.
@@ -93,49 +92,18 @@ impl Draft {
         })
     }
 
-    /// The Task object without `id` (and `subtasks`); only `title` is needed.
+    /// The Task object without `id`; only `title` is needed.
     fn from_json(text: &str) -> Result<Self, Failure> {
-        let value = json::parse(text).map_err(|e| usage(format!("--json: {e}")))?;
-        let object = (value.as_object()).ok_or_else(|| usage("--json takes a Task object"))?;
-        let mut draft = Self {
-            title: String::new(),
-            description: String::new(),
-            priority: 4,
-            tags: Vec::new(),
-            due: None,
-            parent: None,
-            blocked_by: Vec::new(),
-        };
-        for (key, v) in object.iter() {
-            let wrong = || usage(format!("--json: {key} has the wrong type"));
-            match key {
-                "title" => draft.title = v.as_str().ok_or_else(wrong)?.to_owned(),
-                "description" => draft.description = v.as_str().ok_or_else(wrong)?.to_owned(),
-                "priority" => {
-                    let p = v
-                        .as_u64()
-                        .filter(|p| (1..=4).contains(p))
-                        .ok_or_else(wrong)?;
-                    draft.priority = p as u8;
-                }
-                "tags" => draft.tags = strings(v).ok_or_else(wrong)?,
-                "due" => {
-                    draft.due = match v {
-                        Value::Null => None,
-                        _ => Some(Due::parse(v.as_str().ok_or_else(wrong)?).ok_or_else(wrong)?),
-                    }
-                }
-                "parent" => {
-                    draft.parent = match v {
-                        Value::Null => None,
-                        _ => Some(v.as_str().ok_or_else(wrong)?.to_owned()),
-                    }
-                }
-                "blocked-by" => draft.blocked_by = strings(v).ok_or_else(wrong)?,
-                _ => return Err(usage(format!("--json: unknown field {key}"))),
-            }
-        }
-        Ok(draft)
+        let fields = input::task_object(text, None)?;
+        Ok(Self {
+            title: fields.title.unwrap_or_default(),
+            description: fields.description.unwrap_or_default(),
+            priority: fields.priority.unwrap_or(4),
+            tags: fields.tags.unwrap_or_default(),
+            due: fields.due.flatten(),
+            parent: fields.parent.flatten(),
+            blocked_by: fields.blocked_by.unwrap_or_default(),
+        })
     }
 
     /// Refuses what no Task can be, before anything is saved.
@@ -166,16 +134,9 @@ impl Draft {
         };
         let more = || -> Result<(), Failure> {
             if !self.description.trim().is_empty() {
-                let Draft { description, .. } = &self;
                 // Keeps the Tags the Task got from its Parent.
-                tasks.edit(
-                    &task.id,
-                    &task.title,
-                    description,
-                    priority,
-                    &task.tags,
-                    due,
-                )?;
+                let (id, title, description) = (&task.id, &task.title, &self.description);
+                tasks.edit(id, title, description, priority, &task.tags, due)?;
             }
             if !blockers.is_empty() {
                 tasks.set_blocked_by(&task.id, &blockers)?;

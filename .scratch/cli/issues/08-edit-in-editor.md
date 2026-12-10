@@ -7,7 +7,7 @@ Spec: .scratch/cli/spec.md
 
 **Blocked by:** 02, 07
 
-**Status:** in-review
+**Status:** done
 
 - [x] The spike's result is written into this ticket's Comments
 - [x] If the editor works: `edit <id>` opens a copy of the Markdown, saves it on quit, refuses invalid text keeping the Task, and leaves the Task unchanged when the text is unchanged

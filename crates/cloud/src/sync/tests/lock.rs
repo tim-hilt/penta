@@ -12,6 +12,7 @@ use super::super::{Busy, lock_states, sync_once_waiting};
 use crate::storage::contract::{Scratch, put_bytes};
 use crate::{
     Blob, ContextFolder, DirStorage, Drawings, Storage, SyncState, sync_context_folders, sync_once,
+    sync_step,
 };
 
 /// A cloud folder that counts the Syncs inside it at once, and can fail.
@@ -129,4 +130,16 @@ fn the_lock_is_released_after_a_failed_sync() {
         sync_once_waiting(f, Duration::ZERO, &cancel, &|_| {})
     });
     assert!(again.unwrap()[0].error.is_none());
+}
+
+#[test]
+fn a_sync_step_cancelled_while_waiting_for_the_lock_gives_an_empty_outcome() {
+    let setup = Setup::new();
+    let cancel = AtomicBool::new(true);
+    with(&setup, |folders| {
+        let _held = lock_states(folders, None, &AtomicBool::new(false)).unwrap();
+        let outcome = sync_step(&setup.dir.0, folders[0].state, &setup.probe, &cancel);
+        assert!(outcome.error.is_none() && outcome.changed.is_empty());
+    });
+    assert_eq!(setup.probe.lists.load(SeqCst), 0);
 }

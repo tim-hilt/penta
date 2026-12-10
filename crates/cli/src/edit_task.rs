@@ -7,29 +7,18 @@ use std::path::PathBuf;
 use std::process::Command;
 
 use penta_base::item_id::ItemId;
-use penta_base::json::{self, Value};
 use penta_base::random::Entropy;
 use penta_base::tag;
-use penta_tasks::{Due, Error, Tasks};
+use penta_tasks::{Error, Tasks};
 
 use crate::ids::Index;
-use crate::input::{self, read, strings, usage};
+use crate::input::{self, Fields, read, usage};
 use crate::{Args, Failure};
 
-/// The flags that change one field each; `--json` and `--markdown` replace them.
-const FIELD_FLAGS: &[&str] = &[
-    "--title",
-    "--description",
-    "--priority",
-    "--due",
-    "--add-tag",
-    "--remove-tag",
-    "--parent",
-    "--blocked-by",
-];
-
-/// Every flag `edit` takes.
+/// Every flag `edit` takes: `--markdown`, then those that change one field
+/// each, which `--json` and `--markdown` replace.
 pub(crate) const FLAGS: &[&str] = &[
+    "--markdown",
     "--title",
     "--description",
     "--priority",
@@ -38,7 +27,6 @@ pub(crate) const FLAGS: &[&str] = &[
     "--remove-tag",
     "--parent",
     "--blocked-by",
-    "--markdown",
 ];
 
 /// The word that clears a Due date, a Parent or the Blockers.
@@ -61,7 +49,7 @@ pub(crate) fn edit(
     };
     let index = Index::new(tasks.rows()?);
     let current = &index.resolve(prefix)?.task;
-    let fields = FIELD_FLAGS.iter().filter(|f| args.has(f)).count();
+    let fields = FLAGS[1..].iter().filter(|f| args.has(f)).count();
     let (json, markdown) = (args.json_input(), args.has("--markdown"));
     let replacing = usize::from(json.is_some()) + usize::from(markdown);
     if replacing + fields == 0 {
@@ -89,7 +77,10 @@ pub(crate) fn edit(
             .map_err(refusal)?;
     } else {
         let patch = match json {
-            Some(source) => Patch::from_json(&read(source, stdin)?, &current.id)?,
+            Some(source) => Patch {
+                fields: input::task_object(&read(source, stdin)?, Some(&current.id))?,
+                ..Patch::default()
+            },
             None => Patch::from_flags(args)?,
         };
         patch.apply(&index, &current.id, tasks)?;
@@ -135,16 +126,14 @@ impl Copy {
     fn new(name: &str, text: &str) -> io::Result<Self> {
         let unique = ItemId::new(&mut Entropy::from_system());
         let folder = std::env::temp_dir().join(format!("penta-edit-{unique}"));
-        fs::create_dir(&folder)?;
+        let mut builder = fs::DirBuilder::new();
+        #[cfg(unix)]
+        std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
+        builder.create(&folder)?;
         let copy = Self {
             path: folder.join(name),
             folder,
         };
-        #[cfg(unix)]
-        fs::set_permissions(
-            &copy.folder,
-            std::os::unix::fs::PermissionsExt::from_mode(0o700),
-        )?;
         fs::write(&copy.path, text)?;
         Ok(copy)
     }
@@ -168,27 +157,20 @@ fn refusal(error: Error) -> Failure {
     }
 }
 
-/// The fields to change; `None` leaves a field alone. Parent and Blockers are
-/// Item ID prefixes, as typed.
+/// The fields to change; `None` leaves a field alone. `tags` replaces the
+/// Tags, then `add_tags` and `remove_tags` change them.
 #[derive(Default)]
 struct Patch {
-    title: Option<String>,
-    description: Option<String>,
-    priority: Option<u8>,
-    due: Option<Option<Due>>,
-    /// Replaces the Tags; `add_tags` and `remove_tags` then change them.
-    tags: Option<Vec<String>>,
+    fields: Fields,
     add_tags: Vec<String>,
     remove_tags: Vec<String>,
-    parent: Option<Option<String>>,
-    blocked_by: Option<Vec<String>>,
 }
 
 impl Patch {
     fn from_flags(args: &Args) -> Result<Self, Failure> {
         let own = |v: Vec<&str>| v.into_iter().map(str::to_owned).collect::<Vec<_>>();
         let blockers = own(args.values("--blocked-by")?);
-        Ok(Self {
+        let fields = Fields {
             title: args.value("--title")?.map(str::to_owned),
             description: args.value("--description")?.map(str::to_owned),
             priority: args.value("--priority")?.map(input::priority).transpose()?,
@@ -198,8 +180,6 @@ impl Patch {
                 None => None,
             },
             tags: None,
-            add_tags: own(args.values("--add-tag")?),
-            remove_tags: own(args.values("--remove-tag")?),
             parent: args
                 .value("--parent")?
                 .map(|p| (p != NONE).then(|| p.to_owned())),
@@ -208,82 +188,62 @@ impl Patch {
                 [none] if none == NONE => Some(Vec::new()),
                 _ => Some(blockers),
             },
+        };
+        Ok(Self {
+            fields,
+            add_tags: own(args.values("--add-tag")?),
+            remove_tags: own(args.values("--remove-tag")?),
         })
-    }
-
-    /// A partial Task object: only the fields present change, `null` clears
-    /// `description`, `due` and `parent`. An `id` must be the Task's own.
-    fn from_json(text: &str, id: &str) -> Result<Self, Failure> {
-        let value = json::parse(text).map_err(|e| usage(format!("--json: {e}")))?;
-        let object = (value.as_object()).ok_or_else(|| usage("--json takes a Task object"))?;
-        let mut patch = Self::default();
-        for (key, v) in object.iter() {
-            let wrong = || usage(format!("--json: {key} has the wrong type"));
-            let text = || v.as_str().map(str::to_owned).ok_or_else(wrong);
-            let optional = |f: &dyn Fn() -> Result<String, Failure>| match v {
-                Value::Null => Ok(None),
-                _ => f().map(Some),
-            };
-            match key {
-                "id" if v.as_str() == Some(id) => {}
-                "id" => return Err(usage(Error::IdChanged.to_string())),
-                "title" => patch.title = Some(text()?),
-                "description" => patch.description = Some(optional(&text)?.unwrap_or_default()),
-                "priority" => {
-                    let p = v.as_u64().filter(|p| (1..=4).contains(p));
-                    patch.priority = Some(p.ok_or_else(wrong)? as u8);
-                }
-                "tags" => patch.tags = Some(strings(v).ok_or_else(wrong)?),
-                "due" => {
-                    let due = optional(&text)?;
-                    patch.due = Some(due.map(|d| Due::parse(&d).ok_or_else(wrong)).transpose()?);
-                }
-                "parent" => patch.parent = Some(optional(&text)?),
-                "blocked-by" => patch.blocked_by = Some(strings(v).ok_or_else(wrong)?),
-                _ => return Err(usage(format!("--json: unknown field {key}"))),
-            }
-        }
-        Ok(patch)
     }
 
     /// Saves the change to the Task `id`, or nothing: a failure restores the
     /// file as it was.
     fn apply(self, index: &Index, id: &str, tasks: &Tasks) -> Result<(), Failure> {
+        let Self {
+            fields,
+            add_tags,
+            remove_tags,
+        } = self;
         let current = &index.resolve(id)?.task;
-        let title = self.title.unwrap_or_else(|| current.title.clone());
+        let title = fields.title.unwrap_or_else(|| current.title.clone());
         if title.trim().is_empty() {
             return Err(usage("the Title is empty"));
         }
-        let mut tags = self.tags.unwrap_or_else(|| current.tags.clone());
-        for added in self.add_tags {
+        let mut tags = fields.tags.unwrap_or_else(|| current.tags.clone());
+        for added in add_tags {
             if !tags.contains(&added) {
                 tags.push(added);
             }
         }
-        tags.retain(|t| !self.remove_tags.contains(t));
+        tags.retain(|t| !remove_tags.contains(t));
         if !tag::all_valid(&tags) {
             return Err(usage("a Tag is empty or has a forbidden character"));
         }
         let id_of = |prefix: &String| index.resolve(prefix).map(|row| row.task.id.clone());
-        let parent = self.parent.map(|p| p.as_ref().map(id_of).transpose());
-        let blockers = self
-            .blocked_by
-            .map(|b| b.iter().map(id_of).collect::<Result<Vec<_>, _>>());
+        let parent = (fields.parent.map(|p| p.as_ref().map(id_of).transpose())).transpose()?;
+        let blockers = (fields.blocked_by)
+            .map(|b| b.iter().map(id_of).collect::<Result<Vec<_>, _>>())
+            .transpose()?;
 
+        // The Tasks refuse a Parent and Blockers that clash only once one is
+        // saved, so the other is undone from this snapshot.
         let before = tasks.markdown(id).map_err(refusal)?;
         let save = || -> Result<(), Failure> {
-            match parent.transpose()? {
+            match parent {
                 Some(Some(parent)) => tasks.make_subtask(id, &parent).map(drop),
                 Some(None) => tasks.make_top_level(id).map(drop),
                 None => Ok(()),
             }
             .map_err(refusal)?;
-            if let Some(blockers) = blockers.transpose()? {
+            if let Some(blockers) = blockers {
                 tasks.set_blocked_by(id, &blockers).map_err(refusal)?;
             }
-            let description = self.description.as_deref().unwrap_or(&current.description);
-            let priority = self.priority.unwrap_or(current.priority);
-            let due = self.due.unwrap_or(current.due);
+            let description = fields
+                .description
+                .as_deref()
+                .unwrap_or(&current.description);
+            let priority = fields.priority.unwrap_or(current.priority);
+            let due = fields.due.unwrap_or(current.due);
             let edited = tasks.edit(id, &title, description, priority, &tags, due);
             edited.map(drop).map_err(refusal)
         };

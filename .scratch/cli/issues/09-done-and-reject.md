@@ -7,7 +7,7 @@ Spec: .scratch/cli/spec.md
 
 **Blocked by:** 04
 
-**Status:** in-review
+**Status:** done
 
 - [x] `done` and `reject` Delete the Task's file and those of its Open Subtasks at once
 - [x] They print every Task Closed, as text or as a JSON array

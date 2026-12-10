@@ -432,9 +432,11 @@ impl Tasks {
     /// Priority isn't 1 to 4), `IdChanged` for another `id`, `EmptyTitle`,
     /// `InvalidTag`, `InvalidDue`, the refusals of `make_subtask` and
     /// `set_blocked_by` for a new Parent or Blocker, and `NotFound` if there
-    /// is no such Task, all before saving anything.
+    /// is no such Task, all before saving anything. A new Parent makes it the
+    /// last Subtask there, as `make_subtask` does, unless `text` changes the
+    /// Subtask position too (as a snapshot of an earlier state does).
     pub fn replace_markdown(&self, id: &str, text: &str) -> Result<Task, Error> {
-        let new = Document::parse(text)
+        let mut new = Document::parse(text)
             .filter(is_task)
             .ok_or(Error::NotATask)?;
         if new.scalar("id") != Some(id) {
@@ -453,21 +455,36 @@ impl Tasks {
         if new.scalar(DUE).is_some_and(|d| Due::parse(d).is_none()) {
             return Err(Error::InvalidDue);
         }
-        let nodes = self.load()?;
+        let mut nodes = self.load()?;
         let old = nodes.get(id).ok_or(io::ErrorKind::NotFound)?;
-        if let Some(parent) = new.scalar("parent").filter(|p| !p.is_empty())
-            && old.task.parent.as_deref() != Some(parent)
-        {
-            nodes.get(parent).ok_or(io::ErrorKind::NotFound)?;
-            if open_subtree(&nodes, id)
-                .iter()
-                .any(|s| s.as_str() == parent)
-            {
-                return Err(Error::SubtaskOfItself);
+        let (old_parent, old_blockers) = (old.task.parent.clone(), old.blocked_by.clone());
+        let parent = (new.scalar("parent").filter(|p| !p.is_empty())).map(str::to_owned);
+        let position: Option<f64> = new.scalar(SUBTASK_POSITION).and_then(|p| p.parse().ok());
+        if parent != old_parent {
+            if let Some(parent) = &parent {
+                nodes.get(parent).ok_or(io::ErrorKind::NotFound)?;
+                if open_subtree(&nodes, id)
+                    .iter()
+                    .any(|s| s.as_str() == parent)
+                {
+                    return Err(Error::SubtaskOfItself);
+                }
+                let keys: Vec<f64> = (subtask_order(&nodes, parent).iter())
+                    .filter_map(|n| n.subtask_position)
+                    .collect();
+                if position == old.subtask_position {
+                    new.set_scalar(SUBTASK_POSITION, end_key(&keys).to_string());
+                }
+            } else {
+                new.remove(SUBTASK_POSITION);
             }
         }
+        // New Blockers are checked against the new Parent.
+        if let Some(node) = nodes.get_mut(id) {
+            node.task.parent = parent;
+        }
         for blocker in blockers_of(&new) {
-            if !old.blocked_by.contains(&blocker)
+            if !old_blockers.contains(&blocker)
                 && let Some(refusal) = blocker_refusal(&nodes, id, &blocker)
             {
                 return Err(refusal);
@@ -1360,6 +1377,45 @@ mod tests {
             Err(Error::NotATask)
         ));
         assert_eq!(tasks.markdown(&task.id).unwrap(), text);
+    }
+
+    #[test]
+    fn replace_markdown_checks_new_blockers_against_the_new_parent() {
+        let scratch = Scratch::new();
+        let tasks = scratch.store();
+        let parent = tasks.create("P", 4, &[], None).unwrap();
+        let task = tasks.create("A", 4, &[], None).unwrap();
+        let text = tasks.markdown(&task.id).unwrap();
+        let under = format!("---\nparent: {0}\nblocked-by:\n  - {0}\n", parent.id);
+        let text_under = text.replacen("---\n", &under, 1);
+        assert!(matches!(
+            tasks.replace_markdown(&task.id, &text_under),
+            Err(Error::BlockedByParent)
+        ));
+        assert_eq!(tasks.markdown(&task.id).unwrap(), text);
+    }
+
+    #[test]
+    fn replace_markdown_puts_a_task_last_under_its_new_parent() {
+        let scratch = Scratch::new();
+        let tasks = scratch.store();
+        let p = tasks.create("P", 4, &[], None).unwrap();
+        let q = tasks.create("Q", 4, &[], None).unwrap();
+        // Older than First, with the same key under Q as First's under P.
+        let a = tasks.create_subtask(&q.id, "A", 4, &[], None).unwrap();
+        let first = tasks.create_subtask(&p.id, "First", 4, &[], None).unwrap();
+        let text = tasks.markdown(&a.id).unwrap();
+        let moved = text.replace(&format!("parent: {}", q.id), &format!("parent: {}", p.id));
+        tasks.replace_markdown(&a.id, &moved).unwrap();
+        let order: Vec<String> = (tasks.subtasks(&p.id).unwrap().into_iter())
+            .map(|r| r.task.id)
+            .collect();
+        assert_eq!(order, [first.id.clone(), a.id.clone()]);
+
+        let text = tasks.markdown(&a.id).unwrap();
+        let top = text.replace(&format!("parent: {}\n", p.id), "");
+        tasks.replace_markdown(&a.id, &top).unwrap();
+        assert!(!tasks.markdown(&a.id).unwrap().contains(SUBTASK_POSITION));
     }
 
     /// The Tasks of a list, as `rows` lists them.
