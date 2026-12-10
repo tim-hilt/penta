@@ -115,12 +115,12 @@ import Testing
             let view = NSTextView(usingTextLayoutManager: true)
         #endif
 
-        init(_ text: ArticleText) {
+        init(_ text: ArticleText, open: @escaping (URL) -> Void = { _ in }) {
             body = ArticleBody(
                 id: "article", text: text, layout: ArticleLayout(),
                 images: ImageSource(add: { _ in nil }, read: { _ in nil }),
                 markup: ArticleMarkup(highlights: [], pageComments: []),
-                actions: MarkupActions(highlight: { _ in }, comment: { _ in }, tap: { _ in }, rest: {}))
+                actions: MarkupActions(highlight: { _ in }, comment: { _ in }, tap: { _ in }, rest: {}, open: open))
             coordinator = body.makeCoordinator()
             show(ArticleMarkup(highlights: [], pageComments: []))
         }
@@ -197,6 +197,19 @@ import Testing
         #expect(shown.appearance(at: range.location)[underline] == nil)
     }
 
+    #if !canImport(UIKit)
+        @Test func aClickOnALinkIsHandedToTheAppNotTheSystem() {
+            var opened: [URL] = []
+            let shown = Shown(Self.text, open: { opened.append($0) })
+            let url = URL(string: "https://example.com/1")!
+
+            let handled = shown.coordinator.textView(shown.view, clickedOnLink: url, at: 0)
+
+            #expect(handled)
+            #expect(opened == [url])
+        }
+    #endif
+
     @Test func anotherArticleShowsNoneOfTheFormerOnesMarkup() {
         let shown = Shown(Self.codeArticle)
         let text = Self.codeArticle.text() as NSString
@@ -240,7 +253,7 @@ import Testing
             id: "article", text: Self.text, layout: layout,
             images: ImageSource(add: { _ in nil }, read: { _ in nil }),
             markup: markup ?? ArticleMarkup(highlights: [], pageComments: []),
-            actions: MarkupActions(highlight: { _ in }, comment: { _ in }, tap: { _ in }, rest: {}))
+            actions: MarkupActions(highlight: { _ in }, comment: { _ in }, tap: { _ in }, rest: {}, open: { _ in }))
         #if canImport(UIKit)
             let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
             let window = UIWindow(windowScene: scene)

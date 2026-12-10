@@ -32,7 +32,9 @@ struct ArticleReader: View {
                     id: id, text: text, layout: layout,
                     images: ImageSource(add: { _ in nil }, read: { model.image($0, of: id) }),
                     markup: markup,
-                    actions: MarkupActions(highlight: highlight, comment: comment, tap: tapped, rest: saveProgress),
+                    actions: MarkupActions(
+                        highlight: highlight, comment: comment, tap: tapped, rest: saveProgress,
+                        open: { openURL($0) }),
                     colors: palette.textColors
                 )
                 .ignoresSafeArea(.container, edges: .vertical)
@@ -187,12 +189,13 @@ private struct MarkupEdit: Identifiable {
 }
 
 /// What the text view reports: a selection to Highlight, a spot to Comment on, a tap (at a point
-/// of the view), scrolling coming to rest.
+/// of the view), scrolling coming to rest, a link to open (the text view never opens one itself).
 struct MarkupActions {
     let highlight: (NSRange) -> Void
     let comment: (Int) -> Void
     let tap: (CGPoint) -> Void
     let rest: () -> Void
+    let open: (URL) -> Void
 }
 
 /// Where the Reader is in its Article: between the text view's points and the UTF-16 offsets of
@@ -628,6 +631,14 @@ extension PlatformColor {
             return UIMenu(children: [highlight, comment] + suggestedActions)
         }
 
+        /// A link opens through the app, not the system's browser.
+        func textView(_ textView: UITextView, primaryActionFor textItem: UITextItem, defaultAction: UIAction)
+            -> UIAction?
+        {
+            guard case .link(let url) = textItem.content else { return defaultAction }
+            return UIAction { [weak self] _ in self?.actions.open(url) }
+        }
+
         func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) { actions.rest() }
 
         func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) {
@@ -716,6 +727,13 @@ extension PlatformColor {
             menu.insertItem(highlight, at: 0)
             menu.insertItem(.separator(), at: 2)
             return menu
+        }
+
+        /// A link opens through the app, not the system's browser.
+        func textView(_ view: NSTextView, clickedOnLink link: Any, at charIndex: Int) -> Bool {
+            guard let url = link as? URL ?? (link as? String).flatMap({ URL(string: $0) }) else { return false }
+            actions.open(url)
+            return true
         }
 
         @objc private func highlightSelection(_ item: NSMenuItem) {
