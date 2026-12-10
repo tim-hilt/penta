@@ -184,7 +184,7 @@ import XCTest
         XCTAssertTrue(showsForm(of: "Find the oat milk"))
 
         // Opened from its Parent: the Parent link goes back to it.
-        app.swipeDown(velocity: .fast)
+        app.buttons["close-task"].tap()
         XCTAssertTrue(app.navigationBars["Find the oat milk"].waitForNonExistence(timeout: 5))
         app.staticTexts["Buy milk"].firstMatch.tap()  // the row, before its Subtask's Parent marker
         XCTAssertTrue(showsForm(of: "Buy milk"))
