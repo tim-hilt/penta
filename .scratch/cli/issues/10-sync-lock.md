@@ -7,10 +7,10 @@ Spec: .scratch/cli/spec.md
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** in-review
 
-- [ ] A one-shot Sync over all Context folders exists in the cloud crate, using the existing engine
-- [ ] The one-shot Sync and the Sync loop take the same exclusive lock in the Sync state folder
-- [ ] A one-shot Sync waits briefly for the lock, then reports busy without touching any file
-- [ ] Tests in the cloud crate show the two never run at once and the lock is released after a failed Sync
-- [ ] `make check` passes
+- [x] A one-shot Sync over all Context folders exists in the cloud crate, using the existing engine
+- [x] The one-shot Sync and the Sync loop take the same exclusive lock in the Sync state folder
+- [x] A one-shot Sync waits briefly for the lock, then reports busy without touching any file
+- [x] Tests in the cloud crate show the two never run at once and the lock is released after a failed Sync
+- [x] `make check` passes

@@ -4,12 +4,12 @@
 //! Syncs any number of Context folders one after the other (ADR-0020).
 
 use std::cell::Cell;
-use std::fs;
+use std::fs::{self, File, TryLockError};
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use crate::merge::{Drawings, Merge};
 use crate::step::{
@@ -154,6 +154,100 @@ pub struct ContextFolder<'a> {
     pub merge: Arc<dyn Merge>,
 }
 
+/// How long `sync_once` waits for another Sync to finish.
+const LOCK_WAIT: Duration = Duration::from_secs(5);
+const LOCK_POLL: Duration = Duration::from_millis(20);
+
+/// Another Sync (the app's loop or a one-shot) holds the Sync state.
+#[derive(Debug, PartialEq, Eq)]
+pub struct Busy;
+
+/// Holds the exclusive lock on the Sync state of some Context folders until
+/// dropped (the OS also releases it if the process dies).
+struct StateLock(#[allow(dead_code)] Vec<File>);
+
+/// Locks the `lock` file in each state folder, in order. Polls until all are
+/// held, `wait` has passed (`None`: no limit) or `cancel` is set; gives up with
+/// nothing held then, so two parties can't each hold half.
+fn lock_states(
+    folders: &[ContextFolder],
+    wait: Option<Duration>,
+    cancel: &AtomicBool,
+) -> io::Result<Option<StateLock>> {
+    let deadline = wait.map(|w| Instant::now() + w);
+    let files = folders
+        .iter()
+        .map(|f| File::create(f.state.dir.join("lock")))
+        .collect::<io::Result<Vec<_>>>()?;
+    loop {
+        let mut held = 0;
+        for file in &files {
+            match file.try_lock() {
+                Ok(()) => held += 1,
+                Err(TryLockError::WouldBlock) => break,
+                Err(TryLockError::Error(e)) => return Err(e),
+            }
+        }
+        if held == files.len() {
+            return Ok(Some(StateLock(files)));
+        }
+        for file in &files[..held] {
+            file.unlock()?;
+        }
+        if cancel.load(Relaxed) || deadline.is_some_and(|d| Instant::now() >= d) {
+            return Ok(None);
+        }
+        std::thread::sleep(LOCK_POLL);
+    }
+}
+
+/// The Sync of the app's loop: `sync_folders` once no other Sync holds the
+/// state, waiting as long as it takes. Gives no outcomes when `cancel` is set
+/// meanwhile.
+pub fn sync_context_folders(
+    folders: &[ContextFolder],
+    cancel: &AtomicBool,
+    progress: &dyn Fn(Progress),
+) -> Vec<StepOutcome> {
+    match lock_states(folders, None, cancel) {
+        Ok(Some(_lock)) => sync_folders(folders, cancel, progress),
+        Ok(None) => Vec::new(),
+        Err(error) => vec![failed(error)],
+    }
+}
+
+/// A one-shot Sync of all `folders` for the CLI, with the same rules as
+/// `sync_context_folders`. Waits briefly for a running Sync, then gives
+/// `Busy` without touching any file.
+pub fn sync_once(
+    folders: &[ContextFolder],
+    cancel: &AtomicBool,
+    progress: &dyn Fn(Progress),
+) -> Result<Vec<StepOutcome>, Busy> {
+    sync_once_waiting(folders, LOCK_WAIT, cancel, progress)
+}
+
+fn sync_once_waiting(
+    folders: &[ContextFolder],
+    wait: Duration,
+    cancel: &AtomicBool,
+    progress: &dyn Fn(Progress),
+) -> Result<Vec<StepOutcome>, Busy> {
+    match lock_states(folders, Some(wait), cancel) {
+        Ok(Some(_lock)) => Ok(sync_folders(folders, cancel, progress)),
+        Ok(None) => Err(Busy),
+        Err(error) => Ok(vec![failed(error)]),
+    }
+}
+
+/// The outcome of a Sync that could not even take the lock.
+fn failed(error: io::Error) -> StepOutcome {
+    StepOutcome {
+        error: Some(error),
+        ..StepOutcome::default()
+    }
+}
+
 /// Runs one Sync step for each of `folders` in turn, and lists each cloud
 /// folder once when nothing changed. Stops as soon as `cancel` is set, also in
 /// the middle of a transfer, or once access is lost. Gives the outcome of each
@@ -161,7 +255,7 @@ pub struct ContextFolder<'a> {
 ///
 /// `progress` counts the transfers of all folders together: each folder adds
 /// its own once it knows them, so the total grows as the folders come up.
-pub fn sync_context_folders(
+fn sync_folders(
     folders: &[ContextFolder],
     cancel: &AtomicBool,
     progress: &dyn Fn(Progress),
