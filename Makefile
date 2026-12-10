@@ -142,8 +142,8 @@ lint:
 		|| { echo 'error: crates/bookmarks may only depend on penta-base and penta-search (ADR-0017)'; exit 1; }
 	@test "$$(cargo tree -p penta-command-menu -e normal --depth 1 --prefix none --locked | cut -d' ' -f1 | sort | tr '\n' ' ')" = "penta-bookmarks penta-command-menu penta-notes penta-search penta-tasks " \
 		|| { echo 'error: crates/command-menu may only depend on the Contexts and penta-search (ADR-0017)'; exit 1; }
-	@test "$$(cargo tree -p penta-cli -e normal --depth 1 --prefix none --locked | cut -d' ' -f1 | sort | tr '\n' ' ')" = "penta-base penta-cli penta-tasks " \
-		|| { echo 'error: crates/cli may only depend on penta-base and penta-tasks (ADR-0043)'; exit 1; }
+	@test "$$(cargo tree -p penta-cli -e normal --depth 1 --prefix none --locked | cut -d' ' -f1 | sort | tr '\n' ' ')" = "penta-base penta-cli penta-cloud penta-tasks " \
+		|| { echo 'error: crates/cli may only depend on penta-base, penta-cloud and penta-tasks (ADR-0043)'; exit 1; }
 
 fmt: web-fmt
 	swift format -i -r $(SWIFT_SRC)

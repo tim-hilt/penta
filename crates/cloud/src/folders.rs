@@ -6,6 +6,7 @@ use crate::merge::{
     BookStates, BookmarkStates, Bookmarks, Books, ColorsFile, Drawings, Filters, Merge, Notes,
     TagsFile, Tasks, Themes,
 };
+use crate::storage::Storage;
 use std::sync::Arc;
 
 /// A list a client refreshes when Sync changes files.
@@ -125,6 +126,25 @@ pub fn cloud_folders() -> impl Iterator<Item = &'static str> {
         .enumerate()
         .filter(|(i, folder)| FOLDERS[..*i].iter().all(|f| f.cloud != folder.cloud))
         .map(|(_, folder)| folder.cloud)
+}
+
+/// The storage of each Sync folder, in `FOLDERS` order: the one list both
+/// starting and Reconnecting take them from. `open` opens the cloud folder
+/// named; folders that share one share its storage.
+pub fn open_storages<E>(
+    open: impl Fn(&str) -> Result<Arc<dyn Storage>, E>,
+) -> Result<Vec<Arc<dyn Storage>>, E> {
+    let mut opened: Vec<(&str, Arc<dyn Storage>)> = Vec::new();
+    for cloud in cloud_folders() {
+        opened.push((cloud, open(cloud)?));
+    }
+    Ok(FOLDERS
+        .iter()
+        .filter_map(|folder| {
+            let (_, storage) = opened.iter().find(|(cloud, _)| *cloud == folder.cloud)?;
+            Some(Arc::clone(storage))
+        })
+        .collect())
 }
 
 /// The Contexts that hear about changes to the files of cloud folder `cloud`.

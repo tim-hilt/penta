@@ -7,13 +7,13 @@ Spec: .scratch/cli/spec.md
 
 **Blocked by:** 01, 10
 
-**Status:** ready-for-agent
+**Status:** in-review
 
-- [ ] `connect` refuses any `--provider` but `webdav`, an `http://` URL, a wrong password and a non-WebDAV server, worded as in the app
-- [ ] The password is never accepted as an argument; the account file is created with mode `0600`
-- [ ] Connecting merges the Device's Tasks with the server's, as the app does
-- [ ] `disconnect` forgets the account and Sync state and keeps every Task
-- [ ] `status` shows Cloud Provider, server, last Sync and error, as text or JSON
-- [ ] `sync` runs one Sync and reports what it did, or busy/failed with exit 1
-- [ ] Tested against a directory storage and the fake HTTP server, through the entry point
-- [ ] `make check` passes
+- [x] `connect` refuses any `--provider` but `webdav`, an `http://` URL, a wrong password and a non-WebDAV server, worded as in the app
+- [x] The password is never accepted as an argument; the account file is created with mode `0600`
+- [x] Connecting merges the Device's Tasks with the server's, as the app does
+- [x] `disconnect` forgets the account and Sync state and keeps every Task
+- [x] `status` shows Cloud Provider, server, last Sync and error, as text or JSON
+- [x] `sync` runs one Sync and reports what it did, or busy/failed with exit 1
+- [x] Tested against a directory storage and the fake HTTP server, through the entry point
+- [x] `make check` passes

@@ -364,7 +364,8 @@ impl CloudSync {
         directories: SyncDirectories,
         observer: Arc<dyn SyncObserver>,
     ) -> Result<Arc<Self>, SyncStartError> {
-        let storages = open_storages(|folder| webdav_storage(&url, &username, &password, folder))?;
+        let storages =
+            folders::open_storages(|folder| webdav_storage(&url, &username, &password, folder))?;
         Self::start_contexts(directories, storages, observer)
     }
 
@@ -378,8 +379,9 @@ impl CloudSync {
         directories: SyncDirectories,
         observer: Arc<dyn SyncObserver>,
     ) -> Result<Arc<Self>, SyncStartError> {
-        let storages =
-            open_storages(|context| Ok(icloud_storage(&folder, context, downloader.clone())?))?;
+        let storages = folders::open_storages(|context| {
+            Ok(icloud_storage(&folder, context, downloader.clone())?)
+        })?;
         Self::start_contexts(directories, storages, observer)
     }
 
@@ -394,7 +396,7 @@ impl CloudSync {
         directories: SyncDirectories,
         observer: Arc<dyn SyncObserver>,
     ) -> Result<Arc<Self>, SyncStartError> {
-        let storages = open_storages(|folder| {
+        let storages = folders::open_storages(|folder| {
             Ok(google_drive_storage(
                 &client_id,
                 &refresh_token,
@@ -416,7 +418,7 @@ impl CloudSync {
         directories: SyncDirectories,
         observer: Arc<dyn SyncObserver>,
     ) -> Result<Arc<Self>, SyncStartError> {
-        let storages = open_storages(|folder| {
+        let storages = folders::open_storages(|folder| {
             Ok(one_drive_storage(
                 &client_id,
                 &refresh_token,
@@ -458,7 +460,7 @@ impl CloudSync {
         refresh_token: String,
         tokens: Arc<dyn TokenObserver>,
     ) {
-        let Ok(storages) = open_storages(|folder| {
+        let Ok(storages) = folders::open_storages(|folder| {
             Ok::<_, Infallible>(one_drive_storage(
                 &client_id,
                 &refresh_token,
@@ -476,7 +478,7 @@ impl CloudSync {
         refresh_token: String,
         tokens: Arc<dyn TokenObserver>,
     ) {
-        let Ok(storages) = open_storages(|folder| {
+        let Ok(storages) = folders::open_storages(|folder| {
             Ok::<_, Infallible>(google_drive_storage(
                 &client_id,
                 &refresh_token,
@@ -494,7 +496,8 @@ impl CloudSync {
         username: String,
         password: String,
     ) -> Result<(), SyncStartError> {
-        let storages = open_storages(|folder| webdav_storage(&url, &username, &password, folder))?;
+        let storages =
+            folders::open_storages(|folder| webdav_storage(&url, &username, &password, folder))?;
         self.sync_loop.reconnect(storages);
         Ok(())
     }
@@ -510,27 +513,6 @@ fn webdav_storage(
     let storage = WebDavStorage::resume(url, username, password, context)
         .map_err(|_| SyncStartError::NotHttps)?;
     Ok(Arc::new(storage))
-}
-
-/// The storage of each Sync folder, in `FOLDERS` order: the one list both
-/// starting and Reconnecting take them from. `open` opens the cloud folder
-/// named; folders that share one share its storage.
-fn open_storages<E>(
-    open: impl Fn(&str) -> Result<Arc<dyn Storage>, E>,
-) -> Result<Vec<Arc<dyn Storage>>, E> {
-    let mut opened: Vec<(&str, Arc<dyn Storage>)> = Vec::new();
-    for folder in &folders::FOLDERS {
-        if !opened.iter().any(|(cloud, _)| *cloud == folder.cloud) {
-            opened.push((folder.cloud, open(folder.cloud)?));
-        }
-    }
-    Ok(folders::FOLDERS
-        .iter()
-        .filter_map(|folder| {
-            let (_, storage) = opened.iter().find(|(cloud, _)| *cloud == folder.cloud)?;
-            Some(Arc::clone(storage))
-        })
-        .collect())
 }
 
 impl CloudSync {

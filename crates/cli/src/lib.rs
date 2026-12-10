@@ -5,6 +5,7 @@
 //! whose shape never changes.
 
 mod clock;
+mod cloud;
 mod edit_task;
 mod host;
 mod ids;
@@ -25,6 +26,9 @@ penta: Tasks from a terminal
 
 Usage:
   penta tasks <command> [--json]
+  penta cloud connect --provider webdav --url <url> --user <user> [--password-stdin]
+  penta cloud disconnect | status
+  penta sync
   penta help | --help | --version
 
 Commands:
@@ -35,6 +39,11 @@ Commands:
   tasks done <id>       Close a Task as Done, with its Open Subtasks
   tasks reject <id>     Close a Task as Rejected, with its Open Subtasks
   tasks schema          Print the JSON Schema of a Task
+
+  cloud connect         Connect to a WebDAV server and Sync (the password is asked for, never an argument)
+  cloud disconnect      Stop Cloud Backing; every Task stays on this Device
+  cloud status          Show the Cloud Provider, the server, the last Sync and any error
+  sync                  Run one Sync now
 
 Every command accepts --json. Try `penta tasks --help`.
 ";
@@ -89,6 +98,9 @@ const WITH_VALUE: &[&str] = &[
     "--title",
     "--add-tag",
     "--remove-tag",
+    "--provider",
+    "--url",
+    "--user",
 ];
 
 /// A command line split into words and `--flags`.
@@ -198,7 +210,7 @@ fn dispatch(args: &Args, stdin: &mut dyn Read, host: &dyn Host) -> Result<String
     if args.has("--version") {
         return Ok(format!("penta {}\n", env!("CARGO_PKG_VERSION")));
     }
-    args.only_flags(&[WITH_VALUE, &["--markdown"]].concat())?;
+    args.only_flags(&[WITH_VALUE, &["--markdown", "--password-stdin"]].concat())?;
     let (words, asked_for_help) = match args.words.as_slice() {
         ["help", rest @ ..] => (rest, true),
         all => (all, args.has("--help")),
@@ -208,6 +220,9 @@ fn dispatch(args: &Args, stdin: &mut dyn Read, host: &dyn Host) -> Result<String
     }
     match words {
         ["tasks", rest @ ..] => tasks::run(rest, args, stdin, host),
+        ["cloud", rest @ ..] => cloud::run(rest, args, stdin, host),
+        ["sync"] => cloud::sync_command(args, host),
+        ["sync", ..] => Err(Failure::Usage("sync takes no arguments".into())),
         [other, ..] => Err(Failure::Usage(format!("unknown command {other}"))),
         [] => unreachable!("handled above"),
     }
@@ -217,6 +232,8 @@ fn help(words: &[&str]) -> Result<String, Failure> {
     match words {
         [] => Ok(HELP.to_owned()),
         ["tasks", rest @ ..] => tasks::help(rest),
+        ["cloud", ..] => Ok(cloud::help().to_owned()),
+        ["sync"] => Ok(cloud::HELP_SYNC.to_owned()),
         [other, ..] => Err(Failure::Usage(format!("unknown command {other}"))),
     }
 }

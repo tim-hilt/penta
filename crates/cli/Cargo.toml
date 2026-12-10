@@ -18,3 +18,5 @@ path = "src/main.rs"
 penta-base = { path = "../base" }
 # The Tasks.
 penta-tasks = { path = "../tasks" }
+# Cloud Backing and Sync (ADR-0012).
+penta-cloud = { path = "../cloud" }
