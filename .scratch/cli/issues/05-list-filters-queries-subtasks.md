@@ -7,7 +7,7 @@ Spec: .scratch/cli/spec.md
 
 **Blocked by:** 04
 
-**Status:** in-review
+**Status:** done
 
 - [x] `--filter <title>` lists the Filter's Tasks in its Manual order or Sort
 - [x] `--query` lists the Tasks the Query matches, Wildcards and `due` included

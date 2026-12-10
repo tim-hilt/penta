@@ -108,9 +108,9 @@ impl<'a> Args<'a> {
         }
     }
 
-    /// Refuses any flag the CLI doesn't know.
-    fn check_flags(&self) -> Result<(), Failure> {
-        let known = |f: &str| ["--json", "--help"].contains(&f) || WITH_VALUE.contains(&f);
+    /// Refuses any flag but `--json`, `--help` and those in `takes`.
+    pub fn only_flags(&self, takes: &[&str]) -> Result<(), Failure> {
+        let known = |f: &str| ["--json", "--help"].contains(&f) || takes.contains(&f);
         match self.flags.iter().find(|(f, _)| !known(f)) {
             Some((flag, _)) => Err(Failure::Usage(format!("unknown option {flag}"))),
             None => Ok(()),
@@ -151,7 +151,7 @@ fn dispatch(args: &Args, host: &dyn Host) -> Result<String, Failure> {
     if args.has("--version") {
         return Ok(format!("penta {}\n", env!("CARGO_PKG_VERSION")));
     }
-    args.check_flags()?;
+    args.only_flags(WITH_VALUE)?;
     let (words, asked_for_help) = match args.words.as_slice() {
         ["help", rest @ ..] => (rest, true),
         all => (all, args.has("--help")),
@@ -592,6 +592,8 @@ mod tests {
             &["tasks", "new", "a", "b"],
             &["tasks", "list", "extra"],
             &["tasks", "list", "--bogus"],
+            &["tasks", "new", "a", "--query", "@x"],
+            &["tasks", "schema", "--filter", "Work"],
         ] {
             let ran = penta(&*host, args);
             assert_eq!((ran.code, ran.out.as_str()), (2, ""), "{args:?}");

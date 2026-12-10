@@ -13,12 +13,10 @@ enum CLIMode {
     }
 
     /// Runs the CLI for `arguments` (program name first), prints its output and returns its exit code.
-    /// Reads stdin to its end unless it is a terminal.
     static func run(_ arguments: [String], host: any CliHost = AppCliHost()) -> Int32 {
-        let stdin = isatty(STDIN_FILENO) == 1 ? Data() : FileHandle.standardInput.readDataToEndOfFile()
-        let output = runCli(args: Array(arguments.dropFirst()), stdin: stdin, host: host)
-        FileHandle.standardOutput.write(Data(output.stdout))
-        FileHandle.standardError.write(Data(output.stderr))
+        let output = runCli(args: Array(arguments.dropFirst()), host: host)
+        FileHandle.standardOutput.write(output.stdout)
+        FileHandle.standardError.write(output.stderr)
         return Int32(output.code)
     }
 }
@@ -32,6 +30,8 @@ final class AppCliHost: CliHost, Sendable {
     func syncStateFolder() -> String {
         URL.applicationSupportDirectory.appending(path: "Sync", directoryHint: .isDirectory).path
     }
+
+    func readStdin() -> Data { FileHandle.standardInput.readDataToEndOfFile() }
 
     func loadAccount() -> CliAccount? {
         credentials.load().map { CliAccount(url: $0.url, user: $0.username, password: $0.password) }

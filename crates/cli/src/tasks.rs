@@ -68,6 +68,10 @@ pub(crate) fn help(words: &[&str]) -> Result<String, Failure> {
 /// Runs `words` (after `tasks`) against the Host's Tasks.
 pub(crate) fn run(words: &[&str], args: &Args, host: &dyn Host) -> Result<String, Failure> {
     let json = args.has("--json");
+    args.only_flags(match words {
+        ["list", ..] => &["--filter", "--query"],
+        _ => &[],
+    })?;
     match words {
         ["new", title] => {
             let task = open(host)?.create(title, 4, &[], None)?;
@@ -81,8 +85,9 @@ pub(crate) fn run(words: &[&str], args: &Args, host: &dyn Host) -> Result<String
         ["new", ..] => Err(Failure::Usage("new takes one Title; quote it".into())),
         ["list"] => {
             let (filter, query) = (args.value("--filter")?, args.value("--query")?);
-            let index = index(host)?;
-            let rows = listing::select(&open(host)?, filter, query)?;
+            let tasks = open(host)?;
+            let index = Index::new(tasks.rows()?);
+            let rows = listing::select(&tasks, filter, query)?;
             Ok(if json {
                 line(Value::Array(
                     rows.iter().map(|r| task_json(&r.task, &index)).collect(),
@@ -93,7 +98,7 @@ pub(crate) fn run(words: &[&str], args: &Args, host: &dyn Host) -> Result<String
         }
         ["list", ..] => Err(Failure::Usage("list takes no arguments".into())),
         ["show", prefix] => {
-            let index = index(host)?;
+            let index = Index::new(open(host)?.rows()?);
             let task = &index.resolve(prefix)?.task;
             Ok(if json {
                 line(task_json(task, &index))
@@ -116,11 +121,6 @@ fn unknown(command: &str) -> Failure {
 
 fn open(host: &dyn Host) -> io::Result<Tasks> {
     Tasks::open(host.tasks_folder())
-}
-
-/// The Open Tasks, indexed for prefixes.
-fn index(host: &dyn Host) -> io::Result<Index> {
-    Ok(Index::new(open(host)?.rows()?))
 }
 
 fn line(value: Value) -> String {
@@ -161,13 +161,10 @@ fn task_text(task: &Task, index: &Index) -> String {
             .collect::<Vec<_>>()
             .join(" "),
     );
-    let parent = task.parent.as_deref().and_then(|id| index.title_of(id));
-    field(
-        "Parent",
-        parent
-            .map(|(id, title)| reference(id, title))
-            .unwrap_or_default(),
-    );
+    let parent = (task.parent.as_deref())
+        .and_then(|id| Some(reference(id, index.title_of(id)?)))
+        .unwrap_or_default();
+    field("Parent", parent);
     let list = |refs: Vec<String>| refs.join("; ");
     field(
         "Blocked by",

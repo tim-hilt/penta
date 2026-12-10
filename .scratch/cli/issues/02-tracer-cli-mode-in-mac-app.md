@@ -7,7 +7,7 @@ Spec: .scratch/cli/spec.md
 
 **Blocked by:** 01
 
-**Status:** in-review
+**Status:** done
 
 - [x] Running the app's executable with `tasks list` from Terminal prints the app's Tasks and shows no window
 - [x] No subcommand, or `-UITesting…` arguments, start the app as before; existing UI tests pass

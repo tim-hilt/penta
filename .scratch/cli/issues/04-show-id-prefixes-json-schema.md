@@ -7,7 +7,7 @@ Spec: .scratch/cli/spec.md
 
 **Blocked by:** 01
 
-**Status:** in-review
+**Status:** done
 
 - [x] `show <id>` prints the whole Task as text, and the Task object with `--json`
 - [x] A prefix of at least 4 characters matching one Open Task works; shorter is a usage error (exit 2)

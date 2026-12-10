@@ -257,10 +257,16 @@ impl Tasks {
         self.insert(&new, Some((&parent.task.id, end_key(&keys))))
     }
 
-    /// Now in ms, but at least a second after the last Task created here, so
-    /// that `created` (whole seconds) keeps the order of creation.
-    fn next_created(&self) -> f64 {
-        let now = (now_ms() / 1000.0).floor() as u64;
+    /// Now in ms, but at least a second after the last Task created here and
+    /// after every readable `created` of `nodes`, which another run (the CLI)
+    /// may have written, so that `created` (whole seconds) keeps the order of
+    /// creation.
+    fn next_created(&self, nodes: &Nodes) -> f64 {
+        let latest = (nodes.values())
+            .filter_map(|node| node.created.as_deref().and_then(created_seconds))
+            .max()
+            .map_or(0, |latest| u64::try_from(latest + 1).unwrap_or(0));
+        let now = ((now_ms() / 1000.0).floor() as u64).max(latest);
         let next = |last: u64| now.max(last + 1);
         let last = (self.last_created)
             .try_update(Relaxed, Relaxed, |last| Some(next(last)))
@@ -273,10 +279,7 @@ impl Tasks {
     /// follows the placed ones by `created`.
     fn insert(&self, new: &NewTask, parent: Option<(&str, f64)>) -> Result<Task, Error> {
         // Another run (the CLI) may have created Tasks this store never saw.
-        let latest = (self.load()?.into_values())
-            .filter_map(|node| node.created)
-            .max()
-            .unwrap_or_default();
+        let nodes = self.load()?;
         self.tags.put_on(new.tags.iter().cloned())?;
         let mut entropy = Entropy::from_system();
         loop {
@@ -291,10 +294,7 @@ impl Tasks {
                 file.set_scalar(SUBTASK_POSITION, position.to_string());
             }
             set_list(&mut file, TAGS, new.tags.clone());
-            let mut now = self.next_created();
-            while iso8601(now) <= latest {
-                now += 1000.0;
-            }
+            let now = self.next_created(&nodes);
             file.set_scalar(CREATED, iso8601(now));
             file.set_scalar("updated", iso8601(now));
             match self.write(&id, &file, Overwrite::No) {
@@ -801,6 +801,16 @@ impl Tasks {
         self.files.write(&path, &file.render())?;
         self.tags.remember(tags_of(file))
     }
+}
+
+/// Seconds since 1970 of a `created` as `iso8601` writes it; none for any
+/// other text.
+fn created_seconds(created: &str) -> Option<i64> {
+    let (date, time) = created.strip_suffix('Z')?.split_once('T')?;
+    let day = Due::parse(date)?.date;
+    let mut parts = time.split(':').map(|part| part.parse::<i64>().ok());
+    let (hour, minute, second) = (parts.next()??, parts.next()??, parts.next()??);
+    Some(day.epoch_days() * 86_400 + hour * 3600 + minute * 60 + second)
 }
 
 #[derive(PartialEq, Eq)]
@@ -1349,6 +1359,25 @@ mod tests {
             dir.store().create(title, 4, &[], None).unwrap();
         }
         assert_eq!(titles(&dir.store()), ["one", "two", "three"]);
+    }
+
+    #[test]
+    fn a_created_far_ahead_or_unreadable_does_not_hold_up_a_new_task() {
+        let dir = Scratch::new();
+        let tasks = dir.store();
+        let ahead = tasks.create("ahead", 4, &[], None).unwrap();
+        let odd = tasks.create("odd", 4, &[], None).unwrap();
+        for (task, created) in [(&ahead, "2999-01-01T00:00:00Z"), (&odd, "soon")] {
+            let path = dir.0.join(format!("{}.md", task.id));
+            let text = fs::read_to_string(&path).unwrap();
+            let old = created_of(&dir, &task.id).unwrap();
+            fs::write(&path, text.replace(&old, created)).unwrap();
+        }
+        let next = tasks.create("next", 4, &[], None).unwrap();
+        assert_eq!(
+            created_of(&dir, &next.id).as_deref(),
+            Some("2999-01-01T00:00:01Z")
+        );
     }
 
     #[test]

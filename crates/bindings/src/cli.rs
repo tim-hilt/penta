@@ -23,6 +23,9 @@ pub trait CliHost: Send + Sync {
     fn tasks_folder(&self) -> String;
     /// The folder of the Sync state.
     fn sync_state_folder(&self) -> String;
+    /// All of standard input, to its end. Called only by a command that
+    /// reads it, at most once.
+    fn read_stdin(&self) -> Vec<u8>;
     /// The saved account, if there is one.
     fn load_account(&self) -> Option<CliAccount>;
     /// False if the account could not be kept.
@@ -40,14 +43,18 @@ pub struct CliOutput {
     pub stderr: Vec<u8>,
 }
 
-/// Runs the command `args` (without the program name) with all of `stdin`
-/// (empty if there is none) and returns what it printed and its exit code.
+/// Runs the command `args` (without the program name) and returns what it
+/// printed and its exit code.
 #[uniffi::export]
-pub fn run_cli(args: Vec<String>, stdin: Vec<u8>, host: Arc<dyn CliHost>) -> CliOutput {
+pub fn run_cli(args: Vec<String>, host: Arc<dyn CliHost>) -> CliOutput {
     let (mut stdout, mut stderr) = (Vec::new(), Vec::new());
+    let mut stdin = LazyStdin {
+        host: Arc::clone(&host),
+        read: None,
+    };
     let code = penta_cli::run(
         &args,
-        &mut stdin.as_slice(),
+        &mut stdin,
         &mut stdout,
         &mut stderr,
         &ForeignHost(host),
@@ -56,6 +63,23 @@ pub fn run_cli(args: Vec<String>, stdin: Vec<u8>, host: Arc<dyn CliHost>) -> Cli
         code,
         stdout,
         stderr,
+    }
+}
+
+/// Standard input, taken from the app only once a command reads it. Taken up
+/// front, it would wait for the end of an input a script keeps open, and
+/// swallow what a `while read` loop meant for its next rounds.
+struct LazyStdin {
+    host: Arc<dyn CliHost>,
+    read: Option<io::Cursor<Vec<u8>>>,
+}
+
+impl io::Read for LazyStdin {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        let host = &self.host;
+        (self.read)
+            .get_or_insert_with(|| io::Cursor::new(host.read_stdin()))
+            .read(buf)
     }
 }
 
@@ -100,9 +124,13 @@ mod tests {
     use super::*;
     use std::path::Path;
 
+    /// A Host in a folder, whose standard input must not be read.
     struct TempHost(PathBuf);
 
     impl CliHost for TempHost {
+        fn read_stdin(&self) -> Vec<u8> {
+            panic!("a command that takes no input read stdin")
+        }
         fn tasks_folder(&self) -> String {
             self.0.join("Tasks").to_string_lossy().into_owned()
         }
@@ -118,9 +146,10 @@ mod tests {
         fn clear_account(&self) {}
     }
 
+    /// Runs `args`; a command that reads stdin panics.
     fn run(root: &Path, args: &[&str]) -> CliOutput {
         let args = args.iter().map(|a| a.to_string()).collect();
-        run_cli(args, Vec::new(), Arc::new(TempHost(root.to_path_buf())))
+        run_cli(args, Arc::new(TempHost(root.to_path_buf())))
     }
 
     #[test]

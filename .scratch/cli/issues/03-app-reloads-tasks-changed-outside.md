@@ -7,7 +7,7 @@ Spec: .scratch/cli/spec.md
 
 **Blocked by:** None (can start immediately)
 
-**Status:** in-review
+**Status:** done
 
 - [x] A Task file written into the Tasks folder while the app is open appears in the shown Filter
 - [x] A Task file changed outside the app updates its row; one Deleted outside the app leaves the list

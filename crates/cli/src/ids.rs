@@ -55,10 +55,10 @@ impl Index {
         &id[..len.min(id.len())]
     }
 
-    /// The ID and Title of the Open Task `id`, if it is one.
-    pub fn title_of<'a>(&'a self, id: &'a str) -> Option<(&'a str, &'a str)> {
+    /// The Title of the Open Task `id`, if it is one.
+    pub fn title_of(&self, id: &str) -> Option<&str> {
         let row = self.rows.iter().find(|r| r.task.id == id)?;
-        Some((id, &row.task.title))
+        Some(&row.task.title)
     }
 
     /// The direct Subtasks of `id`, in Subtask order.

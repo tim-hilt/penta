@@ -2,7 +2,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use penta_tasks::{Query, Row, Tasks};
+use penta_tasks::{Now, Query, Row, Tasks};
 
 use crate::Failure;
 use crate::clock;
@@ -22,24 +22,24 @@ pub(crate) fn select(
         .map(Query::parse)
         .transpose()
         .map_err(|e| Failure::Usage(format!("invalid query: {e}")))?;
+    let now = clock::now();
     let mut rows = match filter {
         None => tasks.rows()?,
-        Some(title) => in_filter(tasks, title)?,
+        Some(title) => in_filter(tasks, title, now)?,
     };
     if let Some(query) = query {
-        let now = clock::now();
         rows.retain(|r| query.matches(&r.task.tags, r.task.due, now));
     }
     Ok(rows)
 }
 
 /// The Filter's Tasks, its Groups flattened in their order.
-fn in_filter(tasks: &Tasks, title: &str) -> Result<Vec<Row>, Failure> {
+fn in_filter(tasks: &Tasks, title: &str, now: Now) -> Result<Vec<Row>, Failure> {
     let (id, _) = (tasks.filter_titles()?.into_iter())
         .find(|(_, t)| t == title)
         .ok_or_else(|| Failure::Failed(format!("no Filter titled {title}")))?;
     let mut seen = HashSet::new();
-    let groups = tasks.filter_groups(&id, clock::now())?;
+    let groups = tasks.filter_groups(&id, now)?;
     Ok((groups.into_iter().flat_map(|g| g.rows))
         .filter(|r| seen.insert(r.task.id.clone()))
         .collect())

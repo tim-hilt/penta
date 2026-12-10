@@ -7,7 +7,7 @@ Spec: .scratch/cli/spec.md
 
 **Blocked by:** None (can start immediately)
 
-**Status:** in-review
+**Status:** done
 
 - [x] The crate's entry point takes arguments, stdin, stdout, stderr and a Host and returns the exit code; tested through it only, with a temporary-folder Host
 - [x] `tasks new "<Title>"` creates the Task and prints its Item ID; `--json` prints the Task object
