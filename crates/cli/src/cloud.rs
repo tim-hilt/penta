@@ -141,12 +141,8 @@ fn disconnect(host: &dyn Host) -> Result<String, Failure> {
 /// Runs one Sync now, for `penta sync`.
 pub(crate) fn sync_command(args: &Args, host: &dyn Host) -> Result<String, Failure> {
     args.only_flags(&[])?;
-    let account = host
-        .load_account()?
+    let changed = sync_connected(host)?
         .ok_or_else(|| Failure::Failed("not connected; run `penta cloud connect`".into()))?;
-    let storages = folders::open_storages(|folder| host.resume_webdav(&account, folder))
-        .map_err(|e| Failure::Failed(connect_message(&e).into()))?;
-    let changed = sync(host, &storages)?;
     Ok(if args.has("--json") {
         format!(
             "{}\n",
@@ -155,6 +151,24 @@ pub(crate) fn sync_command(args: &Args, host: &dyn Host) -> Result<String, Failu
     } else {
         changes_text(changed)
     })
+}
+
+/// Syncs after a command changed Tasks, so other Devices see the change
+/// without `penta sync`. Does nothing if the Device is not Connected. The
+/// change is kept whatever happens; a failure only says the Sync did not run.
+pub(crate) fn sync_after_change(host: &dyn Host) -> Result<(), Failure> {
+    sync_connected(host).map(drop)
+}
+
+/// One Sync with the saved account: the number of local files it changed, or
+/// none if there is no account.
+fn sync_connected(host: &dyn Host) -> Result<Option<usize>, Failure> {
+    let Some(account) = host.load_account()? else {
+        return Ok(None);
+    };
+    let storages = folders::open_storages(|folder| host.resume_webdav(&account, folder))
+        .map_err(|e| Failure::Failed(connect_message(&e).into()))?;
+    sync(host, &storages).map(Some)
 }
 
 fn changes_text(changed: usize) -> String {
@@ -667,6 +681,110 @@ mod tests {
         assert_eq!((ran.code, ran.out.as_str()), (1, ""));
         assert!(ran.err.contains("another Sync is running"), "{}", ran.err);
         assert_eq!(read_status(&device), before);
+        fs::remove_dir_all(server).unwrap();
+    }
+
+    #[test]
+    fn every_changing_command_syncs_so_another_device_sees_it() {
+        let server = scratch();
+        let (a, b) = (Device::new(&server), Device::new(&server));
+        connected(&a);
+        connected(&b);
+        let id = penta(&a, &["tasks", "new", "Made", "--json"], "").out;
+        let id = json::parse(&id)
+            .unwrap()
+            .get("id")
+            .unwrap()
+            .as_str()
+            .unwrap()
+            .to_owned();
+        let seen = |device: &Device| {
+            assert_eq!(penta(device, &["sync"], "").code, 0);
+            titles(device)
+        };
+        assert!(seen(&b).contains("Made"));
+        assert_eq!(
+            penta(&a, &["tasks", "edit", &id, "--title", "Edited"], "").code,
+            0
+        );
+        assert!(seen(&b).contains("Edited"));
+        assert_eq!(penta(&a, &["tasks", "done", &id], "").code, 0);
+        assert!(!seen(&b).contains("Edited"));
+        let id = penta(&a, &["tasks", "new", "Again", "--json"], "").out;
+        let id = json::parse(&id)
+            .unwrap()
+            .get("id")
+            .unwrap()
+            .as_str()
+            .unwrap()
+            .to_owned();
+        seen(&b);
+        assert_eq!(penta(&a, &["tasks", "reject", &id], "").code, 0);
+        assert!(!seen(&b).contains("Again"));
+        fs::remove_dir_all(server).unwrap();
+    }
+
+    #[test]
+    fn a_failed_or_busy_sync_keeps_the_change_and_exits_1() {
+        let server = scratch();
+        let device = Device::new(&server);
+        connected(&device);
+
+        device.offline.store(true, SeqCst);
+        let ran = penta(&device, &["tasks", "new", "Kept"], "");
+        assert_eq!(ran.code, 1);
+        assert_eq!(ran.out.lines().count(), 1, "the Item ID is still printed");
+        assert_eq!(ran.err, "penta: saved, but not Synced: offline\n");
+        assert!(titles(&device).contains("Kept"));
+
+        let ran = penta(&device, &["tasks", "new", "Json", "--json"], "");
+        assert_eq!(ran.code, 1);
+        let report = json::parse(&ran.out).unwrap();
+        assert!(
+            report
+                .get("error")
+                .unwrap()
+                .as_str()
+                .unwrap()
+                .contains("offline")
+        );
+        let title = report.get("result").unwrap().get("title").unwrap();
+        assert_eq!(title.as_str(), Some("Json"));
+
+        device.offline.store(false, SeqCst);
+        let lock = fs::File::create(device.sync_state_folder().join("Tasks/lock")).unwrap();
+        lock.lock().unwrap();
+        let ran = penta(&device, &["tasks", "new", "Busy"], "");
+        assert_eq!(ran.code, 1);
+        assert!(ran.err.contains("another Sync is running"), "{}", ran.err);
+        assert!(titles(&device).contains("Busy"));
+        fs::remove_dir_all(server).unwrap();
+    }
+
+    #[test]
+    fn read_only_commands_never_sync() {
+        let server = scratch();
+        let device = Device::new(&server);
+        connected(&device);
+        let id = penta(&device, &["tasks", "new", "A", "--json"], "").out;
+        let id = json::parse(&id)
+            .unwrap()
+            .get("id")
+            .unwrap()
+            .as_str()
+            .unwrap()
+            .to_owned();
+        device.offline.store(true, SeqCst);
+        for args in [
+            &["tasks", "list"][..],
+            &["tasks", "show", &id],
+            &["tasks", "schema"],
+            &["tasks", "new", "--help"],
+            &["cloud", "status"],
+        ] {
+            let ran = penta(&device, args, "");
+            assert_eq!((ran.code, ran.err.as_str()), (0, ""), "{args:?}");
+        }
         fs::remove_dir_all(server).unwrap();
     }
 }

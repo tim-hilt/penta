@@ -45,6 +45,8 @@ Commands:
   cloud status          Show the Cloud Provider, the server, the last Sync and any error
   sync                  Run one Sync now
 
+When Connected, commands that change Tasks Sync afterwards; a failed Sync keeps
+the change and exits 1.
 Every command accepts --json. Try `penta tasks --help`.
 ";
 
@@ -180,7 +182,9 @@ impl<'a> Args<'a> {
 /// Runs the command `args` (without the program name) and returns the exit
 /// code: 0 for success, 1 for a failure, 2 for a usage error. Output goes to
 /// `stdout`; errors go to `stderr`, or with `--json` to `stdout` as
-/// `{"error": …}`.
+/// `{"error": …}`. A command that changes Tasks Syncs after saving; if that
+/// fails the change stays, the exit code is 1 and the error is reported
+/// beside the command's output (with `--json`: `{"error": …, "result": …}`).
 pub fn run(
     args: &[String],
     stdin: &mut dyn Read,
@@ -190,10 +194,13 @@ pub fn run(
 ) -> u8 {
     let args = Args::parse(args);
     match dispatch(&args, stdin, host) {
-        Ok(text) => {
-            let _ = stdout.write_all(text.as_bytes());
-            0
-        }
+        Ok(text) => match changes_tasks(&args).then(|| cloud::sync_after_change(host)) {
+            Some(Err(failure)) => report_unsynced(&args, &text, &failure, stdout, stderr),
+            _ => {
+                let _ = stdout.write_all(text.as_bytes());
+                0
+            }
+        },
         Err(failure) if args.has("--json") => {
             let error = json::object([("error", json::string(failure.message()))]);
             let _ = writeln!(stdout, "{}", error.to_json());
@@ -204,6 +211,43 @@ pub fn run(
             failure.exit_code()
         }
     }
+}
+
+/// Whether the command saves changes to Tasks.
+fn changes_tasks(args: &Args) -> bool {
+    matches!(
+        args.words.as_slice(),
+        ["tasks", "new" | "edit" | "done" | "reject", ..]
+    ) && !args.has("--help")
+}
+
+/// Reports a change that was saved but not Synced; returns the exit code.
+fn report_unsynced(
+    args: &Args,
+    text: &str,
+    failure: &Failure,
+    stdout: &mut dyn Write,
+    stderr: &mut dyn Write,
+) -> u8 {
+    if args.has("--json") {
+        let result = json::parse(text).unwrap_or_else(|_| json::string(text));
+        let report = json::object([
+            (
+                "error",
+                json::string(&format!("saved, but not Synced: {}", failure.message())),
+            ),
+            ("result", result),
+        ]);
+        let _ = writeln!(stdout, "{}", report.to_json());
+    } else {
+        let _ = stdout.write_all(text.as_bytes());
+        let _ = writeln!(
+            stderr,
+            "penta: saved, but not Synced: {}",
+            failure.message()
+        );
+    }
+    failure.exit_code()
 }
 
 fn dispatch(args: &Args, stdin: &mut dyn Read, host: &dyn Host) -> Result<String, Failure> {
@@ -1232,5 +1276,13 @@ mod tests {
         let json = penta(&*host, &["tasks", "new", "--json"]);
         assert_eq!(json.code, 2);
         assert!(parsed(&json.out).get("error").is_some());
+    }
+
+    #[test]
+    fn changing_commands_without_a_connection_do_not_try_to_sync() {
+        let host = TempHost::new();
+        let new = penta(&*host, &["tasks", "new", "A"]);
+        assert_eq!((new.code, new.err.as_str()), (0, ""));
+        assert!(!host.sync_state_folder().exists());
     }
 }

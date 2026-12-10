@@ -7,9 +7,9 @@ Spec: .scratch/cli/spec.md
 
 **Blocked by:** 06, 07, 09, 11
 
-**Status:** ready-for-agent
+**Status:** in-review
 
-- [ ] Each changing command Syncs after saving when Connected, and doesn't try when not
-- [ ] A busy or failed Sync keeps the change, reports it on stderr (or in the JSON) and exits 1
-- [ ] Read-only commands never Sync
-- [ ] `make check` passes
+- [x] Each changing command Syncs after saving when Connected, and doesn't try when not
+- [x] A busy or failed Sync keeps the change, reports it on stderr (or in the JSON) and exits 1
+- [x] Read-only commands never Sync
+- [x] `make check` passes
