@@ -6,13 +6,20 @@ import SwiftUI
     /// The Share extension's principal class: hosts the Save sheet.
     @objc(ShareViewController)
     final class ShareViewController: UIViewController {
-        /// Opens the app: an extension has no `UIApplication.shared`, so the URL goes to the first
-        /// responder that opens URLs. `penta://share` names no Context, so only brings the app forward.
+        /// Opens the app: an extension has no `UIApplication.shared`, so the URL goes to the
+        /// `UIApplication` in the responder chain. `openURL:` does nothing since iOS 18, hence
+        /// `open:options:completionHandler:`. `penta://share` names no Context, so only brings the app forward.
         func openApp() {
-            let selector = sel_registerName("openURL:")
+            guard let url = URL(string: "penta://share") else { return }
+            typealias Open =
+                @convention(c) (AnyObject, Selector, URL, [UIApplication.OpenExternalURLOptionsKey: Any], Any?) -> Void
+            let selector = sel_registerName("open:options:completionHandler:")
             var responder: UIResponder? = self
             while let current = responder {
-                if current is UIApplication { _ = current.perform(selector, with: URL(string: "penta://share")) }
+                if current is UIApplication, let method = class_getInstanceMethod(type(of: current), selector) {
+                    unsafeBitCast(method_getImplementation(method), to: Open.self)(current, selector, url, [:], nil)
+                    return
+                }
                 responder = current.next
             }
         }
