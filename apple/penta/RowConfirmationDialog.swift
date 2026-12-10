@@ -26,7 +26,9 @@ private struct ConfirmationAnchor: PreferenceKey {
     }
 }
 
-/// A clear stand-in for the row, which stays where the row was once its cell is recycled.
+/// A clear stand-in for the row, which stays where the row was once its cell is recycled. The dialog
+/// points at its layout frame: it's placed by `position`, not `offset`, with the dialog inside, as
+/// `position` fills the overlay.
 private struct DialogHost<Item, Actions: View>: View {
     let rect: CGRect?
     let title: Text
@@ -38,11 +40,12 @@ private struct DialogHost<Item, Actions: View>: View {
         let frame = rect ?? last
         Color.clear
             .frame(width: frame.width, height: frame.height)
-            .offset(x: frame.minX, y: frame.minY)
-            .allowsHitTesting(false)
             .onChange(of: rect, initial: true) { if let rect { last = rect } }
             .confirmationDialog(
                 title, isPresented: Binding(get: { item != nil }, set: { if !$0 { item = nil } }), presenting: item,
-                actions: actions)
+                actions: actions
+            )
+            .position(x: frame.midX, y: frame.midY)
+            .allowsHitTesting(false)
     }
 }

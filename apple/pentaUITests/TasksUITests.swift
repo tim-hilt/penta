@@ -391,10 +391,13 @@ import XCTest
             _ = app.keyboards.firstMatch.waitForExistence(timeout: 2)
         }
         // As in the Subtask test, the keyboard is tapped: `typeText` doesn't see the field's focus.
-        for _ in 0..<16 { app.keys["delete"].tap() }
-        XCTAssertFalse(close.isEnabled)
+        // A key tap is sometimes lost, so it deletes until the title is empty, with a few taps to spare.
+        for _ in 0..<24 where close.isEnabled { app.keys["delete"].tap() }
+        let disabled = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isEnabled == false"), object: close)
+        wait(for: [disabled], timeout: 5)
         app.keys["B"].tap()
-        XCTAssertTrue(close.isEnabled)
+        let enabled = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isEnabled == true"), object: close)
+        wait(for: [enabled], timeout: 5)
         close.tap()
         XCTAssertTrue(close.waitForNonExistence(timeout: 5))
     }

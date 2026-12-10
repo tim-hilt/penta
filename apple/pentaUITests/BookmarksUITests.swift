@@ -30,18 +30,23 @@ import XCTest
         waitForExpectations(timeout: 5)
     }
 
-    /// The row of the sample Bookmark "Rust in Action".
-    private var rust: XCUIElement {
-        app.cells.containing(.staticText, identifier: "Rust in Action").firstMatch
+    /// The bottom row: the dialog must not point at the top one. The samples are Saved in the same
+    /// second, so their order differs between launches.
+    private var row: XCUIElement!
+
+    private func launchBookmarks() {
+        launch("-UITestingOpenBookmarks")
+        let bottom = app.cells.element(boundBy: 3)
+        XCTAssertTrue(bottom.waitForExistence(timeout: 10))
+        row = app.cells.containing(.staticText, identifier: bottom.staticTexts.firstMatch.label).firstMatch
     }
 
     func testSwipingLeftThenDeleteDeletesABookmarkAfterAsking() {
-        launch("-UITestingOpenBookmarks")
-        XCTAssertTrue(rust.waitForExistence(timeout: 10))
+        launchBookmarks()
         let delete = app.buttons["Delete"]
         // A synthesized swipe is sometimes lost.
         for _ in 0..<3 where !delete.exists {
-            rust.swipeLeft()
+            row.swipeLeft()
             _ = delete.waitForExistence(timeout: 2)
         }
         delete.tap()
@@ -49,10 +54,9 @@ import XCTest
     }
 
     func testAFullSwipeDeletesABookmarkAfterAsking() {
-        launch("-UITestingOpenBookmarks")
-        XCTAssertTrue(rust.waitForExistence(timeout: 10))
-        rust.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5))
-            .press(forDuration: 0.05, thenDragTo: rust.coordinate(withNormalizedOffset: CGVector(dx: -0.5, dy: 0.5)))
+        launchBookmarks()
+        row.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5))
+            .press(forDuration: 0.05, thenDragTo: row.coordinate(withNormalizedOffset: CGVector(dx: -0.5, dy: 0.5)))
         assertAsksAtTheRowThenDeletes()
     }
 
@@ -62,11 +66,11 @@ import XCTest
         XCTAssertTrue(dialog.waitForExistence(timeout: 5), "the dialog asks")
         sleep(1)  // the swipe settles
         XCTAssertTrue(dialog.exists, "the dialog stays")
-        let row = rust.frame
-        let gap = min(abs(dialog.frame.maxY - row.minY), abs(dialog.frame.minY - row.maxY))
-        XCTAssertLessThan(gap, 30, "the dialog points at the row \(row), not \(dialog.frame)")
+        let frame = row.frame
+        let gap = min(abs(dialog.frame.maxY - frame.minY), abs(dialog.frame.minY - frame.maxY))
+        XCTAssertLessThan(gap, 30, "the dialog points at the row \(frame), not \(dialog.frame)")
         dialog.buttons["Delete"].tap()
-        expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: rust)
+        expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: row)
         waitForExpectations(timeout: 5)
     }
 
