@@ -45,11 +45,6 @@ impl Index {
         }
     }
 
-    /// Every Open Task, in list order.
-    pub fn rows(&self) -> &[Row] {
-        &self.rows
-    }
-
     /// The shortest prefix of `id` no other Open Task's ID starts with, at
     /// least 4 characters. Whole `id` if it isn't an Open Task.
     pub fn shortest<'a>(&self, id: &'a str) -> &'a str {

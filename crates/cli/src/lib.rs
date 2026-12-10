@@ -4,8 +4,10 @@
 //! in through the [`Host`]. A command prints text, or with `--json` JSON
 //! whose shape never changes.
 
+mod clock;
 mod host;
 mod ids;
+mod listing;
 mod schema;
 mod tasks;
 
@@ -24,7 +26,7 @@ Usage:
 
 Commands:
   tasks new \"<Title>\"   Create a Task and print its Item ID
-  tasks list            List the Open Tasks
+  tasks list            List the Open Tasks, by --filter <title> and --query <q>
   tasks show <id>       Print a whole Task
   tasks schema          Print the JSON Schema of a Task
 
@@ -66,33 +68,51 @@ impl From<penta_tasks::Error> for Failure {
     }
 }
 
+/// Flags that take the next word as their value.
+const WITH_VALUE: &[&str] = &["--filter", "--query"];
+
 /// A command line split into words and `--flags`.
 pub(crate) struct Args<'a> {
     pub words: Vec<&'a str>,
-    flags: Vec<&'a str>,
+    /// Each flag with its value, for those in [`WITH_VALUE`].
+    flags: Vec<(&'a str, Option<&'a str>)>,
 }
 
 impl<'a> Args<'a> {
     fn parse(args: &'a [String]) -> Self {
-        let (flags, words) = args
-            .iter()
-            .map(String::as_str)
-            .partition(|a| a.starts_with("--"));
+        let (mut words, mut flags) = (Vec::new(), Vec::new());
+        let mut args = args.iter().map(String::as_str);
+        while let Some(arg) = args.next() {
+            if !arg.starts_with("--") {
+                words.push(arg);
+            } else if WITH_VALUE.contains(&arg) {
+                flags.push((arg, args.next()));
+            } else {
+                flags.push((arg, None));
+            }
+        }
         Self { words, flags }
     }
 
     pub fn has(&self, flag: &str) -> bool {
-        self.flags.contains(&flag)
+        self.flags.iter().any(|(f, _)| *f == flag)
     }
 
-    /// Refuses any flag that isn't `--json` or `--help`.
+    /// The value of `flag`; none if it isn't given, a usage error if it has
+    /// no value.
+    pub fn value(&self, flag: &str) -> Result<Option<&'a str>, Failure> {
+        match self.flags.iter().find(|(f, _)| *f == flag) {
+            None => Ok(None),
+            Some((_, None)) => Err(Failure::Usage(format!("{flag} needs a value"))),
+            Some((_, value)) => Ok(*value),
+        }
+    }
+
+    /// Refuses any flag the CLI doesn't know.
     fn check_flags(&self) -> Result<(), Failure> {
-        match self
-            .flags
-            .iter()
-            .find(|f| !["--json", "--help"].contains(f))
-        {
-            Some(flag) => Err(Failure::Usage(format!("unknown option {flag}"))),
+        let known = |f: &str| ["--json", "--help"].contains(&f) || WITH_VALUE.contains(&f);
+        match self.flags.iter().find(|(f, _)| !known(f)) {
+            Some((flag, _)) => Err(Failure::Usage(format!("unknown option {flag}"))),
             None => Ok(()),
         }
     }
@@ -265,6 +285,177 @@ mod tests {
         let host = TempHost::new();
         assert_eq!(penta(&*host, &["tasks", "list"]).out, "");
         assert_eq!(penta(&*host, &["tasks", "list", "--json"]).out.trim(), "[]");
+    }
+
+    fn now() -> penta_tasks::Now {
+        crate::clock::now()
+    }
+
+    /// Titles of the lines `list` printed, without their indentation.
+    fn titles(ran: &Ran) -> Vec<String> {
+        let tail = |l: &str| {
+            let words: Vec<&str> = l.trim_start().split(' ').skip(1).collect();
+            let at = words.iter().position(|w| !is_marker(w)).unwrap_or(0);
+            words[at..]
+                .iter()
+                .take_while(|w| !w.starts_with('@'))
+                .copied()
+                .collect::<Vec<_>>()
+                .join(" ")
+        };
+        ran.out.lines().map(tail).collect()
+    }
+
+    fn is_marker(word: &str) -> bool {
+        (word.len() == 2 && word.starts_with('p'))
+            || word.starts_with("20")
+            || word.starts_with("19")
+    }
+
+    fn tagged(tasks: &Tasks, title: &str, priority: u8, tag: &str) -> penta_tasks::Task {
+        tasks
+            .create(title, priority, &[tag.to_owned()], None)
+            .unwrap()
+    }
+
+    #[test]
+    fn list_filter_shows_the_filters_tasks_in_its_order() {
+        let host = TempHost::new();
+        let tasks = Tasks::open(host.tasks_folder()).unwrap();
+        tagged(&tasks, "Low", 4, "work");
+        tagged(&tasks, "High", 1, "work");
+        tagged(&tasks, "Elsewhere", 1, "home");
+        let filter = tasks.create_filter("Work", "@work", "", now()).unwrap();
+
+        let manual = penta(&*host, &["tasks", "list", "--filter", "Work"]);
+        assert_eq!(manual.code, 0, "{}", manual.err);
+        assert_eq!(titles(&manual), ["Low", "High"]);
+
+        let sort = penta_tasks::FilterSort::Priority(penta_tasks::Direction::Ascending);
+        tasks.set_sort(&filter.id, sort, now()).unwrap();
+        let sorted = penta(&*host, &["tasks", "list", "--filter", "Work", "--json"]);
+        let ids: Vec<String> = parsed(&sorted.out)
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|t| t.get("title").unwrap().as_str().unwrap().to_owned())
+            .collect();
+        assert_eq!(ids, ["High", "Low"]);
+    }
+
+    #[test]
+    fn list_query_matches_tags_wildcards_and_due() {
+        let host = TempHost::new();
+        let tasks = Tasks::open(host.tasks_folder()).unwrap();
+        let overdue = tagged(&tasks, "Overdue", 4, "work");
+        let due = penta_tasks::Due::parse("2000-01-01");
+        tasks
+            .edit(&overdue.id, "Overdue", "", 4, &["work".into()], due)
+            .unwrap();
+        tagged(&tasks, "Later", 4, "work");
+        tagged(&tasks, "Plan", 4, "workshop");
+        tagged(&tasks, "Home", 4, "home");
+
+        let list = |q: &str| titles(&penta(&*host, &["tasks", "list", "--query", q]));
+        assert_eq!(list("@work"), ["Overdue", "Later"]);
+        assert_eq!(list("@work*"), ["Overdue", "Later", "Plan"]);
+        assert_eq!(list("@work & due<=today"), ["Overdue"]);
+    }
+
+    #[test]
+    fn list_filter_and_query_narrow_the_filter() {
+        let host = TempHost::new();
+        let tasks = Tasks::open(host.tasks_folder()).unwrap();
+        tasks
+            .create("Both", 4, &["work".into(), "urgent".into()], None)
+            .unwrap();
+        tagged(&tasks, "Work only", 4, "work");
+        tagged(&tasks, "Urgent only", 4, "urgent");
+        tasks.create_filter("Work", "@work", "", now()).unwrap();
+        let ran = penta(
+            &*host,
+            &["tasks", "list", "--filter", "Work", "--query", "@urgent"],
+        );
+        assert_eq!(titles(&ran), ["Both"]);
+    }
+
+    #[test]
+    fn list_refuses_an_unknown_filter_and_an_invalid_query() {
+        let host = TempHost::new();
+        let unknown = penta(&*host, &["tasks", "list", "--filter", "Nope"]);
+        assert_eq!((unknown.code, unknown.out.as_str()), (1, ""));
+        assert!(unknown.err.contains("Nope"), "{}", unknown.err);
+        let invalid = penta(&*host, &["tasks", "list", "--query", "@a & & @b"]);
+        assert_eq!((invalid.code, invalid.out.as_str()), (2, ""));
+        assert!(
+            invalid.err.starts_with("penta: invalid query: "),
+            "{}",
+            invalid.err
+        );
+        assert_eq!(penta(&*host, &["tasks", "list", "--query"]).code, 2);
+    }
+
+    #[test]
+    fn list_indents_subtasks_under_their_parent() {
+        let host = TempHost::new();
+        let tasks = Tasks::open(host.tasks_folder()).unwrap();
+        let parent = tasks.create("Parent", 4, &[], None).unwrap();
+        let other = tasks.create("Other", 4, &[], None).unwrap();
+        let first = tasks
+            .create_subtask(&parent.id, "First", 4, &[], None)
+            .unwrap();
+        let second = tasks
+            .create_subtask(&parent.id, "Second", 4, &[], None)
+            .unwrap();
+        let grand = tasks
+            .create_subtask(&first.id, "Grand", 4, &[], None)
+            .unwrap();
+
+        let list = penta(&*host, &["tasks", "list"]);
+        let short = |t: &penta_tasks::Task| t.id[..4].to_owned();
+        assert_eq!(
+            list.out,
+            format!(
+                "{} Parent\n  {} First\n    {} Grand\n  {} Second\n{} Other\n",
+                short(&parent),
+                short(&first),
+                short(&grand),
+                short(&second),
+                short(&other)
+            )
+        );
+
+        let json = parsed(&penta(&*host, &["tasks", "list", "--json"]).out);
+        let parent_json = json
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|t| t.get("id").unwrap().as_str() == Some(parent.id.as_str()))
+            .unwrap();
+        let subtasks: Vec<&str> = parent_json
+            .get("subtasks")
+            .unwrap()
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|s| s.as_str().unwrap())
+            .collect();
+        assert_eq!(subtasks, [first.id.as_str(), second.id.as_str()]);
+    }
+
+    #[test]
+    fn list_shows_priority_due_and_tags() {
+        let host = TempHost::new();
+        let tasks = Tasks::open(host.tasks_folder()).unwrap();
+        let task = tasks.create("Ship", 4, &[], None).unwrap();
+        let due = penta_tasks::Due::parse("2030-05-06");
+        tasks
+            .edit(&task.id, "Ship", "", 1, &["work".into(), "a".into()], due)
+            .unwrap();
+        assert_eq!(
+            penta(&*host, &["tasks", "list"]).out,
+            format!("{} p1 2030-05-06 Ship @work @a\n", &task.id[..4])
+        );
     }
 
     #[test]

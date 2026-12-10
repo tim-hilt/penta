@@ -7,12 +7,12 @@ Spec: .scratch/cli/spec.md
 
 **Blocked by:** 04
 
-**Status:** ready-for-agent
+**Status:** in-review
 
-- [ ] `--filter <title>` lists the Filter's Tasks in its Manual order or Sort
-- [ ] `--query` lists the Tasks the Query matches, Wildcards and `due` included
-- [ ] `--filter` and `--query` together narrow the Filter by the Query
-- [ ] An unknown Filter Title is a failure (exit 1); an invalid Query is a usage error (exit 2) with the reason
-- [ ] Text lines show prefix, Priority (blank for P4), Due date, Title and Tags; Subtasks are indented under their Parent
-- [ ] With `--json`, Subtasks appear in their Parent's `subtasks`, in Subtask order
-- [ ] `make check` passes
+- [x] `--filter <title>` lists the Filter's Tasks in its Manual order or Sort
+- [x] `--query` lists the Tasks the Query matches, Wildcards and `due` included
+- [x] `--filter` and `--query` together narrow the Filter by the Query
+- [x] An unknown Filter Title is a failure (exit 1); an invalid Query is a usage error (exit 2) with the reason
+- [x] Text lines show prefix, Priority (blank for P4), Due date, Title and Tags; Subtasks are indented under their Parent
+- [x] With `--json`, Subtasks appear in their Parent's `subtasks`, in Subtask order
+- [x] `make check` passes

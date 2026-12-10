@@ -6,14 +6,14 @@ use penta_base::json::{self, Value};
 use penta_tasks::{Task, Tasks};
 
 use crate::ids::Index;
-use crate::{Args, Failure, Host, schema};
+use crate::{Args, Failure, Host, listing, schema};
 
 const HELP: &str = "\
 Usage: penta tasks <command> [--json]
 
 Commands:
   new \"<Title>\"   Create a Task and print its Item ID (--json: the Task)
-  list            List the Open Tasks, oldest first (--json: an array of Tasks)
+  list            List the Open Tasks (--filter, --query; --json: an array of Tasks)
   show <id>       Print a whole Task (--json: the Task)
   schema          Print the JSON Schema of the Task object
 
@@ -28,10 +28,15 @@ With --json, prints the Task object.
 ";
 
 const HELP_LIST: &str = "\
-Usage: penta tasks list [--json]
+Usage: penta tasks list [--filter <title>] [--query <q>] [--json]
 
 Prints one line per Open Task, oldest first: the shortest unique prefix of the
-Item ID (at least 4 characters), Priority (not for P4), Due date, Title, Tags. With --json, prints an array of Task objects.
+Item ID (at least 4 characters), Priority (not for P4), Due date, Title, Tags.
+Subtasks are indented under their Parent.
+--filter lists what the Filter with that Title shows, in its order.
+--query lists the Tasks a Query matches; with --filter, those of the Filter
+that it matches too.
+With --json, prints an array of Task objects.
 ";
 
 const HELP_SHOW: &str = "\
@@ -75,16 +80,15 @@ pub(crate) fn run(words: &[&str], args: &Args, host: &dyn Host) -> Result<String
         ["new"] => Err(Failure::Usage("new needs a Title".into())),
         ["new", ..] => Err(Failure::Usage("new takes one Title; quote it".into())),
         ["list"] => {
+            let (filter, query) = (args.value("--filter")?, args.value("--query")?);
             let index = index(host)?;
-            let rows = index.rows();
+            let rows = listing::select(&open(host)?, filter, query)?;
             Ok(if json {
                 line(Value::Array(
                     rows.iter().map(|r| task_json(&r.task, &index)).collect(),
                 ))
             } else {
-                rows.iter()
-                    .map(|r| format!("{}\n", task_line(&r.task, &index)))
-                    .collect()
+                listing::text(&rows, &index)
             })
         }
         ["list", ..] => Err(Failure::Usage("list takes no arguments".into())),
@@ -124,7 +128,7 @@ fn line(value: Value) -> String {
 }
 
 /// `<id> [p1] [due] <title> [@tag…]`
-fn task_line(task: &Task, index: &Index) -> String {
+pub(crate) fn task_line(task: &Task, index: &Index) -> String {
     let mut parts = vec![index.shortest(&task.id).to_owned()];
     if task.priority < 4 {
         parts.push(format!("p{}", task.priority));
