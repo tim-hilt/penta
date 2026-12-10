@@ -1,0 +1,20 @@
+# The `penta` CLI over the Contexts (ADR-0043). No dependencies of its own;
+# arguments are parsed by hand.
+[package]
+name = "penta-cli"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lib]
+name = "penta_cli"
+
+[[bin]]
+name = "penta"
+path = "src/main.rs"
+
+[dependencies]
+# JSON output.
+penta-base = { path = "../base" }
+# The Tasks.
+penta-tasks = { path = "../tasks" }

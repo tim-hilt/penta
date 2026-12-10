@@ -1,0 +1,140 @@
+//! The Host: everything the CLI needs from the platform it runs on.
+
+use std::fs;
+use std::io::{self, Write};
+use std::path::PathBuf;
+
+/// The WebDAV account a Device Syncs with.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Account {
+    pub url: String,
+    pub user: String,
+    pub password: String,
+}
+
+/// The only platform seam of the CLI. On Apple the app implements it over its
+/// own folders and credentials; `StandaloneHost` is the one for everywhere else.
+pub trait Host {
+    /// The folder of the Task files; the CLI creates it if needed.
+    fn tasks_folder(&self) -> PathBuf;
+    /// The folder of the Sync state.
+    fn sync_state_folder(&self) -> PathBuf;
+    /// The saved account, if there is one.
+    fn load_account(&self) -> io::Result<Option<Account>>;
+    fn save_account(&self, account: &Account) -> io::Result<()>;
+    /// Forgets the account; fine if there is none.
+    fn clear_account(&self) -> io::Result<()>;
+}
+
+/// A Device of its own: folders under `root`, the account in a file only the
+/// user can read.
+pub struct StandaloneHost {
+    root: PathBuf,
+}
+
+impl StandaloneHost {
+    const ACCOUNT_FILE: &'static str = "webdav-account";
+
+    pub fn at(root: impl Into<PathBuf>) -> Self {
+        Self { root: root.into() }
+    }
+
+    /// Under `$XDG_DATA_HOME/penta`, or `~/.local/share/penta` without it.
+    pub fn from_environment() -> Self {
+        let var = |name| std::env::var_os(name).filter(|v| !v.is_empty());
+        let data = match var("XDG_DATA_HOME") {
+            Some(dir) => PathBuf::from(dir),
+            None => PathBuf::from(var("HOME").unwrap_or_default()).join(".local/share"),
+        };
+        Self::at(data.join("penta"))
+    }
+
+    fn account_file(&self) -> PathBuf {
+        self.root.join(Self::ACCOUNT_FILE)
+    }
+}
+
+impl Host for StandaloneHost {
+    fn tasks_folder(&self) -> PathBuf {
+        self.root.join("Tasks")
+    }
+
+    fn sync_state_folder(&self) -> PathBuf {
+        self.root.join("Sync")
+    }
+
+    fn load_account(&self) -> io::Result<Option<Account>> {
+        let text = match fs::read_to_string(self.account_file()) {
+            Ok(text) => text,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
+            Err(e) => return Err(e),
+        };
+        let mut lines = text.lines();
+        let mut next = || lines.next().map(str::to_owned);
+        match (next(), next(), next()) {
+            (Some(url), Some(user), Some(password)) => Ok(Some(Account {
+                url,
+                user,
+                password,
+            })),
+            _ => Err(io::Error::other("the account file is damaged")),
+        }
+    }
+
+    fn save_account(&self, account: &Account) -> io::Result<()> {
+        fs::create_dir_all(&self.root)?;
+        let mut file = fs::OpenOptions::new();
+        file.write(true).create(true).truncate(true);
+        #[cfg(unix)]
+        std::os::unix::fs::OpenOptionsExt::mode(&mut file, 0o600);
+        let mut file = file.open(self.account_file())?;
+        write!(
+            file,
+            "{}\n{}\n{}\n",
+            account.url, account.user, account.password
+        )
+    }
+
+    fn clear_account(&self) -> io::Result<()> {
+        match fs::remove_file(self.account_file()) {
+            Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e),
+            _ => Ok(()),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use penta_base::item_id::ItemId;
+    use penta_base::random::Entropy;
+
+    #[test]
+    fn account_round_trips_in_a_private_file() {
+        let root = std::env::temp_dir().join(format!(
+            "penta-cli-{}",
+            ItemId::new(&mut Entropy::from_system())
+        ));
+        let host = StandaloneHost::at(&root);
+        assert_eq!(host.load_account().unwrap(), None);
+        let account = Account {
+            url: "https://dav.example/x".into(),
+            user: "me".into(),
+            password: "secret".into(),
+        };
+        host.save_account(&account).unwrap();
+        assert_eq!(host.load_account().unwrap(), Some(account));
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let mode = fs::metadata(root.join("webdav-account"))
+                .unwrap()
+                .permissions()
+                .mode();
+            assert_eq!(mode & 0o777, 0o600);
+        }
+        host.clear_account().unwrap();
+        assert_eq!(host.load_account().unwrap(), None);
+        fs::remove_dir_all(root).unwrap();
+    }
+}

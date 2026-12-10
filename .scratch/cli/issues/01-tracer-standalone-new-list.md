@@ -7,13 +7,13 @@ Spec: .scratch/cli/spec.md
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** in-review
 
-- [ ] The crate's entry point takes arguments, stdin, stdout, stderr and a Host and returns the exit code; tested through it only, with a temporary-folder Host
-- [ ] `tasks new "<Title>"` creates the Task and prints its Item ID; `--json` prints the Task object
-- [ ] `tasks list` prints one line per Open Task in creation order; `--json` prints an array of Task objects
-- [ ] `help`, `--help` on every subcommand and `--version` work
-- [ ] Exit codes: 0 success, 1 failure, 2 usage error; errors on stderr, or `{"error": …}` on stdout with `--json`
-- [ ] The standalone binary uses `$XDG_DATA_HOME/penta` (falling back to `~/.local/share/penta`) and builds with a `make` target
-- [ ] The Makefile's dependency check covers the new crate
-- [ ] `make check` passes
+- [x] The crate's entry point takes arguments, stdin, stdout, stderr and a Host and returns the exit code; tested through it only, with a temporary-folder Host
+- [x] `tasks new "<Title>"` creates the Task and prints its Item ID; `--json` prints the Task object
+- [x] `tasks list` prints one line per Open Task in creation order; `--json` prints an array of Task objects
+- [x] `help`, `--help` on every subcommand and `--version` work
+- [x] Exit codes: 0 success, 1 failure, 2 usage error; errors on stderr, or `{"error": …}` on stdout with `--json`
+- [x] The standalone binary uses `$XDG_DATA_HOME/penta` (falling back to `~/.local/share/penta`) and builds with a `make` target
+- [x] The Makefile's dependency check covers the new crate
+- [x] `make check` passes

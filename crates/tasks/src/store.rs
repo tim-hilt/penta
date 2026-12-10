@@ -272,6 +272,11 @@ impl Tasks {
     /// position if it has a Parent. No Filter is written: a Task without a place
     /// follows the placed ones by `created`.
     fn insert(&self, new: &NewTask, parent: Option<(&str, f64)>) -> Result<Task, Error> {
+        // Another run (the CLI) may have created Tasks this store never saw.
+        let latest = (self.load()?.into_values())
+            .filter_map(|node| node.created)
+            .max()
+            .unwrap_or_default();
         self.tags.put_on(new.tags.iter().cloned())?;
         let mut entropy = Entropy::from_system();
         loop {
@@ -286,7 +291,10 @@ impl Tasks {
                 file.set_scalar(SUBTASK_POSITION, position.to_string());
             }
             set_list(&mut file, TAGS, new.tags.clone());
-            let now = self.next_created();
+            let mut now = self.next_created();
+            while iso8601(now) <= latest {
+                now += 1000.0;
+            }
             file.set_scalar(CREATED, iso8601(now));
             file.set_scalar("updated", iso8601(now));
             match self.write(&id, &file, Overwrite::No) {
@@ -1332,6 +1340,15 @@ mod tests {
             tasks.create(title, 4, &[], None).unwrap();
         }
         assert_eq!(titles(&tasks), ["one", "two", "three"]);
+    }
+
+    #[test]
+    fn a_task_created_by_a_later_store_is_listed_after_the_earlier_ones() {
+        let dir = Scratch::new();
+        for title in ["one", "two", "three"] {
+            dir.store().create(title, 4, &[], None).unwrap();
+        }
+        assert_eq!(titles(&dir.store()), ["one", "two", "three"]);
     }
 
     #[test]
@@ -2880,7 +2897,7 @@ mod tests {
         let (files, tasks) = counted();
         let a = tasks.create("a", 4, &[], None).unwrap();
         let b = tasks.create("b", 4, &[], None).unwrap();
-        files.take_reads();
+        // Creating `b` read `a` already; that read counts.
         tasks.rows().unwrap();
         tasks.rows().unwrap();
         let reads = files.take_reads();

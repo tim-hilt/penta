@@ -12,7 +12,7 @@ SIM ?= $(SIM_IPHONE)
 CORE_XCFRAMEWORK := apple/Generated/pentaCoreFFI.xcframework
 CORE_SOURCES := Cargo.toml Cargo.lock scripts/build-core-apple.sh $(shell find crates -type f)
 
-.PHONY: web-wasm web-install web-lint web-test web-cgi-test web-test-browser web-record-references web-fmt web-dev core-apple apple-project build ipa test test-ios test-ui record-references lint fmt check release-notes sim run clean golden-fixtures bench visual-parity visual-parity-app screenshot
+.PHONY: web-wasm web-install web-lint web-test web-cgi-test web-test-browser web-record-references web-fmt web-dev core-apple apple-project build ipa test test-ios test-ui record-references lint fmt check release-notes sim run clean golden-fixtures bench visual-parity visual-parity-app screenshot cli
 
 # The web app (web/): the core as wasm in web/generated (rebuilt only when the
 # Rust sources change), Bun for packages and the dev server.
@@ -62,6 +62,10 @@ web-record-references: web-install web-wasm
 # Dev server: http://localhost:3000
 web-dev: web-install web-wasm
 	cd web && bun run dev
+
+# The standalone `penta` for machines without the app (ADR-0043): target/release/penta.
+cli:
+	cargo build --release --locked -p penta-cli
 
 # Rust core -> XCFramework + Swift bindings in apple/Generated (rebuilt only
 # when the Rust sources change).
@@ -123,7 +127,7 @@ lint:
 	swift format lint --strict -r $(SWIFT_SRC)
 	cargo fmt --all --check
 	cargo clippy --workspace --all-targets --locked -q -- -D warnings
-	@# ADR-0009, ADR-0017: penta-base has no dependencies, penta-drawing only penta-base, penta-tasks only penta-base and penta-search, penta-command-menu only the Contexts' crates and penta-search, penta-search only unicode-normalization (Search folds accents; Books has it already), penta-notes and penta-bookmarks only penta-base and penta-search.
+	@# ADR-0009, ADR-0017: penta-base has no dependencies, penta-drawing only penta-base, penta-tasks only penta-base and penta-search, penta-command-menu only the Contexts' crates and penta-search, penta-cli only penta-base and penta-tasks (ADR-0043), penta-search only unicode-normalization (Search folds accents; Books has it already), penta-notes and penta-bookmarks only penta-base and penta-search.
 	@test "$$(cargo tree -p penta-base -e normal --depth 1 --prefix none --locked | wc -l)" -eq 1 \
 		|| { echo 'error: crates/base must not have dependencies (ADR-0009)'; exit 1; }
 	@test "$$(cargo tree -p penta-drawing -e normal --depth 1 --prefix none --locked | cut -d' ' -f1 | sort | tr '\n' ' ')" = "penta-base penta-drawing " \
@@ -138,6 +142,8 @@ lint:
 		|| { echo 'error: crates/bookmarks may only depend on penta-base and penta-search (ADR-0017)'; exit 1; }
 	@test "$$(cargo tree -p penta-command-menu -e normal --depth 1 --prefix none --locked | cut -d' ' -f1 | sort | tr '\n' ' ')" = "penta-bookmarks penta-command-menu penta-notes penta-search penta-tasks " \
 		|| { echo 'error: crates/command-menu may only depend on the Contexts and penta-search (ADR-0017)'; exit 1; }
+	@test "$$(cargo tree -p penta-cli -e normal --depth 1 --prefix none --locked | cut -d' ' -f1 | sort | tr '\n' ' ')" = "penta-base penta-cli penta-tasks " \
+		|| { echo 'error: crates/cli may only depend on penta-base and penta-tasks (ADR-0043)'; exit 1; }
 
 fmt: web-fmt
 	swift format -i -r $(SWIFT_SRC)
