@@ -7,12 +7,12 @@ Spec: .scratch/cli/spec.md
 
 **Blocked by:** 04
 
-**Status:** ready-for-agent
+**Status:** in-review
 
-- [ ] Shortcuts in the Title set Priority, Tags and Due date as in the app's Quick Add
-- [ ] Flags override what Shortcuts set
-- [ ] Tags put on the new Task raise their Relevance
-- [ ] `--parent` makes the Task its Parent's last Subtask; an unknown Parent or Blocker is a failure
-- [ ] `--json` accepts the Task object without `id`, inline or from stdin; unknown fields or wrong types are a usage error
-- [ ] A Title empty after Shortcuts is refused (exit 2) and no Task is made
-- [ ] `make check` passes
+- [x] Shortcuts in the Title set Priority, Tags and Due date as in the app's Quick Add
+- [x] Flags override what Shortcuts set
+- [x] Tags put on the new Task raise their Relevance
+- [x] `--parent` makes the Task its Parent's last Subtask; an unknown Parent or Blocker is a failure
+- [x] `--json` accepts the Task object without `id`, inline or from stdin; unknown fields or wrong types are a usage error
+- [x] A Title empty after Shortcuts is refused (exit 2) and no Task is made
+- [x] `make check` passes

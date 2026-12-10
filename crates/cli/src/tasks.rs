@@ -1,12 +1,12 @@
 //! `penta tasks …`.
 
-use std::io;
+use std::io::{self, Read};
 
 use penta_base::json::{self, Value};
 use penta_tasks::{Task, Tasks};
 
 use crate::ids::Index;
-use crate::{Args, Failure, Host, listing, schema};
+use crate::{Args, Failure, Host, listing, new_task, schema};
 
 const HELP: &str = "\
 Usage: penta tasks <command> [--json]
@@ -21,10 +21,19 @@ An <id> is a prefix of at least 4 characters of an Item ID.
 ";
 
 const HELP_NEW: &str = "\
-Usage: penta tasks new \"<Title>\" [--json]
+Usage: penta tasks new \"<Title>\" [--description <text>] [--priority 1-4]
+                       [--tag <tag>]... [--due <date>] [--parent <id>]
+                       [--blocked-by <id>]... [--json]
+       penta tasks new --json <object|->
 
-Creates a Task with that Title and prints its Item ID.
-With --json, prints the Task object.
+Creates a Task and prints its Item ID. The Title reads Quick Add Shortcuts:
+`p1`, `@tag`, `today`, `tom`, `mon`, `2025-06-03`, `14:00`. A flag overrides
+what Shortcuts set; --tag replaces their Tags. --due is YYYY-MM-DD or
+YYYY-MM-DDTHH:MM+HH:MM. --parent makes it that Task's last Subtask.
+<id> is an Item ID prefix of an Open Task.
+--json with an object (or - for stdin) creates from the Task object without
+`id`; only `title` is needed, and Shortcuts are not read. Alone, --json prints
+the Task object.
 ";
 
 const HELP_LIST: &str = "\
@@ -66,23 +75,30 @@ pub(crate) fn help(words: &[&str]) -> Result<String, Failure> {
 }
 
 /// Runs `words` (after `tasks`) against the Host's Tasks.
-pub(crate) fn run(words: &[&str], args: &Args, host: &dyn Host) -> Result<String, Failure> {
+pub(crate) fn run(
+    words: &[&str],
+    args: &Args,
+    stdin: &mut dyn Read,
+    host: &dyn Host,
+) -> Result<String, Failure> {
     let json = args.has("--json");
     args.only_flags(match words {
         ["list", ..] => &["--filter", "--query"],
+        ["new", ..] => new_task::FLAGS,
         _ => &[],
     })?;
     match words {
-        ["new", title] => {
-            let task = open(host)?.create(title, 4, &[], None)?;
+        ["new", rest @ ..] => {
+            let tasks = open(host)?;
+            let id = new_task::create(rest, args, stdin, &tasks)?;
             Ok(if json {
-                line(task_json(&task, &Index::new(Vec::new())))
+                // Read back: a Task a change returns lacks its Blockers.
+                let index = Index::new(tasks.rows()?);
+                line(task_json(&index.resolve(&id)?.task, &index))
             } else {
-                format!("{}\n", task.id)
+                format!("{id}\n")
             })
         }
-        ["new"] => Err(Failure::Usage("new needs a Title".into())),
-        ["new", ..] => Err(Failure::Usage("new takes one Title; quote it".into())),
         ["list"] => {
             let (filter, query) = (args.value("--filter")?, args.value("--query")?);
             let tasks = open(host)?;

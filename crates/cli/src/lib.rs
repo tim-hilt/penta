@@ -8,6 +8,7 @@ mod clock;
 mod host;
 mod ids;
 mod listing;
+mod new_task;
 mod schema;
 mod tasks;
 
@@ -25,7 +26,7 @@ Usage:
   penta help | --help | --version
 
 Commands:
-  tasks new \"<Title>\"   Create a Task and print its Item ID
+  tasks new \"<Title>\"   Create a Task (Quick Add Shortcuts, field flags, --json) and print its Item ID
   tasks list            List the Open Tasks, by --filter <title> and --query <q>
   tasks show <id>       Print a whole Task
   tasks schema          Print the JSON Schema of a Task
@@ -68,8 +69,18 @@ impl From<penta_tasks::Error> for Failure {
     }
 }
 
-/// Flags that take the next word as their value.
-const WITH_VALUE: &[&str] = &["--filter", "--query"];
+/// Flags that take the next word as their value. `--json` does too, but only
+/// a `-` (stdin) or a word starting with `{`: otherwise it asks for JSON output.
+const WITH_VALUE: &[&str] = &[
+    "--filter",
+    "--query",
+    "--description",
+    "--priority",
+    "--tag",
+    "--due",
+    "--parent",
+    "--blocked-by",
+];
 
 /// A command line split into words and `--flags`.
 pub(crate) struct Args<'a> {
@@ -81,12 +92,15 @@ pub(crate) struct Args<'a> {
 impl<'a> Args<'a> {
     fn parse(args: &'a [String]) -> Self {
         let (mut words, mut flags) = (Vec::new(), Vec::new());
-        let mut args = args.iter().map(String::as_str);
+        let mut args = args.iter().map(String::as_str).peekable();
         while let Some(arg) = args.next() {
             if !arg.starts_with("--") {
                 words.push(arg);
             } else if WITH_VALUE.contains(&arg) {
                 flags.push((arg, args.next()));
+            } else if arg == "--json" {
+                let input = args.next_if(|next| *next == "-" || next.starts_with('{'));
+                flags.push((arg, input));
             } else {
                 flags.push((arg, None));
             }
@@ -108,6 +122,21 @@ impl<'a> Args<'a> {
         }
     }
 
+    /// Every value of the repeatable `flag`, in order; a usage error if one
+    /// has no value.
+    pub fn values(&self, flag: &str) -> Result<Vec<&'a str>, Failure> {
+        let given = self.flags.iter().filter(|(f, _)| *f == flag);
+        given
+            .map(|(_, v)| v.ok_or_else(|| Failure::Usage(format!("{flag} needs a value"))))
+            .collect()
+    }
+
+    /// What `--json` was given to read (`-` for stdin, or the JSON itself), as
+    /// opposed to a bare `--json`, which asks for JSON output.
+    pub fn json_input(&self) -> Option<&'a str> {
+        self.flags.iter().find(|(f, _)| *f == "--json")?.1
+    }
+
     /// Refuses any flag but `--json`, `--help` and those in `takes`.
     pub fn only_flags(&self, takes: &[&str]) -> Result<(), Failure> {
         let known = |f: &str| ["--json", "--help"].contains(&f) || takes.contains(&f);
@@ -124,13 +153,13 @@ impl<'a> Args<'a> {
 /// `{"error": …}`.
 pub fn run(
     args: &[String],
-    _stdin: &mut dyn Read,
+    stdin: &mut dyn Read,
     stdout: &mut dyn Write,
     stderr: &mut dyn Write,
     host: &dyn Host,
 ) -> u8 {
     let args = Args::parse(args);
-    match dispatch(&args, host) {
+    match dispatch(&args, stdin, host) {
         Ok(text) => {
             let _ = stdout.write_all(text.as_bytes());
             0
@@ -147,7 +176,7 @@ pub fn run(
     }
 }
 
-fn dispatch(args: &Args, host: &dyn Host) -> Result<String, Failure> {
+fn dispatch(args: &Args, stdin: &mut dyn Read, host: &dyn Host) -> Result<String, Failure> {
     if args.has("--version") {
         return Ok(format!("penta {}\n", env!("CARGO_PKG_VERSION")));
     }
@@ -160,7 +189,7 @@ fn dispatch(args: &Args, host: &dyn Host) -> Result<String, Failure> {
         return help(words);
     }
     match words {
-        ["tasks", rest @ ..] => tasks::run(rest, args, host),
+        ["tasks", rest @ ..] => tasks::run(rest, args, stdin, host),
         [other, ..] => Err(Failure::Usage(format!("unknown command {other}"))),
         [] => unreachable!("handled above"),
     }
@@ -256,6 +285,168 @@ mod tests {
         assert_eq!(task.get("tags").unwrap().as_array(), Some(&[][..]));
         assert_eq!(task.get("blocked-by").unwrap().as_array(), Some(&[][..]));
         assert!(task.get("id").unwrap().as_str().is_some());
+    }
+
+    fn created(host: &dyn Host, args: &[&str]) -> json::Value {
+        let ran = penta(host, args);
+        assert_eq!(ran.code, 0, "{}", ran.err);
+        parsed(&ran.out)
+    }
+
+    fn strings(task: &json::Value, key: &str) -> Vec<String> {
+        let items = task.get(key).unwrap().as_array().unwrap();
+        items
+            .iter()
+            .map(|v| v.as_str().unwrap().to_owned())
+            .collect()
+    }
+
+    #[test]
+    fn new_reads_quick_add_shortcuts_from_the_title() {
+        let host = TempHost::new();
+        let task = created(
+            &*host,
+            &[
+                "tasks",
+                "new",
+                "Call mum p1 @family 2030-05-06 18:00",
+                "--json",
+            ],
+        );
+        assert_eq!(task.get("title").unwrap().as_str(), Some("Call mum"));
+        assert_eq!(task.get("priority").unwrap().as_u64(), Some(1));
+        assert_eq!(strings(&task, "tags"), ["family"]);
+        let due = task.get("due").unwrap().as_str().unwrap();
+        assert!(due.starts_with("2030-05-06T18:00"), "{due}");
+    }
+
+    #[test]
+    fn new_flags_override_shortcuts() {
+        let host = TempHost::new();
+        let task = created(
+            &*host,
+            &[
+                "tasks",
+                "new",
+                "Call p1 @a 2030-05-06",
+                "--priority",
+                "3",
+                "--tag",
+                "b",
+                "--tag",
+                "c",
+                "--due",
+                "2031-01-02",
+                "--description",
+                "Words",
+                "--json",
+            ],
+        );
+        assert_eq!(task.get("priority").unwrap().as_u64(), Some(3));
+        assert_eq!(strings(&task, "tags"), ["b", "c"]);
+        assert_eq!(task.get("due").unwrap().as_str(), Some("2031-01-02"));
+        assert_eq!(task.get("description").unwrap().as_str(), Some("Words"));
+    }
+
+    #[test]
+    fn new_tags_raise_their_relevance() {
+        let host = TempHost::new();
+        penta(&*host, &["tasks", "new", "A @work"]);
+        penta(&*host, &["tasks", "new", "B", "--tag", "work"]);
+        let tasks = Tasks::open(host.tasks_folder()).unwrap();
+        assert_eq!(tasks.tags().relevance("work"), 2);
+    }
+
+    #[test]
+    fn new_parent_and_blockers_are_looked_up_by_prefix() {
+        let host = TempHost::new();
+        let a = created(&*host, &["tasks", "new", "A", "--json"]);
+        let b = created(&*host, &["tasks", "new", "B", "--json"]);
+        let (a, b) = (
+            a.get("id").unwrap().as_str().unwrap(),
+            b.get("id").unwrap().as_str().unwrap(),
+        );
+        let first = created(
+            &*host,
+            &["tasks", "new", "First", "--parent", &a[..4], "--json"],
+        );
+        let last = created(
+            &*host,
+            &[
+                "tasks",
+                "new",
+                "Last",
+                "--parent",
+                &a[..5],
+                "--blocked-by",
+                &b[..4],
+                "--json",
+            ],
+        );
+        assert_eq!(last.get("parent").unwrap().as_str(), Some(a));
+        assert_eq!(strings(&last, "blocked-by"), [b]);
+        let shown = created(&*host, &["tasks", "show", &a[..4], "--json"]);
+        let first = first.get("id").unwrap().as_str().unwrap();
+        let last = last.get("id").unwrap().as_str().unwrap();
+        assert_eq!(strings(&shown, "subtasks"), [first, last]);
+    }
+
+    #[test]
+    fn new_with_an_unknown_parent_or_blocker_makes_no_task() {
+        let host = TempHost::new();
+        let a = created(&*host, &["tasks", "new", "A", "--json"]);
+        let a = a.get("id").unwrap().as_str().unwrap();
+        for flags in [
+            &["--parent", "0000"][..],
+            &["--blocked-by", "0000"],
+            // Refused by the Tasks only once the Task exists.
+            &["--parent", &a[..4], "--blocked-by", &a[..4]],
+        ] {
+            let args = [&["tasks", "new", "X"], flags].concat();
+            assert_eq!(penta(&*host, &args).code, 1, "{flags:?}");
+        }
+        assert_eq!(penta(&*host, &["tasks", "list"]).out.lines().count(), 1);
+    }
+
+    #[test]
+    fn new_json_creates_from_the_task_object_inline_or_from_stdin() {
+        let host = TempHost::new();
+        let object = r#"{"title":"p1 Plain","description":"D","priority":2,"tags":["x"],"due":"2030-05-06","parent":null,"blocked-by":[]}"#;
+        let inline = created(&*host, &["tasks", "new", "--json", object]);
+        assert_eq!(inline.get("title").unwrap().as_str(), Some("p1 Plain"));
+        assert_eq!(inline.get("priority").unwrap().as_u64(), Some(2));
+        assert_eq!(strings(&inline, "tags"), ["x"]);
+        assert_eq!(inline.get("due").unwrap().as_str(), Some("2030-05-06"));
+
+        let args: Vec<String> = ["tasks", "new", "--json", "-"].map(String::from).to_vec();
+        let (mut out, mut err) = (Vec::new(), Vec::new());
+        let mut stdin = std::io::Cursor::new(r#"{"title":"From stdin"}"#);
+        assert_eq!(run(&args, &mut stdin, &mut out, &mut err, &*host), 0);
+        let task = parsed(std::str::from_utf8(&out).unwrap());
+        assert_eq!(task.get("title").unwrap().as_str(), Some("From stdin"));
+        assert_eq!(task.get("priority").unwrap().as_u64(), Some(4));
+    }
+
+    #[test]
+    fn new_refused_makes_no_task() {
+        let host = TempHost::new();
+        for args in [
+            &["tasks", "new", "A", "--json", "{}"][..],
+            &["tasks", "new", "--json", r#"{"title":"A","id":"x"}"#],
+            &["tasks", "new", "--json", r#"{"title":"A","x":1}"#],
+            &["tasks", "new", "--json", r#"{"title":"A","priority":"1"}"#],
+            &["tasks", "new", "--json", r#"{"title":"A","tags":[1]}"#],
+            &["tasks", "new", "--json", r#"{"title":"A","tags":["a b/"]}"#],
+            &["tasks", "new", "--json", r#"{"title":" "}"#],
+            &["tasks", "new", "--json", r#"{"title":"A"}"#, "--tag", "x"],
+            &["tasks", "new", "--json", r#"{"title":"A""#],
+        ] {
+            let ran = penta(&*host, args);
+            assert_eq!(ran.code, 2, "{args:?}");
+            assert!(parsed(&ran.out).get("error").is_some(), "{args:?}");
+        }
+        assert_eq!(penta(&*host, &["tasks", "new", "p1 @a"]).code, 2);
+        assert_eq!(penta(&*host, &["tasks", "list"]).out, "");
     }
 
     #[test]
@@ -568,7 +759,7 @@ mod tests {
     #[test]
     fn a_failure_exits_1_with_the_error_on_stderr() {
         let host = TempHost::new();
-        let ran = penta(&*host, &["tasks", "new", "   "]);
+        let ran = penta(&*host, &["tasks", "new", "A", "--parent", "0000"]);
         assert_eq!((ran.code, ran.out.as_str()), (1, ""));
         assert!(ran.err.starts_with("penta: "), "{}", ran.err);
     }
@@ -576,7 +767,7 @@ mod tests {
     #[test]
     fn a_failure_with_json_prints_the_error_on_stdout() {
         let host = TempHost::new();
-        let ran = penta(&*host, &["tasks", "new", "   ", "--json"]);
+        let ran = penta(&*host, &["tasks", "new", "A", "--parent", "0000", "--json"]);
         assert_eq!((ran.code, ran.err.as_str()), (1, ""));
         assert!(parsed(&ran.out).get("error").unwrap().as_str().is_some());
     }
@@ -594,6 +785,11 @@ mod tests {
             &["tasks", "list", "--bogus"],
             &["tasks", "new", "a", "--query", "@x"],
             &["tasks", "schema", "--filter", "Work"],
+            &["tasks", "new", "   "],
+            &["tasks", "new", "p1 @a today"],
+            &["tasks", "new", "A", "--priority", "5"],
+            &["tasks", "new", "A", "--due", "tomorrow"],
+            &["tasks", "new", "A", "--tag"],
         ] {
             let ran = penta(&*host, args);
             assert_eq!((ran.code, ran.out.as_str()), (2, ""), "{args:?}");
