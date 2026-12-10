@@ -29,6 +29,27 @@ import Testing
         #expect((shown.day, shown.hour) == (3, 8))
     }
 
+    @Test func switchingTheTimeOnStartsAtNineOnItsDayOrTodayWithoutADate() {
+        let berlin = calendar("Europe/Berlin")
+        let now = berlin.date(from: DateComponents(year: 2025, month: 6, day: 3, hour: 15))!
+        let nine = TimeOfDay(hour: 9, minute: 0, offsetMinutes: 120)
+        let day = Day(year: 2025, month: 6, day: 10)
+
+        #expect(Due.switchingTime(true, of: nil, now: now, calendar: berlin)?.date == Day(year: 2025, month: 6, day: 3))
+        #expect(Due.switchingTime(true, of: nil, now: now, calendar: berlin)?.time == nine)
+        #expect(
+            Due.switchingTime(true, of: Due(date: day, time: nil), now: now, calendar: berlin)
+                == Due(date: day, time: nine))
+    }
+
+    @Test func switchingTheTimeOffKeepsTheDate() {
+        let berlin = calendar("Europe/Berlin")
+        let day = Day(year: 2025, month: 6, day: 10)
+        let timed = Due(date: day, time: TimeOfDay(hour: 14, minute: 30, offsetMinutes: 120))
+        #expect(Due.switchingTime(false, of: timed, calendar: berlin) == Due(date: day, time: nil))
+        #expect(Due.switchingTime(false, of: nil, calendar: berlin) == nil)
+    }
+
     @Test func aQuickAddTimeTakesTheOffsetOfItsDayAcrossADaylightSavingChange() {
         let berlin = calendar("Europe/Berlin")
         // Friday 28 March 2025 in winter time (+01:00); Monday 31 March is in summer time (+02:00).

@@ -271,11 +271,11 @@ private struct EditTaskForm: View {
                     quickAddRevision += 1
                     save()
                 }
-                DueRow(due: $due)
-                    .onChange(of: due) { save() }
             }
             .listRowBackground(Color.clear)
             .listRowSeparator(.hidden)
+            DueSection(due: $due)
+                .onChange(of: due) { save() }
             if let parent = task.parent {
                 Section("Parent") {
                     NavigationLink(value: parent) { Text(AttributedString(title: task.parentTitle ?? "")) }

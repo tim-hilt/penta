@@ -32,6 +32,15 @@ extension Due {
     /// The hour a Due time starts at when the Time toggle is switched on; the hour a Due date alone notifies.
     static let defaultHour = 9
 
+    /// `due` with the Time switched `on` or off: on, it starts at 9:00 on its day, today without one;
+    /// off, the date stays.
+    static func switchingTime(_ on: Bool, of due: Due?, now: Date = .now, calendar: Calendar = .current) -> Due? {
+        guard on || due != nil else { return nil }
+        let day = due?.moment(in: calendar) ?? calendar.startOfDay(for: now)
+        let start = calendar.date(bySettingHour: defaultHour, minute: 0, second: 0, of: day) ?? day
+        return Due(moment: on ? start : day, withTime: on, calendar: calendar)
+    }
+
     /// The Due date that `moment` shows as in `calendar`'s zone: its day, and its time of day if
     /// `withTime`, which then keeps the zone's UTC offset.
     init(moment: Date, withTime: Bool, calendar: Calendar = .current) {
@@ -58,42 +67,80 @@ extension Due {
     }
 }
 
-/// A Task's Due date in its sheet: a button to add one, or the date's picker, a Time toggle with the
-/// time's picker, and a button to clear both. The Due time can't exist without the date.
-struct DueRow: View {
+/// A Task's Due date in its sheet, as in Reminders: a Date and a Time row, each with its value below
+/// and a switch; a tap on a row that is on shows its picker. A Due time can't exist without the date:
+/// switching the Time on without one dues today, switching the Date off clears both.
+struct DueSection: View {
     @Binding var due: Due?
     var calendar: Calendar = .current
+    /// The row whose picker shows.
+    @State private var picking: Part?
+
+    private enum Part { case date, time }
 
     var body: some View {
-        if let current = due {
-            VStack(alignment: .leading, spacing: 8) {
-                HStack {
-                    DatePicker("Due", selection: moment(of: current), displayedComponents: .date)
-                        .accessibilityIdentifier("task-due-date")
-                    Button("Clear Due date", systemImage: "xmark.circle.fill") { due = nil }
-                        .labelStyle(.iconOnly)
-                        .buttonStyle(.plain)
-                        .foregroundStyle(.secondary)
-                        .accessibilityIdentifier("task-due-clear")
-                }
-                HStack {
-                    Toggle("Time", isOn: hasTime(of: current))
-                        .fixedSize()
-                        .accessibilityIdentifier("task-due-time-toggle")
-                    if current.time != nil {
-                        DatePicker("Time", selection: moment(of: current), displayedComponents: .hourAndMinute)
-                            .labelsHidden()
-                            .accessibilityIdentifier("task-due-time")
+        let color = due.map { DueLabel($0, now: .now, calendar: calendar).urgency.color }
+        Section("Due") {
+            row(.date, "Date", systemImage: "calendar", tile: .red, value: due.map(dateText), color: color)
+                .accessibilityIdentifier("task-due-toggle")
+            if picking == .date, let current = due {
+                DatePicker("Date", selection: moment(of: current), displayedComponents: .date)
+                    .datePickerStyle(.graphical)
+                    .labelsHidden()
+                    .accessibilityIdentifier("task-due-date")
+            }
+            row(.time, "Time", systemImage: "clock", tile: .blue, value: due.flatMap(timeText), color: color)
+                .accessibilityIdentifier("task-due-time-toggle")
+            if picking == .time, let current = due, current.time != nil {
+                DatePicker("Time", selection: moment(of: current), displayedComponents: .hourAndMinute)
+                    #if os(iOS)
+                        .datePickerStyle(.wheel)
+                    #endif
+                    .labelsHidden()
+                    .frame(maxWidth: .infinity)
+                    .accessibilityIdentifier("task-due-time")
+            }
+        }
+        .themedRows()
+    }
+
+    /// A switch with an icon, the title and, if on, the value; switching it on shows its picker.
+    private func row(
+        _ part: Part, _ title: LocalizedStringKey, systemImage: String, tile: Color, value: String?, color: Color?
+    ) -> some View {
+        let isOn = value != nil
+        return Toggle(isOn: Binding(get: { isOn }, set: { switchOn in withAnimation { set(part, on: switchOn) } })) {
+            Label {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                    if let value {
+                        Text(verbatim: value).font(.footnote).foregroundStyle(color ?? .secondary)
                     }
                 }
+            } icon: {
+                Image(systemName: systemImage)
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(.white)
+                    .frame(width: 28, height: 28)
+                    .background(tile, in: .rect(cornerRadius: 7))
             }
-        } else {
-            Button("Add Due date", systemImage: "calendar") {
-                due = Due(moment: .now, withTime: false, calendar: calendar)
-            }
-            .buttonStyle(.glass)
-            .accessibilityIdentifier("task-due-add")
+            .contentShape(.rect)
+            .onTapGesture { if isOn { withAnimation { toggle(part) } } }
         }
+        .toggleStyle(.switch)
+        .accessibilityAction(named: picking == part ? "Hide Picker" : "Show Picker") {
+            if isOn { withAnimation { toggle(part) } }
+        }
+    }
+
+    private func toggle(_ part: Part) { picking = picking == part ? nil : part }
+
+    private func set(_ part: Part, on: Bool) {
+        switch part {
+        case .date: due = on ? Due(moment: .now, withTime: false, calendar: calendar) : nil
+        case .time: due = Due.switchingTime(on, of: due, calendar: calendar)
+        }
+        picking = on ? part : nil
     }
 
     /// What the day and time pickers share: each changes only its own part of the moment.
@@ -103,15 +150,23 @@ struct DueRow: View {
             set: { due = Due(moment: $0, withTime: current.time != nil, calendar: calendar) })
     }
 
-    /// Switching the time on starts at 9:00, the hour a date alone notifies.
-    private func hasTime(of current: Due) -> Binding<Bool> {
-        Binding(
-            get: { current.time != nil },
-            set: { on in
-                let day = current.moment(in: calendar)
-                let start = calendar.date(bySettingHour: Due.defaultHour, minute: 0, second: 0, of: day) ?? day
-                due = Due(moment: on ? start : day, withTime: on, calendar: calendar)
-            })
+    /// `Today`, `Tomorrow`, otherwise the full date, in the Device's locale.
+    private func dateText(_ due: Due) -> String {
+        let formatter = DateFormatter()
+        formatter.calendar = calendar
+        formatter.timeZone = calendar.timeZone
+        formatter.dateStyle = .full
+        formatter.doesRelativeDateFormatting = true
+        return formatter.string(from: due.moment(in: calendar))
+    }
+
+    private func timeText(_ due: Due) -> String? {
+        guard due.time != nil else { return nil }
+        let formatter = DateFormatter()
+        formatter.calendar = calendar
+        formatter.timeZone = calendar.timeZone
+        formatter.timeStyle = .short
+        return formatter.string(from: due.moment(in: calendar))
     }
 }
 
