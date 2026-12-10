@@ -4,7 +4,8 @@ import UniformTypeIdentifiers
 
 extension TasksModel {
     /// The Tasks folder in the app's Documents, which Files and Finder show.
-    static let documentsFolder = URL.documentsDirectory.appending(path: "Tasks", directoryHint: .isDirectory)
+    nonisolated static let documentsFolder = URL.documentsDirectory.appending(
+        path: "Tasks", directoryHint: .isDirectory)
 
     /// What a `-UITesting…` Tasks launch argument sets up, on top of the sample Tasks and the Filters
     /// All Tasks (shown), Active and Backlog that every one adds. Setups of all given arguments

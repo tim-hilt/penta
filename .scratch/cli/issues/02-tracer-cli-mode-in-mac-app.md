@@ -7,10 +7,15 @@ Spec: .scratch/cli/spec.md
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** in-review
 
-- [ ] Running the app's executable with `tasks list` from Terminal prints the app's Tasks and shows no window
-- [ ] No subcommand, or `-UITesting…` arguments, start the app as before; existing UI tests pass
-- [ ] A unit test covers which arguments go to the CLI and which start the app
-- [ ] CLI mode's startup time is measured on the real executable and recorded in the ticket's Comments (probe: 5.8 ms with SwiftUI linked vs 2.4 ms without)
-- [ ] `make check` passes
+- [x] Running the app's executable with `tasks list` from Terminal prints the app's Tasks and shows no window
+- [x] No subcommand, or `-UITesting…` arguments, start the app as before; existing UI tests pass
+- [x] A unit test covers which arguments go to the CLI and which start the app
+- [x] CLI mode's startup time is measured on the real executable and recorded in the ticket's Comments (probe: 5.8 ms with SwiftUI linked vs 2.4 ms without)
+- [x] `make check` passes
+
+## Comments
+
+- Startup of the real executable (sandboxed, ad-hoc signed, median of 60 runs): `--version` 21.8 ms, `tasks list` 23.4 ms (Release); 26.6 / 27.0 ms (Debug). Well above the 5.8 ms probe, so most of it is the sandbox and dyld, not SwiftUI; not investigated further.
+- Full `make test-ui`: all pass except `testADueDateAndTimeAreAddedAndCleared`, which fails without this change too (`.scratch/failing-due-date-add-ui-test.md`).

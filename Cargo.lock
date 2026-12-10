@@ -525,6 +525,7 @@ dependencies = [
  "penta-base",
  "penta-bookmarks",
  "penta-books",
+ "penta-cli",
  "penta-cloud",
  "penta-command-menu",
  "penta-drawing",

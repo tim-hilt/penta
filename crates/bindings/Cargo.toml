@@ -28,3 +28,4 @@ penta-search = { path = "../search" }
 penta-bookmarks = { path = "../bookmarks" }
 penta-command-menu = { path = "../command-menu" }
 penta-cloud = { path = "../cloud" }
+penta-cli = { path = "../cli" }

@@ -5,6 +5,7 @@
 
 mod bookmarks;
 mod books;
+mod cli;
 mod cloud;
 mod command_menu;
 mod drawing;

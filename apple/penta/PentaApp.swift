@@ -1,6 +1,16 @@
 import SwiftUI
 
+/// The entry point: the CLI (ADR-0043) before any SwiftUI starts, the app otherwise.
 @main
+enum Launcher {
+    static func main() {
+        #if os(macOS)
+            if CLIMode.isCLI(CommandLine.arguments) { exit(CLIMode.run(CommandLine.arguments)) }
+        #endif
+        PentaApp.main()
+    }
+}
+
 struct PentaApp: App {
     #if os(macOS)
         init() { _ = MainWindowFrame.applies }  // before the window saves its frame
