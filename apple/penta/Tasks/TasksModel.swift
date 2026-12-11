@@ -283,12 +283,22 @@ final class TasksModel {
         attachmentsInPlay = []
     }
 
+    /// Keeps the Video at `file` beside the Tasks, copied; the reference for the Description. Nil if it
+    /// is no MP4 or MOV.
+    func addAttachment(file: URL) -> String? {
+        let reference = try? store.addAttachmentFile(path: file.path)
+        if let reference { attachmentsInPlay.insert(reference) }
+        return reference
+    }
+
     /// The bytes of the Attachment `reference` names.
     func attachment(_ reference: String) -> Data? { try? store.readAttachment(reference: reference) }
 
     /// What the Description editor keeps its Attachments with.
     var attachments: AttachmentSource {
-        AttachmentSource(add: addAttachment, read: attachment, file: { [folder] in $0.attachmentURL(in: folder) })
+        AttachmentSource(
+            add: addAttachment, read: attachment, file: { [folder] in $0.attachmentURL(in: folder) },
+            addFile: { [self] in addAttachment(file: $0) })
     }
 
     /// Gives a Task just created its Description, if any.

@@ -8,14 +8,34 @@ import UniformTypeIdentifiers
     import AppKit
 #endif
 
+/// Something to attach: a picture as the bytes of any file ImageIO reads, or a file (a Video), which is
+/// copied and never read into memory. `isTemporary` is a file made for the attaching, Deleted once taken.
+enum AttachmentItem {
+    case picture(Data)
+    case file(URL, isTemporary: Bool = false)
+}
+
 /// The Attachments of a Description (ADR-0029), as the editor needs them: it never knows where they are
-/// kept. A picture goes in as the bytes of any file ImageIO reads, and its reference comes out.
+/// kept. Something goes in as an `AttachmentItem` and its reference comes out, nil if it is refused.
 /// `file` is where an Attachment is, for those too big to read into memory (a Video); nil if it
 /// isn't on this Device.
 struct AttachmentSource {
     var add: (Data) -> String?
     var read: (String) -> Data?
     var file: (String) -> URL? = { _ in nil }
+    /// Like `add`, for a file; refuses all by default.
+    var addFile: (URL) -> String? = { _ in nil }
+
+    /// Keeps `item`; its reference, or nil if it is refused (a format that is no Image, MP4 or MOV).
+    func add(_ item: AttachmentItem) -> String? {
+        switch item {
+        case .picture(let data):
+            return add(data)
+        case .file(let url, let isTemporary):
+            defer { if isTemporary { try? FileManager.default.removeItem(at: url) } }
+            return addFile(url)
+        }
+    }
 }
 
 extension String {

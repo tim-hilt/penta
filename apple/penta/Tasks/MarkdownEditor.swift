@@ -4,7 +4,8 @@ import UniformTypeIdentifiers
 /// A Description edited in Live Preview (ADR-0028): a TextKit 2 text view whose lines are styled
 /// from the core's parse (`MarkdownStyler`), the caret's line raw. The text is exactly what was
 /// typed. It grows with its content, so the sheet around it scrolls. Links open on a tap or click,
-/// and pasting takes only the plain text, or a picture, which `attachments` keeps as an Image. While
+/// and pasting takes only the plain text, or a picture or video, which `attachments` keeps. What it
+/// refuses (another video format) is told in an alert. While
 /// focused it offers ⌘B, ⌘I and ⌘E (`FormatCommands`).
 struct MarkdownEditor: View {
     @Binding var text: String
@@ -21,12 +22,14 @@ struct MarkdownEditor: View {
     @State private var formatting: TextFormatter?
     /// Puts what the Attach button picks into the text view.
     @State private var inserter = PictureInserter()
+    /// What was pasted, dropped or picked was refused.
+    @State private var refused = false
 
     var body: some View {
         VStack(alignment: .trailing, spacing: 0) {
             MarkdownTextRepresentable(
                 text: $text, formatting: $formatting, attachments: attachments, inserter: inserter, reveal: reveal,
-                onBlur: onBlur
+                onBlur: onBlur, onRefused: { refused = true }
             )
             .focusedSceneValue(\.formatText, formatting)
             .accessibilityLabel(placeholder)
@@ -36,6 +39,11 @@ struct MarkdownEditor: View {
                 }
             }
             if attachments != nil { AttachButton(inserter: inserter) }
+        }
+        .alert("Can't attach this file", isPresented: $refused) {
+            Button("OK") {}
+        } message: {
+            Text("Only pictures and MP4 or MOV videos can be attached.")
         }
     }
 }
@@ -260,6 +268,8 @@ private let copyImageTitle = String(localized: "Copy Image to Clipboard")
         /// An edit is going in, whose own line break the delegate must not take for a Return.
         private var isApplying = false
         var attachments: AttachmentSource?
+        /// Told when something to attach is refused.
+        var onRefused: (() -> Void)?
         /// The text has had a cursor: Attachments go in there, else at the end.
         var hasCursor = false
         /// Lazy: `init(usingTextLayoutManager:)` skips the initial values of stored properties, and a
@@ -292,15 +302,18 @@ private let copyImageTitle = String(localized: "Copy Image to Clipboard")
         }
 
         override func paste(_ sender: Any?) {
-            if attachments != nil, let picture = PictureInput.picture(in: .general) {
-                insert(picture)
+            if attachments != nil, PictureInput.hasAttachmentItems(in: .general) {
+                let providers = UIPasteboard.general.itemProviders
+                Task { @MainActor in await PictureInput.attachmentItems(of: providers).forEach(insert) }
             } else if let text = UIPasteboard.general.string {
                 insertText(text)
             }
         }
 
         override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
-            if action == #selector(paste(_:)), attachments != nil, UIPasteboard.general.hasImages { return true }
+            if action == #selector(paste(_:)), attachments != nil, PictureInput.hasAttachmentItems(in: .general) {
+                return true
+            }
             return super.canPerformAction(action, withSender: sender)
         }
 
@@ -310,16 +323,19 @@ private let copyImageTitle = String(localized: "Copy Image to Clipboard")
             return became
         }
 
-        /// Keeps each of `pictures` as an Image, in order, each on a line of its own at the cursor,
-        /// else at the end.
-        func insertAttachments(_ pictures: [Data]) {
+        /// Keeps each of `items`, in order, each on a line of its own at the cursor, else at the end.
+        /// Tells if one is refused.
+        func insertAttachments(_ items: [AttachmentItem]) {
             if !hasCursor { selectedRange = NSRange(location: text.utf16.count, length: 0) }
-            pictures.forEach(insert)
+            items.forEach(insert)
         }
 
-        /// Keeps `picture` as an Image and puts its line at the selection.
-        func insert(_ picture: Data) {
-            guard let reference = attachments?.add(picture) else { return }
+        /// Keeps `item` and puts its line at the selection.
+        func insert(_ item: AttachmentItem) {
+            guard let reference = attachments?.add(item) else {
+                onRefused?()
+                return
+            }
             _ = apply(.attachment(reference: reference))
         }
 
@@ -365,6 +381,7 @@ private let copyImageTitle = String(localized: "Copy Image to Clipboard")
         let inserter: PictureInserter
         let reveal: Binding<NSRange?>
         let onBlur: () -> Void
+        let onRefused: () -> Void
 
         func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -374,6 +391,7 @@ private let copyImageTitle = String(localized: "Copy Image to Clipboard")
             coordinator.colors = context.environment.palette.textColors
             view.delegate = coordinator
             view.attachments = attachments
+            view.onRefused = onRefused
             inserter.insert = { [weak view] in view?.insertAttachments($0) }
             coordinator.pictures?.onVideoChange = { [weak coordinator, weak view] in
                 if let view { coordinator?.redraw(view) }
@@ -480,7 +498,7 @@ private let copyImageTitle = String(localized: "Copy Image to Clipboard")
             }
 
             func dropInteraction(_ interaction: UIDropInteraction, canHandle session: any UIDropSession) -> Bool {
-                session.hasItemsConforming(toTypeIdentifiers: [UTType.image.identifier])
+                session.hasItemsConforming(toTypeIdentifiers: [UTType.image.identifier, UTType.movie.identifier])
             }
 
             func dropInteraction(
@@ -494,12 +512,12 @@ private let copyImageTitle = String(localized: "Copy Image to Clipboard")
                 let point = session.location(in: view)
                 let providers = session.items.map(\.itemProvider)
                 Task { @MainActor in
-                    for picture in await PictureInput.pictures(of: providers) {
+                    for item in await PictureInput.attachmentItems(of: providers) {
                         if let position = view.closestPosition(to: point) {
                             view.selectedRange = NSRange(
                                 location: view.offset(from: view.beginningOfDocument, to: position), length: 0)
                         }
-                        view.insert(picture)
+                        view.insert(item)
                     }
                 }
             }
@@ -583,36 +601,41 @@ private let copyImageTitle = String(localized: "Copy Image to Clipboard")
         /// Tells whether the view has the focus.
         var onFocusChange: ((Bool) -> Void)?
         var attachments: AttachmentSource?
+        /// Told when something to attach is refused.
+        var onRefused: (() -> Void)?
         /// The text has had a cursor: Attachments go in there, else at the end.
         var hasCursor = false
         /// What draws the Images, for their menu.
         var pictures: ImageAttachments?
 
         override func paste(_ sender: Any?) {
-            if attachments != nil, PictureInput.hasPictures(in: .general) {
-                insert(PictureInput.pictures(in: .general))
+            if attachments != nil, PictureInput.hasAttachmentItems(in: .general) {
+                insert(PictureInput.attachmentItems(in: .general))
             } else {
                 pasteAsPlainText(sender)
             }
         }
 
-        /// Keeps each of `pictures` as an Image, in order, each on a line of its own at the cursor,
-        /// else at the end.
-        func insertAttachments(_ pictures: [Data]) {
+        /// Keeps each of `items`, in order, each on a line of its own at the cursor, else at the end.
+        /// Tells if one is refused.
+        func insertAttachments(_ items: [AttachmentItem]) {
             if !hasCursor { setSelectedRange(NSRange(location: string.utf16.count, length: 0)) }
-            insert(pictures)
+            insert(items)
         }
 
-        /// Keeps each of `pictures` as an Image and puts its line at the selection.
-        private func insert(_ pictures: [Data]) {
-            for picture in pictures {
-                guard let reference = attachments?.add(picture) else { continue }
+        /// Keeps each of `items` and puts its line at the selection.
+        private func insert(_ items: [AttachmentItem]) {
+            for item in items {
+                guard let reference = attachments?.add(item) else {
+                    onRefused?()
+                    continue
+                }
                 _ = apply(.attachment(reference: reference))
             }
         }
 
         private func takesDrop(_ sender: any NSDraggingInfo) -> Bool {
-            attachments != nil && PictureInput.hasPictures(in: sender.draggingPasteboard)
+            attachments != nil && PictureInput.hasAttachmentItems(in: sender.draggingPasteboard)
         }
 
         override func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation {
@@ -627,7 +650,7 @@ private let copyImageTitle = String(localized: "Copy Image to Clipboard")
             guard takesDrop(sender) else { return super.performDragOperation(sender) }
             let index = characterIndexForInsertion(at: convert(sender.draggingLocation, from: nil))
             setSelectedRange(NSRange(location: index, length: 0))
-            insert(PictureInput.pictures(in: sender.draggingPasteboard))
+            insert(PictureInput.attachmentItems(in: sender.draggingPasteboard))
             return true
         }
 
@@ -716,6 +739,7 @@ private let copyImageTitle = String(localized: "Copy Image to Clipboard")
         let inserter: PictureInserter
         let reveal: Binding<NSRange?>
         let onBlur: () -> Void
+        let onRefused: () -> Void
 
         func makeCoordinator() -> Coordinator { Coordinator(self) }
 
@@ -725,6 +749,7 @@ private let copyImageTitle = String(localized: "Copy Image to Clipboard")
             coordinator.colors = context.environment.palette.textColors
             view.delegate = coordinator
             view.attachments = attachments
+            view.onRefused = onRefused
             view.pictures = coordinator.pictures
             inserter.insert = { [weak view] in view?.insertAttachments($0) }
             coordinator.pictures?.onVideoChange = { [weak coordinator, weak view] in

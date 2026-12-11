@@ -4,6 +4,7 @@
 use penta_base::markdown::TextRange;
 use penta_notes::{Note, Notes, Row};
 use penta_search::Needle;
+use std::path::Path;
 
 /// Where Search first finds `query` in `text` (ignoring case and accents), in UTF-16 units of
 /// `text` as written; `None` if it is not there or blank. Where a Note opens when found by its Body.
@@ -115,6 +116,12 @@ impl NoteStore {
     /// Keeps `bytes`, a PNG, JPEG, GIF, WebP, MP4 or MOV, beside the Note; the reference for its Body.
     pub fn add_attachment(&self, id: String, bytes: Vec<u8>) -> Result<String, NotesError> {
         Ok(self.0.add_attachment(&id, &bytes)?)
+    }
+
+    /// Like `add_attachment`, for the file at `path`: copied, never read into memory (a long
+    /// Video).
+    pub fn add_attachment_file(&self, id: String, path: String) -> Result<String, NotesError> {
+        Ok(self.0.add_attachment_file(&id, Path::new(&path))?)
     }
 
     /// The bytes of the Attachment `reference` names beside the Note.

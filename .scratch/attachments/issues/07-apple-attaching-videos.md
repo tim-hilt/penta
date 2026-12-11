@@ -7,10 +7,10 @@ Spec: .scratch/attachments/spec.md
 
 **Blocked by:** 03, 05, 06
 
-**Status:** ready-for-agent
+**Status:** in-review
 
-- [ ] The picker offers photos and videos together; mixed picks keep picking order
-- [ ] A long Video attaches without its bytes in memory (added from a file)
-- [ ] Paste and drop of MP4 and MOV work in Descriptions and Bodies
-- [ ] An unsupported video is refused with a short message and nothing is inserted
-- [ ] Covered in the model and insert tests with the MP4 and MOV fixtures
+- [x] The picker offers photos and videos together; mixed picks keep picking order
+- [x] A long Video attaches without its bytes in memory (added from a file)
+- [x] Paste and drop of MP4 and MOV work in Descriptions and Bodies
+- [x] An unsupported video is refused with a short message and nothing is inserted
+- [x] Covered in the model and insert tests with the MP4 and MOV fixtures

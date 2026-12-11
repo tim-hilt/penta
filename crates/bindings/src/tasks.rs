@@ -1,6 +1,7 @@
 //! The Tasks surface of the UniFFI library (ADR-0007): the Tasks store. The
 //! logic lives in `penta-tasks`.
 
+use std::path::Path;
 use std::sync::{Arc, Mutex};
 
 use penta_base::tags::{Entry as TagEntry, Suggestions as TagSuggestions, Tags};
@@ -458,6 +459,12 @@ impl TaskStore {
     /// `penta_tasks::Tasks::add_attachment`.
     pub fn add_attachment(&self, bytes: Vec<u8>) -> Result<String, TasksError> {
         Ok(self.0.add_attachment(&bytes)?)
+    }
+
+    /// Like `add_attachment`, for the file at `path`: copied, never read into memory (a long
+    /// Video).
+    pub fn add_attachment_file(&self, path: String) -> Result<String, TasksError> {
+        Ok(self.0.add_attachment_file(Path::new(&path))?)
     }
 
     /// The bytes of the Attachment a reference names.

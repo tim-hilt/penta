@@ -180,6 +180,14 @@ final class NotesModel {
         return reference
     }
 
+    /// Keeps the Video at `file` beside the Note `id`, copied; the reference for its Body. Nil if it is
+    /// no MP4 or MOV.
+    func addAttachment(file: URL, to id: String) -> String? {
+        let reference = try? store.addAttachmentFile(id: id, path: file.path)
+        if let reference, id == openID { attachmentsInPlay.insert(reference) }
+        return reference
+    }
+
     /// The bytes of the Attachment `reference` names beside the Note `id`.
     func attachment(_ reference: String, of id: String) -> Data? {
         try? store.readAttachment(id: id, reference: reference)
@@ -189,7 +197,8 @@ final class NotesModel {
     func attachments(for id: String) -> AttachmentSource {
         AttachmentSource(
             add: { [self] in addAttachment($0, to: id) }, read: { [self] in attachment($0, of: id) },
-            file: { [folder] in $0.attachmentURL(in: folder) })
+            file: { [folder] in $0.attachmentURL(in: folder) },
+            addFile: { [self] in addAttachment(file: $0, to: id) })
     }
 
     /// The Notes, newest changed first: those carrying `tagFilter`, or all.

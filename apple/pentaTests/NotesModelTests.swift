@@ -224,6 +224,24 @@ import Testing
         #expect(model.attachment("missing.png", of: id) == nil)
     }
 
+    private func fixture(_ name: String) -> URL {
+        URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .appending(path: "../../crates/base/tests/fixtures/\(name)").standardized
+    }
+
+    @Test func aVideoFileIsCopiedBesideItsNoteAndAnythingElseRefused() throws {
+        let model = try openModel()
+        model.add()
+        let id = try #require(model.openID)
+        let mp4 = try #require(model.addAttachment(file: fixture("small.mp4"), to: id))
+        let mov = try #require(model.addAttachment(file: fixture("small.mov"), to: id))
+        #expect(mp4.hasSuffix(".mp4") && mov.hasSuffix(".mov"))
+        #expect(model.attachment(mp4, of: id) == (try Data(contentsOf: fixture("small.mp4"))))
+        #expect(model.addAttachment(file: fixture("not-a-video.txt"), to: id) == nil)
+        model.openID = nil
+        #expect(!fileExists(mp4) && !fileExists(mov))
+    }
+
     @Test func anImageRemovedFromTheBodyIsDeletedOnLeavingTheNote() throws {
         let model = try openModel()
         model.add()
