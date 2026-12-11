@@ -454,21 +454,21 @@ impl TaskStore {
     }
 
     /// Keeps a PNG, JPEG, GIF or WebP beside the Tasks; its reference.
-    #[wasm_bindgen(js_name = addImage)]
-    pub fn add_image(&self, bytes: &[u8]) -> Result<String, JsError> {
-        Ok(self.tasks.add_image(bytes)?)
+    #[wasm_bindgen(js_name = addAttachment)]
+    pub fn add_attachment(&self, bytes: &[u8]) -> Result<String, JsError> {
+        Ok(self.tasks.add_attachment(bytes)?)
     }
 
-    /// Deletes those of the Images that no Description shows any more.
-    #[wasm_bindgen(js_name = releaseImages)]
-    pub fn release_images(&self, references: Vec<String>) -> Result<(), JsError> {
-        Ok(self.tasks.release_images(&references)?)
+    /// Deletes those of the Attachments that no Description shows any more.
+    #[wasm_bindgen(js_name = releaseAttachments)]
+    pub fn release_attachments(&self, references: Vec<String>) -> Result<(), JsError> {
+        Ok(self.tasks.release_attachments(&references)?)
     }
 
-    /// The bytes of the Image a reference names.
-    #[wasm_bindgen(js_name = readImage)]
-    pub fn read_image(&self, reference: &str) -> Result<Vec<u8>, JsError> {
-        Ok(self.tasks.read_image(reference)?)
+    /// The bytes of the Attachment a reference names.
+    #[wasm_bindgen(js_name = readAttachment)]
+    pub fn read_attachment(&self, reference: &str) -> Result<Vec<u8>, JsError> {
+        Ok(self.tasks.read_attachment(reference)?)
     }
 
     /// Creates a Task with a Priority, Tags and Due date, refusing an empty

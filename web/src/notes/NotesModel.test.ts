@@ -173,24 +173,24 @@ describe("Images", () => {
   const withImage = () => {
     model.add();
     const id = model.openId!;
-    const reference = model.addImage(id, png)!;
+    const reference = model.addAttachment(id, png)!;
     model.save(id, "Pic", `![](${reference})\n`);
     return { id, reference };
   };
 
   it("adds an Image beside the Note, which reads back", async () => {
     const { id, reference } = withImage();
-    expect(await model.readImage(id, reference)).toEqual(png);
+    expect(await model.readAttachment(id, reference)).toEqual(png);
     await model.saving;
     expect(await imagesIn()).toEqual([reference]);
-    expect(model.addImage(id, new Uint8Array([1, 2, 3]))).toBeUndefined();
+    expect(model.addAttachment(id, new Uint8Array([1, 2, 3]))).toBeUndefined();
   });
 
   it("reads an Image after a reopen", async () => {
     const { id, reference } = withImage();
     await model.saving;
     const reopened = new NotesModel(await NoteFiles.open(storage));
-    expect(await reopened.readImage(id, reference)).toEqual(png);
+    expect(await reopened.readAttachment(id, reference)).toEqual(png);
   });
 
   it("releases an Image removed from the Body when the Note is left", async () => {
@@ -205,7 +205,7 @@ describe("Images", () => {
 
   it("releases an Image the Note started with, and keeps one it still shows", async () => {
     const kept = withImage();
-    const dropped = model.addImage(kept.id, png)!;
+    const dropped = model.addAttachment(kept.id, png)!;
     model.save(kept.id, "Pic", `![](${kept.reference})\n![](${dropped})\n`);
     model.open(undefined);
     model.open(kept.id);
@@ -217,7 +217,7 @@ describe("Images", () => {
 
   it("Deletes a Note's Images with it, unless another Note shows them", async () => {
     const own = withImage();
-    const shared = model.addImage(own.id, png)!;
+    const shared = model.addAttachment(own.id, png)!;
     model.save(own.id, "Pic", `![](${own.reference})\n![](${shared})\n`);
     model.add();
     model.save(model.openId!, "Other", `![](${shared})\n`);

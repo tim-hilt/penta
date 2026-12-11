@@ -9,14 +9,14 @@
 //! Item: `merge` and `same_item` say none. Filters merge by the same rules
 //! (see `filters`).
 //!
-//! Image files (`store::images`) are Items too, but are transferred and never
-//! merged: an Image's file never changes after it is added.
+//! Attachment files (`store::attachments`) are Items too, but are transferred and never
+//! merged: an Attachment's file never changes after it is added.
 
 pub mod filters;
 
 use crate::store::is_task;
+use penta_base::attachments::{is_attachment_file, is_image};
 use penta_base::front_matter::{Document, Value};
-use penta_base::images::{is_image, is_image_file};
 use penta_base::set_merge;
 use std::cmp::Ordering;
 
@@ -41,7 +41,7 @@ const TASK: Kind = Kind {
 
 /// What `local` and `remote` merge to, given the Item's bytes at the last Sync
 /// (none if there was none); none if either isn't a Task or they differ in id.
-/// Two Images merge only if they are the same bytes.
+/// Two Attachments merge only if they are the same bytes.
 pub fn merge(base: Option<&[u8]>, local: &[u8], remote: &[u8]) -> Option<Vec<u8>> {
     if is_image(local) && is_image(remote) {
         return (local == remote).then(|| local.to_vec());
@@ -86,18 +86,18 @@ fn merge_kind(kind: &Kind, base: Option<&[u8]>, local: &[u8], remote: &[u8]) -> 
     Some(merged.render().into_bytes())
 }
 
-/// Whether a file of this name is a Task's or an Image's.
+/// Whether a file of this name is a Task's or an Attachment's.
 pub fn accepts(file: &str) -> bool {
-    !file.starts_with('.') && (file.ends_with(".md") || is_image_file(file))
+    !file.starts_with('.') && (file.ends_with(".md") || is_attachment_file(file))
 }
 
-/// Whether `bytes` are a Task or an Image.
+/// Whether `bytes` are a Task or an Attachment.
 pub fn is_item(bytes: &[u8]) -> bool {
     is_image(bytes) || parse(bytes).is_some()
 }
 
-/// Whether two Tasks are one Task: they share an id; two Images, if they are
-/// the same bytes. None if either isn't a Task or an Image, or they differ in kind.
+/// Whether two Tasks are one Task: they share an id; two Attachments, if they are
+/// the same bytes. None if either isn't a Task or an Attachment, or they differ in kind.
 pub fn same_item(a: &[u8], b: &[u8]) -> Option<bool> {
     match (is_image(a), is_image(b)) {
         (true, true) => Some(a == b),
@@ -226,7 +226,7 @@ mod tests {
         assert_eq!(merge(Some(PNG), PNG, GIF), None);
         assert_eq!(same_item(PNG, PNG), Some(true));
         assert_eq!(same_item(PNG, GIF), Some(false));
-        // An Image is no Task, and the other way round.
+        // An Attachment is no Task, and the other way round.
         assert_eq!(same_item(PNG, &task("Milk", 4, &[], &[], "t")), None);
         assert_eq!(merge(None, PNG, &task("Milk", 4, &[], &[], "t")), None);
     }

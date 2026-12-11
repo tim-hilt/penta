@@ -164,49 +164,49 @@ import Testing
 
     @Test func aPictureIsKeptAsAnImageAndReadBack() throws {
         let model = try openModel()
-        let reference = try #require(model.addImage(png))
+        let reference = try #require(model.addAttachment(png))
         #expect(reference.hasSuffix(".png"))
-        #expect(model.image(reference) == png)
+        #expect(model.attachment(reference) == png)
         #expect(fileExists(reference))
-        #expect(model.addImage(Data("text".utf8)) == nil)
-        #expect(model.image("missing.png") == nil)
+        #expect(model.addAttachment(Data("text".utf8)) == nil)
+        #expect(model.attachment("missing.png") == nil)
     }
 
     @Test func anImageRemovedFromTheDescriptionIsDeletedOnRelease() throws {
         let model = try openModel()
-        let started = try #require(model.addImage(png))
+        let started = try #require(model.addAttachment(png))
         #expect(model.add(title: "a", description: "![](\(started))"))
         model.startEditing(model.tasks[0])
-        let added = try #require(model.addImage(png))
+        let added = try #require(model.addAttachment(png))
         model.edit(model.tasks[0], title: "a", description: "![](\(added))", priority: 4, tags: [], due: nil)
         model.edit(model.tasks[0], title: "a", description: "", priority: 4, tags: [], due: nil)
-        model.releaseImages()
+        model.releaseAttachments()
         #expect(!fileExists(started))
         #expect(!fileExists(added))
     }
 
     @Test func anImageStillShownSurvivesRelease() throws {
         let model = try openModel()
-        let image = try #require(model.addImage(png))
+        let image = try #require(model.addAttachment(png))
         #expect(model.add(title: "a", description: "![](\(image))"))
         model.startEditing(model.tasks[0])
-        model.releaseImages()
+        model.releaseAttachments()
         #expect(fileExists(image))
     }
 
     @Test func imagesPastedIntoANewTaskAreDeletedOnCancel() throws {
         let model = try openModel()
-        let image = try #require(model.addImage(png))
-        model.releaseImages()
+        let image = try #require(model.addAttachment(png))
+        model.releaseAttachments()
         #expect(!fileExists(image))
     }
 
     @Test func aTaskAddedKeepsItsImagesAndLosesTheOnesRemovedAgain() throws {
         let model = try openModel()
-        let shown = try #require(model.addImage(png))
-        let removed = try #require(model.addImage(png))
+        let shown = try #require(model.addAttachment(png))
+        let removed = try #require(model.addAttachment(png))
         #expect(model.add(title: "a", description: "![](\(shown))"))
-        model.releaseImages()
+        model.releaseAttachments()
         #expect(fileExists(shown))
         #expect(!fileExists(removed))
     }

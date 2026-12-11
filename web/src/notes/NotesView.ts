@@ -1,5 +1,5 @@
 import { button, make, onNewKey } from "../Dom";
-import { DescriptionImages } from "../tasks/DescriptionImages";
+import { DescriptionAttachments } from "../tasks/DescriptionAttachments";
 import { DescriptionField } from "../tasks/DescriptionField";
 import { RowMenu } from "../tasks/RowMenu";
 import { confirmButton, modal } from "../tasks/TaskDialogs";
@@ -33,8 +33,8 @@ export class NotesView {
   private readonly menu: RowMenu;
   /** The Note the editor shows; the editor is built again for another. */
   private shown: string | undefined;
-  /** The Images of the Note the editor shows. */
-  private images: DescriptionImages | undefined;
+  /** The Attachments of the Note the editor shows. */
+  private attachments: DescriptionAttachments | undefined;
   /** The editor's fields, and the model's `syncs` when they last took the Note as saved. */
   private fields:
     | { title: TitleField; body: DescriptionField; tags: HTMLElement; syncs: number }
@@ -153,8 +153,8 @@ export class NotesView {
     }
     this.shown = id;
     this.fields = undefined;
-    this.images?.dispose();
-    this.images = undefined;
+    this.attachments?.dispose();
+    this.attachments = undefined;
     const note = id === undefined ? undefined : this.model.note(id);
     if (id === undefined || !note) {
       this.detail.replaceChildren(
@@ -163,11 +163,11 @@ export class NotesView {
       return;
     }
     const save = () => this.model.save(id, title.value, body.value);
-    const images = (this.images = new DescriptionImages({
-      addImage: (bytes) => this.model.addImage(id, bytes),
-      readImage: (reference) => this.model.readImage(id, reference),
+    const attachments = (this.attachments = new DescriptionAttachments({
+      addAttachment: (bytes) => this.model.addAttachment(id, bytes),
+      readAttachment: (reference) => this.model.readAttachment(id, reference),
     }));
-    const body = new DescriptionField(note.body, images);
+    const body = new DescriptionField(note.body, attachments);
     body.element.setAttribute("aria-label", "Note");
     body.element.dataset.placeholder = "Note";
     const title = new TitleField(note.title, { change: save, submit: () => body.focus() });

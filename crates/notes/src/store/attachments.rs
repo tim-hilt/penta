@@ -1,11 +1,11 @@
-//! Images (ADR-0029, ADR-0035): `<id>.<ext>` beside the Notes that show them,
-//! referenced from a Body as `![](<id>.<ext>)`. A reference means the Image
+//! Attachments (ADR-0029, ADR-0035): `<id>.<ext>` beside the Notes that show them,
+//! referenced from a Body as `![](<id>.<ext>)`. A reference means the Attachment
 //! beside the Note, so any Notes can share one.
 
 use super::Notes;
-use penta_base::images::{extension, is_image_file};
+use penta_base::attachments::{extension, is_attachment_file};
 use penta_base::item_id::ItemId;
-use penta_base::markdown::image_targets;
+use penta_base::markdown::attachment_targets;
 use penta_base::random::Entropy;
 use std::collections::HashSet;
 use std::io;
@@ -14,7 +14,7 @@ impl Notes {
     /// Keeps `bytes`, a PNG, JPEG, GIF or WebP, as they are beside the Note
     /// `id`; the reference to write into its Body. `InvalidData` for any other
     /// format, `NotFound` if there is no such Note.
-    pub fn add_image(&self, id: &str, bytes: &[u8]) -> io::Result<String> {
+    pub fn add_attachment(&self, id: &str, bytes: &[u8]) -> io::Result<String> {
         let extension = extension(bytes).ok_or(io::ErrorKind::InvalidData)?;
         self.find(id)?;
         let reference = format!("{}.{extension}", ItemId::new(&mut Entropy::from_system()));
@@ -22,23 +22,23 @@ impl Notes {
         Ok(reference)
     }
 
-    /// The bytes of the Image `reference` names beside the Note `id`;
+    /// The bytes of the Attachment `reference` names beside the Note `id`;
     /// `NotFound` if there is none, or if `reference` isn't one (so it can't
     /// reach other files).
-    pub fn read_image(&self, id: &str, reference: &str) -> io::Result<Vec<u8>> {
+    pub fn read_attachment(&self, id: &str, reference: &str) -> io::Result<Vec<u8>> {
         self.find(id)?;
-        if !is_image_file(reference) {
+        if !is_attachment_file(reference) {
             return Err(io::ErrorKind::NotFound.into());
         }
         self.files.read_bytes(&self.root.join(reference))
     }
 
-    /// Deletes those of the Images `references` beside the Note `id` that no
-    /// Note there shows any more; others, and anything that isn't an Image,
-    /// stay. For a client leaving the Note, with the Images it showed or added
-    /// meanwhile (never a sweep of every unreferenced Image, since an Image
+    /// Deletes those of the Attachments `references` beside the Note `id` that no
+    /// Note there shows any more; others, and anything that isn't an Attachment,
+    /// stay. For a client leaving the Note, with the Attachments it showed or added
+    /// meanwhile (never a sweep of every unreferenced Attachment, since an Attachment
     /// can Sync before the Note that shows it).
-    pub fn release_images(&self, id: &str, references: &[String]) -> io::Result<()> {
+    pub fn release_attachments(&self, id: &str, references: &[String]) -> io::Result<()> {
         if references.is_empty() {
             return Ok(()); // without reading every Note
         }
@@ -46,11 +46,11 @@ impl Notes {
         self.release_unshown(references)
     }
 
-    /// Releases `references` (see `release_images`).
+    /// Releases `references` (see `release_attachments`).
     pub(super) fn release_unshown(&self, references: &[String]) -> io::Result<()> {
         let shown = self.shown()?;
         for reference in references.iter().filter(|r| !shown.contains(*r)) {
-            if !is_image_file(reference) {
+            if !is_attachment_file(reference) {
                 continue;
             }
             match self.files.remove(&self.root.join(reference)) {
@@ -66,7 +66,7 @@ impl Notes {
         Ok(self
             .notes()?
             .iter()
-            .flat_map(|(_, file)| image_targets(&file.body))
+            .flat_map(|(_, file)| attachment_targets(&file.body))
             .collect())
     }
 }
@@ -88,11 +88,11 @@ mod tests {
         let scratch = Scratch::new();
         let notes = scratch.store();
         let id = notes.create(&[]).unwrap().id;
-        let reference = notes.add_image(&id, PNG).unwrap();
+        let reference = notes.add_attachment(&id, PNG).unwrap();
         assert!(reference.ends_with(".png") && ItemId::parse(&reference[..12]).is_some());
         assert_eq!(fs_read(&scratch, &reference), PNG);
-        assert_eq!(notes.read_image(&id, &reference).unwrap(), PNG);
-        assert_ne!(notes.add_image(&id, PNG).unwrap(), reference);
+        assert_eq!(notes.read_attachment(&id, &reference).unwrap(), PNG);
+        assert_ne!(notes.add_attachment(&id, PNG).unwrap(), reference);
     }
 
     #[test]
@@ -100,14 +100,17 @@ mod tests {
         let scratch = Scratch::new();
         let notes = scratch.store();
         let id = notes.create(&[]).unwrap().id;
-        let error = notes.add_image(&id, b"II*\0 rest").unwrap_err();
+        let error = notes.add_attachment(&id, b"II*\0 rest").unwrap_err();
         assert_eq!(error.kind(), io::ErrorKind::InvalidData);
         assert_eq!(
-            notes.add_image("aaaaaaaaaaaa", PNG).unwrap_err().kind(),
+            notes
+                .add_attachment("aaaaaaaaaaaa", PNG)
+                .unwrap_err()
+                .kind(),
             io::ErrorKind::NotFound
         );
         for reference in ["missing.png", "../a.png", &format!("{id}.md")] {
-            let error = notes.read_image(&id, reference).unwrap_err();
+            let error = notes.read_attachment(&id, reference).unwrap_err();
             assert_eq!(error.kind(), io::ErrorKind::NotFound, "{reference}");
         }
     }
@@ -118,17 +121,17 @@ mod tests {
         let notes = scratch.store();
         let id = notes.create(&[]).unwrap().id;
         let (shown, loose, other) = (
-            notes.add_image(&id, PNG).unwrap(),
-            notes.add_image(&id, PNG).unwrap(),
-            notes.add_image(&id, PNG).unwrap(),
+            notes.add_attachment(&id, PNG).unwrap(),
+            notes.add_attachment(&id, PNG).unwrap(),
+            notes.add_attachment(&id, PNG).unwrap(),
         );
         show(&notes, &id, &[&shown]);
         notes
-            .release_images(&id, &[shown.clone(), loose.clone(), "../x.md".into()])
+            .release_attachments(&id, &[shown.clone(), loose.clone(), "../x.md".into()])
             .unwrap();
         assert!(scratch.exists_file(&shown) && scratch.exists_file(&other));
         assert!(!scratch.exists_file(&loose));
-        notes.release_images(&id, &[loose]).unwrap();
+        notes.release_attachments(&id, &[loose]).unwrap();
     }
 
     #[test]
@@ -136,17 +139,17 @@ mod tests {
         let scratch = Scratch::new();
         let notes = scratch.store();
         let (a, b) = (notes.create(&[]).unwrap().id, notes.create(&[]).unwrap().id);
-        let image = notes.add_image(&a, PNG).unwrap();
+        let image = notes.add_attachment(&a, PNG).unwrap();
         show(&notes, &a, &[&image]);
         show(&notes, &b, &[&image]);
         show(&notes, &a, &[]);
         notes
-            .release_images(&a, std::slice::from_ref(&image))
+            .release_attachments(&a, std::slice::from_ref(&image))
             .unwrap();
         assert!(scratch.exists_file(&image));
         show(&notes, &b, &[]);
         notes
-            .release_images(&b, std::slice::from_ref(&image))
+            .release_attachments(&b, std::slice::from_ref(&image))
             .unwrap();
         assert!(!scratch.exists_file(&image));
     }
@@ -157,8 +160,8 @@ mod tests {
         let notes = scratch.store();
         let (a, b) = (notes.create(&[]).unwrap().id, notes.create(&[]).unwrap().id);
         let (own, shared) = (
-            notes.add_image(&a, PNG).unwrap(),
-            notes.add_image(&a, PNG).unwrap(),
+            notes.add_attachment(&a, PNG).unwrap(),
+            notes.add_attachment(&a, PNG).unwrap(),
         );
         show(&notes, &a, &[&own, &shared]);
         show(&notes, &b, &[&shared]);

@@ -4,13 +4,13 @@ import UniformTypeIdentifiers
 /// A Description edited in Live Preview (ADR-0028): a TextKit 2 text view whose lines are styled
 /// from the core's parse (`MarkdownStyler`), the caret's line raw. The text is exactly what was
 /// typed. It grows with its content, so the sheet around it scrolls. Links open on a tap or click,
-/// and pasting takes only the plain text, or a picture, which `images` keeps as an Image. While
+/// and pasting takes only the plain text, or a picture, which `attachments` keeps as an Image. While
 /// focused it offers ⌘B, ⌘I and ⌘E (`FormatCommands`).
 struct MarkdownEditor: View {
     @Binding var text: String
     var placeholder: LocalizedStringKey
-    /// Where the Images are; without it, pictures can't be pasted or dropped and Images stay raw.
-    var images: ImageSource?
+    /// Where the Attachments are; without it, pictures can't be pasted or dropped and Attachments stay raw.
+    var attachments: AttachmentSource?
     /// A range of the text to scroll to and select, with the focus; set once the text is there. The
     /// editor sets it back to nil once shown, so that asking for the same range again shows it again.
     var reveal: Binding<NSRange?> = .constant(nil)
@@ -21,7 +21,7 @@ struct MarkdownEditor: View {
 
     var body: some View {
         MarkdownTextRepresentable(
-            text: $text, formatting: $formatting, images: images, reveal: reveal, onBlur: onBlur
+            text: $text, formatting: $formatting, attachments: attachments, reveal: reveal, onBlur: onBlur
         )
         .focusedSceneValue(\.formatText, formatting)
         .accessibilityLabel(placeholder)
@@ -39,7 +39,7 @@ struct MarkdownEditor: View {
 private enum EditKey {
     case newline, indent, outdent
     case toggle(Inline)
-    case image(reference: String)
+    case attachment(reference: String)
 
     /// The edit for the key with `selection` (UTF-16) selected in `text`; none to leave the key to
     /// the text view, as for Tab outside a list.
@@ -51,7 +51,8 @@ private enum EditKey {
         case .indent: return shiftItems(text: text, start: start, end: end, outdent: false)
         case .outdent: return shiftItems(text: text, start: start, end: end, outdent: true)
         case .toggle(let kind): return toggleInline(text: text, start: start, end: end, kind: kind)
-        case .image(let reference): return insertImage(text: text, start: start, end: end, reference: reference)
+        case .attachment(let reference):
+            return insertAttachment(text: text, start: start, end: end, reference: reference)
         }
     }
 }
@@ -251,7 +252,7 @@ private let copyImageTitle = String(localized: "Copy Image to Clipboard")
     private final class MarkdownTextView: UITextView {
         /// An edit is going in, whose own line break the delegate must not take for a Return.
         private var isApplying = false
-        var images: ImageSource?
+        var attachments: AttachmentSource?
         /// Lazy: `init(usingTextLayoutManager:)` skips the initial values of stored properties, and a
         /// `let` left nil crashed the first `didMoveToWindow`.
         private(set) lazy var autoscroller = SelectionAutoscroller()
@@ -282,7 +283,7 @@ private let copyImageTitle = String(localized: "Copy Image to Clipboard")
         }
 
         override func paste(_ sender: Any?) {
-            if images != nil, let picture = PictureInput.picture(in: .general) {
+            if attachments != nil, let picture = PictureInput.picture(in: .general) {
                 insert(picture)
             } else if let text = UIPasteboard.general.string {
                 insertText(text)
@@ -290,14 +291,14 @@ private let copyImageTitle = String(localized: "Copy Image to Clipboard")
         }
 
         override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
-            if action == #selector(paste(_:)), images != nil, UIPasteboard.general.hasImages { return true }
+            if action == #selector(paste(_:)), attachments != nil, UIPasteboard.general.hasImages { return true }
             return super.canPerformAction(action, withSender: sender)
         }
 
         /// Keeps `picture` as an Image and puts its line at the selection.
         func insert(_ picture: Data) {
-            guard let reference = images?.add(picture) else { return }
-            _ = apply(.image(reference: reference))
+            guard let reference = attachments?.add(picture) else { return }
+            _ = apply(.attachment(reference: reference))
         }
 
         /// Tab and Shift-Tab of a hardware keyboard, which the text view would take as focus keys.
@@ -329,7 +330,7 @@ private let copyImageTitle = String(localized: "Copy Image to Clipboard")
     private struct MarkdownTextRepresentable: UIViewRepresentable {
         @Binding var text: String
         @Binding var formatting: TextFormatter?
-        let images: ImageSource?
+        let attachments: AttachmentSource?
         let reveal: Binding<NSRange?>
         let onBlur: () -> Void
 
@@ -340,8 +341,8 @@ private let copyImageTitle = String(localized: "Copy Image to Clipboard")
             let coordinator = context.coordinator
             coordinator.colors = context.environment.palette.textColors
             view.delegate = coordinator
-            view.images = images
-            if images != nil {
+            view.attachments = attachments
+            if attachments != nil {
                 view.addInteraction(UIDropInteraction(delegate: coordinator))
                 view.addInteraction(UIContextMenuInteraction(delegate: coordinator))
             }
@@ -387,7 +388,7 @@ private let copyImageTitle = String(localized: "Copy Image to Clipboard")
         {
             var parent: MarkdownTextRepresentable
             let display = MarkerDisplay()
-            let attachments: ImageAttachments?
+            let pictures: ImageAttachments?
             var isUpdating = false
             private var isStyling = false
             /// Shows the range `reveal` asks for after the layout that follows this update, and clears the ask.
@@ -409,21 +410,21 @@ private let copyImageTitle = String(localized: "Copy Image to Clipboard")
 
             init(_ parent: MarkdownTextRepresentable) {
                 self.parent = parent
-                attachments = parent.images.map(ImageAttachments.init)
+                pictures = parent.attachments.map(ImageAttachments.init)
             }
 
             /// An Image's menu, on a long press or a secondary click on it; none elsewhere.
             func contextMenuInteraction(
                 _ interaction: UIContextMenuInteraction, configurationForMenuAtLocation location: CGPoint
             ) -> UIContextMenuConfiguration? {
-                guard let view = interaction.view as? UITextView, let attachments,
+                guard let view = interaction.view as? UITextView, let pictures,
                     let (attachment, frame) = view.textStorage.image(at: location, in: view.textLayoutManager)
                 else { return nil }
                 menuImageFrame = frame
                 return UIContextMenuConfiguration(actionProvider: { _ in
                     UIMenu(children: [
                         UIAction(title: copyImageTitle, image: UIImage(systemName: "doc.on.doc")) { _ in
-                            attachments.copy(attachment)
+                            pictures.copy(attachment)
                         }
                     ])
                 })
@@ -469,7 +470,7 @@ private let copyImageTitle = String(localized: "Copy Image to Clipboard")
                 isStyling = true
                 preview.style(
                     view.textStorage, caret: view.isFirstResponder ? view.selectedRange.location : nil,
-                    images: attachments, colors: colors)
+                    images: pictures, colors: colors)
                 view.typingAttributes = MarkdownStyler.baseAttributes(colors)
                 isStyling = false
             }
@@ -523,12 +524,12 @@ private let copyImageTitle = String(localized: "Copy Image to Clipboard")
     private final class MarkdownTextView: NSTextView {
         /// Tells whether the view has the focus.
         var onFocusChange: ((Bool) -> Void)?
-        var images: ImageSource?
+        var attachments: AttachmentSource?
         /// What draws the Images, for their menu.
-        var attachments: ImageAttachments?
+        var pictures: ImageAttachments?
 
         override func paste(_ sender: Any?) {
-            if images != nil, PictureInput.hasPictures(in: .general) {
+            if attachments != nil, PictureInput.hasPictures(in: .general) {
                 insert(PictureInput.pictures(in: .general))
             } else {
                 pasteAsPlainText(sender)
@@ -538,13 +539,13 @@ private let copyImageTitle = String(localized: "Copy Image to Clipboard")
         /// Keeps each of `pictures` as an Image and puts its line at the selection.
         private func insert(_ pictures: [Data]) {
             for picture in pictures {
-                guard let reference = images?.add(picture) else { continue }
-                _ = apply(.image(reference: reference))
+                guard let reference = attachments?.add(picture) else { continue }
+                _ = apply(.attachment(reference: reference))
             }
         }
 
         private func takesDrop(_ sender: any NSDraggingInfo) -> Bool {
-            images != nil && PictureInput.hasPictures(in: sender.draggingPasteboard)
+            attachments != nil && PictureInput.hasPictures(in: sender.draggingPasteboard)
         }
 
         override func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation {
@@ -598,7 +599,7 @@ private let copyImageTitle = String(localized: "Copy Image to Clipboard")
 
         /// An Image's menu on a right click on it; the text's elsewhere.
         override func menu(for event: NSEvent) -> NSMenu? {
-            guard attachments != nil,
+            guard pictures != nil,
                 let (attachment, _) = textStorage?.image(at: containerPoint(of: event), in: textLayoutManager)
             else { return super.menu(for: event) }
             let item = NSMenuItem(title: copyImageTitle, action: #selector(copyImage(_:)), keyEquivalent: "")
@@ -611,7 +612,7 @@ private let copyImageTitle = String(localized: "Copy Image to Clipboard")
 
         @objc private func copyImage(_ item: NSMenuItem) {
             guard let attachment = item.representedObject as? NSTextAttachment else { return }
-            attachments?.copy(attachment)
+            pictures?.copy(attachment)
         }
 
         override func mouseDown(with event: NSEvent) {
@@ -629,7 +630,7 @@ private let copyImageTitle = String(localized: "Copy Image to Clipboard")
     private struct MarkdownTextRepresentable: NSViewRepresentable {
         @Binding var text: String
         @Binding var formatting: TextFormatter?
-        let images: ImageSource?
+        let attachments: AttachmentSource?
         let reveal: Binding<NSRange?>
         let onBlur: () -> Void
 
@@ -640,9 +641,11 @@ private let copyImageTitle = String(localized: "Copy Image to Clipboard")
             let coordinator = context.coordinator
             coordinator.colors = context.environment.palette.textColors
             view.delegate = coordinator
-            view.images = images
-            view.attachments = coordinator.attachments
-            if images != nil { view.registerForDraggedTypes(view.registeredDraggedTypes + PictureInput.droppedTypes) }
+            view.attachments = attachments
+            view.pictures = coordinator.pictures
+            if attachments != nil {
+                view.registerForDraggedTypes(view.registeredDraggedTypes + PictureInput.droppedTypes)
+            }
             view.onFocusChange = { [unowned coordinator, weak view] focused in
                 coordinator.parent.formatting = focused ? view.map(formatter) : nil
             }
@@ -691,7 +694,7 @@ private let copyImageTitle = String(localized: "Copy Image to Clipboard")
         @MainActor final class Coordinator: NSObject, NSTextViewDelegate {
             var parent: MarkdownTextRepresentable
             let display = MarkerDisplay()
-            let attachments: ImageAttachments?
+            let pictures: ImageAttachments?
             var isUpdating = false
             private var isStyling = false
             /// Shows the range `reveal` asks for after the layout that follows this update, and clears the ask.
@@ -710,14 +713,14 @@ private let copyImageTitle = String(localized: "Copy Image to Clipboard")
 
             init(_ parent: MarkdownTextRepresentable) {
                 self.parent = parent
-                attachments = parent.images.map(ImageAttachments.init)
+                pictures = parent.attachments.map(ImageAttachments.init)
             }
 
             func restyle(_ view: NSTextView) {
                 guard !isStyling, !isUpdating, !view.hasMarkedText(), let storage = view.textStorage else { return }
                 isStyling = true
                 preview.style(
-                    storage, caret: isEditing ? view.selectedRange().location : nil, images: attachments,
+                    storage, caret: isEditing ? view.selectedRange().location : nil, images: pictures,
                     colors: colors)
                 view.typingAttributes = MarkdownStyler.baseAttributes(colors)
                 isStyling = false

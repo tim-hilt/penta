@@ -14,8 +14,8 @@
 //! never changes after it is kept.
 
 use crate::state::State;
+use penta_base::attachments::{is_attachment_file, is_image};
 use penta_base::front_matter::Document;
-use penta_base::images::{is_image, is_image_file};
 use std::cmp::Ordering;
 
 /// When a Bookmark's details last changed, UTC ISO 8601; absent in a file
@@ -88,7 +88,7 @@ fn body(base: Option<&str>, winner: &str, loser: &str) -> String {
 
 /// Whether a file of this name is a Bookmark's or an image's: not hidden.
 pub fn accepts(file: &str) -> bool {
-    !file.starts_with('.') && (file.ends_with(".md") || is_image_file(file))
+    !file.starts_with('.') && (file.ends_with(".md") || is_attachment_file(file))
 }
 
 /// Whether `bytes` are a Bookmark or an image.

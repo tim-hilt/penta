@@ -455,20 +455,20 @@ impl TaskStore {
     }
 
     /// Keeps a PNG, JPEG, GIF or WebP beside the Tasks; its reference. See
-    /// `penta_tasks::Tasks::add_image`.
-    pub fn add_image(&self, bytes: Vec<u8>) -> Result<String, TasksError> {
-        Ok(self.0.add_image(&bytes)?)
+    /// `penta_tasks::Tasks::add_attachment`.
+    pub fn add_attachment(&self, bytes: Vec<u8>) -> Result<String, TasksError> {
+        Ok(self.0.add_attachment(&bytes)?)
     }
 
-    /// The bytes of the Image a reference names.
-    pub fn read_image(&self, reference: String) -> Result<Vec<u8>, TasksError> {
-        Ok(self.0.read_image(&reference)?)
+    /// The bytes of the Attachment a reference names.
+    pub fn read_attachment(&self, reference: String) -> Result<Vec<u8>, TasksError> {
+        Ok(self.0.read_attachment(&reference)?)
     }
 
-    /// Deletes those of the Images that no Description shows any more. See
-    /// `penta_tasks::Tasks::release_images`.
-    pub fn release_images(&self, references: Vec<String>) -> Result<(), TasksError> {
-        Ok(self.0.release_images(&references)?)
+    /// Deletes those of the Attachments that no Description shows any more. See
+    /// `penta_tasks::Tasks::release_attachments`.
+    pub fn release_attachments(&self, references: Vec<String>) -> Result<(), TasksError> {
+        Ok(self.0.release_attachments(&references)?)
     }
 
     /// Moves a Subtask before its sibling `before`, or after its last sibling;

@@ -83,7 +83,7 @@ export class BookmarkDetails {
     const cover = bookmark.cover ? make("img", "bookmark-cover-large") : undefined;
     if (cover && bookmark.cover) {
       cover.alt = "";
-      model.images.show(cover, bookmark.cover);
+      model.attachments.show(cover, bookmark.cover);
     }
     this.rest.replaceChildren(
       ...(cover ? [cover] : []),

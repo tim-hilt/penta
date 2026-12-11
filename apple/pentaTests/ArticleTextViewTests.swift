@@ -118,7 +118,7 @@ import Testing
         init(_ text: ArticleText, open: @escaping (URL) -> Void = { _ in }) {
             body = ArticleBody(
                 id: "article", text: text, layout: ArticleLayout(),
-                images: ImageSource(add: { _ in nil }, read: { _ in nil }),
+                images: AttachmentSource(add: { _ in nil }, read: { _ in nil }),
                 markup: ArticleMarkup(highlights: [], pageComments: []),
                 actions: MarkupActions(highlight: { _ in }, comment: { _ in }, tap: { _ in }, rest: {}, open: open))
             coordinator = body.makeCoordinator()
@@ -226,7 +226,7 @@ import Testing
         let shown = Shown(Self.text)
         let range = NSRange(location: Self.offset(ofParagraph: 3000) + 10, length: 20)
         let restyle = ContinuousClock().measure {
-            MarkdownStyler.style(shown.storage, caret: nil, images: shown.coordinator.attachments)
+            MarkdownStyler.style(shown.storage, caret: nil, images: shown.coordinator.pictures)
         }
 
         let change = shown.show(ArticleMarkup(highlights: [Self.highlight(range)], pageComments: []))
@@ -251,7 +251,7 @@ import Testing
         layout.open(at: offset)
         let text = ArticleBody(
             id: "article", text: Self.text, layout: layout,
-            images: ImageSource(add: { _ in nil }, read: { _ in nil }),
+            images: AttachmentSource(add: { _ in nil }, read: { _ in nil }),
             markup: markup ?? ArticleMarkup(highlights: [], pageComments: []),
             actions: MarkupActions(highlight: { _ in }, comment: { _ in }, tap: { _ in }, rest: {}, open: { _ in }))
         #if canImport(UIKit)

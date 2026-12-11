@@ -54,7 +54,7 @@ export class ArticleReader {
     this.markdown = model.article(bookmark.id) ?? "";
     const { article } = this;
     article.setAttribute("role", "article");
-    article.append(...descriptionNodes(this.markdown, undefined, model.images));
+    article.append(...descriptionNodes(this.markdown, undefined, model.attachments));
     article.addEventListener("click", (event) => this.pressed(event));
 
     this.find = new FindBar({

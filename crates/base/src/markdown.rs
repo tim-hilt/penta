@@ -714,17 +714,17 @@ pub fn toggle_inline(text: &str, start: u32, end: u32, kind: Inline) -> TextEdit
     }
 }
 
-/// The references of the Images a text shows, in text order (fenced code shows
+/// The references of the Attachments a text shows, in text order (fenced code shows
 /// none).
-pub fn image_targets(text: &str) -> Vec<String> {
+pub fn attachment_targets(text: &str) -> Vec<String> {
     let description = parse_description(text);
     let images = description.blocks.iter().filter(|b| b.kind == Block::Image);
     images.map(|b| b.target.clone()).collect()
 }
 
-/// The edit that puts the Image `reference` on a line of its own, replacing the
+/// The edit that puts the Attachment `reference` on a line of its own, replacing the
 /// selection `start..end`; the caret ends on the line after it.
-pub fn insert_image(text: &str, start: u32, end: u32, reference: &str) -> TextEdit {
+pub fn insert_attachment(text: &str, start: u32, end: u32, reference: &str) -> TextEdit {
     let units: Vec<u16> = text.encode_utf16().collect();
     let end = end.min(units.len() as u32);
     let start = start.min(end);
@@ -812,7 +812,7 @@ mod tests {
     #[test]
     fn an_image_goes_on_a_line_of_its_own() {
         let apply = |text: &str, start, end| {
-            let edit = insert_image(text, start, end, "a.png");
+            let edit = insert_attachment(text, start, end, "a.png");
             let (s, e) = (edit.start as usize, edit.end as usize);
             let units: Vec<u16> = text.encode_utf16().collect();
             let mut out = String::from_utf16_lossy(&units[..s]);
@@ -830,8 +830,8 @@ mod tests {
     #[test]
     fn image_targets_lists_the_shown_images_in_order() {
         let text = "![](a.png)\ntext ![](no.png)\n```\n![](code.png)\n```\n![alt](b.jpg)";
-        assert_eq!(image_targets(text), ["a.png", "b.jpg"]);
-        assert!(image_targets("no images").is_empty());
+        assert_eq!(attachment_targets(text), ["a.png", "b.jpg"]);
+        assert!(attachment_targets("no images").is_empty());
     }
 
     #[test]

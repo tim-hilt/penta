@@ -10,11 +10,11 @@
 //! whole, but for the Tags of both sides united. Bytes that are no Note are no
 //! Item: `merge` and `same_item` say none.
 //!
-//! Image files (`store::images`) are Items too, but are transferred and never
-//! merged: an Image's file never changes after it is added.
+//! Attachment files (`store::attachments`) are Items too, but are transferred and never
+//! merged: an Attachment's file never changes after it is added.
 
+use penta_base::attachments::{is_attachment_file, is_image};
 use penta_base::front_matter::{Document, Value};
-use penta_base::images::{is_image, is_image_file};
 use penta_base::line_merge::{self, Side};
 use penta_base::set_merge;
 use std::cmp::Ordering;
@@ -76,18 +76,18 @@ pub fn merge(base: Option<&[u8]>, local: &[u8], remote: &[u8]) -> Option<Vec<u8>
     Some(merged.render().into_bytes())
 }
 
-/// Whether a file of this name is a Note's or an Image's: not hidden.
+/// Whether a file of this name is a Note's or an Attachment's: not hidden.
 pub fn accepts(file: &str) -> bool {
-    !file.starts_with('.') && (file.ends_with(".md") || is_image_file(file))
+    !file.starts_with('.') && (file.ends_with(".md") || is_attachment_file(file))
 }
 
-/// Whether `bytes` are a Note or an Image.
+/// Whether `bytes` are a Note or an Attachment.
 pub fn is_item(bytes: &[u8]) -> bool {
     is_image(bytes) || parse(bytes).is_some()
 }
 
-/// Whether two Notes are one Note: they share an id; two Images, if they are
-/// the same bytes. None if either isn't a Note or an Image, or they differ in
+/// Whether two Notes are one Note: they share an id; two Attachments, if they are
+/// the same bytes. None if either isn't a Note or an Attachment, or they differ in
 /// kind.
 pub fn same_item(a: &[u8], b: &[u8]) -> Option<bool> {
     match (is_image(a), is_image(b)) {

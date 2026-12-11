@@ -61,7 +61,7 @@ private struct NewTaskSheet: View {
                 )
                 .accessibilityIdentifier("task-title")
                 .themedRows()
-                MarkdownEditor(text: $description, placeholder: "Description", images: model.images)
+                MarkdownEditor(text: $description, placeholder: "Description", attachments: model.attachments)
                     .themedRows()
                     .accessibilityIdentifier("task-description")
             }
@@ -104,7 +104,7 @@ private struct NewTaskSheet: View {
             .frame(minWidth: 360)
         #endif
         .presentationDetents([.medium, .large])
-        .onDisappear { model.releaseImages() }
+        .onDisappear { model.releaseAttachments() }
     }
 
     /// The picked Tags, then the Shortcut Tags not among them.
@@ -126,7 +126,7 @@ private struct NewTaskSheet: View {
         guard model.add(quickAdd, description: description, priority: pickedPriority, tags: pickedTags) else {
             return
         }
-        model.releaseImages()
+        model.releaseAttachments()
         quickAdd = model.newQuickAdd()
         title = ""
         description = ""
@@ -179,7 +179,7 @@ private struct EditTaskSheet: View {
         .animation(.default, value: model.pendingCloses)
         .interactiveDismissDisabled(model.isLeavingBlocked)
         // After the forms' last save, which their own onDisappear does.
-        .onDisappear { Task { model.releaseImages() } }
+        .onDisappear { Task { model.releaseAttachments() } }
         #if os(macOS)
             .frame(minWidth: 360)
         #endif
@@ -258,9 +258,11 @@ private struct EditTaskForm: View {
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
-                MarkdownEditor(text: $description, placeholder: "Description", images: model.images, onBlur: save)
-                    .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 8, trailing: 16))
-                    .accessibilityIdentifier("task-description")
+                MarkdownEditor(
+                    text: $description, placeholder: "Description", attachments: model.attachments, onBlur: save
+                )
+                .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 8, trailing: 16))
+                .accessibilityIdentifier("task-description")
                 HStack(spacing: 8) {
                     PriorityMenu(priority: $priority)
                     TagsButton(tags: tags) { isPickingTags = true }

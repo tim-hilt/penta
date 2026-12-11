@@ -1,10 +1,10 @@
-//! Images (ADR-0029): `Tasks/<id>.<ext>` beside the Task files, referenced from
+//! Attachments (ADR-0029): `Tasks/<id>.<ext>` beside the Task files, referenced from
 //! a Description as `![](<id>.<ext>)`.
 
 use super::Tasks;
-use penta_base::images::{extension, is_image_file};
+use penta_base::attachments::{extension, is_attachment_file};
 use penta_base::item_id::ItemId;
-use penta_base::markdown::image_targets;
+use penta_base::markdown::attachment_targets;
 use penta_base::random::Entropy;
 use std::collections::HashSet;
 use std::io;
@@ -14,7 +14,7 @@ impl Tasks {
     /// Keeps `bytes`, a PNG, JPEG, GIF or WebP, as they are beside the Tasks;
     /// the reference to write into a Description. Fails with `InvalidData` for
     /// any other format.
-    pub fn add_image(&self, bytes: &[u8]) -> io::Result<String> {
+    pub fn add_attachment(&self, bytes: &[u8]) -> io::Result<String> {
         let extension = extension(bytes).ok_or(io::ErrorKind::InvalidData)?;
         let id = ItemId::new(&mut Entropy::from_system());
         let reference = format!("{id}.{extension}");
@@ -22,28 +22,30 @@ impl Tasks {
         Ok(reference)
     }
 
-    /// The bytes of the Image `reference` names; `NotFound` if there is none,
+    /// The bytes of the Attachment `reference` names; `NotFound` if there is none,
     /// or if `reference` isn't one (so it can't reach other files).
-    pub fn read_image(&self, reference: &str) -> io::Result<Vec<u8>> {
-        let path = self.image_path(reference).ok_or(io::ErrorKind::NotFound)?;
+    pub fn read_attachment(&self, reference: &str) -> io::Result<Vec<u8>> {
+        let path = self
+            .attachment_path(reference)
+            .ok_or(io::ErrorKind::NotFound)?;
         self.files.read_bytes(&path)
     }
 
-    /// Deletes those of the Images `references` that no Task's Description
-    /// shows any more; others, and anything that isn't an Image, stay. This
-    /// is the only way an Image goes besides its Task's Close (never a sweep
-    /// of every unreferenced Image).
-    pub fn release_images(&self, references: &[String]) -> io::Result<()> {
+    /// Deletes those of the Attachments `references` that no Task's Description
+    /// shows any more; others, and anything that isn't an Attachment, stay. This
+    /// is the only way an Attachment goes besides its Task's Close (never a sweep
+    /// of every unreferenced Attachment).
+    pub fn release_attachments(&self, references: &[String]) -> io::Result<()> {
         if references.is_empty() {
             return Ok(()); // without reading every Task
         }
         let shown: HashSet<String> = self
             .load()?
             .values()
-            .flat_map(|node| image_targets(&node.task.description))
+            .flat_map(|node| attachment_targets(&node.task.description))
             .collect();
         for reference in references.iter().filter(|r| !shown.contains(*r)) {
-            let Some(path) = self.image_path(reference) else {
+            let Some(path) = self.attachment_path(reference) else {
                 continue;
             };
             match self.files.remove(&path) {
@@ -54,8 +56,8 @@ impl Tasks {
         Ok(())
     }
 
-    fn image_path(&self, reference: &str) -> Option<PathBuf> {
-        is_image_file(reference).then(|| self.root.join(reference))
+    fn attachment_path(&self, reference: &str) -> Option<PathBuf> {
+        is_attachment_file(reference).then(|| self.root.join(reference))
     }
 }
 
@@ -74,27 +76,30 @@ mod tests {
         let scratch = Scratch::new();
         let tasks = scratch.store();
         for (bytes, extension) in [(PNG, "png"), (JPEG, "jpg"), (GIF, "gif"), (WEBP, "webp")] {
-            let reference = tasks.add_image(bytes).unwrap();
+            let reference = tasks.add_attachment(bytes).unwrap();
             assert!(reference.ends_with(&format!(".{extension}")), "{reference}");
             assert!(ItemId::parse(&reference[..12]).is_some());
             assert_eq!(std::fs::read(scratch.0.join(&reference)).unwrap(), bytes);
-            assert_eq!(tasks.read_image(&reference).unwrap(), bytes);
+            assert_eq!(tasks.read_attachment(&reference).unwrap(), bytes);
         }
     }
 
     #[test]
     fn two_images_get_two_references() {
         let tasks = Scratch::new().store();
-        assert_ne!(tasks.add_image(PNG).unwrap(), tasks.add_image(PNG).unwrap());
+        assert_ne!(
+            tasks.add_attachment(PNG).unwrap(),
+            tasks.add_attachment(PNG).unwrap()
+        );
     }
 
     #[test]
     fn other_formats_are_refused() {
         let scratch = Scratch::new();
         let tasks = scratch.store();
-        let tiff = tasks.add_image(b"II*\0 rest").unwrap_err();
+        let tiff = tasks.add_attachment(b"II*\0 rest").unwrap_err();
         assert_eq!(tiff.kind(), io::ErrorKind::InvalidData);
-        assert!(tasks.add_image(b"").is_err());
+        assert!(tasks.add_attachment(b"").is_err());
         assert!(tasks.rows().unwrap().is_empty());
     }
 
@@ -110,7 +115,7 @@ mod tests {
             &format!("{}.md", task.id),
             &format!("{}.png", task.id.to_uppercase()),
         ] {
-            let error = tasks.read_image(reference).unwrap_err();
+            let error = tasks.read_attachment(reference).unwrap_err();
             assert_eq!(error.kind(), io::ErrorKind::NotFound, "{reference}");
         }
     }
@@ -128,18 +133,20 @@ mod tests {
         let scratch = Scratch::new();
         let tasks = scratch.store();
         let task = tasks.create("a", 4, &[], None).unwrap();
-        let shown = tasks.add_image(PNG).unwrap();
-        let loose = tasks.add_image(PNG).unwrap();
-        let other = tasks.add_image(PNG).unwrap();
+        let shown = tasks.add_attachment(PNG).unwrap();
+        let loose = tasks.add_attachment(PNG).unwrap();
+        let other = tasks.add_attachment(PNG).unwrap();
         describe(&tasks, &task.id, &format!("![]({shown})"));
         assert!(exists(&scratch, &loose), "nothing releases it but release");
         tasks
-            .release_images(&[shown.clone(), loose.clone()])
+            .release_attachments(&[shown.clone(), loose.clone()])
             .unwrap();
         assert!(exists(&scratch, &shown));
         assert!(!exists(&scratch, &loose));
         assert!(exists(&scratch, &other));
-        tasks.release_images(&[loose, "../Tags.md".into()]).unwrap();
+        tasks
+            .release_attachments(&[loose, "../Tags.md".into()])
+            .unwrap();
     }
 
     #[test]
@@ -150,14 +157,18 @@ mod tests {
             tasks.create("a", 4, &[], None).unwrap(),
             tasks.create("b", 4, &[], None).unwrap(),
         );
-        let image = tasks.add_image(PNG).unwrap();
+        let image = tasks.add_attachment(PNG).unwrap();
         describe(&tasks, &a.id, &format!("![]({image})"));
         describe(&tasks, &b.id, &format!("![]({image})"));
         describe(&tasks, &a.id, "");
-        tasks.release_images(std::slice::from_ref(&image)).unwrap();
+        tasks
+            .release_attachments(std::slice::from_ref(&image))
+            .unwrap();
         assert!(exists(&scratch, &image));
         describe(&tasks, &b.id, "");
-        tasks.release_images(std::slice::from_ref(&image)).unwrap();
+        tasks
+            .release_attachments(std::slice::from_ref(&image))
+            .unwrap();
         assert!(!exists(&scratch, &image));
     }
 
@@ -167,7 +178,10 @@ mod tests {
         let tasks = scratch.store();
         let task = tasks.create("a", 4, &[], None).unwrap();
         let other = tasks.create("b", 4, &[], None).unwrap();
-        let (own, shared) = (tasks.add_image(PNG).unwrap(), tasks.add_image(PNG).unwrap());
+        let (own, shared) = (
+            tasks.add_attachment(PNG).unwrap(),
+            tasks.add_attachment(PNG).unwrap(),
+        );
         describe(&tasks, &task.id, &format!("![]({own})\n\n![]({shared})"));
         describe(&tasks, &other.id, &format!("![]({shared})"));
         tasks.close(&task.id).unwrap();
@@ -182,7 +196,7 @@ mod tests {
         let scratch = Scratch::new();
         let tasks = scratch.store();
         let task = tasks.create("a", 4, &[], None).unwrap();
-        let image = tasks.add_image(PNG).unwrap();
+        let image = tasks.add_attachment(PNG).unwrap();
         describe(&tasks, &task.id, &format!("![]({image})"));
         tasks.close(&task.id).unwrap();
         tasks.revert();

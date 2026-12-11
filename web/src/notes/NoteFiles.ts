@@ -10,7 +10,7 @@ const imageName = /^[a-z0-9]+\.(png|jpg|gif|webp)$/;
 const decode = (bytes: Uint8Array) => new TextDecoder().decode(bytes);
 
 /**
- * The Notes and the Images beside them, kept in the Origin Private File System. The core's store works on
+ * The Notes and the Attachments beside them, kept in the Origin Private File System. The core's store works on
  * files in memory; this opens it from `Notes/` and saves what it changed, one
  * write after another; a file the store removed is removed. Files in
  * subdirectories of `Notes/` are not read, and never touched. The Tags file is
@@ -97,14 +97,14 @@ async function load(storage: FileStorage): Promise<NoteStore> {
   const root = NoteStore.folder();
   const paths: string[] = [];
   const texts: string[] = [];
-  const images: { path: string; bytes: Uint8Array }[] = [];
+  const attachments: { path: string; bytes: Uint8Array }[] = [];
   for (const { name } of await storage.files(root)) {
     const path = `${root}/${name}`;
     const isImage = imageName.test(name);
     const bytes = isImage || name.endsWith(".md") ? await storage.read(path) : undefined;
     if (!bytes) continue;
-    // Images are held too, for the store to read them.
-    if (isImage) images.push({ path, bytes });
+    // Attachments are held too, for the store to read them.
+    if (isImage) attachments.push({ path, bytes });
     else {
       paths.push(path);
       texts.push(decode(bytes));
@@ -116,6 +116,6 @@ async function load(storage: FileStorage): Promise<NoteStore> {
     texts.push(decode(tags));
   }
   const store = new NoteStore(paths, texts);
-  for (const { path, bytes } of images) store.loadImage(path, bytes);
+  for (const { path, bytes } of attachments) store.loadAttachment(path, bytes);
   return store;
 }

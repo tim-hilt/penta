@@ -133,17 +133,17 @@ pub fn row_preview(text: String) -> String {
     penta_base::markdown::row_preview(&text)
 }
 
-/// The references of the Images a text shows, in text order.
+/// The references of the Attachments a text shows, in text order.
 #[uniffi::export]
-pub fn image_targets(text: String) -> Vec<String> {
-    penta_base::markdown::image_targets(&text)
+pub fn attachment_targets(text: String) -> Vec<String> {
+    penta_base::markdown::attachment_targets(&text)
 }
 
-/// The edit that puts the Image `reference` on a line of its own, replacing
+/// The edit that puts the Attachment `reference` on a line of its own, replacing
 /// the selection `start..end`.
 #[uniffi::export]
-pub fn insert_image(text: String, start: u32, end: u32, reference: String) -> TextEdit {
-    penta_base::markdown::insert_image(&text, start, end, &reference)
+pub fn insert_attachment(text: String, start: u32, end: u32, reference: String) -> TextEdit {
+    penta_base::markdown::insert_attachment(&text, start, end, &reference)
 }
 
 /// A character sequence to draw as one glyph, `start..end` in UTF-16 code units.

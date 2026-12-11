@@ -2,13 +2,13 @@
 //! matter `id`, `title`, `updated` and, if it has Tags, `tags`, and the Body as
 //! the file's body.
 
-mod images;
+mod attachments;
 
 use penta_base::clock::{iso8601, now_ms};
 use penta_base::files::{DiskFiles, Files};
 use penta_base::front_matter::{Document, Value};
 use penta_base::item_id::ItemId;
-use penta_base::markdown::{image_targets, row_preview};
+use penta_base::markdown::{attachment_targets, row_preview};
 use penta_base::random::Entropy;
 use penta_base::tag;
 use penta_base::tag_store::TagStore;
@@ -203,13 +203,13 @@ impl Notes {
         Ok(note_of(&file, &id))
     }
 
-    /// Deletes the Note `id` and the Images only it shows; one that is gone
+    /// Deletes the Note `id` and the Attachments only it shows; one that is gone
     /// already is as wanted.
     pub fn delete(&self, id: &str) -> io::Result<()> {
         match self.find(id) {
             Ok((_, path, file)) => {
                 self.files.remove(&path)?;
-                self.release_unshown(&image_targets(&file.body))
+                self.release_unshown(&attachment_targets(&file.body))
             }
             Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
             Err(e) => Err(e),

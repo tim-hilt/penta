@@ -61,18 +61,18 @@ final class NotesModel {
         didSet {
             guard oldValue != openID else { return }
             if let oldValue {
-                try? store.releaseImages(id: oldValue, references: Array(imagesInPlay))
+                try? store.releaseAttachments(id: oldValue, references: Array(attachmentsInPlay))
                 try? store.discardIfEmpty(id: oldValue)
             }
-            imagesInPlay = openID.flatMap { note(id: $0) }.map { Set(imageTargets(text: $0.body)) } ?? []
+            attachmentsInPlay = openID.flatMap { note(id: $0) }.map { Set(attachmentTargets(text: $0.body)) } ?? []
             if openID != newID { newID = nil }
             defaults?.set(openID, forKey: Self.noteKey)
             filesChanged()
         }
     }
 
-    /// The Images the open Note started with or added, until it is left.
-    @ObservationIgnored private var imagesInPlay: Set<String> = []
+    /// The Attachments the open Note started with or added, until it is left.
+    @ObservationIgnored private var attachmentsInPlay: Set<String> = []
 
     /// The Note just added and not yet left: its editor takes the focus on the Title.
     private(set) var newID: String?
@@ -166,23 +166,25 @@ final class NotesModel {
         filesChanged()
     }
 
-    // MARK: Images
+    // MARK: Attachments
 
     /// Keeps a picture beside the Note `id`, as PNG unless it is a PNG, JPEG, GIF or WebP; the
     /// reference for its Body. Nil if it is no image. Leaving the Note Deletes it if the Body
     /// doesn't show it.
-    func addImage(_ picture: Data, to id: String) -> String? {
-        let reference = StoredImage.bytes(of: picture).flatMap { try? store.addImage(id: id, bytes: $0) }
-        if let reference, id == openID { imagesInPlay.insert(reference) }
+    func addAttachment(_ picture: Data, to id: String) -> String? {
+        let reference = StoredImage.bytes(of: picture).flatMap { try? store.addAttachment(id: id, bytes: $0) }
+        if let reference, id == openID { attachmentsInPlay.insert(reference) }
         return reference
     }
 
-    /// The bytes of the Image `reference` names beside the Note `id`.
-    func image(_ reference: String, of id: String) -> Data? { try? store.readImage(id: id, reference: reference) }
+    /// The bytes of the Attachment `reference` names beside the Note `id`.
+    func attachment(_ reference: String, of id: String) -> Data? {
+        try? store.readAttachment(id: id, reference: reference)
+    }
 
-    /// What the Body editor of the Note `id` keeps its Images with.
-    func images(for id: String) -> ImageSource {
-        ImageSource(add: { [self] in addImage($0, to: id) }, read: { [self] in image($0, of: id) })
+    /// What the Body editor of the Note `id` keeps its Attachments with.
+    func attachments(for id: String) -> AttachmentSource {
+        AttachmentSource(add: { [self] in addAttachment($0, to: id) }, read: { [self] in attachment($0, of: id) })
     }
 
     /// The Notes, newest changed first: those carrying `tagFilter`, or all.

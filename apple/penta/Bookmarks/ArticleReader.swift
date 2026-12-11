@@ -30,7 +30,7 @@ struct ArticleReader: View {
                 // The text scrolls under the bars, so the view fills the screen.
                 ArticleBody(
                     id: id, text: text, layout: layout,
-                    images: ImageSource(add: { _ in nil }, read: { model.image($0, of: id) }),
+                    images: AttachmentSource(add: { _ in nil }, read: { model.image($0, of: id) }),
                     markup: markup,
                     actions: MarkupActions(
                         highlight: highlight, comment: comment, tap: tapped, rest: saveProgress,
@@ -449,7 +449,7 @@ final class ArticleLayout {
     let id: String
     let text: ArticleText
     let layout: ArticleLayout
-    let images: ImageSource
+    let images: AttachmentSource
     let markup: ArticleMarkup
     let actions: MarkupActions
     /// What the text is styled with; the Theme's.
@@ -458,7 +458,7 @@ final class ArticleLayout {
     /// What the text view's delegate and the drawn images need to outlive an update.
     @MainActor final class Coordinator: NSObject {
         let display = MarkerDisplay()
-        let attachments: ImageAttachments
+        let pictures: ImageAttachments
         var actions: MarkupActions
         /// The Article that is set as the text.
         var shown: String?
@@ -466,8 +466,8 @@ final class ArticleLayout {
         var painted: ArticleMarkup?
         /// The colours the text is styled with.
         var styled: TextColors?
-        init(_ images: ImageSource, _ actions: MarkupActions) {
-            attachments = ImageAttachments(images)
+        init(_ images: AttachmentSource, _ actions: MarkupActions) {
+            pictures = ImageAttachments(images)
             self.actions = actions
         }
     }
@@ -489,7 +489,7 @@ final class ArticleLayout {
             coordinator.shown = id
         }
         if textChanged || coordinator.styled != colors {
-            MarkdownStyler.style(storage, caret: nil, images: coordinator.attachments, colors: colors)
+            MarkdownStyler.style(storage, caret: nil, images: coordinator.pictures, colors: colors)
             link(storage)
             coordinator.styled = colors
             coordinator.painted = nil  // restyled text has no Markup drawn

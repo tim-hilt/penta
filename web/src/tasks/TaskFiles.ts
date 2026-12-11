@@ -10,7 +10,7 @@ const imageName = /^[a-z0-9]+\.(png|jpg|gif|webp)$/;
  * The Tasks, kept in the Origin Private File System. The core's store works on
  * files in memory; this opens it from what is saved and saves what it
  * changed: the Task files, the Tags (`Tags/tags.json`) and the Filters
- * (`Filters/<id>.md`), and the Images beside the Tasks; a file the store removed is removed.
+ * (`Filters/<id>.md`), and the Attachments beside the Tasks; a file the store removed is removed.
  */
 export class TaskFiles {
   /** The writes in progress: each save waits for the one before. */
@@ -30,10 +30,10 @@ export class TaskFiles {
     return this.current;
   }
 
-  /** The bytes of the Image `reference` names: from the store if it was added meanwhile, else from storage. */
-  async readImage(reference: string): Promise<Uint8Array | undefined> {
+  /** The bytes of the Attachment `reference` names: from the store if it was added meanwhile, else from storage. */
+  async readAttachment(reference: string): Promise<Uint8Array | undefined> {
     try {
-      return this.store.readImage(reference);
+      return this.store.readAttachment(reference);
     } catch {
       return imageName.test(reference)
         ? this.storage.read(`${TaskStore.folder()}/${reference}`)

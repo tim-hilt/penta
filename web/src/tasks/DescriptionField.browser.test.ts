@@ -4,7 +4,7 @@ import { loadCore } from "../core/Core";
 import { isApplePlatform } from "../drawings/input/KeyboardShortcuts";
 import wasmUrl from "../../generated/penta_web_bg.wasm?url";
 import { DescriptionField } from "./DescriptionField";
-import { DescriptionImages, type ImageFiles } from "./DescriptionImages";
+import { DescriptionAttachments, type AttachmentFiles } from "./DescriptionAttachments";
 import { caretOffset, placeCaret, selectRange } from "./TextCaret";
 
 beforeAll(async () => {
@@ -14,8 +14,8 @@ beforeAll(async () => {
 const fields: DescriptionField[] = [];
 afterEach(() => fields.splice(0).forEach((field) => field.element.remove()));
 
-function open(text: string, images?: DescriptionImages): DescriptionField {
-  const field = new DescriptionField(text, images);
+function open(text: string, attachments?: DescriptionAttachments): DescriptionField {
+  const field = new DescriptionField(text, attachments);
   document.body.append(field.element);
   fields.push(field);
   field.focus();
@@ -185,16 +185,16 @@ describe("DescriptionField", () => {
     /** A store that keeps PNGs only, as the core does besides JPEG, GIF and WebP. */
     function pngStore(clipboard?: Pick<Clipboard, "write">) {
       const kept = new Map<string, Uint8Array>();
-      const files: ImageFiles = {
-        addImage(bytes) {
+      const files: AttachmentFiles = {
+        addAttachment(bytes) {
           if (!isPng(bytes)) return undefined;
           const reference = `a${kept.size}.png`;
           kept.set(reference, bytes);
           return reference;
         },
-        readImage: async (reference) => kept.get(reference),
+        readAttachment: async (reference) => kept.get(reference),
       };
-      return { kept, images: new DescriptionImages(files, undefined, clipboard) };
+      return { kept, attachments: new DescriptionAttachments(files, undefined, clipboard) };
     }
 
     const png = async () => {
@@ -226,15 +226,15 @@ describe("DescriptionField", () => {
     };
 
     it("pastes a PNG as a reference on its own line and shows the Image", async () => {
-      const { kept, images } = pngStore();
-      const field = open("a", images);
+      const { kept, attachments } = pngStore();
+      const field = open("a", attachments);
       const bytes = await png();
       await moveTo(field, 1);
       field.element.dispatchEvent(pasting(bytes, "image/png"));
       await vi.waitFor(() => expect(field.value).toBe("a\n![](a0.png)\n"));
       expect(kept.get("a0.png")).toEqual(bytes);
-      expect(images.takeAdded()).toEqual(["a0.png"]);
-      expect(images.takeAdded()).toEqual([]);
+      expect(attachments.takeAdded()).toEqual(["a0.png"]);
+      expect(attachments.takeAdded()).toEqual([]);
       await moveTo(field, 0);
       const image = await shown(field);
       expect([image.naturalWidth, image.naturalHeight]).toEqual([3, 2]);
@@ -242,16 +242,16 @@ describe("DescriptionField", () => {
     });
 
     it("stores a picture of another format as PNG", async () => {
-      const { kept, images } = pngStore();
-      const field = open("", images);
+      const { kept, attachments } = pngStore();
+      const field = open("", attachments);
       field.element.dispatchEvent(pasting(bmp(), "image/bmp"));
       await vi.waitFor(() => expect(field.value).toBe("![](a0.png)\n"));
       expect(isPng(kept.get("a0.png")!)).toBe(true);
     });
 
     it("shows the reference while the caret is on the line, and the Image still", async () => {
-      const { images } = pngStore();
-      const field = open("", images);
+      const { attachments } = pngStore();
+      const field = open("", attachments);
       field.element.dispatchEvent(pasting(await png(), "image/png"));
       await vi.waitFor(() => expect(field.value).toBe("![](a0.png)\n"));
       const line = () => field.element.querySelector<HTMLElement>(".md-image")!;
@@ -264,8 +264,8 @@ describe("DescriptionField", () => {
 
     it("copies an Image to the clipboard from its context menu", async () => {
       const written: ClipboardItem[] = [];
-      const { images } = pngStore({ write: async (items) => void written.push(...items) });
-      const field = open("", images);
+      const { attachments } = pngStore({ write: async (items) => void written.push(...items) });
+      const field = open("", attachments);
       const bytes = await png();
       field.element.dispatchEvent(pasting(bytes, "image/png"));
       await vi.waitFor(() => expect(field.value).toBe("![](a0.png)\n"));
@@ -283,16 +283,16 @@ describe("DescriptionField", () => {
     });
 
     it("leaves the context menu of the text to the browser", async () => {
-      const { images } = pngStore();
-      const field = open("text", images);
+      const { attachments } = pngStore();
+      const field = open("text", attachments);
       const opened = new MouseEvent("contextmenu", { bubbles: true, cancelable: true });
       field.element.dispatchEvent(opened);
       expect(opened.defaultPrevented).toBe(false);
     });
 
     it("ignores a picture that is none, and pictures when there is no store", async () => {
-      const { images } = pngStore();
-      const field = open("", images);
+      const { attachments } = pngStore();
+      const field = open("", attachments);
       field.element.dispatchEvent(pasting(new Uint8Array([1, 2, 3]), "image/png"));
       const plain = open("x");
       const event = pasting(await png(), "image/png");

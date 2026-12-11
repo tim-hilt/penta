@@ -1,9 +1,9 @@
 //! The Tasks store: a folder of `<id>.md` files.
 
+mod attachments;
 #[cfg(test)]
 mod benchmarks;
 mod filters;
-mod images;
 
 use filters::all_in_order;
 pub(crate) use filters::is_filter;
@@ -17,7 +17,7 @@ use penta_base::clock::{iso8601, now_ms};
 use penta_base::files::{DiskFiles, Files, Stamp};
 use penta_base::front_matter::{Document, Value};
 use penta_base::item_id::ItemId;
-use penta_base::markdown::image_targets;
+use penta_base::markdown::attachment_targets;
 use penta_base::random::Entropy;
 use penta_base::tag;
 use penta_base::tag_store::TagStore;
@@ -546,7 +546,7 @@ impl Tasks {
     }
 
     /// Deletes the files of the pending Closes: the Tasks and their Open
-    /// Subtasks, and their Images no other Task shows. One Deleted meanwhile,
+    /// Subtasks, and their Attachments no other Task shows. One Deleted meanwhile,
     /// e.g. by Sync, is already as wanted; where another Device edited one
     /// meanwhile, the Delete wins on Sync (ADR-0020).
     pub fn commit(&self) -> Result<(), Error> {
@@ -560,7 +560,7 @@ impl Tasks {
                     .ok()
                     .flatten()
             })
-            .flat_map(|node| image_targets(&node.task.description))
+            .flat_map(|node| attachment_targets(&node.task.description))
             .collect();
         for id in ids {
             match self.files.remove(&self.path(&id)) {
@@ -568,7 +568,7 @@ impl Tasks {
                 _ => {}
             }
         }
-        Ok(self.release_images(&images)?)
+        Ok(self.release_attachments(&images)?)
     }
 
     fn pending(&self) -> MutexGuard<'_, Vec<ItemId>> {

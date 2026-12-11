@@ -77,14 +77,14 @@ final class TasksModel {
     private(set) var editing: [String] = [] {
         didSet {
             for id in editing where !oldValue.contains(id) {
-                imagesInPlay.formUnion(task(id: id).map { imageTargets(text: $0.description) } ?? [])
+                attachmentsInPlay.formUnion(task(id: id).map { attachmentTargets(text: $0.description) } ?? [])
             }
         }
     }
     /// Whether the New Task sheet or a Task's sheet is open over the list shown.
     var isShowingSheet: Bool { isAddingTask || !editing.isEmpty }
-    /// The Images the open sheets started with or added, until `releaseImages`.
-    @ObservationIgnored private var imagesInPlay: Set<String> = []
+    /// The Attachments the open sheets started with or added, until `releaseAttachments`.
+    @ObservationIgnored private var attachmentsInPlay: Set<String> = []
     /// Whether the sheet can't be left or popped: the Task on top was last
     /// saved with an empty Title, which keeps the stack as it is until it has one.
     private(set) var isLeavingBlocked = false
@@ -270,24 +270,24 @@ final class TasksModel {
 
     /// Keeps a picture beside the Tasks, as PNG unless it is a PNG, JPEG, GIF or WebP; the
     /// reference for the Description. Nil if it is no image.
-    func addImage(_ picture: Data) -> String? {
-        let reference = StoredImage.bytes(of: picture).flatMap { try? store.addImage(bytes: $0) }
-        if let reference { imagesInPlay.insert(reference) }
+    func addAttachment(_ picture: Data) -> String? {
+        let reference = StoredImage.bytes(of: picture).flatMap { try? store.addAttachment(bytes: $0) }
+        if let reference { attachmentsInPlay.insert(reference) }
         return reference
     }
 
-    /// Ends what the sheets of Images started with or added: those no Description shows any
+    /// Ends what the sheets of Attachments started with or added: those no Description shows any
     /// more are Deleted. Call it once the sheet has saved for the last time.
-    func releaseImages() {
-        try? store.releaseImages(references: Array(imagesInPlay))
-        imagesInPlay = []
+    func releaseAttachments() {
+        try? store.releaseAttachments(references: Array(attachmentsInPlay))
+        attachmentsInPlay = []
     }
 
-    /// The bytes of the Image `reference` names.
-    func image(_ reference: String) -> Data? { try? store.readImage(reference: reference) }
+    /// The bytes of the Attachment `reference` names.
+    func attachment(_ reference: String) -> Data? { try? store.readAttachment(reference: reference) }
 
-    /// What the Description editor keeps its Images with.
-    var images: ImageSource { ImageSource(add: addImage, read: image) }
+    /// What the Description editor keeps its Attachments with.
+    var attachments: AttachmentSource { AttachmentSource(add: addAttachment, read: attachment) }
 
     /// Gives a Task just created its Description, if any.
     private func describe(_ task: ListedTask, _ description: String) {

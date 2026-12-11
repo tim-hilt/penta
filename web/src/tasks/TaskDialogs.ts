@@ -1,6 +1,6 @@
-import { TaskQuickAdd, imageTargets } from "../core/Core";
+import { TaskQuickAdd, attachmentTargets } from "../core/Core";
 import { button, make } from "../Dom";
-import { DescriptionImages } from "./DescriptionImages";
+import { DescriptionAttachments } from "./DescriptionAttachments";
 import { DescriptionField } from "./DescriptionField";
 import { DueField } from "./DueField";
 import { QuickAddField } from "./QuickAddField";
@@ -112,8 +112,8 @@ export function deleteTagDialog(
 export function newTaskDialog(model: TasksModel, host: HTMLElement): void {
   let quickAdd = model.newQuickAdd();
   const title = new QuickAddField(model, quickAdd);
-  const images = new DescriptionImages(model);
-  const description = new DescriptionField("", images);
+  const attachments = new DescriptionAttachments(model);
+  const description = new DescriptionField("", attachments);
   const add = confirmButton("Add");
   const { dialog, form } = modal(
     host,
@@ -136,7 +136,7 @@ export function newTaskDialog(model: TasksModel, host: HTMLElement): void {
       quickAdd = model.newQuickAdd();
       title.use(quickAdd);
       description.value = "";
-      model.releaseImages(images.takeAdded());
+      model.releaseAttachments(attachments.takeAdded());
       enableAdd();
     }
     // Clicking Add moved the focus off the Title.
@@ -144,8 +144,8 @@ export function newTaskDialog(model: TasksModel, host: HTMLElement): void {
   });
   dialog.addEventListener("close", () => {
     quickAdd.free();
-    images.dispose();
-    model.releaseImages(images.takeAdded());
+    attachments.dispose();
+    model.releaseAttachments(attachments.takeAdded());
   });
   enableAdd();
   title.focus();
@@ -181,10 +181,10 @@ export function editTaskDialog(
     submit: () => commit(),
   });
   const titleHint = make("p", "tasks-hint", ["A Task needs a Title."]);
-  const images = new DescriptionImages(model);
+  const attachments = new DescriptionAttachments(model);
   // Released on close: each Task pushed or popped to gets a view of its own.
-  const started = imageTargets(task.description);
-  const description = new DescriptionField(task.description, images);
+  const started = attachmentTargets(task.description);
+  const description = new DescriptionField(task.description, attachments);
   let priority = task.priority;
   let due = task.due;
   const dueField = new DueField(due, (picked) => {
@@ -313,9 +313,9 @@ export function editTaskDialog(
     commit();
     save();
     quickAdd.free();
-    images.dispose();
+    attachments.dispose();
     subtasks.stopAdding();
-    model.releaseImages([...started, ...images.takeAdded()]);
+    model.releaseAttachments([...started, ...attachments.takeAdded()]);
   });
   title.focus(); // showModal would leave the caret at the start
   return { dialog, refresh: () => subtasks.refresh() };

@@ -1,6 +1,6 @@
 import { Block, parseDescription } from "../core/Core";
 import { make } from "../Dom";
-import type { DescriptionImages } from "./DescriptionImages";
+import type { DescriptionAttachments } from "./DescriptionAttachments";
 import { type Range, type TitleSpan, drawRanges, inlineRanges, ligatureRanges } from "./TitleText";
 
 /** The UTF-16 range of a Description that shows its Markdown raw. */
@@ -15,12 +15,12 @@ export interface Raw {
  * `md-shown`. The nodes hold exactly `text`, so a caret offset in them is one in
  * the text. Rendered links are `a` elements with their target in `data-href`.
  * An Image line holds its reference as text, hidden unless raw, and an `img`
- * (no text) that `images` fills, with the reference in `data-reference`.
+ * (no text) that `attachments` fills, with the reference in `data-reference`.
  */
 export function descriptionNodes(
   text: string,
   raw?: Raw,
-  images?: DescriptionImages,
+  attachments?: DescriptionAttachments,
 ): (Node | string)[] {
   const isRaw = (start: number, end: number) =>
     raw !== undefined && raw.start <= start && end <= raw.end;
@@ -104,7 +104,7 @@ export function descriptionNodes(
     const image = make("img", "md-picture");
     image.alt = "Image";
     image.dataset.reference = target;
-    images?.show(image, target);
+    attachments?.show(image, target);
     element.append(image);
   }
   for (const span of [...blocks, ...inlineSpans, ...links, parsed]) span.free();

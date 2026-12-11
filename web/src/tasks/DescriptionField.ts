@@ -1,13 +1,13 @@
 import {
   firstMatch,
-  insertImage,
+  insertAttachment,
   rawRange,
   returnAt,
   shiftItems,
   toggleInline,
 } from "../core/Core";
 import { make } from "../Dom";
-import type { DescriptionImages } from "./DescriptionImages";
+import type { DescriptionAttachments } from "./DescriptionAttachments";
 import { RowMenu, type RowMenuItem } from "./RowMenu";
 import { type Raw, descriptionNodes, hangListItems } from "./DescriptionText";
 import { formatKey } from "./TitleText";
@@ -26,8 +26,8 @@ import {
  * the core's parse, with the caret kept. Every line is rendered but the one
  * with the caret (the whole fence, in a code block), which shows its markers.
  * Rendered links open on a click; pasting inserts plain text. A picture pasted
- * or dropped is added through `images` and put on a line of its own as an Image;
- * without `images` pictures are ignored. An Image's menu (right click, long
+ * or dropped is added through `attachments` and put on a line of its own as an Attachment;
+ * without `attachments` pictures are ignored. An Image's menu (right click, long
  * press) copies it to the clipboard.
  */
 export class DescriptionField {
@@ -44,7 +44,7 @@ export class DescriptionField {
 
   constructor(
     text = "",
-    private readonly images?: DescriptionImages,
+    private readonly attachments?: DescriptionAttachments,
   ) {
     const editor = this.element;
     editor.setAttribute("contenteditable", "plaintext-only");
@@ -75,7 +75,7 @@ export class DescriptionField {
     this.menu.attach(editor, (pressed) => this.imageMenu(pressed));
     editor.addEventListener("paste", (event) => this.take(event, event.clipboardData));
     editor.addEventListener("dragover", (event) => {
-      if (this.images && hasFiles(event.dataTransfer)) event.preventDefault();
+      if (this.attachments && hasFiles(event.dataTransfer)) event.preventDefault();
     });
     editor.addEventListener("drop", (event) =>
       this.take(event, event.dataTransfer, offsetAt(event.clientX, event.clientY, this.element)),
@@ -119,7 +119,7 @@ export class DescriptionField {
   /** Adds the pictures `data` carries, at `at` (the selection, if none), instead of the browser's own paste or drop; text and anything else is left to it. */
   private take(event: Event, data: DataTransfer | null, at?: number): void {
     const pictures = [...(data?.files ?? [])].filter((file) => file.type.startsWith("image/"));
-    if (!this.images || pictures.length === 0) return;
+    if (!this.attachments || pictures.length === 0) return;
     event.preventDefault();
     const end = this.value.length;
     const selected = at === undefined ? selectionOffsets(this.element) : { start: at, end: at };
@@ -129,9 +129,9 @@ export class DescriptionField {
   private async insertPictures(files: File[], selected: { start: number; end: number }) {
     let { start, end } = selected;
     for (const file of files) {
-      const reference = await this.images?.add(new Uint8Array(await file.arrayBuffer()));
+      const reference = await this.attachments?.add(new Uint8Array(await file.arrayBuffer()));
       if (reference === undefined) continue;
-      const edit = insertImage(this.value, start, end, reference);
+      const edit = insertAttachment(this.value, start, end, reference);
       this.apply(edit);
       start = end = edit.selectionEnd;
     }
@@ -214,7 +214,7 @@ export class DescriptionField {
     const key = JSON.stringify([text, raw && [raw.start, raw.end]]);
     if (key === this.drawn) return;
     this.drawn = key;
-    const nodes = descriptionNodes(text, raw, this.images);
+    const nodes = descriptionNodes(text, raw, this.attachments);
     // A last line break shows only with something after it.
     if (text.endsWith("\n")) nodes.push(document.createElement("br"));
     this.element.replaceChildren(...nodes);
@@ -225,10 +225,10 @@ export class DescriptionField {
   /** The menu of the Image `pressed` is; none for anything else. */
   private imageMenu(pressed: Element): RowMenuItem[] | undefined {
     const reference = pressed.closest<HTMLElement>("img.md-picture")?.dataset.reference;
-    const images = this.images;
-    if (reference === undefined || !images) return undefined;
+    const attachments = this.attachments;
+    if (reference === undefined || !attachments) return undefined;
     if (!this.menu.element.isConnected) this.element.after(this.menu.element);
-    return [{ label: "Copy Image to Clipboard", run: () => void images.copy(reference) }];
+    return [{ label: "Copy Image to Clipboard", run: () => void attachments.copy(reference) }];
   }
 
   private open(event: MouseEvent): void {

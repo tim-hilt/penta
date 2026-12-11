@@ -188,7 +188,7 @@ impl MemoryFiles {
     }
 
     /// Lets go of a file the client has saved and reads from its own storage
-    /// (an Image), so that memory doesn't hold it; not a change.
+    /// (an Attachment), so that memory doesn't hold it; not a change.
     pub fn unload(&self, path: &Path) {
         self.memory().files.remove(path);
     }
@@ -220,7 +220,7 @@ impl Files for MemoryFiles {
         self.memory().files.contains_key(path)
     }
 
-    /// Counts as a change, even for a file not loaded (an Image the browser
+    /// Counts as a change, even for a file not loaded (an Attachment the browser
     /// keeps without holding it): the path is named by `take_changes`, and then
     /// reads as missing.
     fn remove(&self, path: &Path) -> io::Result<()> {

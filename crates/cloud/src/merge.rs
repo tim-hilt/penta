@@ -261,7 +261,7 @@ impl Merge for BookmarkStates {
 }
 
 /// Tasks: `<id>.md` files, merged three-way by field (ADR-0021), and the
-/// Images beside them, transferred unchanged (ADR-0029). A file that
+/// Attachments beside them, transferred unchanged (ADR-0029). A file that
 /// isn't a Task is left where it is, and two versions that can't merge are
 /// not both kept: one Task has one file.
 pub struct Tasks;
@@ -298,7 +298,7 @@ impl Merge for Tasks {
 }
 
 /// Notes: `<id>.md` files, merged three-way, the Body by line (ADR-0032), and
-/// the Images beside them, transferred unchanged (ADR-0029). A file that isn't a Note is left where it is, and
+/// the Attachments beside them, transferred unchanged (ADR-0029). A file that isn't a Note is left where it is, and
 /// two versions that can't merge are not both kept: one Note has one file.
 pub struct Notes;
 

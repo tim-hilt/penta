@@ -1,28 +1,28 @@
 import { browserImageCodec } from "../drawings/images/BrowserImageCodec";
 import type { ImageCodec } from "../drawings/images/ImageImporter";
 
-/** Where a Description's Images are kept (the Tasks store, ADR-0029). */
-export interface ImageFiles {
+/** Where a Description's Attachments are kept (the Tasks store, ADR-0029). */
+export interface AttachmentFiles {
   /** Keeps a PNG, JPEG, GIF or WebP as it is; its reference. `undefined` for any other format. */
-  addImage(bytes: Uint8Array): string | undefined;
-  /** The bytes of the Image a reference names; `undefined` if there is none. */
-  readImage(reference: string): Promise<Uint8Array | undefined>;
+  addAttachment(bytes: Uint8Array): string | undefined;
+  /** The bytes of the Attachment a reference names; `undefined` if there is none. */
+  readAttachment(reference: string): Promise<Uint8Array | undefined>;
 }
 
 /**
- * The Images of a Description: adds pictures, converting what isn't a web
+ * The Attachments of a Description: adds pictures, converting what isn't a web
  * format to PNG through a canvas, and shows them as `<img>` from blob URLs,
  * made once per reference until `dispose`. It remembers what it added, for
  * the view around it to release (`takeAdded`).
  */
-export class DescriptionImages {
+export class DescriptionAttachments {
   private readonly urls = new Map<string, Promise<string | undefined>>();
-  /** The URLs already made, to show an Image on the draw that asks for it. */
+  /** The URLs already made, to show an Attachment on the draw that asks for it. */
   private readonly ready = new Map<string, string>();
   private added: string[] = [];
 
   constructor(
-    private readonly files: ImageFiles,
+    private readonly files: AttachmentFiles,
     private readonly codec: ImageCodec = browserImageCodec,
     /** The system clipboard unless handed in. */
     private readonly clipboard?: Pick<Clipboard, "write">,
@@ -30,22 +30,22 @@ export class DescriptionImages {
 
   /** Stores a picture; its reference, or `undefined` if it is no picture the browser reads. */
   async add(bytes: Uint8Array): Promise<string | undefined> {
-    let reference = this.files.addImage(bytes);
+    let reference = this.files.addAttachment(bytes);
     if (reference === undefined) {
       const png = await this.codec.encode(bytes, Infinity, "image/png", 1);
-      reference = png && this.files.addImage(png.bytes);
+      reference = png && this.files.addAttachment(png.bytes);
     }
     if (reference !== undefined) this.added.push(reference);
     return reference;
   }
 
   /**
-   * Puts the Image `reference` on the clipboard as PNG, the one picture type
+   * Puts the Attachment `reference` on the clipboard as PNG, the one picture type
    * every browser writes. Its bytes are handed over as a promise, so that
    * Safari still counts the write as part of the click that asked for it.
    */
   copy(reference: string): Promise<void> {
-    const png = this.files.readImage(reference).then(async (bytes) => {
+    const png = this.files.readAttachment(reference).then(async (bytes) => {
       const png =
         bytes &&
         (isPng(bytes) ? bytes : (await this.codec.encode(bytes, Infinity, "image/png", 1))?.bytes);
@@ -62,7 +62,7 @@ export class DescriptionImages {
     return added;
   }
 
-  /** Makes `image` show the Image `reference`, as soon as it is read. */
+  /** Makes `image` show the Attachment `reference`, as soon as it is read. */
   show(image: HTMLImageElement, reference: string): void {
     const url = this.ready.get(reference);
     if (url !== undefined) {
@@ -71,7 +71,7 @@ export class DescriptionImages {
     }
     let pending = this.urls.get(reference);
     if (!pending) {
-      pending = this.files.readImage(reference).then((bytes) => {
+      pending = this.files.readAttachment(reference).then((bytes) => {
         if (!bytes) return undefined;
         const url = URL.createObjectURL(new Blob([bytes as Uint8Array<ArrayBuffer>]));
         this.ready.set(reference, url);

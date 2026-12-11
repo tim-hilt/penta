@@ -108,7 +108,7 @@ export class BookmarksView {
       image.alt = "";
       image.loading = "lazy";
       image.decoding = "async";
-      model.images.show(image, bookmark.cover);
+      model.attachments.show(image, bookmark.cover);
       cover.append(image);
     }
     const colors = new Map(model.knownTags().map((tag) => [tag.name, tag.color]));

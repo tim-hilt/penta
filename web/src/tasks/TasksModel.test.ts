@@ -1468,9 +1468,9 @@ describe("releasing Images", () => {
   const settle = () => model.syncDidChange(); // waits for the saves
 
   it("deletes the Images released that no Description shows, and keeps the others", async () => {
-    const shown = model.addImage(png)!;
-    const removed = model.addImage(png)!;
-    const other = model.addImage(png)!;
+    const shown = model.addAttachment(png)!;
+    const removed = model.addAttachment(png)!;
+    const other = model.addAttachment(png)!;
     model.add("a", { description: `![](${shown})\n\n![](${removed})` });
     model.edit(first(), {
       title: "a",
@@ -1478,7 +1478,7 @@ describe("releasing Images", () => {
       priority: 4,
       tags: [],
     });
-    model.releaseImages([shown, removed]);
+    model.releaseAttachments([shown, removed]);
     await settle();
     expect(await kept(shown)).toBe(true);
     expect(await kept(removed)).toBe(false);
@@ -1486,7 +1486,7 @@ describe("releasing Images", () => {
   });
 
   it("refuses to add what is no picture it keeps", () => {
-    expect(model.addImage(new Uint8Array([1, 2, 3]))).toBeUndefined();
+    expect(model.addAttachment(new Uint8Array([1, 2, 3]))).toBeUndefined();
   });
 });
 

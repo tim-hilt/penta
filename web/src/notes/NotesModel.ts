@@ -1,4 +1,4 @@
-import { imageTargets } from "../core/Core";
+import { attachmentTargets } from "../core/Core";
 import type { Tag } from "../tasks/TasksModel";
 import type { NoteFiles } from "./NoteFiles";
 
@@ -38,7 +38,7 @@ export class NotesModel {
   failure: string | undefined;
   /** How often Sync changed the files: when it grows, an open editor takes the Note as saved. */
   syncs = 0;
-  /** The Images the open Note started with or added, for release when it is left. */
+  /** The Attachments the open Note started with or added, for release when it is left. */
   private releasable: string[] = [];
   /** Called after the rows, the open Note or the failure changed. */
   onChange: () => void = () => {};
@@ -97,24 +97,24 @@ export class NotesModel {
     this.leave();
     this.openId = id;
     if (id !== undefined) this.onOpened(id);
-    this.releasable = id === undefined ? [] : imageTargets(this.note(id)?.body ?? "");
+    this.releasable = id === undefined ? [] : attachmentTargets(this.note(id)?.body ?? "");
     if (id !== this.newId) this.newId = undefined;
     this.changed();
   }
 
-  /** Leaving the open Note: releases its Images that no Note shows any more, then discards it if it is empty. */
+  /** Leaving the open Note: releases its Attachments that no Note shows any more, then discards it if it is empty. */
   private leave(): void {
     const id = this.openId;
     if (id === undefined) return;
-    if (this.releasable.length > 0) this.store.releaseImages(id, this.releasable);
+    if (this.releasable.length > 0) this.store.releaseAttachments(id, this.releasable);
     this.store.discardIfEmpty(id);
   }
 
   /** Keeps a PNG, JPEG, GIF or WebP beside the Note `id`; its reference, or `undefined` for any other format. */
-  addImage(id: string, bytes: Uint8Array): string | undefined {
+  addAttachment(id: string, bytes: Uint8Array): string | undefined {
     let reference: string;
     try {
-      reference = this.store.addImage(id, bytes);
+      reference = this.store.addAttachment(id, bytes);
     } catch {
       return undefined;
     }
@@ -123,10 +123,10 @@ export class NotesModel {
     return reference;
   }
 
-  /** The bytes of the Image `reference` names beside the Note `id`; `undefined` if there is none. */
-  async readImage(id: string, reference: string): Promise<Uint8Array | undefined> {
+  /** The bytes of the Attachment `reference` names beside the Note `id`; `undefined` if there is none. */
+  async readAttachment(id: string, reference: string): Promise<Uint8Array | undefined> {
     try {
-      return this.store.readImage(id, reference);
+      return this.store.readAttachment(id, reference);
     } catch {
       return undefined;
     }

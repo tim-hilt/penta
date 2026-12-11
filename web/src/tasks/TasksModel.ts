@@ -442,26 +442,26 @@ export class TasksModel {
   }
 
   /** Keeps a PNG, JPEG, GIF or WebP beside the Tasks; its reference, or `undefined` for any other format. */
-  addImage(bytes: Uint8Array): string | undefined {
+  addAttachment(bytes: Uint8Array): string | undefined {
     let reference: string | undefined;
     this.change(() => {
-      reference = this.files.store.addImage(bytes);
+      reference = this.files.store.addAttachment(bytes);
     });
     return reference;
   }
 
   /**
-   * Deletes those of the Images `references` that no Description shows any
-   * more. A view calls it with the Images it started with or added, once it
+   * Deletes those of the Attachments `references` that no Description shows any
+   * more. A view calls it with the Attachments it started with or added, once it
    * has saved for the last time.
    */
-  releaseImages(references: string[]): void {
-    if (references.length > 0) this.change(() => this.files.store.releaseImages(references));
+  releaseAttachments(references: string[]): void {
+    if (references.length > 0) this.change(() => this.files.store.releaseAttachments(references));
   }
 
-  /** The bytes of the Image a reference names; `undefined` if there is none. */
-  readImage(reference: string): Promise<Uint8Array | undefined> {
-    return this.files.readImage(reference);
+  /** The bytes of the Attachment a reference names; `undefined` if there is none. */
+  readAttachment(reference: string): Promise<Uint8Array | undefined> {
+    return this.files.readAttachment(reference);
   }
 
   /** Gives the Task `id`, just created with `title`, `priority`, `tags` and `due`, its Description, if any. */

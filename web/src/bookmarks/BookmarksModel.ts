@@ -7,7 +7,7 @@ import {
   normaliseAddress,
   readArticle,
 } from "../core/Core";
-import { DescriptionImages } from "../tasks/DescriptionImages";
+import { DescriptionAttachments } from "../tasks/DescriptionAttachments";
 import type { Tag } from "../tasks/TasksModel";
 import type { BookmarkFiles } from "./BookmarkFiles";
 import { DownloadFailure, type PageDownloader } from "./PageDownloader";
@@ -112,7 +112,7 @@ export class BookmarksModel {
   /** Why the last save failed; none after one that worked. */
   failure: string | undefined;
   /** Shows the Covers and the Articles' images from the kept files. */
-  readonly images: DescriptionImages;
+  readonly attachments: DescriptionAttachments;
   /** Called after the rows or what is open changed. */
   onChange: () => void = () => {};
   private tag: string | undefined;
@@ -123,9 +123,9 @@ export class BookmarksModel {
     /** The known Tags with their Tag Colors. */
     readonly knownTags: () => Tag[],
   ) {
-    this.images = new DescriptionImages({
-      addImage: () => undefined,
-      readImage: (name) => files.readImage(name),
+    this.attachments = new DescriptionAttachments({
+      addAttachment: () => undefined,
+      readAttachment: (name) => files.readImage(name),
     });
     this.reload();
   }

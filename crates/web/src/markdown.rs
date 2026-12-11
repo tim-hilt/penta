@@ -198,17 +198,17 @@ pub fn row_preview(text: &str) -> String {
     penta_base::markdown::row_preview(text)
 }
 
-/// The references of the Images a text shows, in text order.
-#[wasm_bindgen(js_name = imageTargets)]
-pub fn image_targets(text: &str) -> Vec<String> {
-    penta_base::markdown::image_targets(text)
+/// The references of the Attachments a text shows, in text order.
+#[wasm_bindgen(js_name = attachmentTargets)]
+pub fn attachment_targets(text: &str) -> Vec<String> {
+    penta_base::markdown::attachment_targets(text)
 }
 
-/// The edit that puts the Image `reference` on a line of its own, replacing
+/// The edit that puts the Attachment `reference` on a line of its own, replacing
 /// the selection `start..end`.
-#[wasm_bindgen(js_name = insertImage)]
-pub fn insert_image(text: &str, start: u32, end: u32, reference: &str) -> TextEdit {
-    penta_base::markdown::insert_image(text, start, end, reference).into()
+#[wasm_bindgen(js_name = insertAttachment)]
+pub fn insert_attachment(text: &str, start: u32, end: u32, reference: &str) -> TextEdit {
+    penta_base::markdown::insert_attachment(text, start, end, reference).into()
 }
 
 /// A character sequence to draw as one glyph, `start..end` in UTF-16 code units.

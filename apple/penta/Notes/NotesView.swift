@@ -172,8 +172,10 @@ private struct NoteEditor: View {
             VStack(alignment: .leading, spacing: 12) {
                 TitleField(text: $title, autofocus: model.newID == id)
                 TagsRow(tags: tags) { isPickingTags = true }
-                MarkdownEditor(text: $text, placeholder: "Note", images: model.images(for: id), reveal: $reveal)
-                    .accessibilityIdentifier("note-body")
+                MarkdownEditor(
+                    text: $text, placeholder: "Note", attachments: model.attachments(for: id), reveal: $reveal
+                )
+                .accessibilityIdentifier("note-body")
             }
             .padding()
         }

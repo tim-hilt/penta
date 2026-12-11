@@ -105,10 +105,10 @@ impl NoteStore {
         self.files.load(Path::new(path), text);
     }
 
-    /// Puts an Image saved beside the Notes in memory, for `readImage`;
+    /// Puts an Attachment saved beside the Notes in memory, for `readAttachment`;
     /// `path` is a storage path. Not counted as a change.
-    #[wasm_bindgen(js_name = loadImage)]
-    pub fn load_image(&self, path: &str, bytes: Vec<u8>) {
+    #[wasm_bindgen(js_name = loadAttachment)]
+    pub fn load_attachment(&self, path: &str, bytes: Vec<u8>) {
         self.files.load_bytes(Path::new(path), bytes);
     }
 
@@ -164,22 +164,24 @@ impl NoteStore {
     }
 
     /// Keeps a PNG, JPEG, GIF or WebP beside the Note `id`; its reference.
-    #[wasm_bindgen(js_name = addImage)]
-    pub fn add_image(&self, id: &str, bytes: &[u8]) -> Result<String, JsError> {
-        self.notes.add_image(id, bytes).map_err(error)
+    #[wasm_bindgen(js_name = addAttachment)]
+    pub fn add_attachment(&self, id: &str, bytes: &[u8]) -> Result<String, JsError> {
+        self.notes.add_attachment(id, bytes).map_err(error)
     }
 
-    /// The bytes of the Image `reference` names beside the Note `id`.
-    #[wasm_bindgen(js_name = readImage)]
-    pub fn read_image(&self, id: &str, reference: &str) -> Result<Vec<u8>, JsError> {
-        self.notes.read_image(id, reference).map_err(error)
+    /// The bytes of the Attachment `reference` names beside the Note `id`.
+    #[wasm_bindgen(js_name = readAttachment)]
+    pub fn read_attachment(&self, id: &str, reference: &str) -> Result<Vec<u8>, JsError> {
+        self.notes.read_attachment(id, reference).map_err(error)
     }
 
-    /// Deletes those of the Images `references` beside the Note `id` that no
+    /// Deletes those of the Attachments `references` beside the Note `id` that no
     /// Note there shows any more; for leaving it.
-    #[wasm_bindgen(js_name = releaseImages)]
-    pub fn release_images(&self, id: &str, references: Vec<String>) -> Result<(), JsError> {
-        self.notes.release_images(id, &references).map_err(error)
+    #[wasm_bindgen(js_name = releaseAttachments)]
+    pub fn release_attachments(&self, id: &str, references: Vec<String>) -> Result<(), JsError> {
+        self.notes
+            .release_attachments(id, &references)
+            .map_err(error)
     }
 
     /// Deletes the Note if its Title and Body are empty; for leaving it.

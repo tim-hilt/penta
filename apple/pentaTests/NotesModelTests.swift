@@ -217,19 +217,19 @@ import Testing
         let model = try openModel()
         model.add()
         let id = try #require(model.openID)
-        let reference = try #require(model.addImage(png, to: id))
+        let reference = try #require(model.addAttachment(png, to: id))
         #expect(fileExists(reference))
-        #expect(model.image(reference, of: id) == png)
-        #expect(model.addImage(Data("text".utf8), to: id) == nil)
-        #expect(model.image("missing.png", of: id) == nil)
+        #expect(model.attachment(reference, of: id) == png)
+        #expect(model.addAttachment(Data("text".utf8), to: id) == nil)
+        #expect(model.attachment("missing.png", of: id) == nil)
     }
 
     @Test func anImageRemovedFromTheBodyIsDeletedOnLeavingTheNote() throws {
         let model = try openModel()
         model.add()
         let id = try #require(model.openID)
-        let kept = try #require(model.addImage(png, to: id))
-        let removed = try #require(model.addImage(png, to: id))
+        let kept = try #require(model.addAttachment(png, to: id))
+        let removed = try #require(model.addAttachment(png, to: id))
         model.save(id: id, title: "", body: "![](\(kept))\n\n![](\(removed))")
         model.save(id: id, title: "", body: "![](\(kept))")
         #expect(fileExists(removed), "released on leaving, not before")
@@ -242,7 +242,7 @@ import Testing
         let model = try openModel()
         model.add()
         let id = try #require(model.openID)
-        let image = try #require(model.addImage(png, to: id))
+        let image = try #require(model.addAttachment(png, to: id))
         model.save(id: id, title: "", body: "![](\(image))")
         model.openID = nil
         model.openID = id
@@ -255,7 +255,7 @@ import Testing
         let model = try openModel()
         model.add()
         let id = try #require(model.openID)
-        let image = try #require(model.addImage(png, to: id))
+        let image = try #require(model.addAttachment(png, to: id))
         model.save(id: id, title: "", body: "![](\(image))")
         model.delete(id: id)
         #expect(!fileExists(image))

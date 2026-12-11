@@ -85,7 +85,7 @@ extension TasksModel {
         // Overdue, today and later, so that the rows show every colour; one has no Tags.
         let dues = ["Buy milk": -1, "Book the dentist": 0, "Reply to Anna's email": 3]
         for (title, var description, priority, tags) in samples {
-            if title == "Buy milk", let reference = (try? store.addImage(bytes: sampleImage())) {
+            if title == "Buy milk", let reference = (try? store.addAttachment(bytes: sampleImage())) {
                 description += "\n![](\(reference))\nThe shopping list"
             }
             if let task = try? store.create(title: title, priority: 4, tags: []) {

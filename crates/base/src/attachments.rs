@@ -1,5 +1,5 @@
-//! Image formats shared by the Contexts that keep Images beside their text
-//! (ADR-0029): PNG, JPEG, GIF and WebP, named `<id>.<ext>`.
+//! Attachments shared by the Contexts that keep them beside their text
+//! (ADR-0029): Images in PNG, JPEG, GIF and WebP, named `<id>.<ext>`.
 
 use crate::item_id::ItemId;
 
@@ -24,8 +24,8 @@ pub fn is_image(bytes: &[u8]) -> bool {
     extension(bytes).is_some()
 }
 
-/// Whether a file name is an Image's: `<id>.<ext>` with a kept format's extension.
-pub fn is_image_file(name: &str) -> bool {
+/// Whether a file name is an Attachment's: `<id>.<ext>` with a kept format's extension.
+pub fn is_attachment_file(name: &str) -> bool {
     name.split_once('.').is_some_and(|(id, extension)| {
         ItemId::parse(id).is_some() && matches!(extension, "png" | "jpg" | "gif" | "webp")
     })
@@ -46,10 +46,10 @@ mod tests {
     }
 
     #[test]
-    fn only_an_id_with_a_kept_extension_names_an_image() {
-        assert!(is_image_file("aaaaaaaaaaaa.png"));
+    fn only_an_id_with_a_kept_extension_names_an_attachment() {
+        assert!(is_attachment_file("aaaaaaaaaaaa.png"));
         for name in ["aaaaaaaaaaaa.md", "../a.png", "x.png", "AAAAAAAAAAAA.png"] {
-            assert!(!is_image_file(name), "{name}");
+            assert!(!is_attachment_file(name), "{name}");
         }
     }
 }

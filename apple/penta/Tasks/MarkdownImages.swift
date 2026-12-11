@@ -8,9 +8,9 @@ import UniformTypeIdentifiers
     import AppKit
 #endif
 
-/// The Images of a Description (ADR-0029), as the editor needs them: it never knows where they are
+/// The Attachments of a Description (ADR-0029), as the editor needs them: it never knows where they are
 /// kept. A picture goes in as the bytes of any file ImageIO reads, and its reference comes out.
-struct ImageSource {
+struct AttachmentSource {
     var add: (Data) -> String?
     var read: (String) -> Data?
 }
@@ -78,10 +78,10 @@ private final class FittedAttachment: NSTextAttachment {
 final class ImageAttachments {
     /// Longest side decoded, so that a huge picture doesn't fill the memory.
     private static let maxPixelSize = 2048
-    private let source: ImageSource
+    private let source: AttachmentSource
     private var attachments: [String: NSTextAttachment] = [:]
 
-    init(_ source: ImageSource) { self.source = source }
+    init(_ source: AttachmentSource) { self.source = source }
 
     /// What draws the Image `reference` names; nil if it can't be read, as before it has Synced.
     func attachment(for reference: String) -> NSTextAttachment? {
