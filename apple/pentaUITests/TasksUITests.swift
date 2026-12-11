@@ -242,6 +242,17 @@ import XCTest
         XCTAssertTrue(app.staticTexts["Call"].waitForExistence(timeout: 5))
     }
 
+    func testAttachOpensThePhotosPicker() {
+        app.buttons["add-task"].tap()
+        XCTAssertTrue(app.navigationBars["New Task"].waitForExistence(timeout: 5))
+        let attach = app.buttons["Attach"]
+        XCTAssertTrue(attach.waitForExistence(timeout: 5))
+        attach.tap()
+        // The picker is the system's, out of process: the sheet's own Cancel button gives way to it.
+        XCTAssertTrue(app.buttons["Cancel"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.navigationBars["New Task"].buttons["Add"].waitForNonExistence(timeout: 5))
+    }
+
     /// The sheet hides the "+" of the Filters list under the Filter too, which stays below when it closes.
     func testTheNewTaskPlusComesBackAfterItsSheet() {
         app.buttons["add-task"].tap()

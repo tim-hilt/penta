@@ -7,10 +7,10 @@ Spec: .scratch/attachments/spec.md
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** in-review
 
-- [ ] Attach shows on iPhone, iPad and Mac in the Description editor, the New Task sheet and a Note's Body
-- [ ] Several picked Images go in in picking order, each on its own line, at the cursor or else the end
-- [ ] No Photos permission prompt appears
-- [ ] Images of a cancelled New Task sheet are Deleted
-- [ ] Placement covered in the insert tests; one UI test that Attach shows the picker
+- [x] Attach shows on iPhone, iPad and Mac in the Description editor, the New Task sheet and a Note's Body
+- [x] Several picked Images go in in picking order, each on its own line, at the cursor or else the end
+- [x] No Photos permission prompt appears
+- [x] Images of a cancelled New Task sheet are Deleted
+- [x] Placement covered in the insert tests; one UI test that Attach shows the picker

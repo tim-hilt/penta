@@ -18,17 +18,23 @@ struct MarkdownEditor: View {
     var onBlur: () -> Void = {}
     /// Formats the selection; set while the editor has the focus.
     @State private var formatting: TextFormatter?
+    /// Puts what the Attach button picks into the text view.
+    @State private var inserter = PictureInserter()
 
     var body: some View {
-        MarkdownTextRepresentable(
-            text: $text, formatting: $formatting, attachments: attachments, reveal: reveal, onBlur: onBlur
-        )
-        .focusedSceneValue(\.formatText, formatting)
-        .accessibilityLabel(placeholder)
-        .overlay(alignment: .topLeading) {
-            if text.isEmpty {
-                Text(placeholder).foregroundStyle(.tertiary).allowsHitTesting(false)
+        VStack(alignment: .trailing, spacing: 0) {
+            MarkdownTextRepresentable(
+                text: $text, formatting: $formatting, attachments: attachments, inserter: inserter, reveal: reveal,
+                onBlur: onBlur
+            )
+            .focusedSceneValue(\.formatText, formatting)
+            .accessibilityLabel(placeholder)
+            .overlay(alignment: .topLeading) {
+                if text.isEmpty {
+                    Text(placeholder).foregroundStyle(.tertiary).allowsHitTesting(false)
+                }
             }
+            if attachments != nil { AttachButton(inserter: inserter) }
         }
     }
 }
@@ -249,10 +255,12 @@ private let copyImageTitle = String(localized: "Copy Image to Clipboard")
         }
     }
 
-    private final class MarkdownTextView: UITextView {
+    final class MarkdownTextView: UITextView {
         /// An edit is going in, whose own line break the delegate must not take for a Return.
         private var isApplying = false
         var attachments: AttachmentSource?
+        /// The text has had a cursor: Attachments go in there, else at the end.
+        var hasCursor = false
         /// Lazy: `init(usingTextLayoutManager:)` skips the initial values of stored properties, and a
         /// `let` left nil crashed the first `didMoveToWindow`.
         private(set) lazy var autoscroller = SelectionAutoscroller()
@@ -295,6 +303,19 @@ private let copyImageTitle = String(localized: "Copy Image to Clipboard")
             return super.canPerformAction(action, withSender: sender)
         }
 
+        override func becomeFirstResponder() -> Bool {
+            let became = super.becomeFirstResponder()
+            if became { hasCursor = true }
+            return became
+        }
+
+        /// Keeps each of `pictures` as an Image, in order, each on a line of its own at the cursor,
+        /// else at the end.
+        func insertAttachments(_ pictures: [Data]) {
+            if !hasCursor { selectedRange = NSRange(location: text.utf16.count, length: 0) }
+            pictures.forEach(insert)
+        }
+
         /// Keeps `picture` as an Image and puts its line at the selection.
         func insert(_ picture: Data) {
             guard let reference = attachments?.add(picture) else { return }
@@ -313,7 +334,7 @@ private let copyImageTitle = String(localized: "Copy Image to Clipboard")
         }
 
         /// Applies the core's edit for `key` as a typed change, so that undo takes it back.
-        func apply(_ key: EditKey) -> Bool {
+        fileprivate func apply(_ key: EditKey) -> Bool {
             guard !isApplying, let edit = key.edit(in: text, selection: selectedRange),
                 let from = position(from: beginningOfDocument, offset: Int(edit.start)),
                 let to = position(from: beginningOfDocument, offset: Int(edit.end)),
@@ -331,6 +352,7 @@ private let copyImageTitle = String(localized: "Copy Image to Clipboard")
         @Binding var text: String
         @Binding var formatting: TextFormatter?
         let attachments: AttachmentSource?
+        let inserter: PictureInserter
         let reveal: Binding<NSRange?>
         let onBlur: () -> Void
 
@@ -342,6 +364,7 @@ private let copyImageTitle = String(localized: "Copy Image to Clipboard")
             coordinator.colors = context.environment.palette.textColors
             view.delegate = coordinator
             view.attachments = attachments
+            inserter.insert = { [weak view] in view?.insertAttachments($0) }
             if attachments != nil {
                 view.addInteraction(UIDropInteraction(delegate: coordinator))
                 view.addInteraction(UIContextMenuInteraction(delegate: coordinator))
@@ -521,10 +544,12 @@ private let copyImageTitle = String(localized: "Copy Image to Clipboard")
         }
     }
 #else
-    private final class MarkdownTextView: NSTextView {
+    final class MarkdownTextView: NSTextView {
         /// Tells whether the view has the focus.
         var onFocusChange: ((Bool) -> Void)?
         var attachments: AttachmentSource?
+        /// The text has had a cursor: Attachments go in there, else at the end.
+        var hasCursor = false
         /// What draws the Images, for their menu.
         var pictures: ImageAttachments?
 
@@ -534,6 +559,13 @@ private let copyImageTitle = String(localized: "Copy Image to Clipboard")
             } else {
                 pasteAsPlainText(sender)
             }
+        }
+
+        /// Keeps each of `pictures` as an Image, in order, each on a line of its own at the cursor,
+        /// else at the end.
+        func insertAttachments(_ pictures: [Data]) {
+            if !hasCursor { setSelectedRange(NSRange(location: string.utf16.count, length: 0)) }
+            insert(pictures)
         }
 
         /// Keeps each of `pictures` as an Image and puts its line at the selection.
@@ -566,7 +598,10 @@ private let copyImageTitle = String(localized: "Copy Image to Clipboard")
 
         override func becomeFirstResponder() -> Bool {
             let became = super.becomeFirstResponder()
-            if became { onFocusChange?(true) }
+            if became {
+                hasCursor = true
+                onFocusChange?(true)
+            }
             return became
         }
 
@@ -584,7 +619,7 @@ private let copyImageTitle = String(localized: "Copy Image to Clipboard")
         }
 
         /// Applies the core's edit for `key` as a typed change, so that undo takes it back.
-        func apply(_ key: EditKey) -> Bool {
+        fileprivate func apply(_ key: EditKey) -> Bool {
             guard let edit = key.edit(in: string, selection: selectedRange()) else { return false }
             insertText(edit.replacement, replacementRange: edit.replaced)
             setSelectedRange(edit.selection)
@@ -631,6 +666,7 @@ private let copyImageTitle = String(localized: "Copy Image to Clipboard")
         @Binding var text: String
         @Binding var formatting: TextFormatter?
         let attachments: AttachmentSource?
+        let inserter: PictureInserter
         let reveal: Binding<NSRange?>
         let onBlur: () -> Void
 
@@ -643,6 +679,7 @@ private let copyImageTitle = String(localized: "Copy Image to Clipboard")
             view.delegate = coordinator
             view.attachments = attachments
             view.pictures = coordinator.pictures
+            inserter.insert = { [weak view] in view?.insertAttachments($0) }
             if attachments != nil {
                 view.registerForDraggedTypes(view.registeredDraggedTypes + PictureInput.droppedTypes)
             }
