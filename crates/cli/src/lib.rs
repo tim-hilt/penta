@@ -1100,6 +1100,115 @@ mod tests {
         assert_eq!(subtasks[0].as_str(), Some(sub.id.as_str()));
     }
 
+    const PNG: &[u8] = b"\x89PNG\r\n\x1a\n rest";
+
+    /// A Task whose Description shows `references`, of which the files in
+    /// `present` exist beside the Tasks. Its Item ID.
+    fn task_showing(host: &TempHost, references: &[&str], present: &[&str]) -> String {
+        let description = references
+            .iter()
+            .map(|r| format!("![]({r})"))
+            .collect::<Vec<_>>()
+            .join("\n\n");
+        std::fs::create_dir_all(host.tasks_folder()).unwrap();
+        for name in present {
+            std::fs::write(host.tasks_folder().join(name), PNG).unwrap();
+        }
+        let args = ["tasks", "new", "T", "--description", &description, "--json"];
+        id_of(&created(&**host, &args))
+    }
+
+    fn attachments(task: &json::Value) -> Vec<String> {
+        strings(task, "attachments")
+    }
+
+    #[test]
+    fn show_and_list_json_give_the_existing_attachments_as_absolute_paths_in_order() {
+        let host = TempHost::new();
+        let (b, a, gone) = ("bbbbbbbbbbbb.png", "aaaaaaaaaaaa.png", "cccccccccccc.png");
+        let id = task_showing(&host, &[b, gone, a], &[a, b]);
+        let plain = id_of(&created(&*host, &["tasks", "new", "Plain", "--json"]));
+        let folder = std::path::absolute(host.tasks_folder()).unwrap();
+        let expected: Vec<String> = [b, a]
+            .map(|n| folder.join(n).to_str().unwrap().to_owned())
+            .to_vec();
+
+        assert_eq!(attachments(&shown(&*host, &id)), expected);
+        assert!(attachments(&shown(&*host, &plain)).is_empty());
+        let listed = created(&*host, &["tasks", "list", "--json"]);
+        for task in listed.as_array().unwrap() {
+            let want = if id_of(task) == id {
+                &expected[..]
+            } else {
+                &[]
+            };
+            assert_eq!(attachments(task), want);
+        }
+    }
+
+    #[test]
+    fn show_text_lists_the_attachments_under_the_description() {
+        let host = TempHost::new();
+        let name = "aaaaaaaaaaaa.png";
+        let id = task_showing(&host, &[name, "cccccccccccc.png"], &[name]);
+        let path = std::path::absolute(host.tasks_folder().join(name)).unwrap();
+        let text = penta(&*host, &["tasks", "show", &id]).out;
+        assert!(
+            text.ends_with(&format!(
+                "{}\n\n{}\n",
+                "![](aaaaaaaaaaaa.png)\n\n![](cccccccccccc.png)",
+                path.display()
+            )),
+            "{text}"
+        );
+    }
+
+    #[test]
+    fn show_markdown_stays_byte_exact_with_attachments() {
+        let host = TempHost::new();
+        let id = task_showing(&host, &["aaaaaaaaaaaa.png"], &["aaaaaaaaaaaa.png"]);
+        let md = penta(&*host, &["tasks", "show", &id, "--markdown"]).out;
+        assert!(
+            md.contains("![](aaaaaaaaaaaa.png)") && !md.contains(&host.1.display().to_string())
+        );
+    }
+
+    #[test]
+    fn attachments_are_output_only() {
+        let host = TempHost::new();
+        let schema = parsed(&penta(&*host, &["tasks", "schema"]).out);
+        let field = schema
+            .get("properties")
+            .unwrap()
+            .get("attachments")
+            .unwrap();
+        assert!(
+            field
+                .get("description")
+                .unwrap()
+                .as_str()
+                .unwrap()
+                .contains("output only")
+        );
+        assert!(
+            schema
+                .get("required")
+                .unwrap()
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|r| r.as_str() != Some("attachments"))
+        );
+
+        let id = id_of(&created(&*host, &["tasks", "new", "A", "--json"]));
+        let object = r#"{"title":"X","attachments":[]}"#;
+        assert_eq!(penta(&*host, &["tasks", "new", "--json", object]).code, 2);
+        assert_eq!(
+            penta(&*host, &["tasks", "edit", &id, "--json", object]).code,
+            2
+        );
+    }
+
     #[test]
     fn show_refuses_bad_prefixes() {
         let host = TempHost::new();

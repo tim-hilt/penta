@@ -51,7 +51,7 @@ pub(crate) struct Fields {
 }
 
 /// The Task object (see `tasks schema`) in `text`, any subset of its fields.
-/// An `id` is taken only if it is `own_id`; `subtasks`, unknown fields and
+/// An `id` is taken only if it is `own_id`; `subtasks`, `attachments`, unknown fields and
 /// wrong types are usage errors.
 pub(crate) fn task_object(text: &str, own_id: Option<&str>) -> Result<Fields, Failure> {
     let value = json::parse(text).map_err(|e| usage(format!("--json: {e}")))?;

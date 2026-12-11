@@ -1,6 +1,6 @@
 //! The JSON Schema of the Task object, which `list`, `show` and `new` print.
 
-/// JSON Schema (draft 2020-12) of the Task object. `subtasks` is output only.
+/// JSON Schema (draft 2020-12) of the Task object. `subtasks` and `attachments` are output only.
 pub(crate) const TASK: &str = r##"{
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Task",
@@ -14,7 +14,8 @@ pub(crate) const TASK: &str = r##"{
     "due": { "type": ["string", "null"], "description": "YYYY-MM-DD, or YYYY-MM-DDTHH:MM+HH:MM" },
     "parent": { "type": ["string", "null"], "description": "Item ID of the Parent" },
     "blocked-by": { "type": "array", "items": { "type": "string" }, "description": "Item IDs of the Blockers" },
-    "subtasks": { "type": "array", "items": { "type": "string" }, "description": "Item IDs, output only" }
+    "subtasks": { "type": "array", "items": { "type": "string" }, "description": "Item IDs, output only" },
+    "attachments": { "type": "array", "items": { "type": "string" }, "description": "Absolute paths of the Images and Videos the Description shows that exist on this Device, in order; output only" }
   },
   "required": ["id", "title", "description", "priority", "tags", "due", "parent", "blocked-by"],
   "additionalProperties": false

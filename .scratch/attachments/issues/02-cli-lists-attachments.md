@@ -7,11 +7,11 @@ Spec: .scratch/attachments/spec.md
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** in-review
 
-- [ ] `show --json` and `list --json` include `attachments` as absolute paths in Description order; a Task without any has `[]`
-- [ ] A reference whose file isn't on this Device is left out
-- [ ] Text `show` lists the paths under the Description
-- [ ] `tasks schema` documents `attachments` as output only; `new --json` or `edit --json` containing it are handled as `subtasks` is
-- [ ] `show --markdown` stays byte-exact
-- [ ] Tested through the CLI's entry point with a temporary-folder Host, using Images
+- [x] `show --json` and `list --json` include `attachments` as absolute paths in Description order; a Task without any has `[]`
+- [x] A reference whose file isn't on this Device is left out
+- [x] Text `show` lists the paths under the Description
+- [x] `tasks schema` documents `attachments` as output only; `new --json` or `edit --json` containing it are handled as `subtasks` is
+- [x] `show --markdown` stays byte-exact
+- [x] Tested through the CLI's entry point with a temporary-folder Host, using Images

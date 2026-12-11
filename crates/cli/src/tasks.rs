@@ -1,8 +1,11 @@
 //! `penta tasks …`.
 
 use std::io::{self, Read};
+use std::path::{self, Path, PathBuf};
 
+use penta_base::attachments::is_attachment_file;
 use penta_base::json::{self, Value};
+use penta_base::markdown::attachment_targets;
 use penta_tasks::{Task, Tasks};
 
 use crate::ids::Index;
@@ -151,22 +154,25 @@ pub(crate) fn run(
         ["new", rest @ ..] => {
             let tasks = open(host)?;
             let id = new_task::create(rest, args, stdin, &tasks)?;
-            changed(&tasks, &id, json)
+            changed(&tasks, &id, json, &absolute_folder(host))
         }
         ["edit", rest @ ..] => {
             let tasks = open(host)?;
             let id = edit_task::edit(rest, args, stdin, host.editor(), &tasks)?;
-            changed(&tasks, &id, json)
+            changed(&tasks, &id, json, &absolute_folder(host))
         }
         ["done" | "reject", rest @ ..] => close(rest, json, host),
         ["list"] => {
             let (filter, query) = (args.value("--filter")?, args.value("--query")?);
             let tasks = open(host)?;
+            let folder = absolute_folder(host);
             let index = Index::new(tasks.rows()?);
             let rows = listing::select(&tasks, filter, query)?;
             Ok(if json {
                 line(Value::Array(
-                    rows.iter().map(|r| task_json(&r.task, &index)).collect(),
+                    rows.iter()
+                        .map(|r| task_json(&r.task, &index, &folder))
+                        .collect(),
                 ))
             } else {
                 listing::text(&rows, &index)
@@ -175,6 +181,7 @@ pub(crate) fn run(
         ["list", ..] => Err(Failure::Usage("list takes no arguments".into())),
         ["show", prefix] => {
             let tasks = open(host)?;
+            let folder = absolute_folder(host);
             let index = Index::new(tasks.rows()?);
             let task = &index.resolve(prefix)?.task;
             if args.has("--markdown") {
@@ -186,9 +193,9 @@ pub(crate) fn run(
                 return Ok(tasks.markdown(&task.id)?);
             }
             Ok(if json {
-                line(task_json(task, &index))
+                line(task_json(task, &index, &folder))
             } else {
-                task_text(task, &index)
+                task_text(task, &index, &folder)
             })
         }
         ["show"] => Err(Failure::Usage("show needs an <id>".into())),
@@ -202,12 +209,12 @@ pub(crate) fn run(
 
 /// What a command that changed the Task `id` prints: its Item ID, or with
 /// `json` the Task, read back, since a Task a change returns lacks its Blockers.
-fn changed(tasks: &Tasks, id: &str, json: bool) -> Result<String, Failure> {
+fn changed(tasks: &Tasks, id: &str, json: bool, folder: &Path) -> Result<String, Failure> {
     if !json {
         return Ok(format!("{id}\n"));
     }
     let index = Index::new(tasks.rows()?);
-    Ok(line(task_json(&index.resolve(id)?.task, &index)))
+    Ok(line(task_json(&index.resolve(id)?.task, &index, folder)))
 }
 
 /// Closes the Task the one prefix in `words` names, with its Open Subtasks,
@@ -219,6 +226,7 @@ fn close(words: &[&str], json: bool, host: &dyn Host) -> Result<String, Failure>
         return Err(Failure::Usage("done and reject take one <id>".into()));
     };
     let tasks = open(host)?;
+    let folder = absolute_folder(host);
     let index = Index::new(tasks.rows()?);
     let root = index.resolve(prefix)?;
     let mut closed = vec![root];
@@ -230,7 +238,10 @@ fn close(words: &[&str], json: bool, host: &dyn Host) -> Result<String, Failure>
     }
     let out = if json {
         line(Value::Array(
-            closed.iter().map(|r| task_json(&r.task, &index)).collect(),
+            closed
+                .iter()
+                .map(|r| task_json(&r.task, &index, &folder))
+                .collect(),
         ))
     } else {
         closed
@@ -268,7 +279,7 @@ pub(crate) fn task_line(task: &Task, index: &Index) -> String {
 }
 
 /// A Task as `show` prints it: the fields it has, then the Description.
-fn task_text(task: &Task, index: &Index) -> String {
+fn task_text(task: &Task, index: &Index, folder: &Path) -> String {
     let reference = |id: &str, title: &str| format!("{} {title}", index.shortest(id));
     let mut out = format!(
         "{}\nPriority: p{}\n",
@@ -316,11 +327,18 @@ fn task_text(task: &Task, index: &Index) -> String {
     if !task.description.is_empty() {
         out.push_str(&format!("\n{}\n", task.description.trim_end()));
     }
+    let paths = attachment_paths(task, folder);
+    if !paths.is_empty() {
+        out.push('\n');
+        for path in paths {
+            out.push_str(&format!("{}\n", path.display()));
+        }
+    }
     out
 }
 
 /// The Task object, with the Task file's field names.
-fn task_json(task: &Task, index: &Index) -> Value {
+fn task_json(task: &Task, index: &Index, folder: &Path) -> Value {
     let text = |s: &Option<String>| s.as_deref().map_or(Value::Null, json::string);
     json::object([
         ("id", json::string(&task.id)),
@@ -350,5 +368,29 @@ fn task_json(task: &Task, index: &Index) -> Value {
                     .collect(),
             ),
         ),
+        (
+            "attachments",
+            Value::Array(
+                (attachment_paths(task, folder).iter())
+                    .map(|p| json::string(&p.to_string_lossy()))
+                    .collect(),
+            ),
+        ),
     ])
+}
+
+/// The folder of the Tasks, absolute, so that paths into it work from anywhere.
+fn absolute_folder(host: &dyn Host) -> PathBuf {
+    let folder = host.tasks_folder();
+    path::absolute(&folder).unwrap_or(folder)
+}
+
+/// The files the Description shows that exist on this Device, in order.
+fn attachment_paths(task: &Task, folder: &Path) -> Vec<PathBuf> {
+    attachment_targets(&task.description)
+        .into_iter()
+        .filter(|reference| is_attachment_file(reference))
+        .map(|reference| folder.join(reference))
+        .filter(|path| path.is_file())
+        .collect()
 }
