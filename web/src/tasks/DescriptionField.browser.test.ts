@@ -195,7 +195,10 @@ describe("DescriptionField", () => {
         },
         readAttachment: async (reference) => kept.get(reference),
       };
-      return { kept, attachments: new DescriptionAttachments(files, undefined, clipboard) };
+      return {
+        kept,
+        attachments: new DescriptionAttachments(files, undefined, clipboard),
+      };
     }
 
     const png = async () => {
@@ -217,7 +220,11 @@ describe("DescriptionField", () => {
     const pasting = (bytes: Uint8Array, type: string) => {
       const data = new DataTransfer();
       data.items.add(new File([bytes as Uint8Array<ArrayBuffer>], "picture", { type }));
-      return new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true });
+      return new ClipboardEvent("paste", {
+        clipboardData: data,
+        bubbles: true,
+        cancelable: true,
+      });
     };
 
     const shown = async (field: DescriptionField) => {
@@ -265,13 +272,18 @@ describe("DescriptionField", () => {
 
     it("copies an Image to the clipboard from its context menu", async () => {
       const written: ClipboardItem[] = [];
-      const { attachments } = pngStore({ write: async (items) => void written.push(...items) });
+      const { attachments } = pngStore({
+        write: async (items) => void written.push(...items),
+      });
       const field = open("", attachments);
       const bytes = await png();
       field.element.dispatchEvent(pasting(bytes, "image/png"));
       await vi.waitFor(() => expect(field.value).toBe("![](a0.png)\n"));
       const image = await shown(field);
-      const opened = new MouseEvent("contextmenu", { bubbles: true, cancelable: true });
+      const opened = new MouseEvent("contextmenu", {
+        bubbles: true,
+        cancelable: true,
+      });
       image.dispatchEvent(opened);
       expect(opened.defaultPrevented).toBe(true);
       const entry = [...document.querySelectorAll<HTMLElement>(".row-menu-item")].find(
@@ -286,7 +298,10 @@ describe("DescriptionField", () => {
     it("leaves the context menu of the text to the browser", async () => {
       const { attachments } = pngStore();
       const field = open("text", attachments);
-      const opened = new MouseEvent("contextmenu", { bubbles: true, cancelable: true });
+      const opened = new MouseEvent("contextmenu", {
+        bubbles: true,
+        cancelable: true,
+      });
       field.element.dispatchEvent(opened);
       expect(opened.defaultPrevented).toBe(false);
     });
@@ -301,6 +316,116 @@ describe("DescriptionField", () => {
       await new Promise((resolve) => setTimeout(resolve, 50));
       expect(field.value).toBe("");
       expect(plain.value).toBe("x");
+    });
+  });
+
+  describe("Attach", () => {
+    const png = [0x89, 0x50, 0x4e, 0x47];
+    const mp4 = [0, 0, 0, 16, 0x66, 0x74, 0x79, 0x70];
+    /** Keeps PNGs and MP4s, as the core does, and refuses the rest. */
+    const store = () => {
+      const kept = new Map<string, Uint8Array>();
+      const files: AttachmentFiles = {
+        addAttachment(bytes) {
+          const ext = bytes[0] === 0x89 ? "png" : bytes[4] === 0x66 ? "mp4" : undefined;
+          if (!ext) return undefined;
+          const reference = `a${kept.size}.${ext}`;
+          kept.set(reference, bytes);
+          return reference;
+        },
+        readAttachment: async (reference) => kept.get(reference),
+      };
+      const refuse: ImageCodec = {
+        size: async () => undefined,
+        encode: async () => undefined,
+      };
+      return new DescriptionAttachments(files, refuse);
+    };
+    const file = (bytes: number[], name: string, type: string) =>
+      new File([new Uint8Array(bytes)], name, { type });
+    const transfer = (...files: File[]) => {
+      const data = new DataTransfer();
+      files.forEach((f) => data.items.add(f));
+      return data;
+    };
+    /** Chooses `files` in the field's picker. */
+    const choose = (field: DescriptionField, ...files: File[]) => {
+      const picker = field.controls.querySelector<HTMLInputElement>("input[type=file]")!;
+      picker.files = transfer(...files).files;
+      picker.dispatchEvent(new Event("change"));
+    };
+    const press = (field: DescriptionField) => {
+      const picker = field.controls.querySelector<HTMLInputElement>("input[type=file]")!;
+      const click = vi.spyOn(picker, "click").mockImplementation(() => {});
+      field.controls.querySelector("button")!.click();
+      click.mockRestore();
+    };
+
+    it("offers a picker for several Images, MP4 and MOV", () => {
+      const field = open("", store());
+      const picker = field.controls.querySelector<HTMLInputElement>("input[type=file]")!;
+      expect(picker.accept).toBe("image/*,video/mp4,video/quicktime");
+      expect(picker.multiple).toBe(true);
+      expect(field.controls.querySelector("button")!.textContent).toBe("Attach");
+    });
+
+    it("has no controls without a store", () => {
+      expect(open("").controls.children.length).toBe(0);
+    });
+
+    it("puts the chosen files in order at the caret, each on its own line", async () => {
+      const field = open("ab", store());
+      await moveTo(field, 1);
+      press(field);
+      choose(field, file(png, "x.png", "image/png"), file(mp4, "v.mp4", "video/mp4"));
+      await vi.waitFor(() => expect(field.value).toBe("a\n![](a0.png)\n![](a1.mp4)\nb"));
+    });
+
+    it("puts them at the end when the field has no caret", async () => {
+      const field = open("ab", store());
+      getSelection()?.removeAllRanges();
+      press(field);
+      choose(field, file(mp4, "v.mp4", "video/mp4"));
+      await vi.waitFor(() => expect(field.value).toBe("ab\n![](a0.mp4)\n"));
+    });
+
+    it("pastes and drops a Video", async () => {
+      const field = open("", store());
+      const video = file(mp4, "v.mp4", "video/mp4");
+      field.element.dispatchEvent(
+        new ClipboardEvent("paste", {
+          clipboardData: transfer(video),
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+      await vi.waitFor(() => expect(field.value).toBe("![](a0.mp4)\n"));
+      field.element.dispatchEvent(
+        new DragEvent("drop", {
+          dataTransfer: transfer(video),
+          bubbles: true,
+          cancelable: true,
+        }),
+      );
+      await vi.waitFor(() => expect(field.value).toContain("![](a1.mp4)"));
+    });
+
+    it("refuses an unsupported format with a short message, and keeps the rest", async () => {
+      const field = open("", store());
+      press(field);
+      choose(
+        field,
+        file([1, 2, 3, 4, 5], "clip.avi", "video/x-msvideo"),
+        file(png, "x.png", "image/png"),
+      );
+      await vi.waitFor(() => expect(field.value).toBe("![](a0.png)\n"));
+      expect(field.controls.textContent).toContain(
+        "Not attached: clip.avi. Only images, MP4 and MOV work.",
+      );
+      press(field);
+      choose(field, file(png, "y.png", "image/png"));
+      await vi.waitFor(() => expect(field.value).toContain("a1.png"));
+      expect(field.controls.textContent).not.toContain("Not attached");
     });
   });
 
@@ -328,7 +453,11 @@ describe("DescriptionField", () => {
         },
         readAttachment: async (reference) => kept.get(reference),
       };
-      return { kept, files, attachments: new DescriptionAttachments(files, codec) };
+      return {
+        kept,
+        files,
+        attachments: new DescriptionAttachments(files, codec),
+      };
     };
 
     it("shows a Video with controls, from one blob URL per reference", async () => {
@@ -371,7 +500,10 @@ describe("DescriptionField", () => {
       expect(await attachments.add(ftyp("heic"))).toBe("a0.jpg");
       expect(kept.get("a0.jpg")).toEqual(jpeg);
       expect(asked).toEqual([["image/jpeg", 0.9]]);
-      const refusing = store({ size: async () => undefined, encode: async () => undefined });
+      const refusing = store({
+        size: async () => undefined,
+        encode: async () => undefined,
+      });
       expect(await refusing.attachments.add(ftyp("heic"))).toBeUndefined();
     });
   });

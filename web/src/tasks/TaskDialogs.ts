@@ -118,7 +118,7 @@ export function newTaskDialog(model: TasksModel, host: HTMLElement): void {
   const { dialog, form } = modal(
     host,
     "New Task",
-    [title.element, description.element],
+    [title.element, description.element, description.controls],
     [button("", "Cancel", () => dialog.close()), add],
   );
   const enableAdd = () => (add.disabled = title.title === "");
@@ -267,6 +267,7 @@ export function editTaskDialog(
       title.element,
       titleHint,
       field("Description", description.element),
+      description.controls,
       priorityChoice,
       dueField.element,
       tags.element,

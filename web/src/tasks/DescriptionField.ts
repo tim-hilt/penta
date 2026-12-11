@@ -6,7 +6,7 @@ import {
   shiftItems,
   toggleInline,
 } from "../core/Core";
-import { make } from "../Dom";
+import { button, make } from "../Dom";
 import type { DescriptionAttachments } from "./DescriptionAttachments";
 import { RowMenu, type RowMenuItem } from "./RowMenu";
 import { type Raw, descriptionNodes, hangListItems } from "./DescriptionText";
@@ -26,13 +26,18 @@ import {
  * the core's parse, with the caret kept. Every line is rendered but the one
  * with the caret (the whole fence, in a code block), which shows its markers.
  * Rendered links open on a click; pasting inserts plain text. A picture pasted
- * or dropped is added through `attachments` and put on a line of its own as an Attachment;
- * without `attachments` pictures are ignored. An Image's menu (right click, long
+ * or dropped, or chosen with the Attach button (`controls`), is added through
+ * `attachments` and put on a line of its own as an Attachment, at the caret or
+ * else at the end; one that can't be kept is refused with a short notice.
+ * Without `attachments` they are ignored. An Image's menu (right click, long
  * press) copies it to the clipboard.
  */
 export class DescriptionField {
   /** The `contenteditable` element, which sends `input` events like a text field. */
   readonly element = make("div", "tasks-input tasks-description");
+  /** The Attach button, a file picker's input and the notice of a refusal, for the view to put next to the field; empty without `attachments`. */
+  readonly controls = make("div", "tasks-attach");
+  private readonly notice = make("span", "tasks-attach-notice");
   /** Text and raw range as last drawn, to draw only what changed. */
   private drawn: string | undefined;
   private composing = false;
@@ -55,6 +60,7 @@ export class DescriptionField {
     editor.autocapitalize = "sentences";
     editor.spellcheck = true;
     this.value = text;
+    if (attachments) this.buildControls();
     // Measured again once shown, and when the width changes what a lead measures.
     new ResizeObserver(() => hangListItems(editor)).observe(editor);
     editor.addEventListener("input", (event) => {
@@ -116,25 +122,58 @@ export class DescriptionField {
     centreSelection();
   }
 
-  /** Adds the pictures `data` carries, at `at` (the selection, if none), instead of the browser's own paste or drop; text and anything else is left to it. */
+  /** Adds the Images and Videos `data` carries, at `at` (the selection, if none), instead of the browser's own paste or drop; text and anything else is left to it. */
   private take(event: Event, data: DataTransfer | null, at?: number): void {
-    const pictures = [...(data?.files ?? [])].filter((file) => file.type.startsWith("image/"));
-    if (!this.attachments || pictures.length === 0) return;
+    const media = [...(data?.files ?? [])].filter(
+      (file) => file.type.startsWith("image/") || file.type.startsWith("video/"),
+    );
+    if (!this.attachments || media.length === 0) return;
     event.preventDefault();
-    const end = this.value.length;
     const selected = at === undefined ? selectionOffsets(this.element) : { start: at, end: at };
-    void this.insertPictures(pictures, selected ?? { start: end, end });
+    void this.insertFiles(media, selected);
   }
 
-  private async insertPictures(files: File[], selected: { start: number; end: number }) {
-    let { start, end } = selected;
+  /** The Attach button: a file picker for several Images and Videos, whose choice goes in where the caret was when it was pressed. */
+  private buildControls(): void {
+    const picker = make("input", "");
+    picker.type = "file";
+    picker.multiple = true;
+    picker.accept = ATTACHABLE;
+    picker.hidden = true;
+    let selected: { start: number; end: number } | undefined;
+    const attach = button("tasks-attach-button", "Attach", () => {
+      selected = selectionOffsets(this.element);
+      picker.value = "";
+      picker.click();
+    });
+    // Pressing it must not take the caret from the field.
+    attach.addEventListener("mousedown", (event) => event.preventDefault());
+    picker.addEventListener("change", () => {
+      const files = [...(picker.files ?? [])];
+      if (files.length > 0) void this.insertFiles(files, selected);
+    });
+    this.notice.setAttribute("role", "status");
+    this.controls.append(attach, picker, this.notice);
+  }
+
+  /** Puts the files, in order, each on a line of its own at `selected` (the end if there is none); the ones that can't be kept are named in the notice. */
+  private async insertFiles(files: File[], selected: { start: number; end: number } | undefined) {
+    const end = this.value.length;
+    let { start, end: stop } = selected ?? { start: end, end };
+    const refused: string[] = [];
+    this.notice.textContent = "";
     for (const file of files) {
       const reference = await this.attachments?.add(new Uint8Array(await file.arrayBuffer()));
-      if (reference === undefined) continue;
-      const edit = insertAttachment(this.value, start, end, reference);
+      if (reference === undefined) {
+        refused.push(file.name);
+        continue;
+      }
+      const edit = insertAttachment(this.value, start, stop, reference);
       this.apply(edit);
-      start = end = edit.selectionEnd;
+      start = stop = edit.selectionEnd;
     }
+    if (refused.length > 0)
+      this.notice.textContent = `Not attached: ${refused.join(", ")}. Only images, MP4 and MOV work.`;
   }
 
   /** Undo and redo walk our history. Return continues or ends a list item, else breaks the line: the browser's own leaves a second break after the last line. */
@@ -228,7 +267,12 @@ export class DescriptionField {
     const attachments = this.attachments;
     if (reference === undefined || !attachments) return undefined;
     if (!this.menu.element.isConnected) this.element.after(this.menu.element);
-    return [{ label: "Copy Image to Clipboard", run: () => void attachments.copy(reference) }];
+    return [
+      {
+        label: "Copy Image to Clipboard",
+        run: () => void attachments.copy(reference),
+      },
+    ];
   }
 
   private open(event: MouseEvent): void {
@@ -238,6 +282,9 @@ export class DescriptionField {
     window.open(href, "_blank", "noopener,noreferrer");
   }
 }
+
+/** What the file picker offers: Images, MP4 and MOV. */
+const ATTACHABLE = "image/*,video/mp4,video/quicktime";
 
 const hasFiles = (data: DataTransfer | null) => data?.types.includes("Files") === true;
 

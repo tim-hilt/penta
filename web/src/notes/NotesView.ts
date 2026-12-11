@@ -185,7 +185,7 @@ export class NotesView {
     const tags = make("div", "notes-tags", [this.tagsRow(id, note.tags)]);
     this.detail.replaceChildren(
       bar,
-      make("div", "notes-editor", [title.element, tags, body.element]),
+      make("div", "notes-editor", [title.element, tags, body.element, body.controls]),
     );
     this.fields = { title, body, tags, syncs: this.model.syncs };
     if (this.model.newId === id) title.focus();
