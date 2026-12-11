@@ -237,6 +237,11 @@ import Testing
         let mov = try #require(model.addAttachment(file: fixture("small.mov"), to: id))
         #expect(mp4.hasSuffix(".mp4") && mov.hasSuffix(".mov"))
         #expect(model.attachment(mp4, of: id) == (try Data(contentsOf: fixture("small.mp4"))))
+        #expect(
+            model.attachments(for: id).file(mov).map {
+                FileManager.default.contentsEqual(atPath: $0.path, andPath: fixture("small.mov").path)
+            } == true)
+        #expect(model.attachments(for: id).file("aaaaaaaaaaaa.mp4") == nil)
         #expect(model.addAttachment(file: fixture("not-a-video.txt"), to: id) == nil)
         model.openID = nil
         #expect(!fileExists(mp4) && !fileExists(mov))

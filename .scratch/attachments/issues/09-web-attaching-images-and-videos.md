@@ -7,7 +7,7 @@ Spec: .scratch/attachments/spec.md
 
 **Blocked by:** 08
 
-**Status:** in-review
+**Status:** done
 
 - [x] Attach opens a file input accepting `image/*,video/mp4,video/quicktime`, several at once
 - [x] Paste and drop of Images and Videos work in Tasks and Notes

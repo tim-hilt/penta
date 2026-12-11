@@ -38,15 +38,6 @@ struct AttachmentSource {
     }
 }
 
-extension String {
-    /// Where the Attachment this reference names is in `folder`, beside the Tasks or Notes that show
-    /// it; nil without a folder, or for text that is no plain file name, so that it can't reach other files.
-    func attachmentURL(in folder: URL?) -> URL? {
-        guard let folder, !isEmpty, self == (self as NSString).lastPathComponent, !hasPrefix(".") else { return nil }
-        return folder.appending(path: self, directoryHint: .notDirectory)
-    }
-}
-
 /// The bytes an Image is stored as.
 enum StoredImage {
     /// The formats kept byte for byte: those every browser reads.

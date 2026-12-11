@@ -12,10 +12,9 @@ extension NotesModel {
     static func forLaunch() -> NotesModel {
         let arguments = ProcessInfo.processInfo.arguments
         guard arguments.contains(where: { $0.hasPrefix("-UITesting") }) else {
-            return NotesModel(store: openOrTemporary(documentsFolder), folder: documentsFolder, defaults: .standard)
+            return NotesModel(store: openOrTemporary(documentsFolder), defaults: .standard)
         }
-        let folder = temporaryFolder()
-        let store = openOrTemporary(folder)
+        let store = openOrTemporary(temporaryFolder())
         let opensNote = arguments.contains("-UITestingOpenNote")
         if opensNote || arguments.contains("-UITestingOpenNotes") {
             var samples = [
@@ -40,7 +39,7 @@ extension NotesModel {
                 _ = try? store.edit(id: note.id, title: title, body: body)
             }
         }
-        let model = NotesModel(store: store, folder: folder)
+        let model = NotesModel(store: store)
         if opensNote { model.openID = model.notes.first { $0.title == "Reading list" }?.id }
         return model
     }

@@ -141,7 +141,7 @@ final class VideoAttachments: @unchecked Sendable {
     /// What draws the Video `reference` names; nil if its file isn't here, as before it has Synced.
     func attachment(for reference: String) -> NSTextAttachment? {
         if let known = attachments[reference] { return known }
-        guard let url = source.file(reference), FileManager.default.fileExists(atPath: url.path) else { return nil }
+        guard let url = source.file(reference) else { return nil }
         let attachment = VideoAttachment(
             reference: reference, url: url, face: VideoFace.render(frame: nil, length: nil))
         attachments[reference] = attachment

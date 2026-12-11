@@ -21,7 +21,7 @@ struct MarkdownEditor: View {
     /// Formats the selection; set while the editor has the focus.
     @State private var formatting: TextFormatter?
     /// Puts what the Attach button picks into the text view.
-    @State private var inserter = PictureInserter()
+    @State private var inserter = AttachmentInserter()
     /// What was pasted, dropped or picked was refused.
     @State private var refused = false
 
@@ -378,7 +378,7 @@ private let copyImageTitle = String(localized: "Copy Image to Clipboard")
         @Binding var text: String
         @Binding var formatting: TextFormatter?
         let attachments: AttachmentSource?
-        let inserter: PictureInserter
+        let inserter: AttachmentInserter
         let reveal: Binding<NSRange?>
         let onBlur: () -> Void
         let onRefused: () -> Void
@@ -736,7 +736,7 @@ private let copyImageTitle = String(localized: "Copy Image to Clipboard")
         @Binding var text: String
         @Binding var formatting: TextFormatter?
         let attachments: AttachmentSource?
-        let inserter: PictureInserter
+        let inserter: AttachmentInserter
         let reveal: Binding<NSRange?>
         let onBlur: () -> Void
         let onRefused: () -> Void

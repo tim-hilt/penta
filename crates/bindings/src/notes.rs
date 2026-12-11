@@ -124,6 +124,13 @@ impl NoteStore {
         Ok(self.0.add_attachment_file(&id, Path::new(&path))?)
     }
 
+    /// Where the Attachment `reference` names is, to play it as a file; `None` if it
+    /// isn't on this Device.
+    pub fn attachment_file(&self, reference: String) -> Option<String> {
+        let path = self.0.attachment_file(&reference)?;
+        Some(path.to_string_lossy().into_owned())
+    }
+
     /// The bytes of the Attachment `reference` names beside the Note.
     pub fn read_attachment(&self, id: String, reference: String) -> Result<Vec<u8>, NotesError> {
         Ok(self.0.read_attachment(&id, &reference)?)

@@ -7,7 +7,7 @@ Spec: .scratch/attachments/spec.md
 
 **Blocked by:** 03, 05, 06
 
-**Status:** in-review
+**Status:** done
 
 - [x] The picker offers photos and videos together; mixed picks keep picking order
 - [x] A long Video attaches without its bytes in memory (added from a file)

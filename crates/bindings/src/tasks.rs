@@ -467,6 +467,13 @@ impl TaskStore {
         Ok(self.0.add_attachment_file(Path::new(&path))?)
     }
 
+    /// Where the Attachment a reference names is, to play it as a file; `None` if it
+    /// isn't on this Device.
+    pub fn attachment_file(&self, reference: String) -> Option<String> {
+        let path = self.0.attachment_file(&reference)?;
+        Some(path.to_string_lossy().into_owned())
+    }
+
     /// The bytes of the Attachment a reference names.
     pub fn read_attachment(&self, reference: String) -> Result<Vec<u8>, TasksError> {
         Ok(self.0.read_attachment(&reference)?)

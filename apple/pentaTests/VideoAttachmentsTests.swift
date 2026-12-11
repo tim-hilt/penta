@@ -35,11 +35,8 @@ import Testing
     }
 
     @Test func aVideoWhoseFileIsMissingIsNotDrawn() {
-        let source = AttachmentSource(
-            add: { _ in nil }, read: { _ in nil }, file: { _ in URL(filePath: "/nowhere.mp4") })
+        let source = AttachmentSource(add: { _ in nil }, read: { _ in nil }, file: { _ in nil })
         #expect(VideoAttachments(source).attachment(for: "aaaaaaaaaaaa.mp4") == nil)
-        #expect(
-            VideoAttachments(AttachmentSource(add: { _ in nil }, read: { _ in nil })).attachment(for: "a.mp4") == nil)
     }
 
     @Test func backspaceAtTheStartOfTheLineAfterAVideoRemovesItsLineWhole() {

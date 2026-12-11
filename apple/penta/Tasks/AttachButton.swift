@@ -2,7 +2,7 @@ import PhotosUI
 import SwiftUI
 
 /// What the Attach button reaches the text view by: the view sets `insert`, the button calls it.
-@MainActor final class PictureInserter {
+@MainActor final class AttachmentInserter {
     var insert: ([AttachmentItem]) -> Void = { _ in }
 }
 
@@ -24,7 +24,7 @@ private struct PickedVideo: Transferable {
 /// They go into the text in the order picked, which the picker numbers. A video is loaded as a file,
 /// never as bytes.
 struct AttachButton: View {
-    let inserter: PictureInserter
+    let inserter: AttachmentInserter
     @State private var picked: [PhotosPickerItem] = []
 
     var body: some View {

@@ -297,7 +297,8 @@ final class TasksModel {
     /// What the Description editor keeps its Attachments with.
     var attachments: AttachmentSource {
         AttachmentSource(
-            add: addAttachment, read: attachment, file: { [folder] in $0.attachmentURL(in: folder) },
+            add: addAttachment, read: attachment,
+            file: { [store] in store.attachmentFile(reference: $0).map(URL.init(fileURLWithPath:)) },
             addFile: { [self] in addAttachment(file: $0) })
     }
 

@@ -37,6 +37,13 @@ impl Tasks {
         self.files.read_bytes(&path)
     }
 
+    /// Where the Attachment `reference` names is, to read it as a file (to play a
+    /// Video); `None` if it isn't on this Device, or if `reference` isn't one.
+    pub fn attachment_file(&self, reference: &str) -> Option<PathBuf> {
+        self.attachment_path(reference)
+            .filter(|path| self.files.exists(path))
+    }
+
     /// Deletes those of the Attachments `references` that no Task's Description
     /// shows any more; others, and anything that isn't an Attachment, stay. This
     /// is the only way an Attachment goes besides its Task's Close (never a sweep
@@ -146,6 +153,20 @@ mod tests {
         tasks.commit().unwrap();
         assert!(!exists(&scratch, &own));
         assert!(exists(&scratch, &shared));
+    }
+
+    #[test]
+    fn the_file_of_an_attachment_is_given_only_if_it_is_on_this_device() {
+        let scratch = Scratch::new();
+        let tasks = scratch.store();
+        let reference = tasks.add_attachment_file(&fixture("small.mp4")).unwrap();
+        assert_eq!(
+            tasks.attachment_file(&reference),
+            Some(scratch.0.join(&reference))
+        );
+        for missing in ["aaaaaaaaaaaa.mp4", "../Tags.md", "small.mp4"] {
+            assert_eq!(tasks.attachment_file(missing), None, "{missing}");
+        }
     }
 
     #[test]

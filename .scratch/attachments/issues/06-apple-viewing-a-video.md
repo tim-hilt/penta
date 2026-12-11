@@ -7,7 +7,7 @@ Spec: .scratch/attachments/spec.md
 
 **Blocked by:** 03
 
-**Status:** in-review
+**Status:** done
 
 - [x] First frame made off the main thread with `AVAssetImageGenerator`, cached per reference, without loading the file into memory
 - [x] Length shown on the first frame
