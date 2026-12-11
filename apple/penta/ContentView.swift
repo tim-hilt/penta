@@ -115,7 +115,7 @@ extension ContentView {
         if let drawing = gallery.open {
             DrawingView(
                 drawing: drawing, export: DrawingCopy(name: drawing.name, gallery: gallery),
-                onSaveAs: gallery.saveAs(to:), onBack: goToGallery
+                onBack: goToGallery
             )
             // A fresh view per Drawing: its geometry is requested once.
             .id(drawing.name)

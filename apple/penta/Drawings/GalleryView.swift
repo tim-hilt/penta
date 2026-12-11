@@ -84,9 +84,7 @@ struct GalleryView: View {
                 set: { if !$0 { gallery.picking = nil } }),
             allowedContentTypes: [.excalidraw, .png]
         ) { result in
-            if let mode = gallery.picking, case .success(let url) = result {
-                gallery.addFile(at: url, tied: mode == .open)
-            }
+            if case .success(let url) = result { gallery.picked(url) }
         }
         .focusedSceneValue(\.pickDrawingFile, Binding(get: { gallery.picking }, set: { gallery.picking = $0 }))
         .addButton("New Drawing", identifier: "new-drawing") { gallery.createDrawing() }

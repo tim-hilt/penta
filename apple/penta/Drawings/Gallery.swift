@@ -20,7 +20,11 @@ final class Gallery {
     /// The file picker that a Disk File Command (a button, a menu item or the Command Menu) asks
     /// for; the view of the Drawings that shows it resets it. Save As… and Save a Copy… need an
     /// open Drawing.
-    var picking: FilePick?
+    var picking: FilePick? {
+        didSet { if let picking { pickedFor = picking } }
+    }
+    /// What the last picker was for: SwiftUI resets `picking` before it reports the file.
+    private var pickedFor: FilePick?
 
     enum FilePick { case open, importCopy, saveAs, saveACopy }
 
@@ -140,6 +144,17 @@ final class Gallery {
             }
         } else {
             addFile(at: url, tied: true)
+        }
+    }
+
+    /// The last file picker picked `url`.
+    func picked(_ url: URL) {
+        defer { pickedFor = nil }
+        switch pickedFor {
+        case .open: addFile(at: url, tied: true)
+        case .importCopy: addFile(at: url, tied: false)
+        case .saveAs: saveAs(to: url)
+        case .saveACopy, nil: break
         }
     }
 

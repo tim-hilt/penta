@@ -6,8 +6,6 @@ struct DrawingView: View {
     let drawing: OpenDrawing
     /// The Drawing as an Image File, for Save a Copy and Save As.
     let export: DrawingCopy
-    /// Save As…: called with the file the user picked.
-    let onSaveAs: (URL) -> Void
     let onBack: () -> Void
     @State private var controller = CanvasController()
     /// Measured so the desktop panel can tell whether it fits beside the
@@ -76,7 +74,7 @@ struct DrawingView: View {
                 set: { if !$0 { gallery.picking = nil } }),
             item: export, contentTypes: [.png], defaultFilename: export.fileName
         ) { result in
-            if gallery.picking == .saveAs, case .success(let url) = result { onSaveAs(url) }
+            if case .success(let url) = result { gallery.picked(url) }
         }
         .sheet(item: $exported) { ExportSheet(exported: $0) }
         #if os(iOS)

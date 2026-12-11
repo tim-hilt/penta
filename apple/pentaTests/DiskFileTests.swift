@@ -436,6 +436,43 @@ import Testing
         #expect(try elementCount(of: url) == 2, "autosaves write the new Disk File")
     }
 
+    /// SwiftUI closes a file picker before it reports the picked file.
+    @Test func aFilePickedForSaveAsAfterThePickerClosedIsSavedTo() throws {
+        _ = try openSketch()
+        let url = target("arch")
+
+        gallery.picking = .saveAs
+        gallery.picking = nil
+        gallery.picked(url)
+
+        #expect(gallery.open?.diskFileName == "arch.excalidraw")
+    }
+
+    @Test func aFilePickedForOpenAfterThePickerClosedIsOpenedTied() throws {
+        let url = try diskFile("arch")
+
+        gallery.picking = .open
+        gallery.picking = nil
+        gallery.picked(url)
+
+        #expect(gallery.open?.diskFileName == "arch.excalidraw")
+    }
+
+    @Test func aFilePickedForImportOrSaveACopyIsNotTied() throws {
+        let url = try diskFile("arch")
+        gallery.picking = .importCopy
+        gallery.picking = nil
+        gallery.picked(url)
+        #expect(gallery.drawings.map(\.name) == ["arch"])
+        #expect(gallery.open == nil)
+
+        _ = try openSketch()
+        gallery.picking = .saveACopy
+        gallery.picking = nil
+        gallery.picked(target("copy"))
+        #expect(gallery.open?.diskFileName == nil)
+    }
+
     @Test func saveAsToAnImageFileNameWritesTheWholeDrawingAsOne() throws {
         let drawing = try openSketch()
         let url = outside.appending(path: "arch.excalidraw.png")
