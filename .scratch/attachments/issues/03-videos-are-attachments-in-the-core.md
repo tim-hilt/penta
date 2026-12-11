@@ -7,13 +7,13 @@ Spec: .scratch/attachments/spec.md
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** in-review
 
-- [ ] MP4 and MOV detected by bytes; MKV, AVI, WebM and non-video bytes refused
-- [ ] A Video file name counts as an Attachment's; a bad id or extension doesn't
-- [ ] A Video reference parses as a Video block, inserted on a line of its own
-- [ ] Tasks: an added Video is kept byte for byte; adding from a path copies the file; Close plus commit Deletes it; Revert keeps it; a Video another Task shows stays
-- [ ] Notes: the same, and a Video beside a Note isn't ignored
-- [ ] Sync transfers a Video unmerged (test against a directory storage)
-- [ ] `penta tasks show --json` lists a Video's path (with 02)
-- [ ] Small MP4 and MOV fixtures committed
+- [x] MP4 and MOV detected by bytes; MKV, AVI, WebM and non-video bytes refused
+- [x] A Video file name counts as an Attachment's; a bad id or extension doesn't
+- [x] A Video reference parses as a Video block, inserted on a line of its own
+- [x] Tasks: an added Video is kept byte for byte; adding from a path copies the file; Close plus commit Deletes it; Revert keeps it; a Video another Task shows stays
+- [x] Notes: the same, and a Video beside a Note isn't ignored
+- [x] Sync transfers a Video unmerged (test against a directory storage)
+- [x] `penta tasks show --json` lists a Video's path (with 02)
+- [x] Small MP4 and MOV fixtures committed

@@ -2463,6 +2463,26 @@ fn an_image_added_on_one_device_arrives_and_deleting_it_deletes_it_everywhere() 
 }
 
 #[test]
+fn a_video_added_on_one_device_arrives_unmerged_and_deleting_it_deletes_it_everywhere() {
+    let cloud = Cloud::new();
+    let (phone, tablet) = (Device::new(), Device::new());
+    let mp4 = b"\0\0\0\x18ftypisom\0\0\0\0 frames";
+    phone.write_task("aaaaaaaaaaaa.mp4", mp4);
+    phone.write_task("bbbbbbbbbbbb.mkv", mp4); // no kept Video
+
+    phone.sync_tasks(&cloud);
+    tablet.sync_tasks(&cloud);
+    assert_eq!(tablet.read_task("aaaaaaaaaaaa.mp4").unwrap(), mp4);
+    assert!(cloud.read("bbbbbbbbbbbb.mkv").is_none());
+
+    tablet.remove_task("aaaaaaaaaaaa.mp4");
+    tablet.sync_tasks(&cloud);
+    phone.sync_tasks(&cloud);
+    assert!(cloud.read("aaaaaaaaaaaa.mp4").is_none());
+    assert!(phone.read_task("aaaaaaaaaaaa.mp4").is_none());
+}
+
+#[test]
 fn tasks_sync_alongside_drawings_and_books() {
     let (drawings, books, tasks) = (Cloud::new(), Cloud::new(), Cloud::new());
     let (phone, tablet) = (Device::new(), Device::new());

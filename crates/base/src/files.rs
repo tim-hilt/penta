@@ -27,6 +27,12 @@ pub trait Files: Send + Sync + Debug {
     /// Replaces the file, making its folders. It is never seen half written.
     fn write_bytes(&self, path: &Path, bytes: &[u8]) -> io::Result<()>;
 
+    /// Replaces the file with a copy of the one at `source` on the disk, without
+    /// holding its bytes in memory. `Unsupported` where the files aren't on it.
+    fn copy_from(&self, _source: &Path, _path: &Path) -> io::Result<()> {
+        Err(io::ErrorKind::Unsupported.into())
+    }
+
     /// The file's text; `NotFound` if there is no such file.
     fn read(&self, path: &Path) -> io::Result<String> {
         String::from_utf8(self.read_bytes(path)?)
@@ -80,6 +86,18 @@ impl Files for DiskFiles {
         }
         fs::write(&scratch, bytes)
             .and_then(|()| fs::rename(&scratch, path))
+            .inspect_err(|_| drop(fs::remove_file(&scratch)))
+    }
+
+    /// Through a hidden scratch file, like `write_bytes`.
+    fn copy_from(&self, source: &Path, path: &Path) -> io::Result<()> {
+        let name = path.file_name().unwrap_or_default().to_string_lossy();
+        let scratch = path.with_file_name(format!(".{name}.tmp"));
+        if let Some(folder) = path.parent() {
+            fs::create_dir_all(folder)?;
+        }
+        fs::copy(source, &scratch)
+            .and_then(|_| fs::rename(&scratch, path))
             .inspect_err(|_| drop(fs::remove_file(&scratch)))
     }
 

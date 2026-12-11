@@ -43,7 +43,7 @@ pub fn parse_title(text: &str) -> Vec<InlineSpan> {
 mirror_enum!(
     /// What a block of a Description is.
     Block in penta_base::markdown::Block {
-        Paragraph, Heading, Bullet, Numbered, Quote, CodeFence, Image
+        Paragraph, Heading, Bullet, Numbered, Quote, CodeFence, Image, Video
     }
 );
 

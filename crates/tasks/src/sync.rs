@@ -15,7 +15,7 @@
 pub mod filters;
 
 use crate::store::is_task;
-use penta_base::attachments::{is_attachment_file, is_image};
+use penta_base::attachments::{is_attachment, is_attachment_file};
 use penta_base::front_matter::{Document, Value};
 use penta_base::set_merge;
 use std::cmp::Ordering;
@@ -43,7 +43,7 @@ const TASK: Kind = Kind {
 /// (none if there was none); none if either isn't a Task or they differ in id.
 /// Two Attachments merge only if they are the same bytes.
 pub fn merge(base: Option<&[u8]>, local: &[u8], remote: &[u8]) -> Option<Vec<u8>> {
-    if is_image(local) && is_image(remote) {
+    if is_attachment(local) && is_attachment(remote) {
         return (local == remote).then(|| local.to_vec());
     }
     merge_kind(&TASK, base, local, remote)
@@ -93,13 +93,13 @@ pub fn accepts(file: &str) -> bool {
 
 /// Whether `bytes` are a Task or an Attachment.
 pub fn is_item(bytes: &[u8]) -> bool {
-    is_image(bytes) || parse(bytes).is_some()
+    is_attachment(bytes) || parse(bytes).is_some()
 }
 
 /// Whether two Tasks are one Task: they share an id; two Attachments, if they are
 /// the same bytes. None if either isn't a Task or an Attachment, or they differ in kind.
 pub fn same_item(a: &[u8], b: &[u8]) -> Option<bool> {
-    match (is_image(a), is_image(b)) {
+    match (is_attachment(a), is_attachment(b)) {
         (true, true) => Some(a == b),
         (false, false) => Some(parse(a)?.scalar("id") == parse(b)?.scalar("id")),
         _ => None,
@@ -229,6 +229,19 @@ mod tests {
         // An Attachment is no Task, and the other way round.
         assert_eq!(same_item(PNG, &task("Milk", 4, &[], &[], "t")), None);
         assert_eq!(merge(None, PNG, &task("Milk", 4, &[], &[], "t")), None);
+    }
+
+    #[test]
+    fn videos_are_items_that_transfer_and_never_merge() {
+        let mp4 = b"\0\0\0\x18ftypisom\0\0\0\0 a";
+        let mov = b"\0\0\0\x18ftypqt  \0\0\0\0 a";
+        assert!(is_item(mp4));
+        assert_eq!(merge(None, mp4, mp4).unwrap(), mp4);
+        assert_eq!(merge(Some(mp4), mp4, mov), None);
+        assert_eq!(same_item(mp4, mp4), Some(true));
+        assert_eq!(same_item(mp4, mov), Some(false));
+        assert!(accepts("aaaaaaaaaaaa.mp4") && accepts("aaaaaaaaaaaa.mov"));
+        assert!(!accepts("aaaaaaaaaaaa.mkv"));
     }
 
     #[test]

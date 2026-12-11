@@ -78,6 +78,8 @@ enum MarkdownStyler {
                 #if canImport(UIKit)
                     text.addAttribute(.accessibilityTextCustom, value: String(localized: "Image"), range: line)
                 #endif
+            case .video:
+                break  // drawn by the Video's own view
             case .heading:
                 text.addAttribute(.font, value: headingFont(level: Int(block.level)), range: line)
                 #if canImport(UIKit)

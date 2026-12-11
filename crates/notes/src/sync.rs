@@ -13,7 +13,7 @@
 //! Attachment files (`store::attachments`) are Items too, but are transferred and never
 //! merged: an Attachment's file never changes after it is added.
 
-use penta_base::attachments::{is_attachment_file, is_image};
+use penta_base::attachments::{is_attachment, is_attachment_file};
 use penta_base::front_matter::{Document, Value};
 use penta_base::line_merge::{self, Side};
 use penta_base::set_merge;
@@ -83,14 +83,14 @@ pub fn accepts(file: &str) -> bool {
 
 /// Whether `bytes` are a Note or an Attachment.
 pub fn is_item(bytes: &[u8]) -> bool {
-    is_image(bytes) || parse(bytes).is_some()
+    is_attachment(bytes) || parse(bytes).is_some()
 }
 
 /// Whether two Notes are one Note: they share an id; two Attachments, if they are
 /// the same bytes. None if either isn't a Note or an Attachment, or they differ in
 /// kind.
 pub fn same_item(a: &[u8], b: &[u8]) -> Option<bool> {
-    match (is_image(a), is_image(b)) {
+    match (is_attachment(a), is_attachment(b)) {
         (true, true) => Some(a == b),
         (false, false) => Some(parse(a)?.scalar("id") == parse(b)?.scalar("id")),
         _ => None,

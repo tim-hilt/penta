@@ -3,22 +3,33 @@
 //! beside the Note, so any Notes can share one.
 
 use super::Notes;
-use penta_base::attachments::{extension, is_attachment_file};
+use penta_base::attachments::{extension, file_extension, is_attachment_file};
 use penta_base::item_id::ItemId;
 use penta_base::markdown::attachment_targets;
 use penta_base::random::Entropy;
 use std::collections::HashSet;
 use std::io;
+use std::path::Path;
 
 impl Notes {
-    /// Keeps `bytes`, a PNG, JPEG, GIF or WebP, as they are beside the Note
+    /// Keeps `bytes`, a PNG, JPEG, GIF, WebP, MP4 or MOV, as they are beside the Note
     /// `id`; the reference to write into its Body. `InvalidData` for any other
     /// format, `NotFound` if there is no such Note.
     pub fn add_attachment(&self, id: &str, bytes: &[u8]) -> io::Result<String> {
         let extension = extension(bytes).ok_or(io::ErrorKind::InvalidData)?;
         self.find(id)?;
-        let reference = format!("{}.{extension}", ItemId::new(&mut Entropy::from_system()));
+        let reference = new_reference(extension);
         self.files.write_bytes(&self.root.join(&reference), bytes)?;
+        Ok(reference)
+    }
+
+    /// Like `add_attachment`, for the file at `source`: copied, never read into
+    /// memory (a long Video).
+    pub fn add_attachment_file(&self, id: &str, source: &Path) -> io::Result<String> {
+        let extension = file_extension(source)?.ok_or(io::ErrorKind::InvalidData)?;
+        self.find(id)?;
+        let reference = new_reference(extension);
+        self.files.copy_from(source, &self.root.join(&reference))?;
         Ok(reference)
     }
 
@@ -71,6 +82,10 @@ impl Notes {
     }
 }
 
+fn new_reference(extension: &str) -> String {
+    format!("{}.{extension}", ItemId::new(&mut Entropy::from_system()))
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::tests::Scratch;
@@ -93,6 +108,38 @@ mod tests {
         assert_eq!(fs_read(&scratch, &reference), PNG);
         assert_eq!(notes.read_attachment(&id, &reference).unwrap(), PNG);
         assert_ne!(notes.add_attachment(&id, PNG).unwrap(), reference);
+    }
+
+    fn fixture(name: &str) -> std::path::PathBuf {
+        let base = Path::new(env!("CARGO_MANIFEST_DIR")).join("../base/tests/fixtures");
+        base.join(name)
+    }
+
+    #[test]
+    fn a_video_is_kept_beside_its_note_released_and_deleted_like_an_image() {
+        let scratch = Scratch::new();
+        let notes = scratch.store();
+        let (a, b) = (notes.create(&[]).unwrap().id, notes.create(&[]).unwrap().id);
+        let bytes = std::fs::read(fixture("small.mp4")).unwrap();
+        let (added, own, shared) = (
+            notes.add_attachment(&a, &bytes).unwrap(),
+            notes
+                .add_attachment_file(&a, &fixture("small.mp4"))
+                .unwrap(),
+            notes
+                .add_attachment_file(&a, &fixture("small.mov"))
+                .unwrap(),
+        );
+        assert_eq!(fs_read(&scratch, &own), bytes);
+        assert_eq!(notes.read_attachment(&a, &added).unwrap(), bytes);
+        show(&notes, &a, &[&own, &shared]);
+        show(&notes, &b, &[&shared]);
+        assert!(scratch.exists_file(&own), "a Video beside a Note stays");
+        notes.delete(&a).unwrap();
+        assert!(!scratch.exists_file(&own));
+        assert!(scratch.exists_file(&shared));
+        let refused = notes.add_attachment_file(&b, &fixture("not-a-video.txt"));
+        assert_eq!(refused.unwrap_err().kind(), io::ErrorKind::InvalidData);
     }
 
     #[test]

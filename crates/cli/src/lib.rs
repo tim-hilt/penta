@@ -1125,7 +1125,7 @@ mod tests {
     #[test]
     fn show_and_list_json_give_the_existing_attachments_as_absolute_paths_in_order() {
         let host = TempHost::new();
-        let (b, a, gone) = ("bbbbbbbbbbbb.png", "aaaaaaaaaaaa.png", "cccccccccccc.png");
+        let (b, a, gone) = ("bbbbbbbbbbbb.mp4", "aaaaaaaaaaaa.png", "cccccccccccc.png");
         let id = task_showing(&host, &[b, gone, a], &[a, b]);
         let plain = id_of(&created(&*host, &["tasks", "new", "Plain", "--json"]));
         let folder = std::path::absolute(host.tasks_folder()).unwrap();

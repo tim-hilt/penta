@@ -39,6 +39,7 @@ pub enum Block {
     Quote,
     CodeFence,
     Image,
+    Video,
 }
 
 /// A block at `start..end` with its marker at `marker_start..marker_end`; a

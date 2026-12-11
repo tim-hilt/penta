@@ -66,6 +66,8 @@ export function descriptionNodes(
         pictures.push([element, block.target]);
         break;
       }
+      case Block.Video:
+        break; // shown by the Video's own element
       case Block.Bullet:
       case Block.Numbered: {
         // A block with its line break, its lead (indent and marker) apart, for `hangListItems`.

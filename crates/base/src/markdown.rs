@@ -7,6 +7,8 @@
 //! Ranges are in UTF-16 code units, which is how Swift's text views and
 //! JavaScript count.
 
+use crate::attachments::is_video;
+
 /// What an inline span is formatted as.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Inline {
@@ -139,11 +141,13 @@ pub enum Block {
     CodeFence,
     /// A line of its own, `![alt](target)`.
     Image,
+    /// Like an Image, but its target is an MP4 or MOV.
+    Video,
 }
 
 /// A block of a Description. It covers `start..end` (a line, or all lines of
 /// a fence) and its marker is `marker_start..marker_end` (empty for a
-/// paragraph or an Image), which the clients hide on rendered lines. A fence
+/// paragraph, an Image or a Video), which the clients hide on rendered lines. A fence
 /// has two markers, its opening and closing lines, each with the line break
 /// after it, so that hiding them hides the lines.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -156,7 +160,7 @@ pub struct BlockSpan {
     pub level: u32,
     /// The number a Numbered item shows: counted up from its list's first.
     pub number: u32,
-    /// An Image's reference.
+    /// An Image's or Video's reference.
     pub target: String,
     /// A fence's closing marker; empty at `end` for an unclosed fence and
     /// every other block.
@@ -320,7 +324,12 @@ pub fn parse_description(text: &str) -> Description {
         }
         if let Some(target) = image_target(line.text) {
             lists = Lists::default();
-            d.blocks.push(block(Block::Image, (0, 0), 0, 0, target));
+            let kind = if is_video(target) {
+                Block::Video
+            } else {
+                Block::Image
+            };
+            d.blocks.push(block(kind, (0, 0), 0, 0, target));
             continue;
         }
         let (kind, from, len, level, number) = line_block(line.text);
@@ -381,7 +390,7 @@ pub fn ligatures(text: &str) -> Vec<Ligature> {
     skip.extend(
         d.blocks
             .iter()
-            .filter(|b| matches!(b.kind, Block::CodeFence | Block::Image))
+            .filter(|b| matches!(b.kind, Block::CodeFence | Block::Image | Block::Video))
             .map(|b| (b.start, b.end)),
     );
     skip.extend(d.links.iter().map(|l| (l.text_end, l.end)));
@@ -718,8 +727,9 @@ pub fn toggle_inline(text: &str, start: u32, end: u32, kind: Inline) -> TextEdit
 /// none).
 pub fn attachment_targets(text: &str) -> Vec<String> {
     let description = parse_description(text);
-    let images = description.blocks.iter().filter(|b| b.kind == Block::Image);
-    images.map(|b| b.target.clone()).collect()
+    let shown = |b: &&BlockSpan| matches!(b.kind, Block::Image | Block::Video);
+    let blocks = description.blocks.iter().filter(shown);
+    blocks.map(|b| b.target.clone()).collect()
 }
 
 /// The edit that puts the Attachment `reference` on a line of its own, replacing the
@@ -828,9 +838,10 @@ mod tests {
     }
 
     #[test]
-    fn image_targets_lists_the_shown_images_in_order() {
-        let text = "![](a.png)\ntext ![](no.png)\n```\n![](code.png)\n```\n![alt](b.jpg)";
-        assert_eq!(attachment_targets(text), ["a.png", "b.jpg"]);
+    fn attachment_targets_lists_the_shown_images_and_videos_in_order() {
+        let text =
+            "![](a.png)\ntext ![](no.png)\n```\n![](code.png)\n```\n![alt](b.jpg)\n![](c.mp4)";
+        assert_eq!(attachment_targets(text), ["a.png", "b.jpg", "c.mp4"]);
         assert!(attachment_targets("no images").is_empty());
     }
 
@@ -1102,6 +1113,15 @@ mod tests {
             (7, 4, 7, 7)
         );
         assert_eq!(blocks("```")[0].marker_end, 3);
+    }
+
+    #[test]
+    fn a_video_reference_is_a_video_block_on_its_own_line() {
+        for text in ["![](aaaaaaaaaaaa.mp4)", "![clip](aaaaaaaaaaaa.mov)"] {
+            assert_eq!(blocks(text)[0].kind, Block::Video, "{text}");
+        }
+        assert_eq!(blocks("![](aaaaaaaaaaaa.mkv)")[0].kind, Block::Image);
+        assert_eq!(blocks("a ![](a.mp4)")[0].kind, Block::Paragraph);
     }
 
     #[test]

@@ -2,23 +2,31 @@
 //! a Description as `![](<id>.<ext>)`.
 
 use super::Tasks;
-use penta_base::attachments::{extension, is_attachment_file};
+use penta_base::attachments::{extension, file_extension, is_attachment_file};
 use penta_base::item_id::ItemId;
 use penta_base::markdown::attachment_targets;
 use penta_base::random::Entropy;
 use std::collections::HashSet;
 use std::io;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 impl Tasks {
-    /// Keeps `bytes`, a PNG, JPEG, GIF or WebP, as they are beside the Tasks;
-    /// the reference to write into a Description. Fails with `InvalidData` for
-    /// any other format.
+    /// Keeps `bytes`, a PNG, JPEG, GIF, WebP, MP4 or MOV, as they are beside the
+    /// Tasks; the reference to write into a Description. Fails with `InvalidData`
+    /// for any other format.
     pub fn add_attachment(&self, bytes: &[u8]) -> io::Result<String> {
         let extension = extension(bytes).ok_or(io::ErrorKind::InvalidData)?;
-        let id = ItemId::new(&mut Entropy::from_system());
-        let reference = format!("{id}.{extension}");
+        let reference = new_reference(extension);
         self.files.write_bytes(&self.root.join(&reference), bytes)?;
+        Ok(reference)
+    }
+
+    /// Like `add_attachment`, for the file at `source`: copied, never read into
+    /// memory (a long Video).
+    pub fn add_attachment_file(&self, source: &Path) -> io::Result<String> {
+        let extension = file_extension(source)?.ok_or(io::ErrorKind::InvalidData)?;
+        let reference = new_reference(extension);
+        self.files.copy_from(source, &self.root.join(&reference))?;
         Ok(reference)
     }
 
@@ -61,6 +69,10 @@ impl Tasks {
     }
 }
 
+fn new_reference(extension: &str) -> String {
+    format!("{}.{extension}", ItemId::new(&mut Entropy::from_system()))
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::tests::Scratch;
@@ -82,6 +94,63 @@ mod tests {
             assert_eq!(std::fs::read(scratch.0.join(&reference)).unwrap(), bytes);
             assert_eq!(tasks.read_attachment(&reference).unwrap(), bytes);
         }
+    }
+
+    fn fixture(name: &str) -> PathBuf {
+        let base = Path::new(env!("CARGO_MANIFEST_DIR")).join("../base/tests/fixtures");
+        base.join(name)
+    }
+
+    #[test]
+    fn a_video_is_kept_byte_for_byte_and_added_from_a_path_by_copying() {
+        let scratch = Scratch::new();
+        let tasks = scratch.store();
+        for (name, extension) in [("small.mp4", "mp4"), ("small.mov", "mov")] {
+            let bytes = std::fs::read(fixture(name)).unwrap();
+            let added = tasks.add_attachment(&bytes).unwrap();
+            let copied = tasks.add_attachment_file(&fixture(name)).unwrap();
+            for reference in [added, copied] {
+                assert!(reference.ends_with(&format!(".{extension}")), "{reference}");
+                assert_eq!(std::fs::read(scratch.0.join(&reference)).unwrap(), bytes);
+                assert_eq!(tasks.read_attachment(&reference).unwrap(), bytes);
+            }
+        }
+    }
+
+    #[test]
+    fn a_file_that_is_no_attachment_is_refused() {
+        let scratch = Scratch::new();
+        let tasks = scratch.store();
+        let refused = tasks.add_attachment_file(&fixture("not-a-video.txt"));
+        assert_eq!(refused.unwrap_err().kind(), io::ErrorKind::InvalidData);
+        let mkv = tasks.add_attachment(b"\x1a\x45\xdf\xa3 matroska");
+        assert_eq!(mkv.unwrap_err().kind(), io::ErrorKind::InvalidData);
+        assert!(tasks.add_attachment_file(&fixture("missing.mp4")).is_err());
+        assert!(tasks.rows().unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_video_is_released_closed_and_reverted_like_an_image() {
+        let scratch = Scratch::new();
+        let tasks = scratch.store();
+        let (task, other) = (
+            tasks.create("a", 4, &[], None).unwrap(),
+            tasks.create("b", 4, &[], None).unwrap(),
+        );
+        let (own, shared) = (
+            tasks.add_attachment_file(&fixture("small.mp4")).unwrap(),
+            tasks.add_attachment_file(&fixture("small.mov")).unwrap(),
+        );
+        describe(&tasks, &task.id, &format!("![]({own})\n\n![]({shared})"));
+        describe(&tasks, &other.id, &format!("![]({shared})"));
+        tasks.close(&task.id).unwrap();
+        tasks.revert();
+        tasks.commit().unwrap();
+        assert!(exists(&scratch, &own));
+        tasks.close(&task.id).unwrap();
+        tasks.commit().unwrap();
+        assert!(!exists(&scratch, &own));
+        assert!(exists(&scratch, &shared));
     }
 
     #[test]
