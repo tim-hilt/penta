@@ -12,6 +12,16 @@ source "$(dirname "$0")/lib/loop-common.sh"
 
 directory=${1:-} # kept as given, so paths stay relative to the cwd
 init_loop "$directory"
+
+# Only one loop runs at a time: wait for /tmp/loop.lock, then hold it until exit.
+lock_dir=/tmp/loop.lock
+if ! mkdir "$lock_dir" 2>/dev/null; then
+  status_set "Waiting for $lock_dir to be released"
+  until mkdir "$lock_dir" 2>/dev/null; do sleep 10; done
+  status_stop
+fi
+previous_exit_trap=$(trap -p EXIT | sed -E "s/^trap -- '(.*)' EXIT\$/\1/")
+trap 'rmdir "$lock_dir" 2>/dev/null; '"$previous_exit_trap" EXIT
 tasks_dir="$directory/issues"
 spec_file="$directory/spec.md"
 review_session="review-$name"
