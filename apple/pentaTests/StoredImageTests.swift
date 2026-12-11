@@ -47,6 +47,14 @@ import UniformTypeIdentifiers
         #expect(type(of: stored) == .png)
     }
 
+    @Test func aHEICIsStoredAsJPEG() throws {
+        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appending(path: "Fixtures/photo.heic")
+        let heic = try Data(contentsOf: url)
+        #expect(type(of: heic) == .heic)
+        let stored = try #require(StoredImage.bytes(of: heic))
+        #expect(type(of: stored) == .jpeg)
+    }
+
     @Test func anImageIsCopiedAsTheTypeItIsStored() {
         let jpeg = encoded(.jpeg)
         #if canImport(UIKit)

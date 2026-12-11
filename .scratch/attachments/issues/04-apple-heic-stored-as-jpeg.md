@@ -7,8 +7,8 @@ Spec: .scratch/attachments/spec.md
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** in-review
 
-- [ ] HEIC becomes JPEG at high quality through ImageIO
-- [ ] Web formats are unchanged byte for byte; TIFF still becomes PNG
-- [ ] A HEIC fixture is committed; covered in the stored-picture tests
+- [x] HEIC becomes JPEG at high quality through ImageIO
+- [x] Web formats are unchanged byte for byte; TIFF still becomes PNG
+- [x] A HEIC fixture is committed; covered in the stored-picture tests
