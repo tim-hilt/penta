@@ -268,7 +268,7 @@ final class TasksModel {
         return true
     }
 
-    /// Keeps a picture beside the Tasks, as PNG unless it is a PNG, JPEG, GIF or WebP; the
+    /// Keeps a picture beside the Tasks, as `StoredImage` stores it; the
     /// reference for the Description. Nil if it is no image.
     func addAttachment(_ picture: Data) -> String? {
         let reference = StoredImage.bytes(of: picture).flatMap { try? store.addAttachment(bytes: $0) }

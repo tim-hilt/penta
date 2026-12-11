@@ -112,7 +112,7 @@ impl NoteStore {
         Ok(self.0.delete(&id)?)
     }
 
-    /// Keeps `bytes`, a PNG, JPEG, GIF or WebP, beside the Note; the reference for its Body.
+    /// Keeps `bytes`, a PNG, JPEG, GIF, WebP, MP4 or MOV, beside the Note; the reference for its Body.
     pub fn add_attachment(&self, id: String, bytes: Vec<u8>) -> Result<String, NotesError> {
         Ok(self.0.add_attachment(&id, &bytes)?)
     }

@@ -3,7 +3,7 @@ import type { ImageCodec } from "../drawings/images/ImageImporter";
 
 /** Where a Description's Attachments are kept (the Tasks store, ADR-0029). */
 export interface AttachmentFiles {
-  /** Keeps a PNG, JPEG, GIF or WebP as it is; its reference. `undefined` for any other format. */
+  /** Keeps a PNG, JPEG, GIF, WebP, MP4 or MOV as it is; its reference. `undefined` for any other format. */
   addAttachment(bytes: Uint8Array): string | undefined;
   /** The bytes of the Attachment a reference names; `undefined` if there is none. */
   readAttachment(reference: string): Promise<Uint8Array | undefined>;

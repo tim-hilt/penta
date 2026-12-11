@@ -3,11 +3,15 @@
 //! MOV, named `<id>.<ext>`.
 
 use crate::item_id::ItemId;
+use crate::random::Entropy;
 use std::io::{self, Read};
 use std::path::Path;
 
 /// How many first bytes tell a format.
 const HEADER: usize = 12;
+
+/// The extensions of Images.
+const IMAGE_EXTENSIONS: [&str; 4] = ["png", "jpg", "gif", "webp"];
 
 /// The extensions of Videos.
 const VIDEO_EXTENSIONS: [&str; 2] = ["mp4", "mov"];
@@ -45,6 +49,22 @@ pub fn is_attachment(bytes: &[u8]) -> bool {
     extension(bytes).is_some()
 }
 
+/// Like `extension`, for an Image only: what keeps pictures and no Videos
+/// (a Bookmark's Article) takes this.
+pub fn image_extension(bytes: &[u8]) -> Option<&'static str> {
+    extension(bytes).filter(|e| IMAGE_EXTENSIONS.contains(e))
+}
+
+/// Whether `bytes` are a kept Image.
+pub fn is_image(bytes: &[u8]) -> bool {
+    image_extension(bytes).is_some()
+}
+
+/// A new Attachment's file name, `<random id>.<extension>`, also its reference.
+pub fn new_reference(extension: &str) -> String {
+    format!("{}.{extension}", ItemId::new(&mut Entropy::from_system()))
+}
+
 /// The extension of the file at `path` by its first bytes, never reading more.
 pub fn file_extension(path: &Path) -> io::Result<Option<&'static str>> {
     let mut header = Vec::with_capacity(HEADER);
@@ -63,9 +83,17 @@ pub fn is_video(reference: &str) -> bool {
 
 /// Whether a file name is an Attachment's: `<id>.<ext>` with a kept format's extension.
 pub fn is_attachment_file(name: &str) -> bool {
+    is_image_file(name) || is_file_with(name, &VIDEO_EXTENSIONS)
+}
+
+/// Whether a file name is an Image's: `<id>.<ext>` with a kept picture extension.
+pub fn is_image_file(name: &str) -> bool {
+    is_file_with(name, &IMAGE_EXTENSIONS)
+}
+
+fn is_file_with(name: &str, extensions: &[&str]) -> bool {
     name.split_once('.').is_some_and(|(id, extension)| {
-        ItemId::parse(id).is_some()
-            && matches!(extension, "png" | "jpg" | "gif" | "webp" | "mp4" | "mov")
+        ItemId::parse(id).is_some() && extensions.contains(&extension)
     })
 }
 
@@ -81,6 +109,14 @@ mod tests {
         assert_eq!(extension(b"RIFF\x01\x00\x00\x00WEBPVP8 "), Some("webp"));
         assert_eq!(extension(b"II*\0 rest"), None);
         assert!(is_attachment(b"GIF87a") && !is_attachment(b""));
+    }
+
+    #[test]
+    fn a_video_is_no_image() {
+        assert_eq!(image_extension(b"GIF89a"), Some("gif"));
+        assert_eq!(image_extension(&ftyp(b"isom")), None);
+        assert!(is_image(b"GIF89a") && !is_image(&ftyp(b"qt  ")));
+        assert!(is_image_file("aaaaaaaaaaaa.png") && !is_image_file("aaaaaaaaaaaa.mp4"));
     }
 
     /// The first bytes of a file with this `ftyp` major brand.

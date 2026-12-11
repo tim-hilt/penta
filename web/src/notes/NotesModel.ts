@@ -110,7 +110,7 @@ export class NotesModel {
     this.store.discardIfEmpty(id);
   }
 
-  /** Keeps a PNG, JPEG, GIF or WebP beside the Note `id`; its reference, or `undefined` for any other format. */
+  /** Keeps a PNG, JPEG, GIF, WebP, MP4 or MOV beside the Note `id`; its reference, or `undefined` for any other format. */
   addAttachment(id: string, bytes: Uint8Array): string | undefined {
     let reference: string;
     try {

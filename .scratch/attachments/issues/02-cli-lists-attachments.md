@@ -7,7 +7,7 @@ Spec: .scratch/attachments/spec.md
 
 **Blocked by:** 01
 
-**Status:** in-review
+**Status:** done
 
 - [x] `show --json` and `list --json` include `attachments` as absolute paths in Description order; a Task without any has `[]`
 - [x] A reference whose file isn't on this Device is left out

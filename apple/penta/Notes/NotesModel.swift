@@ -168,7 +168,7 @@ final class NotesModel {
 
     // MARK: Attachments
 
-    /// Keeps a picture beside the Note `id`, as PNG unless it is a PNG, JPEG, GIF or WebP; the
+    /// Keeps a picture beside the Note `id`, as `StoredImage` stores it; the
     /// reference for its Body. Nil if it is no image. Leaving the Note Deletes it if the Body
     /// doesn't show it.
     func addAttachment(_ picture: Data, to id: String) -> String? {

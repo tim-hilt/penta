@@ -9,7 +9,8 @@ import UniformTypeIdentifiers
 struct MarkdownEditor: View {
     @Binding var text: String
     var placeholder: LocalizedStringKey
-    /// Where the Attachments are; without it, pictures can't be pasted or dropped and Attachments stay raw.
+    /// Where the Attachments are; without it, pictures can't be attached, pasted or dropped and Attachments
+    /// stay raw.
     var attachments: AttachmentSource?
     /// A range of the text to scroll to and select, with the focus; set once the text is there. The
     /// editor sets it back to nil once shown, so that asking for the same range again shows it again.

@@ -7,7 +7,7 @@ Spec: .scratch/attachments/spec.md
 
 **Blocked by:** 01
 
-**Status:** in-review
+**Status:** done
 
 - [x] HEIC becomes JPEG at high quality through ImageIO
 - [x] Web formats are unchanged byte for byte; TIFF still becomes PNG

@@ -7,7 +7,7 @@ Spec: .scratch/attachments/spec.md
 
 **Blocked by:** None (can start immediately)
 
-**Status:** in-review
+**Status:** done
 
 - [x] No Image-named API is left for what is now an Attachment in the core, bindings, Swift or web code; an Image-specific helper keeps its name
 - [x] Doc comments use Attachment, Image and Video as the Tasks and Notes glossaries define them

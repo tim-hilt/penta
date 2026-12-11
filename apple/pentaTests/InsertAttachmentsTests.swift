@@ -43,8 +43,7 @@ import Testing
 
         view.insertAttachments(pictures("1.png"))
 
-        #expect(text(of: view).hasPrefix("Note"))
-        #expect(text(of: view).hasSuffix("![](1.png)") || text(of: view).hasSuffix("![](1.png)\n"))
+        #expect(text(of: view) == "Note\n![](1.png)\n")
     }
 
     @Test func whatIsNoImageIsSkipped() {

@@ -14,7 +14,7 @@
 //! never changes after it is kept.
 
 use crate::state::State;
-use penta_base::attachments::{is_attachment, is_attachment_file};
+use penta_base::attachments::{is_image, is_image_file};
 use penta_base::front_matter::Document;
 use std::cmp::Ordering;
 
@@ -26,7 +26,7 @@ pub(crate) const UPDATED: &str = "updated";
 /// (none if there was none); none if either isn't a Bookmark or they differ in
 /// id. Two images merge only if they are the same bytes.
 pub fn merge(base: Option<&[u8]>, local: &[u8], remote: &[u8]) -> Option<Vec<u8>> {
-    if is_attachment(local) && is_attachment(remote) {
+    if is_image(local) && is_image(remote) {
         return (local == remote).then(|| local.to_vec());
     }
     if local == remote {
@@ -88,19 +88,19 @@ fn body(base: Option<&str>, winner: &str, loser: &str) -> String {
 
 /// Whether a file of this name is a Bookmark's or an image's: not hidden.
 pub fn accepts(file: &str) -> bool {
-    !file.starts_with('.') && (file.ends_with(".md") || is_attachment_file(file))
+    !file.starts_with('.') && (file.ends_with(".md") || is_image_file(file))
 }
 
 /// Whether `bytes` are a Bookmark or an image.
 pub fn is_item(bytes: &[u8]) -> bool {
-    is_attachment(bytes) || parse(bytes).is_some()
+    is_image(bytes) || parse(bytes).is_some()
 }
 
 /// Whether two Bookmarks are one Bookmark: they share an id; two images, if
 /// they are the same bytes. None if either isn't a Bookmark or an image, or
 /// they differ in kind.
 pub fn same_item(a: &[u8], b: &[u8]) -> Option<bool> {
-    match (is_attachment(a), is_attachment(b)) {
+    match (is_image(a), is_image(b)) {
         (true, true) => Some(a == b),
         (false, false) => Some(parse(a)?.scalar("id") == parse(b)?.scalar("id")),
         _ => None,
@@ -207,6 +207,8 @@ mod tests {
         assert_eq!(same_item(&bookmark("T", &[], "", None), png), None);
         assert!(accepts("aaaaaaaaaaaa.md") && accepts("aaaaaaaaaaaa.png"));
         assert!(!accepts(".hidden.md") && !accepts("aaaaaaaaaaaa.json"));
+        // Videos are Attachments of Tasks and Notes, never a Bookmark's.
+        assert!(!accepts("aaaaaaaaaaaa.mp4") && !is_item(b"\0\0\0\x18ftypisom\0\0\0\0"));
     }
 
     #[test]

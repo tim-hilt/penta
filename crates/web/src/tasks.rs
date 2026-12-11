@@ -453,7 +453,7 @@ impl TaskStore {
         self.files.read_bytes(Path::new(path)).ok()
     }
 
-    /// Keeps a PNG, JPEG, GIF or WebP beside the Tasks; its reference.
+    /// Keeps a PNG, JPEG, GIF, WebP, MP4 or MOV beside the Tasks; its reference.
     #[wasm_bindgen(js_name = addAttachment)]
     pub fn add_attachment(&self, bytes: &[u8]) -> Result<String, JsError> {
         Ok(self.tasks.add_attachment(bytes)?)

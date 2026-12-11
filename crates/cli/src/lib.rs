@@ -1174,6 +1174,23 @@ mod tests {
     }
 
     #[test]
+    fn an_attachment_goes_once_no_description_shows_it() {
+        let host = TempHost::new();
+        let (a, b) = ("aaaaaaaaaaaa.png", "bbbbbbbbbbbb.png");
+        let id = task_showing(&host, &[a, b], &[a, b]);
+        let other = task_showing(&host, &[b], &[]);
+        let exists = |name| host.tasks_folder().join(name).exists();
+
+        let edited = penta(&*host, &["tasks", "edit", &id, "--description", "text"]);
+        assert_eq!(edited.code, 0);
+        assert!(!exists(a), "no Task shows it any more");
+        assert!(exists(b), "another Task still shows it");
+
+        assert_eq!(penta(&*host, &["tasks", "done", &other]).code, 0);
+        assert!(!exists(b));
+    }
+
+    #[test]
     fn attachments_are_output_only() {
         let host = TempHost::new();
         let schema = parsed(&penta(&*host, &["tasks", "schema"]).out);

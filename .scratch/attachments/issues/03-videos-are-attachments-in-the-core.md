@@ -7,7 +7,7 @@ Spec: .scratch/attachments/spec.md
 
 **Blocked by:** 01
 
-**Status:** in-review
+**Status:** done
 
 - [x] MP4 and MOV detected by bytes; MKV, AVI, WebM and non-video bytes refused
 - [x] A Video file name counts as an Attachment's; a bad id or extension doesn't

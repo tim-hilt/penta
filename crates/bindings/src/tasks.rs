@@ -454,7 +454,7 @@ impl TaskStore {
         Ok(Self(Tasks::open(root)?))
     }
 
-    /// Keeps a PNG, JPEG, GIF or WebP beside the Tasks; its reference. See
+    /// Keeps a PNG, JPEG, GIF, WebP, MP4 or MOV beside the Tasks; its reference. See
     /// `penta_tasks::Tasks::add_attachment`.
     pub fn add_attachment(&self, bytes: Vec<u8>) -> Result<String, TasksError> {
         Ok(self.0.add_attachment(&bytes)?)

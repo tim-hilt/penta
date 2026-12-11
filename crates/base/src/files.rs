@@ -79,26 +79,12 @@ impl Files for DiskFiles {
     /// Goes through a hidden scratch file, so a crash leaves no torn file and
     /// Sync never sees half of one.
     fn write_bytes(&self, path: &Path, bytes: &[u8]) -> io::Result<()> {
-        let name = path.file_name().unwrap_or_default().to_string_lossy();
-        let scratch = path.with_file_name(format!(".{name}.tmp"));
-        if let Some(folder) = path.parent() {
-            fs::create_dir_all(folder)?;
-        }
-        fs::write(&scratch, bytes)
-            .and_then(|()| fs::rename(&scratch, path))
-            .inspect_err(|_| drop(fs::remove_file(&scratch)))
+        replace(path, |scratch| fs::write(scratch, bytes))
     }
 
     /// Through a hidden scratch file, like `write_bytes`.
     fn copy_from(&self, source: &Path, path: &Path) -> io::Result<()> {
-        let name = path.file_name().unwrap_or_default().to_string_lossy();
-        let scratch = path.with_file_name(format!(".{name}.tmp"));
-        if let Some(folder) = path.parent() {
-            fs::create_dir_all(folder)?;
-        }
-        fs::copy(source, &scratch)
-            .and_then(|_| fs::rename(&scratch, path))
-            .inspect_err(|_| drop(fs::remove_file(&scratch)))
+        replace(path, |scratch| fs::copy(source, scratch).map(drop))
     }
 
     fn exists(&self, path: &Path) -> bool {
@@ -160,6 +146,19 @@ impl Files for DiskFiles {
             _ => Ok(()),
         }
     }
+}
+
+/// Replaces the file at `path` with what `fill` writes to a hidden scratch file
+/// beside it, making its folders; the scratch file goes if that fails.
+fn replace(path: &Path, fill: impl FnOnce(&Path) -> io::Result<()>) -> io::Result<()> {
+    let name = path.file_name().unwrap_or_default().to_string_lossy();
+    let scratch = path.with_file_name(format!(".{name}.tmp"));
+    if let Some(folder) = path.parent() {
+        fs::create_dir_all(folder)?;
+    }
+    fill(&scratch)
+        .and_then(|()| fs::rename(&scratch, path))
+        .inspect_err(|_| drop(fs::remove_file(&scratch)))
 }
 
 /// Where `path`, in or at `from`, is after `from` is renamed to `to`.

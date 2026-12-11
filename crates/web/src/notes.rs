@@ -163,7 +163,7 @@ impl NoteStore {
         self.notes.remove_tag_everywhere(tag).map_err(error)
     }
 
-    /// Keeps a PNG, JPEG, GIF or WebP beside the Note `id`; its reference.
+    /// Keeps a PNG, JPEG, GIF, WebP, MP4 or MOV beside the Note `id`; its reference.
     #[wasm_bindgen(js_name = addAttachment)]
     pub fn add_attachment(&self, id: &str, bytes: &[u8]) -> Result<String, JsError> {
         self.notes.add_attachment(id, bytes).map_err(error)

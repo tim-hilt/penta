@@ -7,6 +7,7 @@ use std::path::PathBuf;
 use std::process::Command;
 
 use penta_base::item_id::ItemId;
+use penta_base::markdown::attachment_targets;
 use penta_base::random::Entropy;
 use penta_base::tag;
 use penta_tasks::{Error, Tasks};
@@ -52,6 +53,11 @@ pub(crate) fn edit(
     let fields = FLAGS[1..].iter().filter(|f| args.has(f)).count();
     let (json, markdown) = (args.json_input(), args.has("--markdown"));
     let replacing = usize::from(json.is_some()) + usize::from(markdown);
+    if replacing > 1 || (replacing == 1 && fields > 0) {
+        return Err(usage(
+            "--json, --markdown and the field flags replace each other",
+        ));
+    }
     if replacing + fields == 0 {
         let editor = editor.ok_or_else(|| {
             usage(
@@ -60,14 +66,7 @@ pub(crate) fn edit(
             )
         })?;
         edit_in_editor(&editor, &current.id, tasks)?;
-        return Ok(current.id.clone());
-    }
-    if replacing > 1 || (replacing == 1 && fields > 0) {
-        return Err(usage(
-            "--json, --markdown and the field flags replace each other",
-        ));
-    }
-    if markdown {
+    } else if markdown {
         let source = args
             .markdown_input()
             .ok_or_else(|| usage("--markdown takes -"))?;
@@ -85,6 +84,8 @@ pub(crate) fn edit(
         };
         patch.apply(&index, &current.id, tasks)?;
     }
+    // As in the app: what the Description no longer shows goes, unless another Task shows it.
+    tasks.release_attachments(&attachment_targets(&current.description))?;
     Ok(current.id.clone())
 }
 

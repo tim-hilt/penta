@@ -9,7 +9,7 @@ use crate::extract::Details;
 use crate::images;
 use crate::state::{Anchor, Highlight, Markup, PageComment, Place, Rgb, State};
 use crate::sync::UPDATED;
-use penta_base::attachments::{extension, is_attachment_file};
+use penta_base::attachments::{image_extension, is_image_file};
 use penta_base::clock::{iso8601, now_ms};
 use penta_base::files::{DiskFiles, Files};
 use penta_base::front_matter::{Document, Value};
@@ -796,7 +796,7 @@ impl Bookmarks {
     /// Writes `bytes` beside the Bookmarks as a new `<random-id>.<ext>`; none
     /// if they are no PNG, JPEG, GIF or WebP.
     fn keep_image(&self, entropy: &mut Entropy, bytes: &[u8]) -> io::Result<Option<String>> {
-        let Some(extension) = extension(bytes) else {
+        let Some(extension) = image_extension(bytes) else {
             return Ok(None);
         };
         let name = format!("{}.{extension}", ItemId::new(entropy));
@@ -809,7 +809,7 @@ impl Bookmarks {
         let mut names = Vec::new();
         if let Ok(article) = self.read_article(&bookmark.id) {
             images::rewrite(&article, |name| {
-                if is_attachment_file(name) {
+                if is_image_file(name) {
                     names.push(name.to_owned());
                 }
                 Some(name.to_owned())
@@ -918,7 +918,7 @@ fn unread_bookmark_of(file: &Document, id: &ItemId) -> Bookmark {
         site: text(SITE),
         cover: file
             .scalar(COVER)
-            .filter(|c| is_attachment_file(c))
+            .filter(|c| is_image_file(c))
             .map(str::to_owned),
         excerpt: text(EXCERPT),
         author: text(AUTHOR),
@@ -1067,7 +1067,7 @@ mod tests {
         let text = mine.read_article(&taken.id).unwrap();
         let image = text.split(['(', ')']).nth(1).unwrap();
         assert_eq!(mine.read_image(&taken.id, image).unwrap(), PNG);
-        assert!(there.files().iter().all(|f| !is_attachment_file(f)));
+        assert!(there.files().iter().all(|f| !is_image_file(f)));
     }
 
     #[test]
@@ -1236,7 +1236,7 @@ mod tests {
             .unwrap()
             .bookmark;
         let cover = b.cover.clone().unwrap();
-        assert!(is_attachment_file(&cover) && cover.ends_with(".png"));
+        assert!(is_image_file(&cover) && cover.ends_with(".png"));
         assert!(scratch.files().contains(&cover));
         assert_eq!(store.read_cover(&b.id).unwrap(), PNG);
     }
@@ -1453,7 +1453,7 @@ mod tests {
         assert_eq!((png.len(), jpg.len()), (2, 1));
         assert_eq!(png[0], png[1], "one download, one file");
         assert!(!text.contains("https://i.test"));
-        assert!(is_attachment_file(&png[0]) && is_attachment_file(&jpg[0]));
+        assert!(is_image_file(&png[0]) && is_image_file(&jpg[0]));
         assert_eq!(store.read_image(&b.id, &png[0]).unwrap(), PNG);
         assert_eq!(store.read_image(&b.id, &jpg[0]).unwrap(), JPEG);
         assert_eq!(scratch.files().len(), 3);

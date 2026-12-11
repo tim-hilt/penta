@@ -7,7 +7,7 @@ Spec: .scratch/attachments/spec.md
 
 **Blocked by:** 01
 
-**Status:** in-review
+**Status:** done
 
 - [x] Attach shows on iPhone, iPad and Mac in the Description editor, the New Task sheet and a Note's Body
 - [x] Several picked Images go in in picking order, each on its own line, at the cursor or else the end

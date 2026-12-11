@@ -3,10 +3,8 @@
 //! beside the Note, so any Notes can share one.
 
 use super::Notes;
-use penta_base::attachments::{extension, file_extension, is_attachment_file};
-use penta_base::item_id::ItemId;
+use penta_base::attachments::{extension, file_extension, is_attachment_file, new_reference};
 use penta_base::markdown::attachment_targets;
-use penta_base::random::Entropy;
 use std::collections::HashSet;
 use std::io;
 use std::path::Path;
@@ -82,14 +80,11 @@ impl Notes {
     }
 }
 
-fn new_reference(extension: &str) -> String {
-    format!("{}.{extension}", ItemId::new(&mut Entropy::from_system()))
-}
-
 #[cfg(test)]
 mod tests {
     use super::super::tests::Scratch;
     use super::*;
+    use penta_base::item_id::ItemId;
 
     const PNG: &[u8] = b"\x89PNG\r\n\x1a\n rest";
 

@@ -441,7 +441,7 @@ export class TasksModel {
     return this.apply(() => this.describe(create(), title, priority, all, due, description));
   }
 
-  /** Keeps a PNG, JPEG, GIF or WebP beside the Tasks; its reference, or `undefined` for any other format. */
+  /** Keeps a PNG, JPEG, GIF, WebP, MP4 or MOV beside the Tasks; its reference, or `undefined` for any other format. */
   addAttachment(bytes: Uint8Array): string | undefined {
     let reference: string | undefined;
     this.change(() => {
