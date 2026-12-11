@@ -323,6 +323,15 @@ private let copyImageTitle = String(localized: "Copy Image to Clipboard")
             _ = apply(.attachment(reference: reference))
         }
 
+        override func deleteBackward() {
+            guard selectedRange.length == 0, let range = BlockRemoval.range(in: text, caret: selectedRange.location),
+                let from = position(from: beginningOfDocument, offset: range.location),
+                let to = position(from: beginningOfDocument, offset: range.upperBound),
+                let span = textRange(from: from, to: to)
+            else { return super.deleteBackward() }
+            replace(span, withText: "")
+        }
+
         /// Tab and Shift-Tab of a hardware keyboard, which the text view would take as focus keys.
         override func pressesBegan(_ presses: Set<UIPress>, with event: UIPressesEvent?) {
             let tab = presses.first { $0.key?.keyCode == .keyboardTab }
@@ -366,6 +375,9 @@ private let copyImageTitle = String(localized: "Copy Image to Clipboard")
             view.delegate = coordinator
             view.attachments = attachments
             inserter.insert = { [weak view] in view?.insertAttachments($0) }
+            coordinator.pictures?.onVideoChange = { [weak coordinator, weak view] in
+                if let view { coordinator?.redraw(view) }
+            }
             if attachments != nil {
                 view.addInteraction(UIDropInteraction(delegate: coordinator))
                 view.addInteraction(UIContextMenuInteraction(delegate: coordinator))
@@ -429,6 +441,8 @@ private let copyImageTitle = String(localized: "Copy Image to Clipboard")
             var colors = TextColors.system
             /// The link under the touch that is going on, as it was drawn when the touch began.
             private var touched: URL?
+            /// The Video under the touch that is going on, with the selection and focus it found.
+            private var touchedVideo: (url: URL, selection: NSRange, focused: Bool)?
             /// Where the Image is whose menu is open, to lift it alone.
             private var menuImageFrame: CGRect?
 
@@ -442,7 +456,8 @@ private let copyImageTitle = String(localized: "Copy Image to Clipboard")
                 _ interaction: UIContextMenuInteraction, configurationForMenuAtLocation location: CGPoint
             ) -> UIContextMenuConfiguration? {
                 guard let view = interaction.view as? UITextView, let pictures,
-                    let (attachment, frame) = view.textStorage.image(at: location, in: view.textLayoutManager)
+                    let (attachment, frame) = view.textStorage.image(at: location, in: view.textLayoutManager),
+                    !(attachment is VideoAttachment)
                 else { return nil }
                 menuImageFrame = frame
                 return UIContextMenuConfiguration(actionProvider: { _ in
@@ -489,6 +504,12 @@ private let copyImageTitle = String(localized: "Copy Image to Clipboard")
                 }
             }
 
+            /// Styles the text again though neither it nor the caret changed, for a Video's frame.
+            func redraw(_ view: UITextView) {
+                preview = LivePreview()
+                restyle(view)
+            }
+
             func restyle(_ view: UITextView) {
                 guard !isStyling, !isUpdating, view.markedTextRange == nil else { return }
                 isStyling = true
@@ -524,8 +545,14 @@ private let copyImageTitle = String(localized: "Copy Image to Clipboard")
 
             func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
                 touched = nil
+                touchedVideo = nil
                 if let view = recognizer.view as? UITextView {
                     let point = touch.location(in: view)
+                    if case (let video as VideoAttachment, _)? = view.textStorage.image(
+                        at: point, in: view.textLayoutManager)
+                    {
+                        touchedVideo = (video.url, view.selectedRange, view.isFirstResponder)
+                    }
                     if let position = view.closestPosition(to: point) {
                         let index = view.offset(from: view.beginningOfDocument, to: position)
                         touched = view.textStorage.link(at: point, near: index, in: view.textLayoutManager)
@@ -538,9 +565,16 @@ private let copyImageTitle = String(localized: "Copy Image to Clipboard")
                 _ recognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer
             ) -> Bool { true }
 
-            @objc func tapped() {
+            @objc func tapped(_ tap: UITapGestureRecognizer) {
                 if let touched { UIApplication.shared.open(touched) }
                 touched = nil
+                guard let (url, selection, focused) = touchedVideo, let view = tap.view as? UITextView else { return }
+                touchedVideo = nil
+                VideoPlayer.play(url, from: view)
+                // The tap only plays: after UIKit's own handling of it, the caret is back where it was.
+                DispatchQueue.main.async {
+                    if focused { view.selectedRange = selection } else { view.resignFirstResponder() }
+                }
             }
         }
     }
@@ -619,6 +653,13 @@ private let copyImageTitle = String(localized: "Copy Image to Clipboard")
             scrollRangeToVisible(range)
         }
 
+        override func deleteBackward(_ sender: Any?) {
+            let selection = selectedRange()
+            guard selection.length == 0, let range = BlockRemoval.range(in: string, caret: selection.location)
+            else { return super.deleteBackward(sender) }
+            insertText("", replacementRange: range)
+        }
+
         /// Applies the core's edit for `key` as a typed change, so that undo takes it back.
         fileprivate func apply(_ key: EditKey) -> Bool {
             guard let edit = key.edit(in: string, selection: selectedRange()) else { return false }
@@ -636,7 +677,8 @@ private let copyImageTitle = String(localized: "Copy Image to Clipboard")
         /// An Image's menu on a right click on it; the text's elsewhere.
         override func menu(for event: NSEvent) -> NSMenu? {
             guard pictures != nil,
-                let (attachment, _) = textStorage?.image(at: containerPoint(of: event), in: textLayoutManager)
+                let (attachment, _) = textStorage?.image(at: containerPoint(of: event), in: textLayoutManager),
+                !(attachment is VideoAttachment)
             else { return super.menu(for: event) }
             let item = NSMenuItem(title: copyImageTitle, action: #selector(copyImage(_:)), keyEquivalent: "")
             item.target = self
@@ -657,6 +699,10 @@ private let copyImageTitle = String(localized: "Copy Image to Clipboard")
             let inContainer = containerPoint(of: event)
             if let url = textStorage?.link(at: inContainer, near: index, in: textLayoutManager) {
                 NSWorkspace.shared.open(url)
+                return
+            }
+            if case (let video as VideoAttachment, _)? = textStorage?.image(at: inContainer, in: textLayoutManager) {
+                VideoPlayer.play(video.url)
                 return
             }
             super.mouseDown(with: event)
@@ -681,6 +727,9 @@ private let copyImageTitle = String(localized: "Copy Image to Clipboard")
             view.attachments = attachments
             view.pictures = coordinator.pictures
             inserter.insert = { [weak view] in view?.insertAttachments($0) }
+            coordinator.pictures?.onVideoChange = { [weak coordinator, weak view] in
+                if let view { coordinator?.redraw(view) }
+            }
             if attachments != nil {
                 view.registerForDraggedTypes(view.registeredDraggedTypes + PictureInput.droppedTypes)
             }
@@ -752,6 +801,12 @@ private let copyImageTitle = String(localized: "Copy Image to Clipboard")
             init(_ parent: MarkdownTextRepresentable) {
                 self.parent = parent
                 pictures = parent.attachments.map(ImageAttachments.init)
+            }
+
+            /// Styles the text again though neither it nor the caret changed, for a Video's frame.
+            func redraw(_ view: NSTextView) {
+                preview = LivePreview()
+                restyle(view)
             }
 
             func restyle(_ view: NSTextView) {

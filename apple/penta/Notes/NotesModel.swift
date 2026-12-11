@@ -11,6 +11,8 @@ import Observation
 @MainActor @Observable
 final class NotesModel {
     let store: NoteStore
+    /// Where `store` keeps the Notes, if known.
+    @ObservationIgnored private let folder: URL?
     @ObservationIgnored private let defaults: UserDefaults?
     private static let noteKey = "notesLastNote"
 
@@ -80,9 +82,10 @@ final class NotesModel {
     /// How often Sync changed the files: when it grows, an open editor takes the Note as saved.
     private(set) var syncs = 0
 
-    /// `defaults` holds the last Note, which opens again unless it is gone; `nil` remembers nothing.
-    init(store: NoteStore, defaults: UserDefaults? = nil) {
+    /// `folder` is where `store` keeps the Notes. `defaults` holds the last Note, which opens again unless it is gone; `nil` remembers nothing.
+    init(store: NoteStore, folder: URL? = nil, defaults: UserDefaults? = nil) {
         self.store = store
+        self.folder = folder
         self.defaults = defaults
         if let id = defaults?.string(forKey: Self.noteKey), notes.contains(where: { $0.id == id }) {
             openID = id
@@ -184,7 +187,9 @@ final class NotesModel {
 
     /// What the Body editor of the Note `id` keeps its Attachments with.
     func attachments(for id: String) -> AttachmentSource {
-        AttachmentSource(add: { [self] in addAttachment($0, to: id) }, read: { [self] in attachment($0, of: id) })
+        AttachmentSource(
+            add: { [self] in addAttachment($0, to: id) }, read: { [self] in attachment($0, of: id) },
+            file: { [folder] in $0.attachmentURL(in: folder) })
     }
 
     /// The Notes, newest changed first: those carrying `tagFilter`, or all.

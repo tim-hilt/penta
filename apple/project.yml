@@ -124,6 +124,7 @@ targets:
       - penta/Bookmarks/ShareHandoff.swift
       - penta/Bookmarks/SVGRenderer.swift
       - penta/Tasks/MarkdownImages.swift
+      - penta/Tasks/VideoAttachments.swift
     dependencies:
       - framework: Generated/pentaCoreFFI.xcframework
         embed: false

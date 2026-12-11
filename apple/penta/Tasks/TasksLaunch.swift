@@ -19,11 +19,14 @@ extension TasksModel {
         var groupedFilter = false
         /// The sheet of "Buy milk" is open.
         var opensSheet = false
+        /// A Video is in the Description of "Buy milk".
+        var withVideo = false
     }
 
     private static let launchSetups: [String: LaunchSetup] = [
         "-UITestingOpenTasks": LaunchSetup(),
         "-UITestingOpenTaskSheet": LaunchSetup(opensSheet: true),
+        "-UITestingOpenVideoTaskSheet": LaunchSetup(opensSheet: true, withVideo: true),
         "-UITestingOpenFilters": LaunchSetup(moreFilters: true, showsFilters: true),
         "-UITestingOpenFilter": LaunchSetup(moreFilters: true),
         "-UITestingOpenGroupedFilter": LaunchSetup(groupedFilter: true),
@@ -43,7 +46,11 @@ extension TasksModel {
         let folder = launchFolder() ?? temporaryFolder()
         let store = openOrTemporary(folder)
         let setups = arguments.compactMap { launchSetups[$0] }
-        if !setups.isEmpty { addSamples(to: store, moreFilters: setups.contains { $0.moreFilters }) }
+        if !setups.isEmpty {
+            addSamples(
+                to: store, moreFilters: setups.contains { $0.moreFilters },
+                withVideo: setups.contains { $0.withVideo })
+        }
         var grouped: Filter?
         if setups.contains(where: { $0.groupedFilter }) {
             grouped = try? store.createFilter(
@@ -58,7 +65,7 @@ extension TasksModel {
         return model
     }
 
-    private static func addSamples(to store: TaskStore, moreFilters: Bool) {
+    private static func addSamples(to store: TaskStore, moreFilters: Bool, withVideo: Bool) {
         for (title, query) in [("All Tasks", "*"), ("Active", "!@backlog"), ("Backlog", "@backlog")] {
             _ = try? store.createFilter(title: title, query: query, groupBy: "", now: .current)
         }
@@ -87,6 +94,11 @@ extension TasksModel {
         for (title, var description, priority, tags) in samples {
             if title == "Buy milk", let reference = (try? store.addAttachment(bytes: sampleImage())) {
                 description += "\n![](\(reference))\nThe shopping list"
+            }
+            if withVideo, title == "Buy milk", let video = SampleVideo.mp4(),
+                let reference = try? store.addAttachment(bytes: video)
+            {
+                description += "\n![](\(reference))"
             }
             if let task = try? store.create(title: title, priority: 4, tags: []) {
                 _ = try? store.edit(

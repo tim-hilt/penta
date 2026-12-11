@@ -64,6 +64,15 @@ enum MarkdownStyler {
             }
         }
 
+        /// Hides `line` but for its first character, which draws `attachment`.
+        func show(_ attachment: NSTextAttachment, on line: NSRange, label: String) {
+            fade(line, hidden: true)
+            text.addAttribute(.imageDisplay, value: attachment, range: NSRange(location: line.location, length: 1))
+            #if canImport(UIKit)
+                text.addAttribute(.accessibilityTextCustom, value: label, range: line)
+            #endif
+        }
+
         for block in description.blocks {
             let line = NSRange(block.start, block.end)
             let marker = NSRange(block.markerStart, block.markerEnd)
@@ -73,13 +82,10 @@ enum MarkdownStyler {
                 break
             case .image:
                 guard hidden, line.length > 0, let attachment = images?.attachment(for: block.target) else { break }
-                fade(line, hidden: true)
-                text.addAttribute(.imageDisplay, value: attachment, range: NSRange(location: line.location, length: 1))
-                #if canImport(UIKit)
-                    text.addAttribute(.accessibilityTextCustom, value: String(localized: "Image"), range: line)
-                #endif
+                show(attachment, on: line, label: String(localized: "Image"))
             case .video:
-                break  // drawn by the Video's own view
+                guard hidden, line.length > 0, let attachment = images?.video(for: block.target) else { break }
+                show(attachment, on: line, label: String(localized: "Video"))
             case .heading:
                 text.addAttribute(.font, value: headingFont(level: Int(block.level)), range: line)
                 #if canImport(UIKit)

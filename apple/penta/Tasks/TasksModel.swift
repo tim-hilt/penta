@@ -287,7 +287,9 @@ final class TasksModel {
     func attachment(_ reference: String) -> Data? { try? store.readAttachment(reference: reference) }
 
     /// What the Description editor keeps its Attachments with.
-    var attachments: AttachmentSource { AttachmentSource(add: addAttachment, read: attachment) }
+    var attachments: AttachmentSource {
+        AttachmentSource(add: addAttachment, read: attachment, file: { [folder] in $0.attachmentURL(in: folder) })
+    }
 
     /// Gives a Task just created its Description, if any.
     private func describe(_ task: ListedTask, _ description: String) {

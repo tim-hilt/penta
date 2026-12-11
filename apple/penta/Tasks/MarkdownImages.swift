@@ -10,9 +10,21 @@ import UniformTypeIdentifiers
 
 /// The Attachments of a Description (ADR-0029), as the editor needs them: it never knows where they are
 /// kept. A picture goes in as the bytes of any file ImageIO reads, and its reference comes out.
+/// `file` is where an Attachment is, for those too big to read into memory (a Video); nil if it
+/// isn't on this Device.
 struct AttachmentSource {
     var add: (Data) -> String?
     var read: (String) -> Data?
+    var file: (String) -> URL? = { _ in nil }
+}
+
+extension String {
+    /// Where the Attachment this reference names is in `folder`, beside the Tasks or Notes that show
+    /// it; nil without a folder, or for text that is no plain file name, so that it can't reach other files.
+    func attachmentURL(in folder: URL?) -> URL? {
+        guard let folder, !isEmpty, self == (self as NSString).lastPathComponent, !hasPrefix(".") else { return nil }
+        return folder.appending(path: self, directoryHint: .notDirectory)
+    }
 }
 
 /// The bytes an Image is stored as.
@@ -63,8 +75,8 @@ enum StoredImage {
     }
 }
 
-/// An Image shown in the text, at most as wide as the line.
-private final class FittedAttachment: NSTextAttachment {
+/// An Image or Video shown in the text, at most as wide as the line.
+class FittedAttachment: NSTextAttachment {
     let reference: String
 
     init(reference: String) {
@@ -90,8 +102,21 @@ final class ImageAttachments {
     private static let maxPixelSize = 2048
     private let source: AttachmentSource
     private var attachments: [String: NSTextAttachment] = [:]
+    private let videos: VideoAttachments
 
-    init(_ source: AttachmentSource) { self.source = source }
+    init(_ source: AttachmentSource) {
+        self.source = source
+        videos = VideoAttachments(source)
+    }
+
+    /// Told when the frame of a Video is read, for the text to be drawn again.
+    var onVideoChange: (@MainActor () -> Void)? {
+        get { videos.onChange }
+        set { videos.onChange = newValue }
+    }
+
+    /// What draws the Video `reference` names; nil if its file isn't here.
+    func video(for reference: String) -> NSTextAttachment? { videos.attachment(for: reference) }
 
     /// What draws the Image `reference` names; nil if it can't be read, as before it has Synced.
     func attachment(for reference: String) -> NSTextAttachment? {

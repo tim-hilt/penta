@@ -570,3 +570,23 @@ import XCTest
         XCTAssertTrue(app.navigationBars["backlog"].firstMatch.waitForExistence(timeout: 5))
     }
 }
+
+/// A Video in a Description plays full screen when tapped.
+@MainActor final class VideoUITests: XCTestCase {
+    func testTappingAVideoPlaysItFullScreen() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-UITestingOpenVideoTaskSheet"]
+        app.launch()
+        let description = app.textViews["Description"]
+        XCTAssertTrue(description.waitForExistence(timeout: 10))
+        for _ in 0..<4 where description.frame.maxY > app.frame.maxY * 0.8 {
+            app.collectionViews.firstMatch.swipeUp()
+        }
+        // The Video is the last line.
+        description.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 1)).withOffset(CGVector(dx: 0, dy: -40))
+            .tap()
+        XCTAssertTrue(
+            app.otherElements.matching(NSPredicate(format: "label == %@", "Video")).firstMatch
+                .waitForExistence(timeout: 10), "the player")
+    }
+}

@@ -7,11 +7,11 @@ Spec: .scratch/attachments/spec.md
 
 **Blocked by:** 03
 
-**Status:** ready-for-agent
+**Status:** in-review
 
-- [ ] First frame made off the main thread with `AVAssetImageGenerator`, cached per reference, without loading the file into memory
-- [ ] Length shown on the first frame
-- [ ] Tap presents the full-screen player; dismissing returns to the editor
-- [ ] Backspace removes the Video block whole; its file is released as an Image's is
-- [ ] Missing file shows a placeholder
-- [ ] UI test: a Task with a Video shows the first frame, and tapping it presents the player
+- [x] First frame made off the main thread with `AVAssetImageGenerator`, cached per reference, without loading the file into memory
+- [x] Length shown on the first frame
+- [x] Tap presents the full-screen player; dismissing returns to the editor
+- [x] Backspace removes the Video block whole; its file is released as an Image's is
+- [x] Missing file shows a placeholder
+- [x] UI test: a Task with a Video shows the first frame, and tapping it presents the player
