@@ -7,9 +7,9 @@ Spec: .scratch/attachments/spec.md
 
 **Blocked by:** 03
 
-**Status:** ready-for-agent
+**Status:** in-review
 
-- [ ] Video blocks show as `<video>` in Tasks and Notes; a missing file shows a placeholder
-- [ ] Blob URLs are made once per reference and released on dispose
-- [ ] HEIC converts to JPEG through the canvas or is refused; other non-web pictures still become PNG
-- [ ] Covered in browser tests with fake files
+- [x] Video blocks show as `<video>` in Tasks and Notes; a missing file shows a placeholder
+- [x] Blob URLs are made once per reference and released on dispose
+- [x] HEIC converts to JPEG through the canvas or is refused; other non-web pictures still become PNG
+- [x] Covered in browser tests with fake files

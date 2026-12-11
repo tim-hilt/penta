@@ -14,8 +14,8 @@ export interface Raw {
  * markers class `md-marker`) but the `raw` range, whose markers also get
  * `md-shown`. The nodes hold exactly `text`, so a caret offset in them is one in
  * the text. Rendered links are `a` elements with their target in `data-href`.
- * An Image line holds its reference as text, hidden unless raw, and an `img`
- * (no text) that `attachments` fills, with the reference in `data-reference`.
+ * An Image or Video line holds its reference as text, hidden unless raw, and an `img`
+ * or `video` (no text) that `attachments` fills, with the reference in `data-reference`.
  */
 export function descriptionNodes(
   text: string,
@@ -33,7 +33,7 @@ export function descriptionNodes(
     return element;
   };
   const blocks = parsed.blocks;
-  const pictures: [HTMLElement, string][] = [];
+  const media: [HTMLElement, string, boolean][] = [];
   for (const block of blocks) {
     const { start, end, markerStart, markerEnd, level, number } = block;
     const shown = isRaw(start, end);
@@ -60,14 +60,13 @@ export function descriptionNodes(
         marker(markerStart, markerEnd, shown);
         marker(block.closingStart, block.closingEnd, shown);
         break;
-      case Block.Image: {
+      case Block.Image:
+      case Block.Video: {
         const element = make("span", `md-image${shown ? " md-shown" : ""}`);
         ranges.push({ start, end, element });
-        pictures.push([element, block.target]);
+        media.push([element, block.target, block.kind === Block.Video]);
         break;
       }
-      case Block.Video:
-        break; // shown by the Video's own element
       case Block.Bullet:
       case Block.Numbered: {
         // A block with its line break, its lead (indent and marker) apart, for `hangListItems`.
@@ -102,12 +101,17 @@ export function descriptionNodes(
   }
   ranges.push(...ligatureRanges(text).filter(({ start, end }) => !isRaw(start, end)));
   const nodes = drawRanges(text, ranges);
-  for (const [element, target] of pictures) {
-    const image = make("img", "md-picture");
-    image.alt = "Image";
-    image.dataset.reference = target;
-    attachments?.show(image, target);
-    element.append(image);
+  for (const [element, target, isVideo] of media) {
+    const shownMedia = isVideo ? make("video", "md-video") : make("img", "md-picture");
+    if (shownMedia instanceof HTMLVideoElement) {
+      shownMedia.controls = true;
+      shownMedia.preload = "metadata";
+    } else {
+      shownMedia.alt = "Image";
+    }
+    shownMedia.dataset.reference = target;
+    attachments?.show(shownMedia, target);
+    element.append(shownMedia);
   }
   for (const span of [...blocks, ...inlineSpans, ...links, parsed]) span.free();
   return nodes;

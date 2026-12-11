@@ -32,8 +32,15 @@ export class DescriptionAttachments {
   async add(bytes: Uint8Array): Promise<string | undefined> {
     let reference = this.files.addAttachment(bytes);
     if (reference === undefined) {
-      const png = await this.codec.encode(bytes, Infinity, "image/png", 1);
-      reference = png && this.files.addAttachment(png.bytes);
+      // HEIC becomes a high-quality JPEG, any other picture a PNG; what the browser can't decode is refused.
+      const heic = isHeic(bytes);
+      const converted = await this.codec.encode(
+        bytes,
+        Infinity,
+        heic ? "image/jpeg" : "image/png",
+        heic ? 0.9 : 1,
+      );
+      reference = converted && this.files.addAttachment(converted.bytes);
     }
     if (reference !== undefined) this.added.push(reference);
     return reference;
@@ -62,25 +69,28 @@ export class DescriptionAttachments {
     return added;
   }
 
-  /** Makes `image` show the Attachment `reference`, as soon as it is read. */
-  show(image: HTMLImageElement, reference: string): void {
+  /** Makes `media` (an `img` or a `video`) show the Attachment `reference`, as soon as it is read; one that isn't there is marked `md-missing`. */
+  show(media: HTMLImageElement | HTMLVideoElement, reference: string): void {
     const url = this.ready.get(reference);
     if (url !== undefined) {
-      image.src = url;
+      media.src = url;
       return;
     }
     let pending = this.urls.get(reference);
     if (!pending) {
       pending = this.files.readAttachment(reference).then((bytes) => {
         if (!bytes) return undefined;
-        const url = URL.createObjectURL(new Blob([bytes as Uint8Array<ArrayBuffer>]));
+        const url = URL.createObjectURL(
+          new Blob([bytes as Uint8Array<ArrayBuffer>], { type: mimeType(reference) }),
+        );
         this.ready.set(reference, url);
         return url;
       });
       this.urls.set(reference, pending);
     }
     void pending.then((url) => {
-      if (url !== undefined) image.src = url;
+      if (url === undefined) media.classList.add("md-missing");
+      else media.src = url;
     });
   }
 
@@ -91,6 +101,17 @@ export class DescriptionAttachments {
     this.urls.clear();
   }
 }
+
+/** The `ftyp` brands of a HEIC or HEIF picture. */
+const HEIC_BRANDS = ["heic", "heix", "heim", "heis", "hevc", "hevx", "mif1", "msf1"];
+
+const isHeic = (bytes: Uint8Array) =>
+  new TextDecoder().decode(bytes.subarray(4, 8)) === "ftyp" &&
+  HEIC_BRANDS.includes(new TextDecoder().decode(bytes.subarray(8, 12)));
+
+/** The type of a Video by its reference's extension; none for pictures, which the browser tells by content. */
+const mimeType = (reference: string) =>
+  reference.endsWith(".mp4") ? "video/mp4" : reference.endsWith(".mov") ? "video/quicktime" : "";
 
 const isPng = (bytes: Uint8Array) =>
   [0x89, 0x50, 0x4e, 0x47].every((byte, at) => bytes[at] === byte);

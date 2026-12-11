@@ -5,6 +5,7 @@ import { isApplePlatform } from "../drawings/input/KeyboardShortcuts";
 import wasmUrl from "../../generated/penta_web_bg.wasm?url";
 import { DescriptionField } from "./DescriptionField";
 import { DescriptionAttachments, type AttachmentFiles } from "./DescriptionAttachments";
+import type { ImageCodec } from "../drawings/images/ImageImporter";
 import { caretOffset, placeCaret, selectRange } from "./TextCaret";
 
 beforeAll(async () => {
@@ -300,6 +301,78 @@ describe("DescriptionField", () => {
       await new Promise((resolve) => setTimeout(resolve, 50));
       expect(field.value).toBe("");
       expect(plain.value).toBe("x");
+    });
+  });
+
+  describe("Videos and HEIC", () => {
+    const ftyp = (brand: string) =>
+      new Uint8Array([
+        0,
+        0,
+        0,
+        16,
+        ...[...("ftyp" + brand)].map((c) => c.charCodeAt(0)),
+        0,
+        0,
+        0,
+        0,
+      ]);
+
+    const store = (codec?: ImageCodec) => {
+      const kept = new Map<string, Uint8Array>();
+      const files: AttachmentFiles = {
+        addAttachment(bytes) {
+          const reference = bytes[0] === 0xff ? `a${kept.size}.jpg` : undefined;
+          if (reference) kept.set(reference, bytes);
+          return reference;
+        },
+        readAttachment: async (reference) => kept.get(reference),
+      };
+      return { kept, files, attachments: new DescriptionAttachments(files, codec) };
+    };
+
+    it("shows a Video with controls, from one blob URL per reference", async () => {
+      const { kept, attachments } = store();
+      kept.set("v.mp4", ftyp("isom"));
+      const create = vi.spyOn(URL, "createObjectURL");
+      const revoke = vi.spyOn(URL, "revokeObjectURL");
+      const field = open("![](v.mp4)\n![](v.mp4)\n", attachments);
+      await moveTo(field, 0);
+      const video = () => field.element.querySelector("video")!;
+      await vi.waitFor(() => expect(video().src).toMatch(/^blob:/));
+      expect(video().controls).toBe(true);
+      expect(video().preload).toBe("metadata");
+      expect(create).toHaveBeenCalledTimes(1);
+      attachments.dispose();
+      expect(revoke).toHaveBeenCalledTimes(1);
+      create.mockRestore();
+      revoke.mockRestore();
+    });
+
+    it("marks a Video whose file is missing", async () => {
+      const { attachments } = store();
+      const field = open("![](gone.mov)\n", attachments);
+      await vi.waitFor(() =>
+        expect(field.element.querySelector("video")!.classList.contains("md-missing")).toBe(true),
+      );
+    });
+
+    it("stores HEIC as JPEG, and refuses it when it can't be decoded", async () => {
+      const jpeg = new Uint8Array([0xff, 0xd8, 1]);
+      const asked: [string, number][] = [];
+      const codec: ImageCodec = {
+        size: async () => undefined,
+        encode: async (_bytes, _max, type, quality) => {
+          asked.push([type, quality]);
+          return { bytes: jpeg, width: 1, height: 1 };
+        },
+      };
+      const { kept, attachments } = store(codec);
+      expect(await attachments.add(ftyp("heic"))).toBe("a0.jpg");
+      expect(kept.get("a0.jpg")).toEqual(jpeg);
+      expect(asked).toEqual([["image/jpeg", 0.9]]);
+      const refusing = store({ size: async () => undefined, encode: async () => undefined });
+      expect(await refusing.attachments.add(ftyp("heic"))).toBeUndefined();
     });
   });
 });

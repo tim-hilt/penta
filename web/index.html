@@ -2401,11 +2401,20 @@
         font-size: 0;
       }
       /* Its long press opens our menu, not the system's. */
-      .tasks-description .md-picture {
+      .tasks-description .md-picture,
+      .tasks-description .md-video {
         -webkit-touch-callout: none;
         display: inline-block;
         max-width: 100%;
         vertical-align: top;
+      }
+      /* A Video or Image whose file isn't on this Device yet. */
+      .tasks-description .md-missing {
+        min-width: 160px;
+        min-height: 90px;
+        border: 1px dashed var(--border, currentColor);
+        border-radius: 6px;
+        opacity: 0.5;
       }
       .tasks-shortcut {
         border-radius: 3px;
