@@ -632,6 +632,15 @@ impl TaskStore {
         self.tasks.delete_tag(tag).map_err(error)
     }
 
+    /// Renames a Tag on every Task, keeping its Tag Color and Relevance.
+    /// Fails, changing nothing, for an unknown `old`, an invalid or unchanged
+    /// `new`, or a `new` that is a Tag already. An interrupted Rename leaves
+    /// `old` on some Tasks, grey; it can't just be repeated.
+    #[wasm_bindgen(js_name = renameTag)]
+    pub fn rename_tag(&self, old: &str, new: &str) -> Result<(), JsError> {
+        self.tasks.rename_tag(old, new).map_err(error)
+    }
+
     /// Every Open Task, Subtasks included, in the order of All Tasks.
     pub fn tasks(&self) -> Result<Vec<ListedTask>, JsError> {
         Ok(self.listed(self.tasks.rows().map_err(error)?))

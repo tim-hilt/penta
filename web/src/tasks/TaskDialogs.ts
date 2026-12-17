@@ -104,6 +104,39 @@ export function deleteTagDialog(
 }
 
 /**
+ * Asks for a new name for a Tag, filled with its name, then renames it and calls `renamed`.
+ * Forbidden characters are refused as typed; Rename is off while the name is empty, invalid or
+ * unchanged. Cancel changes nothing.
+ */
+export function renameTagDialog(
+  model: TasksModel,
+  host: HTMLElement,
+  tag: string,
+  renamed: () => void,
+): void {
+  const name = textInput(tag);
+  const confirm = confirmButton("Rename");
+  confirm.disabled = true;
+  const { dialog, form } = modal(
+    host,
+    `Rename '${tag}'`,
+    [field("Name", name)],
+    [button("", "Cancel", () => dialog.close()), confirm],
+  );
+  name.addEventListener("input", () => {
+    name.value = TasksModel.allowedTagText(name.value);
+    confirm.disabled = !model.canRenameTag(tag, name.value);
+  });
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    if (!model.renameTag(tag, name.value)) return;
+    dialog.close();
+    renamed();
+  });
+  name.select();
+}
+
+/**
  * Asks for a Title, typed with Quick Add Shortcuts, and a Description and adds
  * the Task with the Priority and Tags the Shortcuts give. Add or Enter
  * keeps the dialog open, cleared and focused for the next Task; Cancel or Esc

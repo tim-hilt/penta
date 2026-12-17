@@ -1,6 +1,6 @@
 import { button, make } from "../Dom";
 import { tagLabel } from "../tasks/TagLabel";
-import { deleteTagDialog } from "../tasks/TaskDialogs";
+import { deleteTagDialog, renameTagDialog } from "../tasks/TaskDialogs";
 import type { TasksModel } from "../tasks/TasksModel";
 
 /** What the color input shows for a Tag of Default: the grey of `.tag`. */
@@ -8,7 +8,7 @@ const defaultGrey = "#808080";
 
 /**
  * Settings' Tags page: every Tag by Relevance, in its Tag Color, each with its
- * Relevance, a color input, a Default, a Reset to 0 and a Delete button; "No Tags"
+ * Relevance, a color input, a Default, a Reset to 0, a Rename and a Delete button; "No Tags"
  * if there are none. `back` returns to Settings. Call `show` to list the Tags as they are.
  */
 export class ManageTagsPage {
@@ -53,11 +53,23 @@ export class ManageTagsPage {
         });
         resetRelevance.disabled = relevance === 0;
         resetRelevance.setAttribute("aria-label", `Reset the Relevance of ${name} to 0`);
+        const rename = button("manage-tags-button", "Rename", () => {
+          renameTagDialog(this.tasks, this.element, name, () => this.show());
+        });
+        rename.setAttribute("aria-label", `Rename ${name}`);
         const remove = button("manage-tags-button", "Delete", () => {
           deleteTagDialog(this.tasks, this.element, name, () => this.show());
         });
         remove.setAttribute("aria-label", `Delete ${name}`);
-        return make("li", "", [tagLabel(name, color), count, input, reset, resetRelevance, remove]);
+        return make("li", "", [
+          tagLabel(name, color),
+          count,
+          input,
+          reset,
+          resetRelevance,
+          rename,
+          remove,
+        ]);
       }),
     );
   }

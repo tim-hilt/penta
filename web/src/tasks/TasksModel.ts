@@ -683,6 +683,16 @@ export class TasksModel {
     this.apply(() => this.files.store.deleteTag(tag));
   }
 
+  /** Whether `renameTag` accepts `name` for `old`: a valid name that differs from `old` and isn't a Tag already. */
+  canRenameTag(old: string, name: string): boolean {
+    return name !== old && isValidTag(name) && !this.allTags.some((tag) => tag.name === name);
+  }
+
+  /** Renames a Tag on every Task, keeping its Tag Color and Relevance. False, changing nothing, if `canRenameTag` refuses it. */
+  renameTag(old: string, name: string): boolean {
+    return this.canRenameTag(old, name) && this.apply(() => this.files.store.renameTag(old, name));
+  }
+
   /** `text` without the characters a Tag can never contain. */
   static allowedTagText(text: string): string {
     return stripForbiddenTagCharacters(text);

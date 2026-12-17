@@ -1022,6 +1022,39 @@ describe("Tags", () => {
     expect(tag("work")?.color).toBeUndefined();
   });
 
+  it("renames a Tag on every Task, keeping its Tag Color", async () => {
+    model.add("Buy milk");
+    model.edit(first(), {
+      title: "Buy milk",
+      description: "",
+      priority: 4,
+      tags: ["wrok", "home"],
+    });
+    model.setTagColor("wrok", "#d0021b");
+    const changed = vi.fn();
+    model.onChange = changed;
+    expect(model.renameTag("wrok", "job")).toBe(true);
+    expect(first().tags).toEqual(["home", "job"]);
+    const renamed = model.allTags.find((t) => t.name === "job");
+    expect(renamed?.color).toBe("#d0021b");
+    expect(model.allTags.some((t) => t.name === "wrok")).toBe(false);
+    expect(changed).toHaveBeenCalled();
+    await model.saved();
+    const file = new TextDecoder().decode(await storage.read(`Tasks/${first().id}.md`));
+    expect(file).toContain("  - job\n");
+    expect(file).not.toContain("wrok");
+  });
+
+  it("refuses to rename a Tag to an invalid, unchanged or existing name", () => {
+    model.add("Buy milk");
+    model.edit(first(), { title: "Buy milk", description: "", priority: 4, tags: ["a", "b"] });
+    for (const name of ["", "a", "b", "x y!"]) {
+      expect(model.canRenameTag("a", name)).toBe(false);
+      expect(model.renameTag("a", name)).toBe(false);
+    }
+    expect(first().tags).toEqual(["a", "b"]);
+  });
+
   it("keeps a Tag Color after a reload from the saved files", async () => {
     model.setTagColor("work", "#d0021b");
     await model.saved();
