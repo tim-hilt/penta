@@ -136,6 +136,14 @@ pub fn toggle_inline(text: String, start: u32, end: u32, kind: Inline) -> TextEd
     penta_base::markdown::toggle_inline(&text, start, end, kind)
 }
 
+/// The edit for pasting `pasted` over the selection `start..end`: the selection
+/// as a link to the address when the clipboard is exactly one; `None` for an
+/// ordinary paste.
+#[uniffi::export]
+pub fn paste_link(text: String, start: u32, end: u32, pasted: String) -> Option<TextEdit> {
+    penta_base::markdown::paste_link(&text, start, end, &pasted)
+}
+
 /// The line a Task row shows for a Description; format it like a Title.
 #[uniffi::export]
 pub fn row_preview(text: String) -> String {

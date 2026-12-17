@@ -1,4 +1,4 @@
-import { Inline, ligatures, parseTitle } from "../core/Core";
+import { Inline, ligatures, parseTitle, pasteLink } from "../core/Core";
 import { make } from "../Dom";
 import { isApplePlatform } from "../drawings/input/KeyboardShortcuts";
 
@@ -56,6 +56,23 @@ export function formatKey(
   const [primary, other] = apple ? [event.metaKey, event.ctrlKey] : [event.ctrlKey, event.metaKey];
   if (!primary || other || event.altKey || event.shiftKey) return undefined;
   return { b: Inline.Strong, i: Inline.Emphasis, e: Inline.Code }[event.key.toLowerCase()];
+}
+
+/**
+ * The core's edit for a paste of an address over `selected` text of `text`, which
+ * turns the selection into a link; none for an ordinary paste. Cancels the event's
+ * own paste when there is an edit.
+ */
+export function linkPaste(
+  event: ClipboardEvent,
+  text: string,
+  selected: { start: number; end: number } | undefined,
+): ReturnType<typeof pasteLink> {
+  const pasted = event.clipboardData?.getData("text/plain");
+  if (!selected || !pasted) return undefined;
+  const edit = pasteLink(text, selected.start, selected.end, pasted);
+  if (edit) event.preventDefault();
+  return edit;
 }
 
 /** What to draw over `start..end` of a text, nested in the ranges it lies in. */

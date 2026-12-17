@@ -2,7 +2,7 @@ import { type Inline, type QuickShortcut, type TaskQuickAdd, toggleInline } from
 import { button, make } from "../Dom";
 import { dueLabel } from "./Due";
 import { tagLabel } from "./TagLabel";
-import { type Range, drawRanges, formatKey, formatRanges } from "./TitleText";
+import { type Range, drawRanges, formatKey, formatRanges, linkPaste } from "./TitleText";
 import { type TasksModel, clientNow } from "./TasksModel";
 import { caretOffset, placeCaret, selectRange, selectionOffsets, textEdit } from "./TextCaret";
 
@@ -106,6 +106,10 @@ export class QuickAddField {
       this.sync();
     });
     editor.addEventListener("keydown", (event) => this.keydown(event));
+    editor.addEventListener("paste", (event) => {
+      const edit = linkPaste(event, this.quickAdd.text(), selectionOffsets(editor));
+      if (edit) this.apply(edit);
+    });
     editor.addEventListener("beforeinput", (event) => {
       // A line break typed (not pasted: Quick Add turns those into spaces).
       if (event.inputType === "insertParagraph" || event.inputType === "insertLineBreak") {
@@ -236,7 +240,11 @@ export class QuickAddField {
   private format(kind: Inline): void {
     const range = selectionOffsets(this.editor);
     if (!range) return;
-    const edit = toggleInline(this.quickAdd.text(), range.start, range.end, kind);
+    this.apply(toggleInline(this.quickAdd.text(), range.start, range.end, kind));
+  }
+
+  /** Applies a core edit to the text and selects what it says. */
+  private apply(edit: ReturnType<typeof toggleInline>): void {
     this.quickAdd.replace(edit.start, edit.end, edit.replacement);
     this.quickAdd.moveCursor(edit.selectionEnd);
     this.draw();

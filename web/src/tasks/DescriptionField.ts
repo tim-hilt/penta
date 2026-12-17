@@ -11,7 +11,7 @@ import { openWebLink } from "../WebLink";
 import type { DescriptionAttachments } from "./DescriptionAttachments";
 import { RowMenu, type RowMenuItem } from "./RowMenu";
 import { type Raw, descriptionNodes, hangListItems } from "./DescriptionText";
-import { formatKey } from "./TitleText";
+import { formatKey, linkPaste } from "./TitleText";
 import {
   caretOffset,
   centreSelection,
@@ -80,7 +80,11 @@ export class DescriptionField {
     editor.addEventListener("keydown", (event) => this.keyDown(event));
     editor.addEventListener("mousedown", openWebLink);
     this.menu.attach(editor, (pressed) => this.imageMenu(pressed));
-    editor.addEventListener("paste", (event) => this.take(event, event.clipboardData));
+    editor.addEventListener("paste", (event) => {
+      const edit = linkPaste(event, this.value, selectionOffsets(editor));
+      if (edit) this.apply(edit);
+      else this.take(event, event.clipboardData);
+    });
     editor.addEventListener("dragover", (event) => {
       if (this.attachments && hasFiles(event.dataTransfer)) event.preventDefault();
     });

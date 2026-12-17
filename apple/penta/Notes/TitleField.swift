@@ -10,6 +10,9 @@ struct TitleField: View {
     @FocusState private var isFocused: Bool
     @Namespace private var field
     @State private var selection: TextSelection?
+    /// The text as last seen, and what was selected in it: a paste over a selection is told from them.
+    @State private var known = ""
+    @State private var selected = NSRange()
 
     var body: some View {
         TextField("Title", text: $text, selection: $selection, axis: .vertical)
@@ -25,9 +28,36 @@ struct TitleField: View {
                 }
             }
             .focusedSceneValue(\.formatText, isFocused ? TextFormatter(field: field) { format($0) } : nil)
-            .onChange(of: text) { if text.contains("\n") { text = text.replacingOccurrences(of: "\n", with: "") } }
-            .onAppear { isFocused = autofocus }
+            .onChange(of: text) { typed() }
+            .onChange(of: selection) { moved() }
+            .onAppear {
+                isFocused = autofocus
+                known = text
+            }
             .accessibilityIdentifier("note-title")
+    }
+
+    /// Keeps the Title on one line; an address pasted over a selection makes it a link.
+    private func typed() {
+        if text.contains("\n") {
+            text = text.replacingOccurrences(of: "\n", with: "")
+            return
+        }
+        let before = known
+        known = text
+        if let link = LinkPaste.edit(from: before, selected: selected, to: text) {
+            apply(link, to: before)
+        }
+    }
+
+    /// Remembers the selection while it is of the text as `known`.
+    private func moved() {
+        guard text == known else { return }
+        if case .selection(let range)? = selection?.indices {
+            selected = NSRange(range, in: text)
+        } else {
+            selected = NSRange()
+        }
     }
 
     private static let font = Font.largeTitle.bold()
@@ -40,9 +70,15 @@ struct TitleField: View {
         let edit = toggleInline(
             text: text, start: UInt32(selected.location), end: UInt32(selected.location + selected.length),
             kind: kind)
+        apply(edit, to: text)
+    }
+
+    /// Applies a core edit to `original`, the text it was made for, and selects what it says.
+    private func apply(_ edit: TextEdit, to original: String) {
         let replaced = NSRange(location: Int(edit.start), length: Int(edit.end - edit.start))
-        let formatted = (text as NSString).replacingCharacters(in: replaced, with: edit.replacement)
+        let formatted = (original as NSString).replacingCharacters(in: replaced, with: edit.replacement)
         text = formatted
+        known = formatted
         let after = NSRange(location: Int(edit.selectionStart), length: Int(edit.selectionEnd - edit.selectionStart))
         if let after = Range(after, in: formatted) { selection = TextSelection(range: after) }
     }

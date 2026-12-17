@@ -52,11 +52,12 @@ struct MarkdownEditor: View {
 
 /// The keys the core edits for (ADR-0028): Return continues a list, Tab and Shift-Tab indent and
 /// outdent its items, and the format shortcuts toggle Inline formatting. An Image pasted or dropped
-/// is the same kind of edit.
+/// is the same kind of edit, and so is an address pasted over a selection, which makes it a link.
 private enum EditKey {
     case newline, indent, outdent
     case toggle(Inline)
     case attachment(reference: String)
+    case link(pasted: String)
 
     /// The edit for the key with `selection` (UTF-16) selected in `text`; none to leave the key to
     /// the text view, as for Tab outside a list.
@@ -70,6 +71,7 @@ private enum EditKey {
         case .toggle(let kind): return toggleInline(text: text, start: start, end: end, kind: kind)
         case .attachment(let reference):
             return insertAttachment(text: text, start: start, end: end, reference: reference)
+        case .link(let pasted): return pasteLink(text: text, start: start, end: end, pasted: pasted)
         }
     }
 }
@@ -308,8 +310,15 @@ private let copyImageTitle = String(localized: "Copy Image to Clipboard")
                 let providers = UIPasteboard.general.itemProviders
                 Task { @MainActor in await PictureInput.attachmentItems(of: providers).forEach(insert) }
             } else if let text = UIPasteboard.general.string {
-                insertText(text)
+                pasteText(text)
             }
+        }
+
+        override func pasteAndMatchStyle(_ sender: Any?) { paste(sender) }
+
+        /// Puts `pasted` at the selection: as a link if it is an address pasted over text.
+        private func pasteText(_ pasted: String) {
+            if !apply(.link(pasted: pasted)) { insertText(pasted) }
         }
 
         override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
@@ -620,6 +629,12 @@ private let copyImageTitle = String(localized: "Copy Image to Clipboard")
             } else {
                 pasteAsPlainText(sender)
             }
+        }
+
+        /// Paste and Match Style, and what Paste does: an address pasted over text makes it a link.
+        override func pasteAsPlainText(_ sender: Any?) {
+            if let pasted = NSPasteboard.general.string(forType: .string), apply(.link(pasted: pasted)) { return }
+            super.pasteAsPlainText(sender)
         }
 
         /// Keeps each of `items`, in order, each on a line of its own at the cursor, else at the end.

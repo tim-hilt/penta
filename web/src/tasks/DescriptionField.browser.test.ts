@@ -34,7 +34,32 @@ async function moveTo(field: DescriptionField, offset: number) {
 const markerShown = (field: DescriptionField) =>
   field.element.querySelector(".md-marker")!.classList.contains("md-shown");
 
+/** Pastes `text` as the clipboard's plain text; whether the field took the paste over. */
+function paste(element: HTMLElement, text: string): boolean {
+  const data = new DataTransfer();
+  data.setData("text/plain", text);
+  const event = new ClipboardEvent("paste", {
+    clipboardData: data,
+    bubbles: true,
+    cancelable: true,
+  });
+  element.dispatchEvent(event);
+  return event.defaultPrevented;
+}
+
 describe("DescriptionField", () => {
+  it("turns the selected text into a link on pasting an address, and leaves other pastes alone", () => {
+    const field = open("see here now");
+    selectRange(field.element, 4, 8);
+    expect(paste(field.element, "https://x.y/a")).toBe(true);
+    expect(field.value).toBe("see [here](https://x.y/a) now");
+    expect(caretOffset(field.element)).toBe(25);
+    selectRange(field.element, 0, 3);
+    expect(paste(field.element, "not an address")).toBe(false);
+    placeCaret(field.element, 0);
+    expect(paste(field.element, "https://x.y")).toBe(false);
+  });
+
   it("reveals the first match, ignoring case and accents: selected, scrolled into view", () => {
     const field = open(`${"filler\n".repeat(200)}see the Café\nand CAFE`);
     field.element.style.cssText = "height: 80px; overflow: auto";

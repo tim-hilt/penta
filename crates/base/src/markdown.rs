@@ -848,6 +848,73 @@ pub fn toggle_inline(text: &str, start: u32, end: u32, kind: Inline) -> TextEdit
     }
 }
 
+/// The edit for pasting `pasted` over the selection `start..end`: when the selection
+/// is text on one line and `pasted`, trimmed, is exactly one `http(s)://` address, the
+/// selection becomes the link `[text](address)` and the caret ends after it. `None`
+/// for an ordinary paste: nothing selected (or only spaces), several lines, code, an
+/// Image or Video line, an existing link touched, or text and address that wouldn't
+/// make exactly one link. Spaces at the selection's ends and a line's block marker
+/// stay outside the link.
+pub fn paste_link(text: &str, start: u32, end: u32, pasted: &str) -> Option<TextEdit> {
+    let address: Vec<char> = pasted.trim().chars().collect();
+    if address.is_empty() || bare_address_at(&address, 0) != Some(address.len()) {
+        return None;
+    }
+    let units: Vec<u16> = text.encode_utf16().collect();
+    let end = end.min(units.len() as u32);
+    let start = start.min(end);
+    let line = lines(text)
+        .into_iter()
+        .find(|l| l.start <= start && end <= l.end)?;
+    let description = parse_description(text);
+    let blocked = description.blocks.iter().any(|b| {
+        matches!(b.kind, Block::CodeFence | Block::Image | Block::Video)
+            && b.start <= end
+            && start <= b.end
+    });
+    let in_code = description
+        .inlines
+        .iter()
+        .any(|s| s.kind == Inline::Code && s.start < end && start < s.end);
+    let on_link = description
+        .links
+        .iter()
+        .any(|l| l.start < end && start < l.end);
+    if blocked || in_code || on_link {
+        return None;
+    }
+    let (_, marker_start, marker_len, ..) = line_block(line.text);
+    let blank = |u: u16| char::from_u32(u32::from(u)).is_some_and(char::is_whitespace);
+    let mut from = start.max(line.start + (marker_start + marker_len) as u32) as usize;
+    let mut to = end as usize;
+    while from < to && blank(units[from]) {
+        from += 1;
+    }
+    while to > from && blank(units[to - 1]) {
+        to -= 1;
+    }
+    if from == to {
+        return None;
+    }
+    let selected = String::from_utf16_lossy(&units[from..to]);
+    let link: Vec<char> = format!("[{selected}]({})", address.iter().collect::<String>())
+        .chars()
+        .collect();
+    // Broken syntax (`]` in the text, an unbalanced `)` in the address) isn't one link.
+    if link_at(&link, 0).map(|(_, end)| end) != Some(link.len()) {
+        return None;
+    }
+    let replacement: String = link.iter().collect();
+    let caret = from as u32 + utf16_len(&replacement);
+    Some(TextEdit {
+        start: from as u32,
+        end: to as u32,
+        replacement,
+        selection_start: caret,
+        selection_end: caret,
+    })
+}
+
 /// The references of the Attachments a text shows, in text order (fenced code shows
 /// none).
 pub fn attachment_targets(text: &str) -> Vec<String> {
@@ -1602,6 +1669,78 @@ mod tests {
     fn shifting_ignores_lines_that_are_no_items() {
         assert_eq!(shift_items("a\n# b", 0, 5, false), None);
         assert_eq!(shift_items("```\n- a\n```", 0, 11, false), None);
+    }
+
+    fn pasted(text: &str, start: u32, end: u32, clip: &str) -> Option<(String, u32)> {
+        let e = paste_link(text, start, end, clip)?;
+        Some((apply(text, &e), e.selection_end))
+    }
+
+    #[test]
+    fn pasting_an_address_over_a_selection_makes_a_link() {
+        assert_eq!(
+            pasted("see here now", 4, 8, " https://x.y/a\n"),
+            Some(("see [here](https://x.y/a) now".into(), 25))
+        );
+    }
+
+    #[test]
+    fn pasting_leaves_spaces_and_the_line_marker_outside_the_link() {
+        assert_eq!(
+            pasted("- a b ", 0, 6, "http://x.y"),
+            Some(("- [a b](http://x.y) ".into(), 19))
+        );
+    }
+
+    #[test]
+    fn pasting_counts_in_utf16_units() {
+        assert_eq!(
+            pasted("😀 a", 3, 4, "https://x.y"),
+            Some(("😀 [a](https://x.y)".into(), 19))
+        );
+    }
+
+    #[test]
+    fn pasting_is_ordinary_unless_it_is_exactly_one_address() {
+        for clip in [
+            "",
+            "x.y",
+            "www.x.y",
+            "https://x.y and",
+            "a https://x.y",
+            "https://x.y.",
+            "https://",
+            "mailto:a@b.c",
+        ] {
+            assert_eq!(paste_link("a b", 0, 1, clip), None, "{clip}");
+        }
+    }
+
+    #[test]
+    fn pasting_is_ordinary_without_a_selected_word() {
+        assert_eq!(paste_link("a b", 1, 1, "https://x.y"), None);
+        assert_eq!(paste_link("a  b", 1, 3, "https://x.y"), None);
+        assert_eq!(paste_link("a\nb", 0, 3, "https://x.y"), None);
+    }
+
+    #[test]
+    fn pasting_is_ordinary_in_code_images_and_links() {
+        let clip = "https://x.y";
+        assert_eq!(paste_link("a `b` c", 3, 4, clip), None);
+        assert_eq!(paste_link("a `b` c", 0, 5, clip), None);
+        assert_eq!(paste_link("```\nab\n```", 4, 6, clip), None);
+        assert_eq!(paste_link("![ab](c.png)", 2, 4, clip), None);
+        assert_eq!(paste_link("[ab](https://z.z)", 1, 3, clip), None);
+        assert_eq!(paste_link("a https://z.z", 2, 13, clip), None);
+        assert!(paste_link("a [b](https://z.z) c", 0, 1, clip).is_some());
+    }
+
+    #[test]
+    fn pasting_is_ordinary_when_the_link_would_break() {
+        assert_eq!(paste_link("a]b", 0, 3, "https://x.y"), None);
+        assert_eq!(paste_link("a[b", 0, 3, "https://x.y"), None);
+        assert_eq!(paste_link("ab", 0, 2, "https://x.y/a)"), None);
+        assert_eq!(paste_link("ab", 0, 2, "https://x.y/(a)"), None);
     }
 
     fn toggled(text: &str, start: u32, end: u32, kind: Inline) -> (String, u32, u32) {

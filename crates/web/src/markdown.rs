@@ -202,6 +202,14 @@ pub fn toggle_inline(text: &str, start: u32, end: u32, kind: Inline) -> TextEdit
     penta_base::markdown::toggle_inline(text, start, end, kind.into()).into()
 }
 
+/// The edit for pasting `pasted` over the selection `start..end`: the selection
+/// as a link to the address when the clipboard is exactly one; `undefined` for an
+/// ordinary paste.
+#[wasm_bindgen(js_name = pasteLink)]
+pub fn paste_link(text: &str, start: u32, end: u32, pasted: &str) -> Option<TextEdit> {
+    penta_base::markdown::paste_link(text, start, end, pasted).map(Into::into)
+}
+
 /// The line a Task row shows for a Description; format it like a Title.
 #[wasm_bindgen(js_name = rowPreview)]
 pub fn row_preview(text: &str) -> String {

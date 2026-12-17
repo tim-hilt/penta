@@ -34,6 +34,8 @@ struct QuickAddField: View {
     @State private var selection = AttributedTextSelection()
     /// The plain text the editor shows, to tell typing from our own re-drawing of highlights.
     @State private var shown = ""
+    /// The UTF-16 range selected in `shown`, before a paste replaces it.
+    @State private var selectedRange = NSRange()
     @State private var highlighted: [QuickShortcut] = []
     @FocusState private var isFocused: Bool
     @State private var query: TagQuery?
@@ -218,6 +220,10 @@ struct QuickAddField: View {
             }
             return
         }
+        if let link = LinkPaste.edit(from: shown, selected: selectedRange, to: now) {
+            apply(link)
+            return
+        }
         quickAdd.replace(start: range.lowerBound, end: range.upperBound, with: inserted)
         draw()
     }
@@ -231,7 +237,11 @@ struct QuickAddField: View {
     /// Toggles Inline formatting on the selection, which stays selected.
     private func format(_ kind: Inline) {
         let (start, end) = Self.offsets(of: selection, in: text)
-        let edit = toggleInline(text: quickAdd.text(), start: start, end: end, kind: kind)
+        apply(toggleInline(text: quickAdd.text(), start: start, end: end, kind: kind))
+    }
+
+    /// Applies a core edit to Quick Add's text and selects what it says.
+    private func apply(_ edit: TextEdit) {
         quickAdd.replace(start: edit.start, end: edit.end, with: edit.replacement)
         quickAdd.moveCursor(at: edit.selectionEnd)
         draw()
@@ -244,7 +254,8 @@ struct QuickAddField: View {
     private func cursorMoved() {
         // Typing or pasting moved it; `typed` hands that over, while the highlights still match the old text.
         guard String(text.characters) == shown else { return }
-        let at = Self.cursor(of: selection, in: text)
+        let (start, at) = Self.offsets(of: selection, in: text)
+        selectedRange = NSRange(location: Int(start), length: Int(at - start))
         if at.distance(to: quickAdd.cursor()).magnitude > 1,
             let hit = highlighted.first(where: { $0.start < at && at < $0.end })
         {

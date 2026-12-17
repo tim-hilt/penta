@@ -1,7 +1,7 @@
 import { type Inline, toggleInline } from "../core/Core";
 import { make } from "../Dom";
 import { caretOffset, placeCaret, selectRange, selectionOffsets } from "../tasks/TextCaret";
-import { formatKey, titleNodes } from "../tasks/TitleText";
+import { formatKey, linkPaste, titleNodes } from "../tasks/TitleText";
 
 /**
  * The Title of a Note: one line of text with Inline formatting, raw while the
@@ -43,6 +43,10 @@ export class TitleField {
         options.submit();
       }
     });
+    editor.addEventListener("paste", (event) => {
+      const edit = linkPaste(event, this.value, selectionOffsets(editor));
+      if (edit) this.apply(edit);
+    });
     editor.addEventListener("keydown", (event) => {
       const kind = event.isComposing ? undefined : formatKey(event);
       if (kind === undefined) return;
@@ -68,7 +72,11 @@ export class TitleField {
   private format(kind: Inline): void {
     const range = selectionOffsets(this.element);
     if (!range) return;
-    const edit = toggleInline(this.value, range.start, range.end, kind);
+    this.apply(toggleInline(this.value, range.start, range.end, kind));
+  }
+
+  /** Applies a core edit to the text and selects what it says. */
+  private apply(edit: ReturnType<typeof toggleInline>): void {
     const text = this.value;
     this.draw(text.slice(0, edit.start) + edit.replacement + text.slice(edit.end));
     selectRange(this.element, edit.selectionStart, edit.selectionEnd);

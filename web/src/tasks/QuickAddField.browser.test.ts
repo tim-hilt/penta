@@ -3,7 +3,7 @@ import { TaskQuickAdd, loadCore } from "../core/Core";
 import wasmUrl from "../../generated/penta_web_bg.wasm?url";
 import { QuickAddField } from "./QuickAddField";
 import type { TasksModel } from "./TasksModel";
-import { selectionOffsets } from "./TextCaret";
+import { selectRange, selectionOffsets } from "./TextCaret";
 
 beforeAll(async () => {
   await loadCore(fetch(wasmUrl));
@@ -47,5 +47,27 @@ it("highlights Due date Shortcuts with their meaning and an Ignore button", () =
   ]);
   const ignores = [...field.element.querySelectorAll("button")].map((b) => b.textContent);
   expect(ignores).toEqual(["Ignore tom, Due tomorrow", "Ignore 14:00, Due time"]);
+  field.element.remove();
+});
+
+it("turns the selected text into a link on pasting an address", () => {
+  const quickAdd = new TaskQuickAdd();
+  quickAdd.replace(0, 0, "see here");
+  const field = new QuickAddField({ allTags: [] } as unknown as TasksModel, quickAdd);
+  document.body.append(field.element);
+  field.focus();
+  const editor = field.element.querySelector<HTMLElement>(".tasks-quick-input")!;
+  selectRange(editor, 4, 8);
+  const data = new DataTransfer();
+  data.setData("text/plain", "https://x.y");
+  const paste = new ClipboardEvent("paste", {
+    clipboardData: data,
+    bubbles: true,
+    cancelable: true,
+  });
+  editor.dispatchEvent(paste);
+  expect(paste.defaultPrevented).toBe(true);
+  expect(quickAdd.text()).toBe("see [here](https://x.y)");
+  expect(selectionOffsets(editor)).toEqual({ start: 23, end: 23 });
   field.element.remove();
 });
