@@ -2954,6 +2954,45 @@ fn a_renamed_tag_reaches_the_other_device_with_its_color_and_relevance() {
 }
 
 #[test]
+fn a_merged_tag_put_on_a_task_by_another_device_meanwhile_comes_back_grey() {
+    let (tags, tasks) = (Cloud::new(), Cloud::new());
+    let (phone, tablet) = (TaggingDevice::new(), TaggingDevice::new());
+    let store = phone.store();
+    let milk = store.create("Milk", 4, &[], None).unwrap();
+    let eggs = store.create("Eggs", 4, &[], None).unwrap();
+    store.add_tag(&milk.id, "wrok").unwrap();
+    store.add_tag(&eggs.id, "work").unwrap();
+    store.set_tag_color("wrok", Some("#d0021b")).unwrap();
+    store.set_tag_color("work", Some("#00ff00")).unwrap();
+    phone.sync(&tags, &tasks);
+    tablet.sync(&tags, &tasks);
+
+    // The phone merges `wrok` into `work`; the tablet puts `wrok` on Eggs.
+    store.rename_tag("wrok", "work").unwrap();
+    tablet.store().add_tag(&eggs.id, "wrok").unwrap();
+    phone.sync(&tags, &tasks);
+    tablet.sync(&tags, &tasks);
+    phone.sync(&tags, &tasks);
+
+    for device in [&phone, &tablet] {
+        assert_eq!(
+            device.tags(),
+            [tag("work", Some("#00ff00")), tag("wrok", None)]
+        );
+        let tags_of = |title: &str| {
+            let rows = device.store().rows().unwrap();
+            rows.into_iter()
+                .find(|r| r.task.title == title)
+                .unwrap()
+                .task
+                .tags
+        };
+        assert_eq!(tags_of("Milk"), ["work"]);
+        assert!(tags_of("Eggs").contains(&"wrok".to_owned()));
+    }
+}
+
+#[test]
 fn a_tag_put_in_a_group_by_while_another_device_deleted_it_comes_back_grey() {
     let (tags, tasks, filters) = (Cloud::new(), Cloud::new(), Cloud::new());
     let (phone, tablet) = (TaggingDevice::new(), TaggingDevice::new());

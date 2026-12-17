@@ -431,10 +431,11 @@ impl TaskQuickAdd {
 }
 
 /// Renames a Tag on every Task, Note and Bookmark, keeping its Tag Color and
-/// Relevance: the Tags file first, then each Context, so that an interrupted
+/// Relevance (a merge if `new` is a Tag: its Tag Color, the sum of both
+/// Relevances): the Tags file first, then each Context, so that an interrupted
 /// Rename leaves `old` on some Items, grey, and renaming again finishes it.
-/// `InvalidTag`, changing nothing, for an unknown `old`, an invalid or
-/// unchanged `new`, or a `new` that is a Tag already.
+/// `InvalidTag`, changing nothing, for an unknown `old` or an invalid or
+/// unchanged `new`.
 #[uniffi::export]
 pub fn rename_tag(
     tasks: &TaskStore,
@@ -928,6 +929,34 @@ mod tests {
                 "{old} {new}"
             );
         }
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn one_rename_onto_a_known_tag_merges_it_in_every_context() {
+        let dir = std::env::temp_dir().join(format!("penta-bindings-merge-{}", std::process::id()));
+        let path = |name: &str| dir.join(name).to_string_lossy().into_owned();
+        let store = TaskStore::open(path("Tasks")).unwrap();
+        let notes = NoteStore::open(path("Notes")).unwrap();
+        let bookmarks = BookmarkStore::open(path("Bookmarks")).unwrap();
+        store
+            .create("t".into(), 4, vec!["wrok".into(), "work".into()], None)
+            .unwrap();
+        let note = notes.0.create(&["wrok".into(), "work".into()]).unwrap();
+        store
+            .set_tag_color("work".into(), Some("#00ff00".into()))
+            .unwrap();
+
+        rename_tag(&store, &notes, &bookmarks, "wrok".into(), "work".into()).unwrap();
+
+        assert_eq!(
+            colors(&store.tasks().unwrap()[0]),
+            [("work", Some("#00ff00"))]
+        );
+        assert_eq!(notes.0.read(&note.id).unwrap().tags, ["work"]);
+        let tags = store.tags();
+        assert_eq!(tags.len(), 1);
+        assert_eq!(tags[0].relevance, 4); // both Items' Tags, summed
         std::fs::remove_dir_all(dir).unwrap();
     }
 

@@ -705,12 +705,20 @@ export class TasksModel {
     this.apply(() => this.files.store.deleteTag(tag));
   }
 
-  /** Whether `renameTag` accepts `name` for `old`: a valid name that differs from `old` and isn't a Tag already. */
+  /** Whether `renameTag` accepts `name` for `old`: a valid name that differs from `old`. */
   canRenameTag(old: string, name: string): boolean {
-    return name !== old && isValidTag(name) && !this.allTags.some((tag) => tag.name === name);
+    return name !== old && isValidTag(name);
   }
 
-  /** Renames a Tag on every Item, keeping its Tag Color and Relevance. False, changing nothing, if `canRenameTag` refuses it. */
+  /** Whether renaming onto `name` merges into a Tag that exists already, which the user is asked first. */
+  mergesTag(name: string): boolean {
+    return this.allTags.some((tag) => tag.name === name);
+  }
+
+  /**
+   * Renames a Tag on every Item, keeping its Tag Color and Relevance; onto an existing Tag it merges:
+   * that Tag keeps its Tag Color and the Relevances add up. False, changing nothing, if `canRenameTag` refuses it.
+   */
   renameTag(old: string, name: string): boolean {
     return (
       this.canRenameTag(old, name) &&

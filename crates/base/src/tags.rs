@@ -257,19 +257,25 @@ impl Tags {
         true
     }
 
-    /// Renames the known `old` to the valid, unknown `new`, which takes over
-    /// its Tag Color and Relevance, with `updated` as of `updated`. Whether it
-    /// changed: false, changing nothing, for an unknown `old`, an invalid or
-    /// known `new` (which includes `old` itself).
+    /// Renames the known `old` to the valid `new`, which takes over its Tag
+    /// Color and Relevance, with `updated` as of `updated`. If `new` is known,
+    /// this is a merge: it keeps its Tag Color and `updated`, and its Relevance
+    /// becomes the sum of both. Whether it changed: false, changing nothing,
+    /// for an unknown `old`, an invalid `new` or `old` itself.
     pub fn rename(&mut self, old: &str, new: &str, updated: &str) -> bool {
-        if !crate::tag::is_valid(new) || self.contains(new) {
+        if !crate::tag::is_valid(new) || old == new {
             return false;
         }
         let Some(mut known) = self.0.remove(old) else {
             return false;
         };
-        known.meta.updated = updated.to_owned();
-        self.0.insert(new.to_owned(), known);
+        match self.0.get_mut(new) {
+            Some(target) => target.relevance += known.relevance,
+            None => {
+                known.meta.updated = updated.to_owned();
+                self.0.insert(new.to_owned(), known);
+            }
+        }
         true
     }
 
@@ -347,16 +353,33 @@ mod tests {
     fn a_rename_that_cannot_happen_changes_nothing() {
         let mut tags = used(&[("a", 2), ("b", 1)]);
         let before = tags.clone();
-        for (old, new) in [
-            ("x", "y"),
-            ("a", "Bad Name"),
-            ("a", ""),
-            ("a", "a"),
-            ("a", "b"),
-        ] {
+        for (old, new) in [("x", "y"), ("a", "Bad Name"), ("a", ""), ("a", "a")] {
             assert!(!tags.rename(old, new, NEWER), "{old} -> {new}");
             assert_eq!(tags, before);
         }
+    }
+
+    #[test]
+    fn a_merge_keeps_the_targets_color_and_sums_the_relevances() {
+        let mut tags = used(&[("wrok", 2), ("work", 3)]);
+        tags.set_color("wrok", Some("#d0021b"), NEWER);
+        tags.set_color("work", Some("#00ff00"), T);
+        assert!(tags.rename("wrok", "work", "2027-01-01T00:00:00Z"));
+        assert!(!tags.contains("wrok"));
+        assert_eq!(tags.color("work"), Some("#00ff00"));
+        assert_eq!(tags.relevance("work"), 5);
+        assert!(!tags.render().contains("2027"));
+    }
+
+    #[test]
+    fn repeating_a_rename_merges_the_grey_old_tag_back_without_loss() {
+        let mut tags = used(&[("work", 3)]);
+        tags.set_color("work", Some("#d0021b"), T);
+        tags.add("wrok", NEWER);
+        assert!(tags.rename("wrok", "work", NEWER));
+        assert_eq!(names(&tags), ["work"]);
+        assert_eq!(tags.color("work"), Some("#d0021b"));
+        assert_eq!(tags.relevance("work"), 3);
     }
 
     #[test]

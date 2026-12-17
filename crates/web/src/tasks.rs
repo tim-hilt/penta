@@ -382,10 +382,11 @@ impl ListedTask {
 }
 
 /// Renames a Tag on every Task, Note and Bookmark, keeping its Tag Color and
-/// Relevance: the Tags file (of `tasks`) first, then each Context, so that an
+/// Relevance (a merge if `new` is a Tag: its Tag Color, the sum of both
+/// Relevances): the Tags file (of `tasks`) first, then each Context, so that an
 /// interrupted Rename leaves `old` on some Items, grey, and renaming again
-/// finishes it. Fails, changing nothing, for an unknown `old`, an invalid or
-/// unchanged `new`, or a `new` that is a Tag already.
+/// finishes it. Fails, changing nothing, for an unknown `old` or an invalid or
+/// unchanged `new`.
 #[wasm_bindgen(js_name = renameTag)]
 pub fn rename_tag(
     tasks: &TaskStore,

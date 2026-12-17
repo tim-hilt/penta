@@ -12,6 +12,7 @@ struct ManageTagsView: View {
     @State private var acting: String?
     @State private var renaming: String?
     @State private var newName = ""
+    @State private var merge: TagMerge?
 
     var body: some View {
         List {
@@ -52,6 +53,15 @@ struct ManageTagsView: View {
             Button("Cancel", role: .cancel) { deletion.cancel() }
         }
         .alert("Rename '\(renaming ?? "")'", isPresented: isRenaming) { renameActions }
+        .confirmationDialog(
+            "Merge '\(merge?.old ?? "")' into '\(merge?.new ?? "")'?",
+            isPresented: isMerging, titleVisibility: .visible
+        ) {
+            Button("Merge") {
+                if let merge { tasks.renameTag(merge.old, to: merge.new, notes: notes, bookmarks: bookmarks) }
+            }
+            Button("Cancel", role: .cancel) {}
+        }
         .overlay { if tasks.allTags.isEmpty { Text("No Tags").foregroundStyle(.secondary) } }
         .navigationTitle("Tags")
         .onAppear(perform: tasks.refreshTags)
@@ -103,7 +113,12 @@ struct ManageTagsView: View {
                 if allowed != name { newName = allowed }
             }
         Button("Rename") {
-            if let tag = renaming { tasks.renameTag(tag, to: newName, notes: notes, bookmarks: bookmarks) }
+            guard let tag = renaming else { return }
+            if tasks.mergesTag(newName) {
+                merge = TagMerge(old: tag, new: newName)  // asks first
+            } else {
+                tasks.renameTag(tag, to: newName, notes: notes, bookmarks: bookmarks)
+            }
         }
         .disabled(!canRename)
         Button("Cancel", role: .cancel) {}
@@ -119,6 +134,11 @@ struct ManageTagsView: View {
     /// The Rename alert shows while a Tag is being renamed.
     private var isRenaming: Binding<Bool> {
         Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })
+    }
+
+    /// The Merge question shows while a Rename onto an existing Tag awaits the answer.
+    private var isMerging: Binding<Bool> {
+        Binding(get: { merge != nil }, set: { if !$0 { merge = nil } })
     }
 
     /// The actions dialog shows while its Tag is the one tapped.
@@ -201,6 +221,12 @@ struct ManageTagsView: View {
         }
     }
 #endif
+
+/// A Rename onto an existing Tag, awaiting the user's answer to "Merge 'wrok' into 'work'?".
+private struct TagMerge {
+    let old: String
+    let new: String
+}
 
 /// The Tag awaiting the user's answer to "Delete 'work'?"; none when nobody is asked.
 struct TagDeletion {

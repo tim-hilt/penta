@@ -370,12 +370,30 @@ import Testing
         #expect(try openModel().allTags.map(\.name) == ["home", "work"])
     }
 
+    @Test func renamingATagOntoAnExistingOneMergesKeepingItsColorAndSummingRelevance() throws {
+        let model = try openModel()
+        let (notes, bookmarks) = try openOtherContexts()
+        #expect(model.add(title: "Buy milk"))
+        model.edit(model.tasks[0], title: "Buy milk", description: "", priority: 4, tags: ["wrok", "work"], due: nil)
+        model.setTagColor("wrok", to: "#d0021b")
+        model.setTagColor("work", to: "#00ff00")
+        #expect(model.mergesTag("work") && !model.mergesTag("job"))
+        #expect(model.canRenameTag("wrok", to: "work"))
+
+        #expect(model.renameTag("wrok", to: "work", notes: notes, bookmarks: bookmarks))
+
+        #expect(model.tasks[0].tags.map(\.name) == ["work"])
+        #expect(model.allTags.map(\.name) == ["work"])
+        #expect(model.allTags.map(\.color) == ["#00ff00"])
+        #expect(model.allTags.map(\.relevance) == [2])
+    }
+
     @Test func renamingATagToAnInvalidOrUnchangedNameChangesNothing() throws {
         let model = try openModel()
         let (notes, bookmarks) = try openOtherContexts()
         #expect(model.add(title: "Buy milk"))
         model.edit(model.tasks[0], title: "Buy milk", description: "", priority: 4, tags: ["home", "work"], due: nil)
-        for new in ["", "Bad Name", "work", "home"] {
+        for new in ["", "Bad Name", "work"] {
             #expect(!model.canRenameTag("work", to: new))
             #expect(!model.renameTag("work", to: new, notes: notes, bookmarks: bookmarks))
         }

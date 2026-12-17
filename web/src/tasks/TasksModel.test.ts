@@ -1045,10 +1045,25 @@ describe("Tags", () => {
     expect(file).not.toContain("wrok");
   });
 
-  it("refuses to rename a Tag to an invalid, unchanged or existing name", () => {
+  it("merges a Tag renamed onto an existing one, keeping that Tag's Tag Color and adding the Relevances", () => {
     model.add("Buy milk");
     model.edit(first(), { title: "Buy milk", description: "", priority: 4, tags: ["a", "b"] });
-    for (const name of ["", "a", "b", "x y!"]) {
+    model.setTagColor("a", "#d0021b");
+    model.setTagColor("b", "#00ff00");
+    expect(model.mergesTag("b")).toBe(true);
+    expect(model.mergesTag("c")).toBe(false);
+    expect(model.renameTag("a", "b")).toBe(true);
+    expect(first().tags).toEqual(["b"]);
+    expect(model.allTags.filter((t) => t.name === "a")).toEqual([]);
+    const merged = model.allTags.find((t) => t.name === "b");
+    expect(merged?.color).toBe("#00ff00");
+    expect(merged?.relevance).toBe(2);
+  });
+
+  it("refuses to rename a Tag to an invalid or unchanged name", () => {
+    model.add("Buy milk");
+    model.edit(first(), { title: "Buy milk", description: "", priority: 4, tags: ["a", "b"] });
+    for (const name of ["", "a", "x y!"]) {
       expect(model.canRenameTag("a", name)).toBe(false);
       expect(model.renameTag("a", name)).toBe(false);
     }

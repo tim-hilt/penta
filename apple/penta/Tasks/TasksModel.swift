@@ -592,14 +592,17 @@ final class TasksModel {
         reload()
     }
 
-    /// Whether `renameTag` accepts `new` for `old`: a valid name that differs from `old` and isn't a
-    /// Tag already (a merge isn't offered yet).
+    /// Whether `renameTag` accepts `new` for `old`: a valid name that differs from `old`.
     func canRenameTag(_ old: String, to new: String) -> Bool {
-        new != old && isValidTag(tag: new) && !allTags.contains { $0.name == new }
+        new != old && isValidTag(tag: new)
     }
 
-    /// Renames a Tag on every Task, Note and Bookmark, keeping its Tag Color and Relevance. False,
-    /// changing nothing, if `new` isn't a valid name, is unchanged or is a Tag already.
+    /// Whether renaming onto `new` merges into a Tag that exists already, which the user is asked first.
+    func mergesTag(_ new: String) -> Bool { allTags.contains { $0.name == new } }
+
+    /// Renames a Tag on every Task, Note and Bookmark, keeping its Tag Color and Relevance. Onto an
+    /// existing Tag it merges: that Tag keeps its Tag Color and the Relevances add up. False,
+    /// changing nothing, if `new` isn't a valid name or is unchanged.
     @discardableResult
     func renameTag(_ old: String, to new: String, notes: NotesModel, bookmarks: BookmarksModel) -> Bool {
         guard canRenameTag(old, to: new) else { return false }

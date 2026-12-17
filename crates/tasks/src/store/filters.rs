@@ -589,7 +589,7 @@ impl Tasks {
                 let query = query::rename_tag(query, old, new);
                 file.set_scalar("query", query);
                 let group_by = group_by_of(file);
-                write_group_by(file, &tag::rename_in(&group_by, old, new));
+                write_group_by(file, &renamed_group_by(&group_by, old, new));
                 let mut places = places_of(file);
                 if let Some(moved) = places.remove(&Some(old.to_owned())) {
                     let group = places.entry(Some(new.to_owned())).or_default();
@@ -902,6 +902,16 @@ pub(super) fn set_places(file: &mut Document, places: &Places) {
 fn group_by_of(file: &Document) -> Vec<String> {
     let text = file.scalar("group-by").unwrap_or_default();
     text.split_whitespace().map(str::to_owned).collect()
+}
+
+/// `group_by` with `new` for `old`; if `new` is in it already (a merge), it
+/// stays where it was and `old` goes.
+fn renamed_group_by(group_by: &[String], old: &str, new: &str) -> Vec<String> {
+    if group_by.iter().any(|t| t == new) {
+        group_by.iter().filter(|t| *t != old).cloned().collect()
+    } else {
+        tag::rename_in(group_by, old, new)
+    }
 }
 
 /// Writes `group_by` as one scalar of Tags separated by spaces; none, no key.
@@ -2433,6 +2443,30 @@ mod tests {
         let again = text(&named);
         tasks.rename_tag("work", "job").unwrap_err(); // `work` is unknown now
         assert_eq!(text(&named), again);
+    }
+
+    #[test]
+    fn merging_tags_keeps_one_group_where_the_target_was_with_its_order_and_the_old_only_tasks_after()
+     {
+        let (files, tasks, f) = group_fixture(); // Grouped by `@work @private`
+        drag(&tasks, &f, Some("private"), "xy", Some("y"));
+        let named = tasks
+            .create_filter("N", "@work | @private", "@private @work", NOW)
+            .unwrap();
+
+        tasks.rename_tag("work", "private").unwrap();
+
+        let listed = tasks.filters(NOW).unwrap();
+        assert_eq!(listed[0].group_by, ["private"]);
+        assert_eq!(listed[1].query, "@private | @private");
+        assert_eq!(listed[1].group_by, ["private"]);
+        assert_eq!(
+            grouped(&tasks, &f.id)[1],
+            group(Some("private"), &["xy", "y", "x"])
+        );
+        assert!(!places_of_group(&files, &f, "work"));
+        assert_eq!(grouped(&tasks, &named.id).len(), 2);
+        assert!(!tasks.tags().contains("work"));
     }
 
     #[test]

@@ -106,7 +106,8 @@ export function deleteTagDialog(
 /**
  * Asks for a new name for a Tag, filled with its name, then renames it and calls `renamed`.
  * Forbidden characters are refused as typed; Rename is off while the name is empty, invalid or
- * unchanged. Cancel changes nothing.
+ * unchanged. A name that is a Tag already first asks "Merge 'old' into 'new'?" in the same
+ * dialog. Cancel changes nothing.
  */
 export function renameTagDialog(
   model: TasksModel,
@@ -115,20 +116,30 @@ export function renameTagDialog(
   renamed: () => void,
 ): void {
   const name = textInput(tag);
+  const label = field("Name", name);
   const confirm = confirmButton("Rename");
   confirm.disabled = true;
   const { dialog, form } = modal(
     host,
     `Rename '${tag}'`,
-    [field("Name", name)],
+    [label],
     [button("", "Cancel", () => dialog.close()), confirm],
   );
+  const heading = form.querySelector("h2")!;
+  let merging = false;
   name.addEventListener("input", () => {
     name.value = TasksModel.allowedTagText(name.value);
     confirm.disabled = !model.canRenameTag(tag, name.value);
   });
   form.addEventListener("submit", (event) => {
     event.preventDefault();
+    if (!merging && model.mergesTag(name.value)) {
+      merging = true;
+      heading.textContent = `Merge '${tag}' into '${name.value}'?`;
+      label.hidden = true;
+      confirm.textContent = "Merge";
+      return;
+    }
     if (!model.renameTag(tag, name.value)) return;
     dialog.close();
     renamed();

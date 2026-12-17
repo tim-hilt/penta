@@ -687,8 +687,9 @@ impl Tasks {
         })
     }
 
-    /// Renames the known `old` to the valid, unknown `new`: the Tag keeps its
-    /// Tag Color and Relevance, and every Task carrying it carries `new` in
+    /// Renames the known `old` to the valid `new`: the Tag keeps its Tag Color
+    /// and Relevance (a known `new` is merged into: it keeps its Tag Color, the
+    /// Relevances add up), and every Task carrying it carries `new` in
     /// its place, with a new `updated`; so do the Queries and Group bys of the
     /// Filters, which keep the Group's places. `InvalidInput`, changing nothing, for
     /// anything else (see `Tags::rename`). The Tags go first, so that
@@ -2216,12 +2217,37 @@ mod tests {
     }
 
     #[test]
+    fn renaming_onto_a_known_tag_merges_keeping_one_copy_and_the_targets_color() {
+        let dir = Scratch::new();
+        let tasks = dir.store();
+        let both = tagged(&tasks, &["x", "wrok", "work"]);
+        let flipped = tagged(&tasks, &["work", "wrok"]);
+        let old_only = tagged(&tasks, &["wrok"]);
+        tasks.set_tag_color("wrok", Some("#d0021b")).unwrap();
+        tasks.set_tag_color("work", Some("#00ff00")).unwrap();
+        let tags_of_task = |t: &Task| {
+            let text = fs::read_to_string(dir.0.join(format!("{}.md", t.id))).unwrap();
+            tags_of(&Document::parse(&text).unwrap())
+        };
+
+        tasks.rename_tag("wrok", "work").unwrap();
+
+        assert_eq!(tags_of_task(&both), ["x", "work"]);
+        assert_eq!(tags_of_task(&flipped), ["work"]);
+        assert_eq!(tags_of_task(&old_only), ["work"]);
+        let known = tasks.tags();
+        assert!(!known.contains("wrok"));
+        assert_eq!(known.color("work"), Some("#00ff00"));
+        assert_eq!(known.relevance("work"), 5);
+    }
+
+    #[test]
     fn a_rename_that_cannot_happen_is_invalid_input_and_changes_nothing() {
         let dir = Scratch::new();
         let tasks = dir.store();
         let task = tagged(&tasks, &["a", "b"]);
         let before = file_of(&dir, &task);
-        for (old, new) in [("x", "y"), ("a", "Bad"), ("a", "a"), ("a", "b")] {
+        for (old, new) in [("x", "y"), ("a", "Bad"), ("a", "a")] {
             let err = tasks.rename_tag(old, new).unwrap_err();
             assert_eq!(err.kind(), io::ErrorKind::InvalidInput, "{old} -> {new}");
         }

@@ -16,8 +16,8 @@ describe("renaming a Tag on the Manage Tags page", () => {
     get allTags() {
       return names.map((name) => ({ name, relevance: 0 }));
     },
-    canRenameTag: (old: string, name: string) =>
-      name !== old && name !== "" && !names.includes(name),
+    canRenameTag: (old: string, name: string) => name !== old && name !== "",
+    mergesTag: (name: string) => names.includes(name),
     renameTag,
   } as unknown as TasksModel;
 
@@ -43,11 +43,11 @@ describe("renaming a Tag on the Manage Tags page", () => {
     expect(confirm.disabled).toBe(true);
   });
 
-  it("turns Rename on for a new name, off for empty, unchanged or existing ones", async () => {
+  it("turns Rename on for a new name, off for empty or unchanged ones", async () => {
     const { input, confirm } = await open();
     await userEvent.fill(input, "job");
     expect(confirm.disabled).toBe(false);
-    for (const name of ["", "work", "home"]) {
+    for (const name of ["", "work"]) {
       await userEvent.fill(input, name);
       expect(confirm.disabled).toBe(true);
     }
@@ -64,6 +64,30 @@ describe("renaming a Tag on the Manage Tags page", () => {
     await userEvent.fill(input, "job");
     await userEvent.click(confirm);
     expect(renameTag).toHaveBeenCalledWith("work", "job");
+    expect(dialog.isConnected).toBe(false);
+  });
+
+  it("asks before merging onto an existing Tag and merges on Merge", async () => {
+    const { dialog, input, confirm } = await open();
+    await userEvent.fill(input, "home");
+    expect(confirm.disabled).toBe(false);
+    await userEvent.click(confirm);
+    expect(dialog.querySelector("h2")!.textContent).toBe("Merge 'work' into 'home'?");
+    expect(confirm.textContent).toBe("Merge");
+    expect(renameTag).not.toHaveBeenCalled();
+    await userEvent.click(confirm);
+    expect(renameTag).toHaveBeenCalledWith("work", "home");
+    expect(dialog.isConnected).toBe(false);
+  });
+
+  it("merges nothing on Cancel", async () => {
+    const { dialog, input, confirm } = await open();
+    await userEvent.fill(input, "home");
+    await userEvent.click(confirm);
+    await userEvent.click(
+      [...dialog.querySelectorAll("button")].find((b) => b.textContent === "Cancel")!,
+    );
+    expect(renameTag).not.toHaveBeenCalled();
     expect(dialog.isConnected).toBe(false);
   });
 
