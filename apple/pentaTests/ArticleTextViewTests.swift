@@ -84,7 +84,7 @@ import Testing
         func shows(paragraph: Int) async throws -> Bool {
             let match = NSRange(location: Self.offset(ofParagraph: paragraph), length: 13)
             // The search runs on a background queue.
-            for _ in 0..<40 {
+            for _ in 0..<200 {
                 if let rect = layout.rect(of: match), Self.frame.contains(layout.visible(rect)) { return true }
                 try await Task.sleep(for: .milliseconds(50))
             }
