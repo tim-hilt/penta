@@ -616,6 +616,17 @@ impl TaskStore {
         Ok(self.0.delete_tag(&tag)?)
     }
 
+    /// Renames a Tag on every Task, keeping its Tag Color and Relevance.
+    /// `InvalidTag`, changing nothing, for an unknown `old`, an invalid or
+    /// unchanged `new`, or a `new` that is a Tag already. An interrupted
+    /// Rename leaves `old` on some Tasks, grey; it can't just be repeated.
+    pub fn rename_tag(&self, old: String, new: String) -> Result<(), TasksError> {
+        self.0.rename_tag(&old, &new).map_err(|e| match e.kind() {
+            std::io::ErrorKind::InvalidInput => TasksError::InvalidTag,
+            _ => e.into(),
+        })
+    }
+
     /// Resets a Tag's Relevance to 0.
     pub fn reset_tag_relevance(&self, tag: String) -> Result<(), TasksError> {
         Ok(self.0.reset_tag_relevance(&tag)?)
@@ -854,6 +865,36 @@ mod tests {
         assert_eq!(colors(&listed[0]), [("home", None)]);
         let names: Vec<_> = store.tags().into_iter().map(|t| t.name).collect();
         assert_eq!(names, ["home"]);
+        std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn renaming_a_tag_moves_it_on_every_task_keeping_its_color_and_refuses_bad_input() {
+        let dir = std::env::temp_dir().join(format!("penta-bindings-ren-{}", std::process::id()));
+        let path = |name: &str| dir.join(name).to_string_lossy().into_owned();
+        let store = TaskStore::open(path("Tasks")).unwrap();
+        let task = store
+            .create("t".into(), 4, vec!["home".into(), "wrok".into()], None)
+            .unwrap();
+        store
+            .set_tag_color("wrok".into(), Some("#d0021b".into()))
+            .unwrap();
+
+        store.rename_tag("wrok".into(), "work".into()).unwrap();
+
+        let listed = store.tasks().unwrap();
+        assert_eq!(listed[0].id, task.id);
+        assert_eq!(
+            colors(&listed[0]),
+            [("home", None), ("work", Some("#d0021b"))]
+        );
+        for (old, new) in [("wrok", "x"), ("work", "Bad"), ("work", "work")] {
+            let refused = store.rename_tag(old.into(), new.into());
+            assert!(
+                matches!(refused, Err(TasksError::InvalidTag)),
+                "{old} {new}"
+            );
+        }
         std::fs::remove_dir_all(dir).unwrap();
     }
 

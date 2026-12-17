@@ -592,6 +592,21 @@ final class TasksModel {
         reload()
     }
 
+    /// Whether `renameTag` accepts `new` for `old`: a valid name that differs from `old` and isn't a
+    /// Tag already (a merge isn't offered yet).
+    func canRenameTag(_ old: String, to new: String) -> Bool {
+        new != old && isValidTag(tag: new) && !allTags.contains { $0.name == new }
+    }
+
+    /// Renames a Tag on every Task, keeping its Tag Color and Relevance. False, changing nothing, if
+    /// `new` isn't a valid name, is unchanged or is a Tag already.
+    @discardableResult
+    func renameTag(_ old: String, to new: String) -> Bool {
+        guard canRenameTag(old, to: new) else { return false }
+        defer { reload() }
+        return (try? store.renameTag(old: old, new: new)) != nil
+    }
+
     /// Resets a Tag's Relevance to 0, which puts it after the Tags used since.
     func resetTagRelevance(_ tag: String) {
         try? store.resetTagRelevance(tag: tag)

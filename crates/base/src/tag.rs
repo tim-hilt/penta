@@ -44,6 +44,23 @@ pub fn set_exactly(current: &[String], wanted: &[String]) -> Vec<String> {
     tags
 }
 
+/// The Tags of an Item whose `current` Tags have `new` in the place of `old`.
+/// If it carries `new` already, there is one copy, where the first of the two
+/// was. Without `old` they stay as they are.
+pub fn rename_in(current: &[String], old: &str, new: &str) -> Vec<String> {
+    if !current.iter().any(|t| t == old) {
+        return current.to_vec();
+    }
+    let mut tags: Vec<String> = Vec::with_capacity(current.len());
+    for tag in current {
+        let tag = if tag == old { new } else { tag };
+        if !tags.iter().any(|t| t == tag) {
+            tags.push(tag.to_owned());
+        }
+    }
+    tags
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -57,6 +74,15 @@ mod tests {
         let set = set_exactly(&names(&["a", "b", "c"]), &names(&["z", "c", "a", "y", "z"]));
         assert_eq!(set, ["a", "c", "z", "y"]);
         assert!(set_exactly(&names(&["a"]), &[]).is_empty());
+    }
+
+    #[test]
+    fn renaming_puts_the_new_name_in_place_once() {
+        let renamed = |current: &[&str]| rename_in(&names(current), "b", "z");
+        assert_eq!(renamed(&["a", "b", "c"]), ["a", "z", "c"]);
+        assert_eq!(renamed(&["z", "a", "b"]), ["z", "a"]);
+        assert_eq!(renamed(&["b", "a", "z"]), ["z", "a"]);
+        assert_eq!(renamed(&["a", "c"]), ["a", "c"]);
     }
 
     #[test]

@@ -2928,6 +2928,32 @@ fn a_tag_put_on_a_task_while_another_device_deleted_it_comes_back_grey_on_that_t
 }
 
 #[test]
+fn a_renamed_tag_reaches_the_other_device_with_its_color_and_relevance() {
+    let (tags, tasks) = (Cloud::new(), Cloud::new());
+    let (phone, tablet) = (TaggingDevice::new(), TaggingDevice::new());
+    let store = phone.store();
+    let milk = store.create("Milk", 4, &[], None).unwrap();
+    store.create("Eggs", 4, &[], None).unwrap();
+    store.add_tag(&milk.id, "wrok").unwrap();
+    store.set_tag_color("wrok", Some("#d0021b")).unwrap();
+    phone.sync(&tags, &tasks);
+    tablet.sync(&tags, &tasks);
+
+    store.rename_tag("wrok", "work").unwrap();
+    phone.sync(&tags, &tasks);
+    tablet.sync(&tags, &tasks);
+
+    for device in [&phone, &tablet] {
+        assert_eq!(device.tags(), [tag("work", Some("#d0021b"))]);
+        let tagged: Vec<_> = (device.store().rows().unwrap().into_iter())
+            .map(|r| (r.task.title, r.task.tags))
+            .collect();
+        assert!(tagged.contains(&("Milk".to_owned(), vec!["work".to_owned()])));
+    }
+    assert_eq!(tablet.store().tags().relevance("work"), 1);
+}
+
+#[test]
 fn a_tag_put_in_a_group_by_while_another_device_deleted_it_comes_back_grey() {
     let (tags, tasks, filters) = (Cloud::new(), Cloud::new(), Cloud::new());
     let (phone, tablet) = (TaggingDevice::new(), TaggingDevice::new());

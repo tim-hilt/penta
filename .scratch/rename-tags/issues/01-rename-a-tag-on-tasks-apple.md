@@ -3,7 +3,7 @@
 Spec: ../spec.md
 **ADRs:** ADR-0023, ADR-0036, ADR-0045
 
-**Status:** ready-for-agent
+**Status:** in-review
 
 **Blocked by:** None (can start immediately)
 
@@ -15,11 +15,11 @@ Rename… opens an alert with a text field filled with the Tag's name. Character
 
 This ticket adds one core Rename call in the UniFFI bindings. It renames the Tag in the Tags file first, then on the Tasks, so that an interrupted Rename can be repeated without losing the Tag Color.
 
-- [ ] `Tags` renames a Tag, carrying its Tag Color and Relevance. An unknown old name, an invalid new name or an unchanged name changes nothing.
-- [ ] An Item's Tags get the new name in place of the old one, by a shared helper beside `set_exactly`.
-- [ ] Every Task carrying the Tag gets the new name and a new `updated`; no other Task is written.
-- [ ] Renaming neither raises Relevance nor adds the old name back.
-- [ ] The UniFFI binding offers one `rename_tag` call and refuses invalid input with its existing invalid-input error.
-- [ ] `TasksModel` renames and reloads, with a test in `TasksModelTests`.
-- [ ] A Sync test shows a Rename on one Device reaching another.
-- [ ] Layout checked by eye with `make screenshot`; `make check` passes.
+- [x] `Tags` renames a Tag, carrying its Tag Color and Relevance. An unknown old name, an invalid new name or an unchanged name changes nothing.
+- [x] An Item's Tags get the new name in place of the old one, by a shared helper beside `set_exactly`.
+- [x] Every Task carrying the Tag gets the new name and a new `updated`; no other Task is written.
+- [x] Renaming neither raises Relevance nor adds the old name back.
+- [x] The UniFFI binding offers one `rename_tag` call and refuses invalid input with its existing invalid-input error.
+- [x] `TasksModel` renames and reloads, with a test in `TasksModelTests`.
+- [x] A Sync test shows a Rename on one Device reaching another.
+- [x] Layout checked by eye with `make screenshot`; `make check` passes.

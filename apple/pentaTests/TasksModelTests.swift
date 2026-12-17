@@ -325,6 +325,32 @@ import Testing
         #expect(try openModel().allTags.map(\.name) == ["home", "work"])
     }
 
+    @Test func renamingATagMovesItOnEveryTaskAndKeepsItsColorAndRelevance() throws {
+        let model = try openModel()
+        #expect(model.add(title: "Buy milk"))
+        model.edit(model.tasks[0], title: "Buy milk", description: "", priority: 4, tags: ["home", "wrok"], due: nil)
+        model.setTagColor("wrok", to: "#d0021b")
+        #expect(model.renameTag("wrok", to: "work"))
+        #expect(model.tasks[0].tags.map(\.name) == ["home", "work"])
+        #expect(model.allTags.map(\.name) == ["home", "work"])
+        #expect(model.allTags.map(\.color) == [nil, "#d0021b"])
+        #expect(model.allTags.map(\.relevance) == [1, 1])
+        #expect(try openModel().allTags.map(\.name) == ["home", "work"])
+    }
+
+    @Test func renamingATagToAnInvalidOrUnchangedNameChangesNothing() throws {
+        let model = try openModel()
+        #expect(model.add(title: "Buy milk"))
+        model.edit(model.tasks[0], title: "Buy milk", description: "", priority: 4, tags: ["home", "work"], due: nil)
+        for new in ["", "Bad Name", "work", "home"] {
+            #expect(!model.canRenameTag("work", to: new))
+            #expect(!model.renameTag("work", to: new))
+        }
+        #expect(model.canRenameTag("work", to: "job"))
+        #expect(!model.renameTag("unknown", to: "other"))
+        #expect(model.tasks[0].tags.map(\.name) == ["home", "work"])
+    }
+
     @Test func cancellingTheDeleteConfirmationChangesNothing() throws {
         let model = try openModel()
         #expect(model.add(title: "Buy milk"))

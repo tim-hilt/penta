@@ -257,6 +257,22 @@ impl Tags {
         true
     }
 
+    /// Renames the known `old` to the valid, unknown `new`, which takes over
+    /// its Tag Color and Relevance, with `updated` as of `updated`. Whether it
+    /// changed: false, changing nothing, for an unknown `old`, an invalid or
+    /// known `new` (which includes `old` itself).
+    pub fn rename(&mut self, old: &str, new: &str, updated: &str) -> bool {
+        if !crate::tag::is_valid(new) || self.contains(new) {
+            return false;
+        }
+        let Some(mut known) = self.0.remove(old) else {
+            return false;
+        };
+        known.meta.updated = updated.to_owned();
+        self.0.insert(new.to_owned(), known);
+        true
+    }
+
     /// Forgets `tag`, with its Tag Color. Whether it was known.
     pub fn forget(&mut self, tag: &str) -> bool {
         self.0.remove(tag).is_some()
@@ -313,6 +329,34 @@ mod tests {
         assert_eq!(tags.relevance("new"), 1);
         assert_eq!(tags.relevance("unknown"), 0);
         assert!(tags.render().contains(&format!("\"{T}\"")));
+    }
+
+    #[test]
+    fn a_rename_carries_tag_color_and_relevance() {
+        let mut tags = used(&[("wrok", 3), ("home", 1)]);
+        tags.set_color("wrok", Some("#d0021b"), T);
+        assert!(tags.rename("wrok", "work", NEWER));
+        assert!(!tags.contains("wrok"));
+        assert_eq!(tags.color("work"), Some("#d0021b"));
+        assert_eq!(tags.relevance("work"), 3);
+        assert_eq!(names(&tags), ["work", "home"]);
+        assert!(tags.render().contains(&format!("\"{NEWER}\"")));
+    }
+
+    #[test]
+    fn a_rename_that_cannot_happen_changes_nothing() {
+        let mut tags = used(&[("a", 2), ("b", 1)]);
+        let before = tags.clone();
+        for (old, new) in [
+            ("x", "y"),
+            ("a", "Bad Name"),
+            ("a", ""),
+            ("a", "a"),
+            ("a", "b"),
+        ] {
+            assert!(!tags.rename(old, new, NEWER), "{old} -> {new}");
+            assert_eq!(tags, before);
+        }
     }
 
     #[test]

@@ -1,8 +1,8 @@
 import SwiftUI
 
 /// Every Tag by Relevance, each `a/b` as one flat row written in its Tag Color, its Relevance
-/// on the right; "No Tags" if there are none. Tapping a row offers Change Color, Default Color and
-/// Reset to 0, which resets its Relevance; swiping it offers Delete, which a full swipe runs.
+/// on the right; "No Tags" if there are none. Tapping a row offers Rename…, Change Color, Default
+/// Color and Reset to 0, which resets its Relevance; swiping it offers Delete, which a full swipe runs.
 struct ManageTagsView: View {
     @Environment(TasksModel.self) private var tasks
     @Environment(BookmarksModel.self) private var bookmarks
@@ -10,6 +10,8 @@ struct ManageTagsView: View {
     @State private var deletion = TagDeletion()
     @State private var editing: String?
     @State private var acting: String?
+    @State private var renaming: String?
+    @State private var newName = ""
 
     var body: some View {
         List {
@@ -49,6 +51,7 @@ struct ManageTagsView: View {
             }
             Button("Cancel", role: .cancel) { deletion.cancel() }
         }
+        .alert("Rename '\(renaming ?? "")'", isPresented: isRenaming) { renameActions }
         .overlay { if tasks.allTags.isEmpty { Text("No Tags").foregroundStyle(.secondary) } }
         .navigationTitle("Tags")
         .onAppear(perform: tasks.refreshTags)
@@ -67,6 +70,7 @@ struct ManageTagsView: View {
         }
         .buttonStyle(.plain)
         .confirmationDialog(tag.name, isPresented: isActing(on: tag.name), titleVisibility: .visible) {
+            Button("Rename…") { startRenaming(tag.name) }
             Button("Change Color…") { editing = tag.name }
             Button("Default Color") { tasks.setTagColor(tag.name, to: nil) }
                 .disabled(tag.color == nil)
@@ -77,13 +81,44 @@ struct ManageTagsView: View {
             SwipeAction("Delete", systemImage: "trash", role: .destructive) { deletion.ask(for: tag.name) }
         }
         .contextMenu {
-            Button("Change Color…", systemImage: "pencil") { editing = tag.name }
+            Button("Rename…", systemImage: "pencil") { startRenaming(tag.name) }
+            Button("Change Color…", systemImage: "paintpalette") { editing = tag.name }
             Button("Default Color") { tasks.setTagColor(tag.name, to: nil) }
                 .disabled(tag.color == nil)
             Button("Reset to 0", systemImage: "arrow.counterclockwise") { tasks.resetTagRelevance(tag.name) }
                 .disabled(tag.relevance == 0)
             Button("Delete", systemImage: "trash", role: .destructive) { deletion.ask(for: tag.name) }
         }
+    }
+
+    /// The Rename alert's field, which refuses what a Tag can't contain as it is typed, and buttons.
+    @ViewBuilder private var renameActions: some View {
+        TextField("Name", text: $newName)
+            #if os(iOS)
+                .textInputAutocapitalization(.never)
+            #endif
+            .autocorrectionDisabled()
+            .onChange(of: newName) { _, name in
+                let allowed = TasksModel.allowedTagText(name)
+                if allowed != name { newName = allowed }
+            }
+        Button("Rename") {
+            if let tag = renaming { tasks.renameTag(tag, to: newName) }
+        }
+        .disabled(!canRename)
+        Button("Cancel", role: .cancel) {}
+    }
+
+    private func startRenaming(_ tag: String) {
+        newName = tag
+        renaming = tag
+    }
+
+    private var canRename: Bool { renaming.map { tasks.canRenameTag($0, to: newName) } ?? false }
+
+    /// The Rename alert shows while a Tag is being renamed.
+    private var isRenaming: Binding<Bool> {
+        Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })
     }
 
     /// The actions dialog shows while its Tag is the one tapped.

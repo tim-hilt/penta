@@ -682,6 +682,37 @@ impl Tasks {
     /// `updated`. The Tags are left alone; repeating it after an interruption
     /// finishes the job.
     fn remove_tag_everywhere(&self, tag: &str) -> io::Result<()> {
+        self.retag_everywhere(tag, |tags| {
+            tags.iter().filter(|t| *t != tag).cloned().collect()
+        })
+    }
+
+    /// Renames the known `old` to the valid, unknown `new`: the Tag keeps its
+    /// Tag Color and Relevance, and every Task carrying it carries `new` in
+    /// its place, with a new `updated`. `InvalidInput`, changing nothing, for
+    /// anything else (see `Tags::rename`). The Tags go first, so that
+    /// repeating an interrupted Rename keeps the Tag Color; a Task still
+    /// carrying `old` brings it back, grey (ADR-0023).
+    pub fn rename_tag(&self, old: &str, new: &str) -> io::Result<()> {
+        let mut renamed = false;
+        self.tags.change(|tags| {
+            renamed = tags.rename(old, new, &iso8601(now_ms()));
+            Ok(renamed)
+        })?;
+        if !renamed {
+            return Err(io::ErrorKind::InvalidInput.into());
+        }
+        self.retag_everywhere(old, |tags| tag::rename_in(tags, old, new))
+    }
+
+    /// Gives every Task carrying `tag` the Tags `retagged` makes of its own,
+    /// saving each changed file with a new `updated`. Other Tasks aren't
+    /// written, and the Tags file isn't touched.
+    fn retag_everywhere(
+        &self,
+        tag: &str,
+        retagged: impl Fn(&[String]) -> Vec<String>,
+    ) -> io::Result<()> {
         for listed in self.files.list(&self.root)? {
             let Some(id) = listed.name.strip_suffix(".md").and_then(ItemId::parse) else {
                 continue;
@@ -692,10 +723,9 @@ impl Tasks {
             else {
                 continue;
             };
-            let mut tags = file.list(TAGS).unwrap_or_default().to_vec();
+            let tags = file.list(TAGS).unwrap_or_default().to_vec();
             if tags.iter().any(|t| t == tag) {
-                tags.retain(|t| t != tag);
-                set_list(&mut file, TAGS, tags);
+                set_list(&mut file, TAGS, retagged(&tags));
                 file.set_scalar("updated", iso8601(now_ms()));
                 self.write(&id, &file, Overwrite::Yes)?;
             }
@@ -2155,6 +2185,45 @@ mod tests {
         assert_eq!(tags_of(&file), ["home"]);
         assert_ne!(file.scalar("updated"), Some("2000-01-01T00:00:00Z"));
         assert_eq!(fs::read_to_string(path(&other)).unwrap(), other_text);
+    }
+
+    #[test]
+    fn renaming_a_tag_rewrites_only_the_tasks_carrying_it_and_keeps_its_color_and_relevance() {
+        let dir = Scratch::new();
+        let tasks = dir.store();
+        let open = tagged(&tasks, &["home", "wrok", "x"]);
+        let other = tagged(&tasks, &["home"]);
+        tasks.set_tag_color("wrok", Some("#d0021b")).unwrap();
+        let path = |t: &Task| dir.0.join(format!("{}.md", t.id));
+        let mut file = Document::parse(&fs::read_to_string(path(&open)).unwrap()).unwrap();
+        file.set_scalar("updated", "2000-01-01T00:00:00Z");
+        fs::write(path(&open), file.render()).unwrap();
+        let other_text = fs::read_to_string(path(&other)).unwrap();
+
+        tasks.rename_tag("wrok", "work").unwrap();
+
+        let file = Document::parse(&fs::read_to_string(path(&open)).unwrap()).unwrap();
+        assert_eq!(tags_of(&file), ["home", "work", "x"]);
+        assert_ne!(file.scalar("updated"), Some("2000-01-01T00:00:00Z"));
+        assert_eq!(fs::read_to_string(path(&other)).unwrap(), other_text);
+        let known = tasks.tags();
+        assert!(!known.contains("wrok"));
+        assert_eq!(known.color("work"), Some("#d0021b"));
+        assert_eq!(known.relevance("work"), 1);
+        assert_eq!(known.relevance("home"), 2);
+    }
+
+    #[test]
+    fn a_rename_that_cannot_happen_is_invalid_input_and_changes_nothing() {
+        let dir = Scratch::new();
+        let tasks = dir.store();
+        let task = tagged(&tasks, &["a", "b"]);
+        let before = file_of(&dir, &task);
+        for (old, new) in [("x", "y"), ("a", "Bad"), ("a", "a"), ("a", "b")] {
+            let err = tasks.rename_tag(old, new).unwrap_err();
+            assert_eq!(err.kind(), io::ErrorKind::InvalidInput, "{old} -> {new}");
+        }
+        assert_eq!(file_of(&dir, &task), before);
     }
 
     #[test]
