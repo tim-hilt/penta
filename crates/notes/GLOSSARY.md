@@ -9,11 +9,11 @@ One written Markdown text, with a Title, a Body and Tags. A Note left with both 
 _Avoid_: Page, document, item (when meaning a Note specifically)
 
 **Title**:
-The one line naming a Note; may be empty, and lists then show the Body's first line instead. Takes Inline formatting only, as a Task's Title.
+The one line naming a Note; may be empty, and lists then show the Body's first line instead. Takes Inline formatting and Web Links only, as a Task's Title.
 _Avoid_: Name, heading, file name
 
 **Body**:
-The Markdown text of a Note, everything but its Title: headings, Inline formatting, lists, links, Attachments, code blocks and quotes.
+The Markdown text of a Note, everything but its Title: headings, Inline formatting, lists, Web Links, Attachments, code blocks and quotes.
 _Avoid_: Description (that is a Task's), content, text
 
 **Attachment**:

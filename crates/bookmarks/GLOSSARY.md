@@ -29,7 +29,7 @@ Taking a Bookmark's Article away with its Markup and Reading Progress, keeping t
 _Avoid_: Delete (that is the whole Bookmark), remove
 
 **Open Page**:
-Opening a Bookmark's Address in the system's browser.
+Opening a Bookmark's Address on a page inside the app (in a new tab on the web).
 _Avoid_: Visit, open link
 
 ### Details
@@ -73,7 +73,7 @@ The view in which an Article is read and marked up, in the app's own text stylin
 _Avoid_: Reading mode, viewer, web view
 
 **Article Text**:
-The Article as the Reader shows it: each link reduced to its text, everything else still Markdown. Markup and Reading Progress are kept as offsets of the Article, and the Reader converts them to and from those of the Article Text.
+The Article as the Reader shows it: each Web Link reduced to its text, everything else still Markdown. Markup and Reading Progress are kept as offsets of the Article, and the Reader converts them to and from those of the Article Text.
 _Avoid_: Plain text, rendered text
 
 **Last Read**:

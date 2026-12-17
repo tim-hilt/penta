@@ -9,7 +9,7 @@ One thing to do, with a Title, a Description, a Priority, Tags and optionally a 
 _Avoid_: Todo, item (when meaning a Task specifically)
 
 **Title**:
-The one line naming a Task, required; what lists show first. Takes Inline formatting only.
+The one line naming a Task, required; what lists show first. Takes Inline formatting and Web Links only.
 _Avoid_: Name, summary
 
 **Inline formatting**:
@@ -17,7 +17,7 @@ Emphasis `*…*`, Strong `**…**` and Code `` `…` `` within a line of text.
 _Avoid_: Rich text, styling, markup
 
 **Description**:
-Markdown text the user writes about a Task, as in a Note: headings, Inline formatting, lists, links, Attachments, code blocks and quotes.
+Markdown text the user writes about a Task, as in a Note: headings, Inline formatting, lists, Web Links, Attachments, code blocks and quotes.
 _Avoid_: Note (that is a Context of its own), body, details
 
 **Attachment**:

@@ -2,7 +2,7 @@
 
 Descriptions (and later Notes) are edited in Live Preview: every line shows rendered Markdown except the line with the caret. `penta-base` parses a small Markdown subset in a hand-written parser with no dependencies. It returns styled ranges, marker ranges included, and the edits for continuing a list. Each client applies those ranges to its own text view: `UITextView`/`NSTextView` (TextKit 2) on Apple, `contenteditable` on the web. The file always keeps the text exactly as typed.
 
-Subset: headings `#`–`###`, Inline formatting, `- ` and `N. ` lists, links, images, fenced code blocks, quotes. Anything else stays literal text.
+Subset: headings `#`–`###`, Inline formatting, `- ` and `N. ` lists, links, images, fenced code blocks, quotes. Anything else stays literal text. Titles take Inline formatting and links. In both, a bare `http(s)://` address is a link too.
 
 ## Considered Options
 
