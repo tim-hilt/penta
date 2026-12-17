@@ -689,7 +689,8 @@ impl Tasks {
 
     /// Renames the known `old` to the valid, unknown `new`: the Tag keeps its
     /// Tag Color and Relevance, and every Task carrying it carries `new` in
-    /// its place, with a new `updated`. `InvalidInput`, changing nothing, for
+    /// its place, with a new `updated`; so do the Queries and Group bys of the
+    /// Filters, which keep the Group's places. `InvalidInput`, changing nothing, for
     /// anything else (see `Tags::rename`). The Tags go first, so that
     /// repeating an interrupted Rename keeps the Tag Color; a Task still
     /// carrying `old` brings it back, grey (ADR-0023).
@@ -702,7 +703,8 @@ impl Tasks {
         if !renamed {
             return Err(io::ErrorKind::InvalidInput.into());
         }
-        self.retag_everywhere(old, |tags| tag::rename_in(tags, old, new))
+        self.retag_everywhere(old, |tags| tag::rename_in(tags, old, new))?;
+        self.rename_in_filters(old, new)
     }
 
     /// Gives every Task carrying `tag` the Tags `retagged` makes of its own,

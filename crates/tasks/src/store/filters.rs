@@ -6,11 +6,12 @@ use super::{
 };
 use super::{place, place_among, rows_of};
 use crate::due::Now;
-use crate::query::{Query, QueryError};
+use crate::query::{self, Query, QueryError};
 use penta_base::clock::{iso8601, now_ms};
 use penta_base::front_matter::{Document, Value};
 use penta_base::item_id::ItemId;
 use penta_base::random::Entropy;
+use penta_base::tag;
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::io;
 use std::iter;
@@ -576,6 +577,41 @@ impl Tasks {
         Ok(())
     }
 
+    /// Puts `new` in place of `old` in every Filter's Query and Group by,
+    /// moving the places of `old`'s Group to `new`'s (those of Tasks only in
+    /// `old`'s Group are appended). A Filter naming neither isn't written.
+    /// Safe to repeat. Doesn't touch the Tags: reading the Filters here would
+    /// bring `old` back.
+    pub(super) fn rename_in_filters(&self, old: &str, new: &str) -> io::Result<()> {
+        for s in self.read_filters()? {
+            self.edit_file(&s.filter.id, |file| {
+                let query = file.scalar("query").unwrap_or_default();
+                let query = query::rename_tag(query, old, new);
+                file.set_scalar("query", query);
+                let group_by = group_by_of(file);
+                write_group_by(file, &tag::rename_in(&group_by, old, new));
+                let mut places = places_of(file);
+                if let Some(moved) = places.remove(&Some(old.to_owned())) {
+                    let group = places.entry(Some(new.to_owned())).or_default();
+                    if group.is_empty() {
+                        *group = moved;
+                    } else {
+                        let mut end = group.iter().map(|p| p.1).fold(0.0, f64::max);
+                        for (task, _) in moved {
+                            if group.iter().all(|(t, _)| *t != task) {
+                                end += 1.0;
+                                group.push((task, end));
+                            }
+                        }
+                    }
+                }
+                set_places(file, &places);
+                Ok(())
+            })?;
+        }
+        Ok(())
+    }
+
     fn filters_folder(&self) -> PathBuf {
         let beside = self.root.parent().unwrap_or(std::path::Path::new(""));
         beside.join(Self::FILTERS_FOLDER)
@@ -656,6 +692,14 @@ impl Tasks {
     /// is the Filter `id`. A Group-by Tag missing from the Tags file (a Delete
     /// racing an edit) is added back, grey, as a Task's is (ADR-0023).
     pub(super) fn stored_filters(&self) -> io::Result<Vec<Stored>> {
+        let found = self.read_filters()?;
+        let tags = found.iter().flat_map(|s| s.filter.group_by.iter().cloned());
+        self.tags.remember(tags.collect::<BTreeSet<_>>())?;
+        Ok(found)
+    }
+
+    /// `stored_filters` without bringing back the Tags missing from the Tags file.
+    fn read_filters(&self) -> io::Result<Vec<Stored>> {
         let mut found: Vec<Stored> = (self.files.list(&self.filters_folder())?.iter())
             .filter_map(|f| {
                 let text = self.files.read(&self.filters_folder().join(&f.name)).ok()?;
@@ -666,8 +710,6 @@ impl Tasks {
         found.sort_by(|a, b| {
             compare_positions(a.position, b.position).then_with(|| a.filter.id.cmp(&b.filter.id))
         });
-        let tags = found.iter().flat_map(|s| s.filter.group_by.iter().cloned());
-        self.tags.remember(tags.collect::<BTreeSet<_>>())?;
         Ok(found)
     }
 }
@@ -2356,6 +2398,41 @@ mod tests {
         );
         assert!(!tasks.tags().contains("work"));
         tasks.delete_tag("work").unwrap(); // safe to repeat
+    }
+
+    #[test]
+    fn renaming_a_tag_rewrites_queries_and_group_bys_and_keeps_the_groups_places() {
+        let (files, tasks, f) = group_fixture();
+        drag(&tasks, &f, Some("work"), "xy", Some("x"));
+        let named = tasks
+            .create_filter("N", "@work & !@x | @wo*", "@private @work", NOW)
+            .unwrap();
+        let other = tasks.create_filter("O", "@private", "", NOW).unwrap();
+        let text = |f: &Filter| {
+            files
+                .read(Path::new(&format!("Filters/{}.md", f.id)))
+                .unwrap()
+        };
+        let untouched = text(&other);
+        let rows = |id: &str| -> Vec<Vec<String>> {
+            grouped(&tasks, id).into_iter().map(|g| g.1).collect()
+        };
+        let before = rows(&f.id);
+
+        tasks.rename_tag("work", "job").unwrap();
+
+        let listed = tasks.filters(NOW).unwrap();
+        assert_eq!(listed[0].group_by, ["job", "private"]);
+        assert_eq!(listed[1].query, "@job & !@x | @wo*");
+        assert_eq!(listed[1].group_by, ["private", "job"]);
+        assert!(!places_of_group(&files, &f, "work"));
+        assert!(places_of_group(&files, &f, "job"));
+        assert_eq!(rows(&f.id), before);
+        assert_eq!(text(&other), untouched);
+        assert!(!tasks.tags().contains("work"));
+        let again = text(&named);
+        tasks.rename_tag("work", "job").unwrap_err(); // `work` is unknown now
+        assert_eq!(text(&named), again);
     }
 
     #[test]

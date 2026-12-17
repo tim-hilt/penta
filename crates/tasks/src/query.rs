@@ -173,6 +173,25 @@ pub fn unfinished_tag(text: &str) -> Option<&str> {
     (!word.contains(|c: char| SYNTAX.contains(c) || c == WILDCARD)).then_some(word)
 }
 
+/// `text` with each term naming exactly `old` renamed to `new`. Wildcards,
+/// longer names and everything else, spacing included, stay as typed.
+pub fn rename_tag(text: &str, old: &str, new: &str) -> String {
+    let mut renamed = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(at) = rest.find('@') {
+        let (before, term) = rest.split_at(at + 1);
+        let end = term.find(|c| SYNTAX.contains(c)).unwrap_or(term.len());
+        renamed.push_str(before);
+        renamed.push_str(if &term[..end] == old {
+            new
+        } else {
+            &term[..end]
+        });
+        rest = &term[end..];
+    }
+    renamed + rest
+}
+
 /// Whether `tag` fits `named`, a Tag that may hold Wildcards.
 fn fits(named: &str, tag: &str) -> bool {
     let mut parts = named.split(WILDCARD);
@@ -434,6 +453,22 @@ mod tests {
             .into_iter()
             .filter(|d| matches_due(query, &[], Some(d), NOW))
             .collect()
+    }
+
+    #[test]
+    fn renaming_a_tag_rewrites_exact_terms_only_and_keeps_the_rest_as_typed() {
+        let text = " ( @wrok&!@wrok )|@wr*  | @wrok/x&@due<today @wroks";
+        let renamed = rename_tag(text, "wrok", "work");
+        assert_eq!(
+            renamed,
+            " ( @work&!@work )|@wr*  | @wrok/x&@due<today @wroks"
+        );
+        assert_eq!(
+            Query::parse(&rename_tag("@wrok & !@x", "wrok", "work")),
+            Query::parse("@work & !@x")
+        );
+        assert_eq!(rename_tag("@a@a", "a", "b"), "@b@b");
+        assert_eq!(rename_tag("*", "a", "b"), "*");
     }
 
     #[test]
