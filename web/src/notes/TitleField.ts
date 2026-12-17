@@ -7,7 +7,7 @@ import { formatKey, linkPaste, titleNodes } from "../tasks/TitleText";
  * The Title of a Note: one line of text with Inline formatting, raw while the
  * field is focused (the CSS shows its markers then) and formatted otherwise.
  * ⌘B, ⌘I and ⌘E toggle formatting; Return calls `submit` instead of breaking
- * the line. There are no Quick Add Shortcuts: `@work` and `p1` stay text.
+ * the line. An address pasted over selected text makes it a link. There are no Quick Add Shortcuts: `@work` and `p1` stay text.
  */
 export class TitleField {
   readonly element = make("div", "tasks-input notes-title");

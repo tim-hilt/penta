@@ -26,7 +26,8 @@ import {
  * edit, and when the caret moves to another line, the field is drawn again from
  * the core's parse, with the caret kept. Every line is rendered but the one
  * with the caret (the whole fence, in a code block), which shows its markers.
- * Rendered links open on a click; pasting inserts plain text. A picture pasted
+ * Rendered links open on a click; pasting inserts plain text, but an address
+ * pasted over selected text makes it a link (`pasteLink`). A picture pasted
  * or dropped, or chosen with the Attach button (`controls`), is added through
  * `attachments` and put on a line of its own as an Attachment, at the caret or
  * else at the end; one that can't be kept is refused with a short notice.

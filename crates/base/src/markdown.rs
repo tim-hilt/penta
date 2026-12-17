@@ -935,7 +935,8 @@ fn wrap_in_line(
     while to > from && blank(units[to - 1]) {
         to -= 1;
     }
-    if from == to {
+    // Past `to` when only (part of) the marker is selected.
+    if from >= to {
         return None;
     }
     let selected = String::from_utf16_lossy(&units[from..to]);
@@ -1788,6 +1789,12 @@ mod tests {
         );
         assert_eq!(paste_link("```\na\n```\n\n", 0, 9, clip), None);
         assert_eq!(paste_link("`a`\n[b](http://z.z)", 0, 19, clip), None);
+        // Only a marker selected.
+        assert_eq!(paste_link("- a", 0, 1, clip), None);
+        assert_eq!(
+            pasted("a\n- b", 0, 3, clip),
+            Some(("[a](http://x.y)\n- b".into(), 15))
+        );
     }
 
     #[test]

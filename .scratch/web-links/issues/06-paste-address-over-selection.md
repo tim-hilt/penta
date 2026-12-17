@@ -3,7 +3,7 @@
 Spec: .scratch/web-links/spec.md
 **ADRs:** ADR-0028
 
-**Status:** in-review
+**Status:** done
 
 **Blocked by:** 04
 
