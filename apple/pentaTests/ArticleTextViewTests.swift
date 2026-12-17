@@ -197,6 +197,25 @@ import Testing
         #expect(shown.appearance(at: range.location)[underline] == nil)
     }
 
+    @Test func aLinkIsUnderlinedAndACommentsDottedUnderlineWinsWhereTheyOverlap() throws {
+        let article = ArticleText(article: "Go [there](https://example.com) now.\n")
+        let text = article.text() as NSString
+        let link = text.range(of: "there")
+        let underline = NSAttributedString.Key.underlineStyle
+        let shown = Shown(article)
+
+        #expect(shown.appearance(at: link.location)[underline] as? Int == NSUnderlineStyle.single.rawValue)
+
+        let comment = ArticleMarkup(
+            highlights: [],
+            pageComments: [ArticleComment(id: "c", offset: UInt64(link.location + 1), created: 0, text: "hm")])
+        shown.show(comment)
+        let range = try #require(comment.range(of: .comment("c"), length: text.length))
+        #expect(
+            shown.appearance(at: range.location)[underline] as? Int
+                == NSUnderlineStyle.patternDot.union(.single).rawValue)
+    }
+
     #if !canImport(UIKit)
         @Test func aClickOnALinkIsHandedToTheAppNotTheSystem() {
             var opened: [URL] = []

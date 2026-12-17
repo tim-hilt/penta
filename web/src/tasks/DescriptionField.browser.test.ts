@@ -1,3 +1,4 @@
+import indexHtml from "../../index.html?raw";
 import { userEvent } from "vitest/browser";
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { loadCore } from "../core/Core";
@@ -107,6 +108,24 @@ describe("DescriptionField", () => {
       expect(field.element.querySelector("a[data-href]")).toBeNull();
     } finally {
       window.open = original;
+    }
+  });
+
+  it("draws a rendered link in the text's colour, underlined, with a pointer", async () => {
+    const sheet = document.createElement("style");
+    sheet.textContent = [...indexHtml.matchAll(/<style>([\s\S]*?)<\/style>/g)]
+      .map((m) => m[1])
+      .join("");
+    document.head.append(sheet);
+    try {
+      const field = open("[a](https://example.com)\nplain");
+      await moveTo(field, 28);
+      const style = getComputedStyle(field.element.querySelector("a")!);
+      expect(style.color).toBe(getComputedStyle(field.element).color);
+      expect(style.textDecorationLine).toBe("underline");
+      expect(style.cursor).toBe("pointer");
+    } finally {
+      sheet.remove();
     }
   });
 

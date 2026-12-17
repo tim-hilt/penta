@@ -504,8 +504,8 @@ final class ArticleLayout {
     private func link(_ storage: NSTextStorage) {
         for link in text.links() {
             guard let url = URL(string: link.address) else { continue }
-            storage.addAttribute(
-                .link, value: url, range: NSRange(location: Int(link.start), length: Int(link.end - link.start)))
+            MarkdownStyler.linked(
+                storage, url, range: NSRange(location: Int(link.start), length: Int(link.end - link.start)))
         }
     }
 
@@ -586,6 +586,7 @@ extension PlatformColor {
                 context.coordinator.display
             view.delegate = context.coordinator
             view.isEditable = false
+            view.linkTextAttributes = MarkdownStyler.linkAppearance
             view.isFindInteractionEnabled = true
             view.backgroundColor = .clear
             view.contentInsetAdjustmentBehavior = .never
@@ -676,6 +677,7 @@ extension PlatformColor {
                 context.coordinator.display
             view.delegate = context.coordinator
             view.isEditable = false
+            view.linkTextAttributes = MarkdownStyler.linkAppearance
             view.usesFindBar = true
             view.isIncrementalSearchingEnabled = true
             view.drawsBackground = false

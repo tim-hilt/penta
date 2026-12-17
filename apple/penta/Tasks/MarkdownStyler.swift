@@ -150,7 +150,7 @@ enum MarkdownStyler {
             fade(NSRange(link.textEnd, link.end), hidden: rendered)
             // Raw, it is plain text: a tap puts the caret in it instead of opening it.
             guard rendered, let url = URL(string: link.target) else { continue }
-            text.addAttribute(.link, value: url, range: NSRange(link.textStart, link.textEnd))
+            linked(text, url, range: NSRange(link.textStart, link.textEnd))
         }
 
         for ligature in ligatures(text: source) {
@@ -162,6 +162,16 @@ enum MarkdownStyler {
             text.addAttribute(.markerDisplay, value: ligature.glyph + padding, range: range)
         }
     }
+
+    /// Draws `range` of `text` as a link to `url`: the line's own colour, underlined, never the tint
+    /// (see `linkAppearance`).
+    static func linked(_ text: NSMutableAttributedString, _ url: URL, range: NSRange) {
+        text.addAttributes([.link: url, .underlineStyle: NSUnderlineStyle.single.rawValue], range: range)
+    }
+
+    /// The text views' link-text attributes: none, so that a link keeps the colour its line has
+    /// rather than the tint.
+    static var linkAppearance: [NSAttributedString.Key: Any] { [:] }
 
     private static func headingFont(level: Int) -> PlatformFont {
         let scale: CGFloat = [1: 1.5, 2: 1.3, 3: 1.15][level] ?? 1

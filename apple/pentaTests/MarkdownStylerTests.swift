@@ -32,6 +32,27 @@ import Testing
         #expect(MarkdownStyler.baseAttributes(colors)[.foregroundColor] as? PlatformColor == .red)
     }
 
+    /// A rendered link is the text's own colour and underlined, an Item Link just the same; raw, it is plain.
+    @Test(arguments: ["https://example.com/a", "penta://tasks/1"])
+    func aRenderedLinkIsUnderlinedInTheTextColourAndPlainWhenRaw(address: String) {
+        let source = "see [here](\(address)) now"
+        let word = (source as NSString).range(of: "here")
+        func attributes(caret: Int?) -> [NSAttributedString.Key: Any] {
+            let text = NSMutableAttributedString(string: source)
+            MarkdownStyler.style(
+                text, caret: caret,
+                colors: TextColors(
+                    text: .red, secondary: .green, fence: .blue, theme: .named("butter")))
+            return text.attributes(at: word.location, effectiveRange: nil)
+        }
+        let rendered = attributes(caret: nil)
+        #expect((rendered[.link] as? URL)?.absoluteString == address)
+        #expect(rendered[.underlineStyle] as? Int == NSUnderlineStyle.single.rawValue)
+        #expect(rendered[.foregroundColor] as? PlatformColor == .red)
+        let raw = attributes(caret: 0)
+        #expect(raw[.link] == nil && raw[.underlineStyle] == nil)
+    }
+
     /// Wrapped lines of an item start where its text does, rendered or raw.
     @Test func listItemsHangTheirWrappedLinesAfterTheMarker() {
         let source = "- a\n  - b\n1. c"

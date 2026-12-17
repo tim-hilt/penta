@@ -4,6 +4,7 @@ import UniformTypeIdentifiers
 /// A Description edited in Live Preview (ADR-0028): a TextKit 2 text view whose lines are styled
 /// from the core's parse (`MarkdownStyler`), the caret's line raw. The text is exactly what was
 /// typed. It grows with its content, so the sheet around it scrolls. Links open on a tap or click,
+/// through the `openURL` action (web pages on the page sheet),
 /// and pasting takes only the plain text, or a picture or video, which `attachments` keeps. What it
 /// refuses (another video format) is told in an alert. While
 /// focused it offers ⌘B, ⌘I and ⌘E (`FormatCommands`).
@@ -45,6 +46,7 @@ struct MarkdownEditor: View {
         } message: {
             Text("Only pictures and MP4 or MOV videos can be attached.")
         }
+        .opensWebLinksInApp()
     }
 }
 
@@ -390,6 +392,7 @@ private let copyImageTitle = String(localized: "Copy Image to Clipboard")
             let coordinator = context.coordinator
             coordinator.colors = context.environment.palette.textColors
             view.delegate = coordinator
+            view.linkTextAttributes = MarkdownStyler.linkAppearance
             view.attachments = attachments
             view.onRefused = onRefused
             inserter.insert = { [weak view] in view?.insertAttachments($0) }
@@ -417,6 +420,7 @@ private let copyImageTitle = String(localized: "Copy Image to Clipboard")
 
         func updateUIView(_ view: UITextView, context: Context) {
             context.coordinator.parent = self
+            context.coordinator.openURL = context.environment.openURL
             let colors = context.environment.palette.textColors
             if colors != context.coordinator.colors {
                 context.coordinator.colors = colors
@@ -457,6 +461,8 @@ private let copyImageTitle = String(localized: "Copy Image to Clipboard")
             private var preview = LivePreview()
             /// What the text is styled with; the Theme's, set by the view's updates.
             var colors = TextColors.system
+            /// Opens a tapped link; the environment's.
+            var openURL = OpenURLAction { _ in .systemAction }
             /// The link under the touch that is going on, as it was drawn when the touch began.
             private var touched: URL?
             /// The Video under the touch that is going on, with the selection and focus it found.
@@ -584,7 +590,7 @@ private let copyImageTitle = String(localized: "Copy Image to Clipboard")
             ) -> Bool { true }
 
             @objc func tapped(_ tap: UITapGestureRecognizer) {
-                if let touched { UIApplication.shared.open(touched) }
+                if let touched { openURL(touched) }
                 touched = nil
                 guard let (url, selection, focused) = touchedVideo, let view = tap.view as? UITextView else { return }
                 touchedVideo = nil
@@ -716,12 +722,32 @@ private let copyImageTitle = String(localized: "Copy Image to Clipboard")
             pictures?.copy(attachment)
         }
 
+        /// Opens a clicked link.
+        var onOpen: (URL) -> Void = { _ in }
+
+        override func updateTrackingAreas() {
+            super.updateTrackingAreas()
+            trackingAreas.filter { $0.owner === self }.forEach(removeTrackingArea)
+            addTrackingArea(
+                NSTrackingArea(rect: .zero, options: [.mouseMoved, .activeInKeyWindow, .inVisibleRect], owner: self))
+        }
+
+        /// The pointing hand over a link.
+        override func mouseMoved(with event: NSEvent) {
+            super.mouseMoved(with: event)
+            let point = convert(event.locationInWindow, from: nil)
+            let index = characterIndexForInsertion(at: point)
+            if textStorage?.link(at: containerPoint(of: event), near: index, in: textLayoutManager) != nil {
+                NSCursor.pointingHand.set()
+            }
+        }
+
         override func mouseDown(with event: NSEvent) {
             let point = convert(event.locationInWindow, from: nil)
             let index = characterIndexForInsertion(at: point)
             let inContainer = containerPoint(of: event)
             if let url = textStorage?.link(at: inContainer, near: index, in: textLayoutManager) {
-                NSWorkspace.shared.open(url)
+                onOpen(url)
                 return
             }
             if case (let video as VideoAttachment, _)? = textStorage?.image(at: inContainer, in: textLayoutManager) {
@@ -748,6 +774,8 @@ private let copyImageTitle = String(localized: "Copy Image to Clipboard")
             let coordinator = context.coordinator
             coordinator.colors = context.environment.palette.textColors
             view.delegate = coordinator
+            view.linkTextAttributes = MarkdownStyler.linkAppearance
+            view.onOpen = { [unowned coordinator] in coordinator.openURL($0) }
             view.attachments = attachments
             view.onRefused = onRefused
             view.pictures = coordinator.pictures
@@ -779,6 +807,7 @@ private let copyImageTitle = String(localized: "Copy Image to Clipboard")
 
         func updateNSView(_ view: NSTextView, context: Context) {
             context.coordinator.parent = self
+            context.coordinator.openURL = context.environment.openURL
             let colors = context.environment.palette.textColors
             if colors != context.coordinator.colors {
                 context.coordinator.colors = colors
@@ -821,6 +850,8 @@ private let copyImageTitle = String(localized: "Copy Image to Clipboard")
             private var preview = LivePreview()
             /// What the text is styled with; the Theme's, set by the view's updates.
             var colors = TextColors.system
+            /// Opens a clicked link; the environment's.
+            var openURL = OpenURLAction { _ in .systemAction }
             private var isEditing = false
 
             init(_ parent: MarkdownTextRepresentable) {
