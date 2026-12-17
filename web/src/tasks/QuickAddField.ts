@@ -276,7 +276,7 @@ export class QuickAddField {
     const key = JSON.stringify([text, highlights]);
     if (key !== this.drawn) {
       this.drawn = key;
-      const ranges: Range[] = formatRanges(text);
+      const ranges: Range[] = formatRanges(text, "underlined");
       const labels: HTMLElement[] = [];
       for (const { start, end, meaning } of highlights) {
         const word = text.slice(start, end);

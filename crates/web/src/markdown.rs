@@ -31,15 +31,6 @@ impl From<penta_base::markdown::InlineSpan> for InlineSpan {
     }
 }
 
-/// The Inline formatting of a Title, outer spans first.
-#[wasm_bindgen(js_name = parseTitle)]
-pub fn parse_title(text: &str) -> Vec<InlineSpan> {
-    penta_base::markdown::parse_title(text)
-        .into_iter()
-        .map(Into::into)
-        .collect()
-}
-
 mirror_enum!(
     /// What a block of a Description is.
     Block in penta_base::markdown::Block {
@@ -84,6 +75,35 @@ pub struct LinkSpan {
     pub target: String,
 }
 
+impl From<penta_base::markdown::LinkSpan> for LinkSpan {
+    fn from(l: penta_base::markdown::LinkSpan) -> Self {
+        Self {
+            start: l.start,
+            end: l.end,
+            text_start: l.text_start,
+            text_end: l.text_end,
+            target: l.target,
+        }
+    }
+}
+
+/// A parsed Title: its Inline formatting (outer spans first) and links.
+#[wasm_bindgen(getter_with_clone)]
+pub struct Title {
+    pub inlines: Vec<InlineSpan>,
+    pub links: Vec<LinkSpan>,
+}
+
+/// The Inline formatting and links of a Title.
+#[wasm_bindgen(js_name = parseTitle)]
+pub fn parse_title(text: &str) -> Title {
+    let t = penta_base::markdown::parse_title(text);
+    Title {
+        inlines: t.inlines.into_iter().map(Into::into).collect(),
+        links: t.links.into_iter().map(Into::into).collect(),
+    }
+}
+
 /// A parsed Description.
 #[wasm_bindgen(getter_with_clone)]
 pub struct Description {
@@ -114,17 +134,7 @@ pub fn parse_description(text: &str) -> Description {
             })
             .collect(),
         inlines: d.inlines.into_iter().map(Into::into).collect(),
-        links: d
-            .links
-            .into_iter()
-            .map(|l| LinkSpan {
-                start: l.start,
-                end: l.end,
-                text_start: l.text_start,
-                text_end: l.text_end,
-                target: l.target,
-            })
-            .collect(),
+        links: d.links.into_iter().map(Into::into).collect(),
     }
 }
 

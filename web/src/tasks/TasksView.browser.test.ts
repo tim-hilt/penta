@@ -55,6 +55,34 @@ describe("the Tasks Context's Filters list", () => {
   });
 });
 
+describe("a Web Link in a row's Title", () => {
+  it("opens its page in a new tab and not the Task; a click elsewhere opens the Task", async () => {
+    const model = new TasksModel(await TaskFiles.open(new MemoryStorage()));
+    model.addFilter("Work", "@work");
+    model.list = { kind: "filter", id: model.filters[0].id };
+    model.add("see [the page](https://x.example/a) now", { tags: ["work"] });
+    const opened: string[] = [];
+    const view = new TasksView(model, {
+      open: (id) => opened.push(id),
+      back: () => {},
+      close: () => {},
+    });
+    document.body.append(view.element);
+    const open = vi.spyOn(window, "open").mockReturnValue(null);
+
+    const link = view.element.querySelector<HTMLElement>(".task-title a[data-href]")!;
+    expect(link.textContent).toBe("the page");
+    await userEvent.click(link);
+    expect(open).toHaveBeenCalledWith("https://x.example/a", "_blank", "noopener,noreferrer");
+    expect(opened).toEqual([]);
+
+    await userEvent.click(view.element.querySelector(".task-title")!);
+    expect(opened).toHaveLength(1);
+    open.mockRestore();
+    view.element.remove();
+  });
+});
+
 describe("the Tasks Context's toast", () => {
   it("takes Closed rows away at once and Reverts them all together", async () => {
     const model = new TasksModel(await TaskFiles.open(new MemoryStorage()));

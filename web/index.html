@@ -1561,6 +1561,17 @@
       .md-marker {
         color: var(--secondary-ink);
       }
+      /* A Web Link: the text's own colour, underlined, clickable where it carries its page. A raw link has none. */
+      .md-link[data-href],
+      .task-title .md-link,
+      .notes-title:not(:focus) .md-link,
+      .tasks-quick-input:not(:focus) .md-link {
+        color: inherit;
+        text-decoration: underline;
+      }
+      .md-link[data-href] {
+        cursor: pointer;
+      }
       .task-title .md-marker,
       .task-parent-title .md-marker,
       .tasks-chip-title .md-marker,
@@ -2402,11 +2413,6 @@
       .tasks-description .md-code {
         font-family: ui-monospace, monospace;
         background: var(--subtle-fill);
-      }
-      .tasks-description .md-link[data-href] {
-        color: currentColor;
-        text-decoration: underline;
-        cursor: pointer;
       }
       /* An Image line: its reference is hidden unless raw, the picture shows at most the editor's width. */
       .tasks-description .md-image:not(.md-shown) {

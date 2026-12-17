@@ -1,5 +1,6 @@
 import { button, make } from "../Dom";
 import { descriptionNodes, hangListItems } from "../tasks/DescriptionText";
+import { openWebLink } from "../WebLink";
 import { ArticleInk, type Passage } from "./ArticleInk";
 import { offsetOf, rangeOf, rectAt } from "./ArticleOffsets";
 import type { ArticleMarkup, BookmarkRow, BookmarksModel } from "./BookmarksModel";
@@ -143,13 +144,7 @@ export class ArticleReader {
 
   /** A press on the text: a link opens, a Highlight opens, else Immersive Mode is toggled. */
   private pressed(event: MouseEvent): void {
-    const target = event.target as Element;
-    const href = target.closest<HTMLElement>("a[data-href]")?.dataset.href;
-    if (href) {
-      event.preventDefault();
-      window.open(href, "_blank", "noopener,noreferrer");
-      return;
-    }
+    if (openWebLink(event)) return;
     if (!getSelection()?.isCollapsed) return;
     const highlight = this.markup.highlights.find((h) =>
       [...rangeOf(this.article, h.start, h.end).getClientRects()].some(

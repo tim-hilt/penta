@@ -10,18 +10,39 @@ export interface TitleSpan {
   markerLen: number;
 }
 
-/** The Inline formatting of `title`, outer spans first. */
-export function titleSpans(title: string): TitleSpan[] {
-  return parseTitle(title).map((span) => {
-    const plain = {
-      kind: span.kind,
-      start: span.start,
-      end: span.end,
-      markerLen: span.markerLen,
-    };
-    span.free();
-    return plain;
-  });
+/** A link of a Title, plain copy of the core's: `[text](target)` or a bare address (no markers: text is the whole). */
+export interface TitleLink {
+  start: number;
+  end: number;
+  textStart: number;
+  textEnd: number;
+  target: string;
+}
+
+/** The Inline formatting (outer spans first) and links of `title`. */
+export function parseTitlePlain(title: string): {
+  inlines: TitleSpan[];
+  links: TitleLink[];
+} {
+  const parsed = parseTitle(title);
+  // Each getter call copies the spans, so call each once and free what it gave.
+  const coreInlines = parsed.inlines;
+  const coreLinks = parsed.links;
+  const inlines = coreInlines.map(({ kind, start, end, markerLen }) => ({
+    kind,
+    start,
+    end,
+    markerLen,
+  }));
+  const links = coreLinks.map(({ start, end, textStart, textEnd, target }) => ({
+    start,
+    end,
+    textStart,
+    textEnd,
+    target,
+  }));
+  for (const span of [...coreInlines, ...coreLinks, parsed]) span.free();
+  return { inlines, links };
 }
 
 /**
@@ -78,9 +99,52 @@ export function ligatureRanges(text: string): Range[] {
   });
 }
 
-/** The Inline formatting spans of a Title as elements. */
-export function formatRanges(title: string): Range[] {
-  return inlineRanges(titleSpans(title));
+/** The markers of `links` (`[`, `](target)`) as elements; a bare address has none. Those for which `shown` is true also get `md-shown`. */
+function linkMarkers(
+  links: TitleLink[],
+  shown: (start: number, end: number) => boolean = () => false,
+): Range[] {
+  return links.flatMap(({ start, end, textStart, textEnd }) => {
+    const marker = () => make("span", shown(start, end) ? "md-marker md-shown" : "md-marker");
+    return [
+      { start, end: textStart, element: marker() },
+      { start: textEnd, end, element: marker() },
+    ].filter((range) => range.end > range.start);
+  });
+}
+
+/**
+ * `links` as elements: the text an `a.md-link` and the markers (class `md-marker`).
+ * Where `open` is true for a link, its anchor carries the target in `data-href`, which is what
+ * makes it clickable (`openWebLink`); where `shown` is true, the markers also get `md-shown`.
+ */
+export function linkRanges(
+  links: TitleLink[],
+  shown: (start: number, end: number) => boolean = () => false,
+  open: (start: number, end: number) => boolean = (start, end) => !shown(start, end),
+): Range[] {
+  const anchors = links.map(({ start, end, textStart, textEnd, target }) => {
+    const element = make("a", "md-link");
+    if (open(start, end)) element.dataset.href = target;
+    return { start: textStart, end: textEnd, element };
+  });
+  return [...anchors, ...linkMarkers(links, shown)];
+}
+
+/**
+ * How a Title shows its links: `plain` hides the markers of `[text](url)` and draws no link,
+ * `underlined` also underlines the text, `clickable` makes it open the page too.
+ */
+export type LinkLook = "plain" | "underlined" | "clickable";
+
+/** The Inline formatting and links of a Title as elements. */
+export function formatRanges(title: string, look: LinkLook = "plain"): Range[] {
+  const { inlines, links } = parseTitlePlain(title);
+  const linked =
+    look === "plain"
+      ? linkMarkers(links)
+      : linkRanges(links, undefined, () => look === "clickable");
+  return [...inlineRanges(inlines), ...linked];
 }
 
 /**
@@ -119,7 +183,7 @@ export function drawRanges(text: string, ranges: Range[]): (Node | string)[] {
   return root;
 }
 
-/** A Title as the rows and the Parent line show it: formatted; the CSS hides its markers (`.md-marker`). */
-export function titleNodes(title: string): (Node | string)[] {
-  return drawRanges(title, [...formatRanges(title), ...ligatureRanges(title)]);
+/** A Title as the rows and the Parent line show it: formatted, links as `look` says; the CSS hides its markers (`.md-marker`). */
+export function titleNodes(title: string, look: LinkLook = "plain"): (Node | string)[] {
+  return drawRanges(title, [...formatRanges(title, look), ...ligatureRanges(title)]);
 }

@@ -111,6 +111,7 @@ extension TasksModel {
         }
         _ = try? store.create(title: "Learn Rust", priority: 4, tags: ["backlog"])
         _ = try? store.create(title: "Try *italic*, **bold** and `code`", priority: 4, tags: ["backlog"])
+        _ = try? store.create(title: "Read the [docs](https://example.com) first", priority: 4, tags: ["health"])
         if moreFilters {
             for (title, query) in [
                 ("Home and health", "@home | @health"), ("Shopping", "@shopping"), ("Work", "@work"),

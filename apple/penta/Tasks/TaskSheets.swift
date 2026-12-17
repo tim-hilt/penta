@@ -280,9 +280,11 @@ private struct EditTaskForm: View {
                 .onChange(of: due) { save() }
             if let parent = task.parent {
                 Section("Parent") {
-                    NavigationLink(value: parent) { Text(AttributedString(title: task.parentTitle ?? "")) }
-                        .disabled(!hasTitle)
-                        .accessibilityIdentifier("task-parent")
+                    NavigationLink(value: parent) {
+                        Text(AttributedString(title: task.parentTitle ?? "", links: .plain))
+                    }
+                    .disabled(!hasTitle)
+                    .accessibilityIdentifier("task-parent")
                 }
                 .themedRows()
             }
@@ -389,7 +391,7 @@ private struct BlockedBySection: View {
         let candidates = model.blockerCandidates(for: task).filter { !chosen.contains($0.id) }
         Section("Blocked by") {
             ForEach(blockedBy, id: \.id) { blocker in
-                NavigationLink(value: blocker.id) { Text(AttributedString(title: blocker.title)) }
+                NavigationLink(value: blocker.id) { Text(AttributedString(title: blocker.title, links: .plain)) }
                     .disabled(!canOpen)
                     .swipeActions(edge: .trailing) {
                         SwipeAction("Remove", systemImage: "minus", role: .destructive) {

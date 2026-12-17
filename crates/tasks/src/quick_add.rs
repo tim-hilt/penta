@@ -366,12 +366,19 @@ fn words(text: &[u16]) -> impl Iterator<Item = (usize, usize)> + '_ {
 
 /// The words of `text` that hold a Shortcut, with it. Emphasis markers around
 /// the Shortcut (`*@work*`) are not part of it, and one inside a code span is
-/// plain text. They are found before any formatting, so formatting never
+/// plain text, as is one inside a link's address. They are found before any formatting, so formatting never
 /// hides a Shortcut.
 fn shortcut_words(text: &[u16]) -> impl Iterator<Item = ((usize, usize), Found)> + '_ {
-    let code: Vec<_> = markdown::parse_title(&String::from_utf16_lossy(text))
-        .into_iter()
+    let title = markdown::parse_title(&String::from_utf16_lossy(text));
+    let literal: Vec<(usize, usize)> = title
+        .inlines
+        .iter()
         .filter(|s| s.kind == Inline::Code)
+        .map(|s| (s.start as usize, s.end as usize))
+        .chain(title.links.iter().map(|l| {
+            let a = l.address();
+            (a.start as usize, a.end as usize)
+        }))
         .collect();
     words(text).filter_map(move |(ws, we)| {
         let star = u16::from(b'*');
@@ -383,10 +390,8 @@ fn shortcut_words(text: &[u16]) -> impl Iterator<Item = ((usize, usize), Found)>
                 .take_while(|&&u| u == star)
                 .count();
         let meaning = meaning_of(&text[start..end])?;
-        let in_code = code
-            .iter()
-            .any(|c| c.start as usize <= start && end <= c.end as usize);
-        (!in_code).then_some((
+        let is_literal = literal.iter().any(|&(from, to)| from <= start && end <= to);
+        (!is_literal).then_some((
             (ws, we),
             Found {
                 start: start as u32,
@@ -918,6 +923,20 @@ mod tests {
         assert!(quick.tags().is_empty());
         assert!(quick.highlights(NOW).is_empty());
         assert_eq!(quick.title(), "run `p1` and `x @work y` now");
+    }
+
+    #[test]
+    fn a_shortcut_inside_a_links_address_stays_text() {
+        let quick = typed_cursor_at_start("see [doc](a p1 @work b) p2");
+        assert_eq!(quick.priority(), Some(2));
+        assert!(quick.tags().is_empty());
+        assert_eq!(quick.title(), "see [doc](a p1 @work b)");
+    }
+
+    #[test]
+    fn a_shortcut_in_a_links_text_still_counts() {
+        let quick = typed_cursor_at_start("[go p1 now](https://x.y)");
+        assert_eq!(quick.priority(), Some(1));
     }
 
     #[test]

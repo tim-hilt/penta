@@ -3,6 +3,7 @@
 
 use penta_base::markdown::{
     Block, BlockSpan, Description, Inline, InlineSpan, Ligature, LinkSpan, TextEdit, TextRange,
+    Title,
 };
 
 /// What an inline span is formatted as.
@@ -21,12 +22,6 @@ pub struct InlineSpan {
     pub start: u32,
     pub end: u32,
     pub marker_len: u32,
-}
-
-/// The Inline formatting of a Title, outer spans first.
-#[uniffi::export]
-pub fn parse_title(text: String) -> Vec<InlineSpan> {
-    penta_base::markdown::parse_title(&text)
 }
 
 /// What a block of a Description is.
@@ -66,6 +61,19 @@ pub struct LinkSpan {
     pub text_start: u32,
     pub text_end: u32,
     pub target: String,
+}
+
+/// A parsed Title: its Inline formatting (outer spans first) and links.
+#[uniffi::remote(Record)]
+pub struct Title {
+    pub inlines: Vec<InlineSpan>,
+    pub links: Vec<LinkSpan>,
+}
+
+/// The Inline formatting and links of a Title.
+#[uniffi::export]
+pub fn parse_title(text: String) -> Title {
+    penta_base::markdown::parse_title(&text)
 }
 
 /// A parsed Description.

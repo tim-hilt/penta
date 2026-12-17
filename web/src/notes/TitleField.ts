@@ -80,7 +80,7 @@ export class TitleField {
     if (this.composing || text === this.drawn) return;
     this.drawn = text;
     const caret = document.activeElement === this.element ? caretOffset(this.element) : undefined;
-    this.element.replaceChildren(...titleNodes(text));
+    this.element.replaceChildren(...titleNodes(text, "underlined"));
     if (caret !== undefined) placeCaret(this.element, caret);
   }
 }

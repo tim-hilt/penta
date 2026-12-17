@@ -1,5 +1,6 @@
 import { rowPreview } from "../core/Core";
 import { make } from "../Dom";
+import { openWebLink } from "../WebLink";
 import { dueLabel } from "./Due";
 import type { RowMenuItem } from "./RowMenu";
 import { pickTagsDialog } from "./TagPicker";
@@ -27,7 +28,9 @@ export function taskLine(
   circle.type = "button";
   circle.setAttribute("aria-label", "Done");
   circle.addEventListener("click", () => model.close(task, "done"));
-  const text = make("span", "task-text", [make("span", "task-title", titleNodes(task.title))]);
+  const text = make("span", "task-text", [
+    make("span", "task-title", titleNodes(task.title, "clickable")),
+  ]);
   const preview = rowPreview(task.description);
   if (preview) text.append(make("span", "task-description", titleNodes(preview)));
   const marks = markers(task, showsParent);
@@ -41,7 +44,10 @@ export function taskLine(
   }
   const open = make("button", "task-open", [text]);
   open.type = "button";
-  open.addEventListener("click", onOpen);
+  // A Web Link in the Title opens its page; a click anywhere else opens the Task.
+  open.addEventListener("click", (event) => {
+    if (!openWebLink(event)) onOpen();
+  });
   const line = make("div", "task-line", [circle, open]);
   if (task.blocked) {
     const lock = make("span", "task-blocked");

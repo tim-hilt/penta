@@ -5,7 +5,7 @@ import { RowMenu } from "../tasks/RowMenu";
 import { confirmButton, modal } from "../tasks/TaskDialogs";
 import { tagLabel } from "../tasks/TagLabel";
 import { tagsRow } from "../tasks/TagsRow";
-import { titleNodes } from "../tasks/TitleText";
+import { type LinkLook, titleNodes } from "../tasks/TitleText";
 import { type ListedNote, type NotesModel } from "./NotesModel";
 import { TitleField } from "./TitleField";
 
@@ -122,10 +122,11 @@ export class NotesView {
 
   /** The Title formatted, or the Body's first line, or "New Note". */
   private rowText({ title, preview }: ListedNote): HTMLElement[] {
-    const line = (text: string, className: string) => make("span", className, titleNodes(text));
+    const line = (text: string, className: string, look: LinkLook = "plain") =>
+      make("span", className, titleNodes(text, look));
     if (title !== "") {
       return [
-        line(title, "task-title"),
+        line(title, "task-title", "underlined"),
         ...(preview !== "" ? [line(preview, "task-description")] : []),
       ];
     }

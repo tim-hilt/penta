@@ -33,4 +33,43 @@ import Testing
     @Test func unmatchedMarkersStayText() {
         #expect(String(AttributedString(title: "2 * 3").characters) == "2 * 3")
     }
+
+    @Test func aMarkdownLinkShowsItsTextUnderlinedAndNotClickableUnlessAsked() {
+        let title = AttributedString(title: "see [docs](https://x.y) now")
+        #expect(String(title.characters) == "see docs now")
+        let run = title.runs.first { String(title[$0.range].characters) == "docs" }
+        #expect(run?.underlineStyle == .single)
+        #expect(run?.link == nil)
+        #expect(run?.foregroundColor == nil)
+    }
+
+    @Test func aClickableLinkOpensItsPage() {
+        let title = AttributedString(title: "[docs](https://x.y)", links: .clickable)
+        #expect(title.runs.first?.link?.absoluteString == "https://x.y")
+        #expect(title.runs.first?.underlineStyle == .single)
+    }
+
+    @Test func aBareAddressIsALinkToItself() {
+        let title = AttributedString(title: "go https://x.y.", links: .clickable)
+        let run = title.runs.first { $0.link != nil }
+        #expect(run.map { String(title[$0.range].characters) } == "https://x.y")
+        #expect(run?.link?.absoluteString == "https://x.y")
+    }
+
+    @Test func plainLinksAreJustTheirText() {
+        let title = AttributedString(title: "[docs](https://x.y) https://z.w", links: .plain)
+        #expect(String(title.characters) == "docs https://z.w")
+        #expect(title.runs.allSatisfy { $0.underlineStyle == nil && $0.link == nil })
+    }
+
+    @Test func aFocusedFieldShowsLinksAsTyped() {
+        let title = AttributedString(title: "[docs](https://x.y)", markers: .shown)
+        #expect(String(title.characters) == "[docs](https://x.y)")
+        #expect(title.runs.allSatisfy { $0.underlineStyle == nil && $0.link == nil })
+    }
+
+    @Test func hiddenMarkersOfALinkKeepTheLength() {
+        let title = AttributedString(title: "[a](u)", markers: .hidden)
+        #expect(String(title.characters) == "[a](u)")
+    }
 }

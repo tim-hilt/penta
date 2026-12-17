@@ -47,6 +47,15 @@ import XCTest
         app.otherElements.matching(identifier: "task-row").containing(.staticText, identifier: title).firstMatch
     }
 
+    /// A Web Link in a row's Title opens its page on a sheet, not the Task.
+    func testAWebLinkInARowsTitleOpensThePageAndNotTheTask() {
+        let link = app.links["docs"]
+        XCTAssertTrue(link.waitForExistence(timeout: 5))
+        link.tap()
+        XCTAssertTrue(app.buttons["page-done"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.navigationBars["Read the [docs](https://example.com) first"].exists)
+    }
+
     /// A trailing swipe offers Reject; outside a `List` only from iOS 27 on.
     func testARowSwipedLeftOffersReject() throws {
         guard #available(iOS 27, *) else { throw XCTSkip("swipe actions need a List before iOS 27") }

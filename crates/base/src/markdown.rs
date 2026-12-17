@@ -1,6 +1,6 @@
 //! Markdown in Tasks and Notes (ADR-0028): hand-written, no I/O. A Title takes
-//! **Inline formatting** only: emphasis `*…*`, strong `**…**` and code
-//! `` `…` ``. A Description also takes headings `#`–`###`, `- ` and `N. `
+//! **Inline formatting**: emphasis `*…*`, strong `**…**` and code `` `…` ``,
+//! and links. A Description also takes headings `#`–`###`, `- ` and `N. `
 //! lists, quotes `> `, fenced code blocks, links and Images. Everything else
 //! stays literal text.
 //!
@@ -28,10 +28,24 @@ pub struct InlineSpan {
     pub marker_len: u32,
 }
 
-/// The Inline formatting in a Title, outer spans before the ones inside them.
-/// Unmatched markers (`2 * 3`) and everything that is not Inline formatting
-/// (headings, links, images) are plain text and yield no span.
-pub fn parse_title(text: &str) -> Vec<InlineSpan> {
+/// A parsed Title: its Inline formatting and links, each in text order.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Title {
+    /// Outer spans before the ones inside them.
+    pub inlines: Vec<InlineSpan>,
+    pub links: Vec<LinkSpan>,
+}
+
+/// The Inline formatting and links (`[text](target)` and bare addresses) of a
+/// Title. Unmatched markers (`2 * 3`) and everything else (headings, images) are
+/// plain text and yield no span.
+pub fn parse_title(text: &str) -> Title {
+    let inlines = inline_formatting(text);
+    let links = links_in(text, &inlines);
+    Title { inlines, links }
+}
+
+fn inline_formatting(text: &str) -> Vec<InlineSpan> {
     let chars: Vec<char> = text.chars().collect();
     let at = positions(&chars);
 
@@ -177,6 +191,22 @@ pub struct LinkSpan {
     pub text_start: u32,
     pub text_end: u32,
     pub target: String,
+}
+
+impl LinkSpan {
+    /// Where the address is written: after the text's `]` in `[text](target)`,
+    /// the whole of a bare one.
+    pub fn address(&self) -> TextRange {
+        let start = if self.text_start == self.start {
+            self.start
+        } else {
+            self.text_end
+        };
+        TextRange {
+            start,
+            end: self.end,
+        }
+    }
 }
 
 /// A parsed Description: blocks in text order, with the Inline formatting and
@@ -473,15 +503,33 @@ fn link_texts(line: &str) -> String {
 
 /// Adds the Inline formatting and links of `text`, which starts at `offset`.
 fn inline_spans(d: &mut Description, text: &str, offset: u32) {
-    let spans = parse_title(text);
+    let Title { inlines, links } = parse_title(text);
+    d.links.extend(links.into_iter().map(|l| LinkSpan {
+        start: l.start + offset,
+        end: l.end + offset,
+        text_start: l.text_start + offset,
+        text_end: l.text_end + offset,
+        ..l
+    }));
+    d.inlines.extend(inlines.into_iter().map(|s| InlineSpan {
+        start: s.start + offset,
+        end: s.end + offset,
+        ..s
+    }));
+}
+
+/// The links of `text` in text order: `[text](target)` ones, then bare
+/// addresses outside code and outside those, merged. `inlines` are its Inline
+/// formatting, whose code spans hold no link.
+fn links_in(text: &str, inlines: &[InlineSpan]) -> Vec<LinkSpan> {
     let chars: Vec<char> = text.chars().collect();
     let at = positions(&chars);
     let in_code = |pos: u32| {
-        spans
+        inlines
             .iter()
             .any(|s| s.kind == Inline::Code && (s.start..s.end).contains(&pos))
     };
-    let first_link = d.links.len();
+    let mut links = Vec::new();
     let mut i = 0;
     while i < chars.len() {
         let link = (chars[i] == '[' && (i == 0 || chars[i - 1] != '!') && !in_code(at[i]))
@@ -489,11 +537,11 @@ fn inline_spans(d: &mut Description, text: &str, offset: u32) {
             .flatten();
         match link {
             Some((close, end)) => {
-                d.links.push(LinkSpan {
-                    start: offset + at[i],
-                    end: offset + at[end],
-                    text_start: offset + at[i + 1],
-                    text_end: offset + at[close],
+                links.push(LinkSpan {
+                    start: at[i],
+                    end: at[end],
+                    text_start: at[i + 1],
+                    text_end: at[close],
                     target: chars[close + 2..end - 1].iter().collect(),
                 });
                 i = end;
@@ -501,43 +549,37 @@ fn inline_spans(d: &mut Description, text: &str, offset: u32) {
             None => i += 1,
         }
     }
-    bare_links(d, first_link, &chars, &at, offset, in_code);
-    d.inlines.extend(spans.into_iter().map(|s| InlineSpan {
-        start: s.start + offset,
-        end: s.end + offset,
-        ..s
-    }));
+    add_bare_links(&mut links, &chars, &at, in_code);
+    links
 }
 
-/// Adds the bare `http(s)://` addresses of `chars` (not in code or in a link
-/// from `d.links[first_link..]`) to `d.links`, keeping them in text order.
-fn bare_links(
-    d: &mut Description,
-    first_link: usize,
+/// Adds the bare `http(s)://` addresses of `chars` that are not in code or in
+/// one of `links` to `links`, keeping them in text order.
+fn add_bare_links(
+    links: &mut Vec<LinkSpan>,
     chars: &[char],
     at: &[u32],
-    offset: u32,
     in_code: impl Fn(u32) -> bool,
 ) {
-    let marked = d.links.len();
+    let marked = links.len();
     let mut i = 0;
     while i < chars.len() {
-        let inside = d.links[first_link..marked]
+        let inside = links[..marked]
             .iter()
-            .find(|l| (l.start..l.end).contains(&(offset + at[i])));
+            .find(|l| (l.start..l.end).contains(&at[i]));
         if let Some(l) = inside {
-            while i < chars.len() && offset + at[i] < l.end {
+            while i < chars.len() && at[i] < l.end {
                 i += 1;
             }
             continue;
         }
         match bare_address_at(chars, i) {
             Some(end) if !in_code(at[i]) => {
-                d.links.push(LinkSpan {
-                    start: offset + at[i],
-                    end: offset + at[end],
-                    text_start: offset + at[i],
-                    text_end: offset + at[end],
+                links.push(LinkSpan {
+                    start: at[i],
+                    end: at[end],
+                    text_start: at[i],
+                    text_end: at[end],
                     target: chars[i..end].iter().collect(),
                 });
                 i = end;
@@ -545,7 +587,7 @@ fn bare_links(
             _ => i += 1,
         }
     }
-    d.links[first_link..].sort_by_key(|l| l.start);
+    links.sort_by_key(|l| l.start);
 }
 
 /// For a bare address starting at char `from`: the char after its end.
@@ -960,6 +1002,10 @@ mod tests {
         assert_eq!(row_preview("```\n```\nafter"), "after");
     }
 
+    fn inlines(text: &str) -> Vec<InlineSpan> {
+        parse_title(text).inlines
+    }
+
     fn span(kind: Inline, start: u32, end: u32, marker_len: u32) -> InlineSpan {
         InlineSpan {
             kind,
@@ -971,39 +1017,39 @@ mod tests {
 
     #[test]
     fn plain_text_has_no_spans() {
-        assert!(parse_title("Fix the login").is_empty());
-        assert!(parse_title("").is_empty());
+        assert!(inlines("Fix the login").is_empty());
+        assert!(inlines("").is_empty());
     }
 
     #[test]
     fn emphasis() {
-        assert_eq!(parse_title("a *b* c"), [span(Inline::Emphasis, 2, 5, 1)]);
+        assert_eq!(inlines("a *b* c"), [span(Inline::Emphasis, 2, 5, 1)]);
     }
 
     #[test]
     fn strong() {
-        assert_eq!(parse_title("**b** c"), [span(Inline::Strong, 0, 5, 2)]);
+        assert_eq!(inlines("**b** c"), [span(Inline::Strong, 0, 5, 2)]);
     }
 
     #[test]
     fn code() {
-        assert_eq!(parse_title("run `ls -a`"), [span(Inline::Code, 4, 11, 1)]);
+        assert_eq!(inlines("run `ls -a`"), [span(Inline::Code, 4, 11, 1)]);
     }
 
     #[test]
     fn code_may_use_longer_backtick_runs() {
-        assert_eq!(parse_title("``a`b``"), [span(Inline::Code, 0, 7, 2)]);
+        assert_eq!(inlines("``a`b``"), [span(Inline::Code, 0, 7, 2)]);
     }
 
     #[test]
     fn markers_inside_code_are_literal() {
-        assert_eq!(parse_title("`*a*`"), [span(Inline::Code, 0, 5, 1)]);
+        assert_eq!(inlines("`*a*`"), [span(Inline::Code, 0, 5, 1)]);
     }
 
     #[test]
     fn strong_inside_emphasis_nests_for_three_markers() {
         assert_eq!(
-            parse_title("***x***"),
+            inlines("***x***"),
             [
                 span(Inline::Emphasis, 0, 7, 1),
                 span(Inline::Strong, 1, 6, 2)
@@ -1014,7 +1060,7 @@ mod tests {
     #[test]
     fn spans_nest_and_follow_each_other() {
         assert_eq!(
-            parse_title("*a `b` c* **d**"),
+            inlines("*a `b` c* **d**"),
             [
                 span(Inline::Emphasis, 0, 9, 1),
                 span(Inline::Code, 3, 6, 1),
@@ -1035,34 +1081,27 @@ mod tests {
             "****",
             "* a *",
         ] {
-            assert!(parse_title(text).is_empty(), "{text}");
+            assert!(inlines(text).is_empty(), "{text}");
         }
     }
 
     #[test]
     fn block_and_link_syntax_stays_literal() {
-        for text in [
-            "# Heading",
-            "- item",
-            "> quote",
-            "[a](b)",
-            "![](x.png)",
-            "1. one",
-        ] {
-            assert!(parse_title(text).is_empty(), "{text}");
+        for text in ["# Heading", "- item", "> quote", "![](x.png)", "1. one"] {
+            assert!(inlines(text).is_empty(), "{text}");
         }
     }
 
     #[test]
     fn emphasis_cannot_end_inside_code() {
-        assert_eq!(parse_title("*a `b*` c"), [span(Inline::Code, 3, 7, 1)]);
+        assert_eq!(inlines("*a `b*` c"), [span(Inline::Code, 3, 7, 1)]);
     }
 
     #[test]
     fn ranges_count_utf16_code_units() {
         // 😀 is two units.
-        assert_eq!(parse_title("😀 *é* 😀"), [span(Inline::Emphasis, 3, 6, 1)]);
-        assert_eq!(parse_title("*😀*"), [span(Inline::Emphasis, 0, 4, 1)]);
+        assert_eq!(inlines("😀 *é* 😀"), [span(Inline::Emphasis, 3, 6, 1)]);
+        assert_eq!(inlines("*😀*"), [span(Inline::Emphasis, 0, 4, 1)]);
     }
 
     fn block(kind: Block, start: u32, end: u32, marker: (u32, u32), level: u32) -> BlockSpan {
@@ -1224,6 +1263,39 @@ mod tests {
                 target: "https://x.y/z".into()
             }]
         );
+    }
+
+    fn title_links(text: &str) -> Vec<(u32, u32, u32, u32, String)> {
+        let t = parse_title(text);
+        t.links
+            .into_iter()
+            .map(|l| (l.start, l.end, l.text_start, l.text_end, l.target))
+            .collect()
+    }
+
+    #[test]
+    fn a_title_takes_links_in_both_forms() {
+        assert_eq!(
+            title_links("see [the doc](https://x.y) or https://z.w."),
+            [
+                (4, 26, 5, 12, "https://x.y".into()),
+                (30, 41, 30, 41, "https://z.w".into())
+            ]
+        );
+    }
+
+    #[test]
+    fn title_links_follow_the_description_rules() {
+        assert!(title_links("`https://x.y` [](a)").is_empty());
+        assert_eq!(title_links("[https://x.y](https://a.b)").len(), 1);
+        assert_eq!(title_links("😀 [é](u)"), [(3, 9, 4, 5, "u".into())]);
+    }
+
+    #[test]
+    fn link_text_keeps_its_formatting_in_a_title() {
+        let t = parse_title("[*a*](u)");
+        assert_eq!(t.inlines, [span(Inline::Emphasis, 1, 4, 1)]);
+        assert_eq!(t.links.len(), 1);
     }
 
     fn bare(text: &str) -> Vec<String> {

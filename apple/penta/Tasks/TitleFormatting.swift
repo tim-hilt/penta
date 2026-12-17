@@ -1,13 +1,15 @@
 import SwiftUI
 
 extension AttributedString {
-    /// A Title with its Inline formatting (the core's `parseTitle`): emphasis, strong and code, and ligatures
-    /// (`->` as →) when markers are removed.
+    /// A Title with its Inline formatting and links (the core's `parseTitle`): emphasis, strong and code,
+    /// and ligatures (`->` as →) when markers are removed.
     /// Markers are removed, or with `markers: .hidden` kept but made too small to see, so that the
-    /// text keeps its length for an editor; `.shown` keeps them as typed.
-    init(title: String, markers: Markers = .removed) {
+    /// text keeps its length for an editor; `.shown` keeps them as typed, and then the links are plain
+    /// text too, so that a tap places the caret. Otherwise `links` says how they are drawn.
+    init(title: String, markers: Markers = .removed, links: Links = .underlined) {
         self.init(title)
-        let spans = parseTitle(text: title)
+        let parsed = parseTitle(text: title)
+        let spans = parsed.inlines
         for span in spans {  // outer spans first, so an inner one adds to what its outer set
             guard let range = Range(span.nsRange, in: self) else { continue }
             if span.kind == .code {
@@ -20,7 +22,12 @@ extension AttributedString {
             self[range].inlinePresentationIntent = intent
         }
         guard markers != .shown else { return }
-        let ranges = spans.flatMap { [$0.openingMarker, $0.closingMarker] }
+        for link in parsed.links {
+            guard let range = Range(link.textRange, in: self) else { continue }
+            if links != .plain { self[range].underlineStyle = .single }
+            if links == .clickable { self[range].link = URL(string: link.target) }
+        }
+        let ranges = spans.flatMap { [$0.openingMarker, $0.closingMarker] } + parsed.links.flatMap(\.markers)
         // Sequences like `->` become one glyph where the text isn't edited; no marker overlaps one.
         let glyphs = markers == .removed ? ligatures(text: title) : []
         let edits = ranges.map { ($0, String?.none) } + glyphs.map { ($0.nsRange, $0.glyph) }
@@ -39,6 +46,21 @@ extension AttributedString {
     }
 
     enum Markers { case shown, hidden, removed }
+
+    /// How a Title draws its links: `plain` as their text, `underlined` too, `clickable` also opening
+    /// the page. Always in the text's own colour.
+    enum Links { case plain, underlined, clickable }
+}
+
+extension LinkSpan {
+    fileprivate var textRange: NSRange { NSRange(location: Int(textStart), length: Int(textEnd - textStart)) }
+    /// `[` and `](target)` of `[text](target)`; none for a bare address.
+    fileprivate var markers: [NSRange] {
+        [
+            NSRange(location: Int(start), length: Int(textStart - start)),
+            NSRange(location: Int(textEnd), length: Int(end - textEnd)),
+        ].filter { $0.length > 0 }
+    }
 }
 
 extension Ligature {

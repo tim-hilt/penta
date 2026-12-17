@@ -393,11 +393,12 @@ struct TaskRow: View {
             .buttonStyle(.plain)
             .accessibilityLabel("Done")
             VStack(alignment: .leading, spacing: 2) {
-                Text(AttributedString(title: task.title))
+                Text(AttributedString(title: task.title, links: .clickable))
+                    .tint(.primary)
                     .anchorPreference(key: TitleLeading.self, value: .leading) { $0 }
                 let preview = rowPreview(text: task.description)
                 if !preview.isEmpty {
-                    Text(AttributedString(title: preview))
+                    Text(AttributedString(title: preview, links: .plain))
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
@@ -410,10 +411,13 @@ struct TaskRow: View {
                                 .accessibilityLabel("\(task.openSubtasks) Open Subtasks")
                         }
                         if showsParent, let parentTitle = task.parentTitle {
-                            marker(Text(AttributedString(title: parentTitle)), symbol: "arrow.turn.down.right")
-                                .lineLimit(1)
-                                .truncationMode(.tail)
-                                .opacity(0.7)
+                            marker(
+                                Text(AttributedString(title: parentTitle, links: .plain)),
+                                symbol: "arrow.turn.down.right"
+                            )
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                            .opacity(0.7)
                         }
                         if !task.tags.isEmpty { TagPills(tags: task.tags.map(\.name)) }
                         if let due = task.due {

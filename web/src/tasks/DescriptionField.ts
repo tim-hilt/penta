@@ -7,6 +7,7 @@ import {
   toggleInline,
 } from "../core/Core";
 import { button, make } from "../Dom";
+import { openWebLink } from "../WebLink";
 import type { DescriptionAttachments } from "./DescriptionAttachments";
 import { RowMenu, type RowMenuItem } from "./RowMenu";
 import { type Raw, descriptionNodes, hangListItems } from "./DescriptionText";
@@ -77,7 +78,7 @@ export class DescriptionField {
     });
     editor.addEventListener("beforeinput", (event) => this.beforeInput(event));
     editor.addEventListener("keydown", (event) => this.keyDown(event));
-    editor.addEventListener("mousedown", (event) => this.open(event));
+    editor.addEventListener("mousedown", openWebLink);
     this.menu.attach(editor, (pressed) => this.imageMenu(pressed));
     editor.addEventListener("paste", (event) => this.take(event, event.clipboardData));
     editor.addEventListener("dragover", (event) => {
@@ -273,13 +274,6 @@ export class DescriptionField {
         run: () => void attachments.copy(reference),
       },
     ];
-  }
-
-  private open(event: MouseEvent): void {
-    const href = (event.target as Element).closest<HTMLElement>("a[data-href]")?.dataset.href;
-    if (!href) return;
-    event.preventDefault();
-    window.open(href, "_blank", "noopener,noreferrer");
   }
 }
 

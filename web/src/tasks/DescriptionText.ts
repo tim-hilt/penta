@@ -1,7 +1,14 @@
 import { Block, parseDescription } from "../core/Core";
 import { make } from "../Dom";
 import type { DescriptionAttachments } from "./DescriptionAttachments";
-import { type Range, type TitleSpan, drawRanges, inlineRanges, ligatureRanges } from "./TitleText";
+import {
+  type Range,
+  type TitleSpan,
+  drawRanges,
+  inlineRanges,
+  ligatureRanges,
+  linkRanges,
+} from "./TitleText";
 
 /** The UTF-16 range of a Description that shows its Markdown raw. */
 export interface Raw {
@@ -91,14 +98,7 @@ export function descriptionNodes(
   }));
   ranges.push(...inlineRanges(inlines, isRaw));
   const links = parsed.links;
-  for (const link of links) {
-    const shown = isRaw(link.start, link.end);
-    const anchor = make("a", "md-link");
-    if (!shown) anchor.dataset.href = link.target;
-    ranges.push({ start: link.textStart, end: link.textEnd, element: anchor });
-    marker(link.start, link.textStart, shown);
-    marker(link.textEnd, link.end, shown);
-  }
+  ranges.push(...linkRanges(links, isRaw));
   ranges.push(...ligatureRanges(text).filter(({ start, end }) => !isRaw(start, end)));
   const nodes = drawRanges(text, ranges);
   for (const [element, target, isVideo] of media) {
