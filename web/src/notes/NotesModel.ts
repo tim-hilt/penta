@@ -171,10 +171,14 @@ export class NotesModel {
     this.changed();
   }
 
-  /** Runs `change` on the store, which renames a Tag on its Notes, then saves and tells the view. */
-  changeStore(change: (store: NoteStore) => void): void {
+  /**
+   * Renames a Tag on the Notes by `rename`, the core's one Rename across the Contexts, handed the
+   * store; the list follows the Tag if it was narrowed to it.
+   */
+  renameTag(old: string, name: string, rename: (store: NoteStore) => void): void {
     try {
-      change(this.store);
+      rename(this.store);
+      if (this.chosenTag === old) this.chosenTag = name;
     } finally {
       this.changed();
     }

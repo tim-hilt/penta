@@ -648,6 +648,32 @@ mod tests {
     }
 
     #[test]
+    fn a_rename_or_merge_syncs_as_a_delete_of_old_and_an_add_or_raise_of_new() {
+        let base = rendered(&[("wrok", 2), ("work", 3), ("home", 1)]);
+        let mut renamed = used(&[("wrok", 2), ("work", 3), ("home", 1)]);
+        assert!(renamed.rename("wrok", "job", NEWER));
+        let mut merged_in = renamed.clone();
+        assert!(merged_in.rename("job", "work", NEWER));
+        let elsewhere = rendered(&[("wrok", 4), ("work", 3), ("home", 2)]);
+        assert_eq!(
+            relevances(&merged(
+                Some(&base),
+                renamed.render().as_bytes(),
+                &elsewhere
+            )),
+            [("home".into(), 2), ("job".into(), 2), ("work".into(), 3)]
+        );
+        assert_eq!(
+            relevances(&merged(
+                Some(&base),
+                merged_in.render().as_bytes(),
+                &elsewhere
+            )),
+            [("home".into(), 2), ("work".into(), 5)]
+        );
+    }
+
+    #[test]
     fn only_a_tags_file_merges() {
         let good = file(&[("a", None, T)]);
         assert!(Tags::is_file(&good));

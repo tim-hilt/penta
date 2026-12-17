@@ -180,7 +180,8 @@ pub fn rename_tag(text: &str, old: &str, new: &str) -> String {
     let mut rest = text;
     while let Some(at) = rest.find('@') {
         let (before, term) = rest.split_at(at + 1);
-        let end = term.find(|c| SYNTAX.contains(c)).unwrap_or(term.len());
+        let end =
+            (term.find(|c: char| c.is_whitespace() || SYNTAX.contains(c))).unwrap_or(term.len());
         renamed.push_str(before);
         renamed.push_str(if &term[..end] == old {
             new
@@ -468,6 +469,7 @@ mod tests {
             Query::parse("@work & !@x")
         );
         assert_eq!(rename_tag("@a@a", "a", "b"), "@b@b");
+        assert_eq!(rename_tag("@a\t|@a", "a", "b"), "@b\t|@b");
         assert_eq!(rename_tag("*", "a", "b"), "*");
     }
 

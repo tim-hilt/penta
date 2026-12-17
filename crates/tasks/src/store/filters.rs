@@ -591,17 +591,15 @@ impl Tasks {
                 let group_by = group_by_of(file);
                 write_group_by(file, &renamed_group_by(&group_by, old, new));
                 let mut places = places_of(file);
-                if let Some(moved) = places.remove(&Some(old.to_owned())) {
+                if let Some(mut moved) = places.remove(&Some(old.to_owned())) {
                     let group = places.entry(Some(new.to_owned())).or_default();
-                    if group.is_empty() {
-                        *group = moved;
-                    } else {
-                        let mut end = group.iter().map(|p| p.1).fold(0.0, f64::max);
-                        for (task, _) in moved {
-                            if group.iter().all(|(t, _)| *t != task) {
-                                end += 1.0;
-                                group.push((task, end));
-                            }
+                    // The file lists places by Task ID, not by place.
+                    moved.sort_by(|a, b| compare_positions(a.1, b.1));
+                    let mut end = group.iter().map(|p| p.1).fold(0.0, f64::max);
+                    for (task, _) in moved {
+                        if group.iter().all(|(t, _)| *t != task) {
+                            end += 1.0;
+                            group.push((task, end));
                         }
                     }
                 }
@@ -2467,6 +2465,35 @@ mod tests {
         assert!(!places_of_group(&files, &f, "work"));
         assert_eq!(grouped(&tasks, &named.id).len(), 2);
         assert!(!tasks.tags().contains("work"));
+    }
+
+    #[test]
+    fn merging_tags_appends_the_old_only_tasks_in_their_manual_order() {
+        let (_, tasks) = open();
+        let (a, b) = (add(&tasks, "a", &["wrok"]), add(&tasks, "b", &["wrok"]));
+        let (v, w) = (add(&tasks, "v", &["work"]), add(&tasks, "w", &["work"]));
+        let f = tasks.create_filter("All", "*", "@work @wrok", NOW).unwrap();
+        // Against the order of their IDs, in which the Filter file lists them.
+        let (first, second) = if a > b { ("a", "b") } else { ("b", "a") };
+        let (top, bottom) = if v > w { ("v", "w") } else { ("w", "v") };
+        for (group, task) in [
+            ("wrok", first),
+            ("wrok", second),
+            ("work", top),
+            ("work", bottom),
+        ] {
+            drag(&tasks, &f, Some(group), task, None); // to the end
+        }
+
+        tasks.rename_tag("wrok", "work").unwrap();
+
+        assert_eq!(
+            grouped(&tasks, &f.id),
+            [
+                group(None, &[]),
+                group(Some("work"), &[top, bottom, first, second])
+            ]
+        );
     }
 
     #[test]

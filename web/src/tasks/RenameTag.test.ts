@@ -40,10 +40,14 @@ it("one Rename puts the new name on the Tasks, Notes and Bookmarks in the place 
   const draft = await bookmarks.prepare("https://example.com/post");
   if (draft.kind !== "draft") throw new Error(draft.kind);
   const bookmark = await bookmarks.save(draft.draft, "", ["wrok"], false);
+  notes.tagFilter = "wrok";
+  bookmarks.tagFilter = "wrok";
 
   expect(tasks.renameTag("wrok", "work")).toBe(true);
 
   expect(tasks.tasks[0]!.tags).toEqual(["work", "home"]);
   expect(notes.note(note)?.tags).toEqual(["home", "work"]);
   expect(bookmarks.all.find((b) => b.id === bookmark.id)?.tags).toEqual(["work"]);
+  expect([notes.tagFilter, bookmarks.tagFilter]).toEqual(["work", "work"]);
+  expect(bookmarks.shown.map((b) => b.id)).toEqual([bookmark.id]);
 });

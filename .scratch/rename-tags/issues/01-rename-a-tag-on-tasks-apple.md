@@ -3,7 +3,7 @@
 Spec: ../spec.md
 **ADRs:** ADR-0023, ADR-0036, ADR-0045
 
-**Status:** in-review
+**Status:** done
 
 **Blocked by:** None (can start immediately)
 

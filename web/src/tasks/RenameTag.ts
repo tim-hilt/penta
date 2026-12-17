@@ -9,8 +9,8 @@ export function renameInAllContexts(
   bookmarks: BookmarksModel,
 ): TasksModel["renameTagEverywhere"] {
   return (tasks, old, name) =>
-    notes.changeStore((noteStore) =>
-      bookmarks.changeStore((bookmarkStore) =>
+    notes.renameTag(old, name, (noteStore) =>
+      bookmarks.renameTag(old, name, (bookmarkStore) =>
         renameTag(tasks, noteStore, bookmarkStore, old, name),
       ),
     );

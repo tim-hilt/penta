@@ -159,7 +159,7 @@ export class TasksModel {
   onTagDeleted: (tag: string) => void = () => {};
   /**
    * Renames a Tag on the Tasks `store` and every other Context's Items, in the core's order. App
-   * wires it to the Notes and Bookmarks; as it stands, only the Tasks have Items.
+   * wires it to the Notes and Bookmarks (`renameInAllContexts`); until then, the Tasks alone.
    */
   renameTagEverywhere: (store: TaskStore, old: string, name: string) => void = (
     store,

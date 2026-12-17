@@ -292,13 +292,15 @@ export class BookmarksModel {
     this.changed();
   }
 
-  /** Runs `change` on the store, which renames a Tag on its Bookmarks, then saves and tells the view. */
-  changeStore(change: (store: BookmarkStore) => void): void {
+  /**
+   * Renames a Tag on the Bookmarks by `rename`, the core's one Rename across the Contexts, handed
+   * the store; the list follows the Tag if it was narrowed to it.
+   */
+  renameTag(old: string, name: string, rename: (store: BookmarkStore) => void): void {
     try {
-      change(this.store);
+      rename(this.store);
+      if (this.tag === old) this.tag = name;
     } finally {
-      if (this.tag !== undefined && !this.store.tagsInUse().includes(this.tag))
-        this.tag = undefined;
       this.changed();
     }
   }
