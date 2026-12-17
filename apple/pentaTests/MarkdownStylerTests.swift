@@ -53,6 +53,22 @@ import Testing
         #expect(raw[.link] == nil && raw[.underlineStyle] == nil)
     }
 
+    /// A bare address is a link like `[text](address)`: rendered underlined, raw on the caret line.
+    @Test func aBareAddressIsAlsoALinkWhenRenderedAndPlainWhenRaw() {
+        let source = "see https://example.com/a. now"
+        let address = (source as NSString).range(of: "https://example.com/a")
+        func attributes(caret: Int?) -> [NSAttributedString.Key: Any] {
+            let text = NSMutableAttributedString(string: source)
+            MarkdownStyler.style(text, caret: caret)
+            return text.attributes(at: address.location, effectiveRange: nil)
+        }
+        let rendered = attributes(caret: nil)
+        #expect((rendered[.link] as? URL)?.absoluteString == "https://example.com/a")
+        #expect(rendered[.underlineStyle] as? Int == NSUnderlineStyle.single.rawValue)
+        let raw = attributes(caret: 0)
+        #expect(raw[.link] == nil && raw[.underlineStyle] == nil)
+    }
+
     /// Wrapped lines of an item start where its text does, rendered or raw.
     @Test func listItemsHangTheirWrappedLinesAfterTheMarker() {
         let source = "- a\n  - b\n1. c"

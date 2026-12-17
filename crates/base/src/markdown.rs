@@ -168,8 +168,8 @@ pub struct BlockSpan {
     pub closing_end: u32,
 }
 
-/// A link `[text](target)`. Its markers are `start..text_start` and
-/// `text_end..end`.
+/// A link `[text](target)`, or a bare `http(s)://` address. Its markers are
+/// `start..text_start` and `text_end..end`; a bare address has none.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LinkSpan {
     pub start: u32,
@@ -481,6 +481,7 @@ fn inline_spans(d: &mut Description, text: &str, offset: u32) {
             .iter()
             .any(|s| s.kind == Inline::Code && (s.start..s.end).contains(&pos))
     };
+    let first_link = d.links.len();
     let mut i = 0;
     while i < chars.len() {
         let link = (chars[i] == '[' && (i == 0 || chars[i - 1] != '!') && !in_code(at[i]))
@@ -500,11 +501,82 @@ fn inline_spans(d: &mut Description, text: &str, offset: u32) {
             None => i += 1,
         }
     }
+    bare_links(d, first_link, &chars, &at, offset, in_code);
     d.inlines.extend(spans.into_iter().map(|s| InlineSpan {
         start: s.start + offset,
         end: s.end + offset,
         ..s
     }));
+}
+
+/// Adds the bare `http(s)://` addresses of `chars` (not in code or in a link
+/// from `d.links[first_link..]`) to `d.links`, keeping them in text order.
+fn bare_links(
+    d: &mut Description,
+    first_link: usize,
+    chars: &[char],
+    at: &[u32],
+    offset: u32,
+    in_code: impl Fn(u32) -> bool,
+) {
+    let marked = d.links.len();
+    let mut i = 0;
+    while i < chars.len() {
+        let inside = d.links[first_link..marked]
+            .iter()
+            .find(|l| (l.start..l.end).contains(&(offset + at[i])));
+        if let Some(l) = inside {
+            while i < chars.len() && offset + at[i] < l.end {
+                i += 1;
+            }
+            continue;
+        }
+        match bare_address_at(chars, i) {
+            Some(end) if !in_code(at[i]) => {
+                d.links.push(LinkSpan {
+                    start: offset + at[i],
+                    end: offset + at[end],
+                    text_start: offset + at[i],
+                    text_end: offset + at[end],
+                    target: chars[i..end].iter().collect(),
+                });
+                i = end;
+            }
+            _ => i += 1,
+        }
+    }
+    d.links[first_link..].sort_by_key(|l| l.start);
+}
+
+/// For a bare address starting at char `from`: the char after its end.
+fn bare_address_at(chars: &[char], from: usize) -> Option<usize> {
+    let scheme_len = ["https://", "http://"].iter().find_map(|scheme| {
+        let head = chars.get(from..from + scheme.len())?;
+        let same = head
+            .iter()
+            .zip(scheme.chars())
+            .all(|(c, s)| c.to_ascii_lowercase() == s);
+        same.then_some(scheme.len())
+    })?;
+    if from > 0 && (chars[from - 1].is_alphanumeric() || "_/<".contains(chars[from - 1])) {
+        return None;
+    }
+    let mut end = from
+        + chars[from..]
+            .iter()
+            .position(|&c| c.is_whitespace() || c == '<')
+            .unwrap_or(chars.len() - from);
+    while end > from + scheme_len {
+        let kept = &chars[from..end];
+        let count = |c| kept.iter().filter(|&&k| k == c).count();
+        let last = kept[kept.len() - 1];
+        if ".,;:!?'\"".contains(last) || (last == ')' && count(')') > count('(')) {
+            end -= 1;
+        } else {
+            break;
+        }
+    }
+    (end > from + scheme_len).then_some(end)
 }
 
 /// For a link opening at char `open`: the chars of its `]` and its end.
@@ -1151,6 +1223,111 @@ mod tests {
                 text_end: 13,
                 target: "https://x.y/z".into()
             }]
+        );
+    }
+
+    fn bare(text: &str) -> Vec<String> {
+        let d = parse_description(text);
+        assert!(
+            d.links
+                .iter()
+                .all(|l| l.text_start == l.start && l.text_end == l.end)
+        );
+        d.links.into_iter().map(|l| l.target).collect()
+    }
+
+    #[test]
+    fn a_bare_address_is_a_link_without_markers() {
+        let d = parse_description("see https://x.y/z now");
+        assert_eq!(
+            d.links,
+            [LinkSpan {
+                start: 4,
+                end: 17,
+                text_start: 4,
+                text_end: 17,
+                target: "https://x.y/z".into()
+            }]
+        );
+        assert_eq!(
+            bare("HTTP://X.y and Https://a.b"),
+            ["HTTP://X.y", "Https://a.b"]
+        );
+    }
+
+    #[test]
+    fn bare_addresses_need_a_scheme_and_a_clean_start() {
+        for text in [
+            "www.x.y",
+            "mailto:a@b.c",
+            "<https://x.y>",
+            "ahttps://x.y",
+            "/https://x.y",
+            "ftp://x.y",
+            "https://",
+            "https://.",
+        ] {
+            assert!(bare(text).is_empty(), "{text}");
+        }
+    }
+
+    #[test]
+    fn bare_addresses_run_to_whitespace_or_angle_bracket() {
+        assert_eq!(bare("https://x.y/a<b"), ["https://x.y/a"]);
+        assert_eq!(
+            bare("https://x.y/a\nhttps://z.w"),
+            ["https://x.y/a", "https://z.w"]
+        );
+    }
+
+    #[test]
+    fn trailing_punctuation_is_trimmed_repeatedly() {
+        for p in [".", ",", ";", ":", "!", "?", "'", "\"", "?!.", ".\""] {
+            assert_eq!(
+                bare(&format!("https://x.y/z{p} ok")),
+                ["https://x.y/z"],
+                "{p}"
+            );
+        }
+        assert_eq!(bare("https://x.y/a.b"), ["https://x.y/a.b"]);
+    }
+
+    #[test]
+    fn a_closing_parenthesis_is_trimmed_only_when_unbalanced() {
+        assert_eq!(bare("(see https://x.y)"), ["https://x.y"]);
+        assert_eq!(bare("(see https://x.y)."), ["https://x.y"]);
+        assert_eq!(bare("https://w.org/A_(b)"), ["https://w.org/A_(b)"]);
+        assert_eq!(bare("(https://w.org/A_(b))"), ["https://w.org/A_(b)"]);
+    }
+
+    #[test]
+    fn bare_addresses_stay_literal_in_code_links_and_images() {
+        for text in [
+            "`https://x.y`",
+            "a ``b https://x.y`` c",
+            "```\nhttps://x.y\n```",
+            "![](https://x.y/a.png)",
+            "![a](https://x.y/a.mp4)",
+        ] {
+            assert!(bare(text).is_empty(), "{text}");
+        }
+        let d = parse_description("[a https://x.y](https://z.w)");
+        assert_eq!(d.links.len(), 1);
+        assert_eq!(d.links[0].target, "https://z.w");
+    }
+
+    #[test]
+    fn bare_and_marked_links_stay_in_text_order_with_utf16_offsets() {
+        let d = parse_description("😀 https://a.b [c](d) https://e.f");
+        let at: Vec<_> = d.links.iter().map(|l| (l.start, l.end)).collect();
+        assert_eq!(at, [(3, 14), (15, 21), (22, 33)]);
+    }
+
+    #[test]
+    fn a_row_preview_keeps_a_bare_address() {
+        assert_eq!(
+            row_preview("go https://x.y/z. [a](b)"),
+            "go https://x.y/z. a"
         );
     }
 

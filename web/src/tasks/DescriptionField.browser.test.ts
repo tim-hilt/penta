@@ -111,6 +111,17 @@ describe("DescriptionField", () => {
     }
   });
 
+  it("renders a bare address as a link, and leaves it raw on the caret line", async () => {
+    const field = open("see https://example.com/a.\nplain");
+    await moveTo(field, 28);
+    const anchor = field.element.querySelector("a")!;
+    expect(anchor.textContent).toBe("https://example.com/a");
+    expect(anchor.dataset.href).toBe("https://example.com/a");
+    await moveTo(field, 6);
+    expect(field.element.querySelector("a[data-href]")).toBeNull();
+    expect(field.value).toBe("see https://example.com/a.\nplain");
+  });
+
   it("draws a rendered link in the text's colour, underlined, with a pointer", async () => {
     const sheet = document.createElement("style");
     sheet.textContent = [...indexHtml.matchAll(/<style>([\s\S]*?)<\/style>/g)]
