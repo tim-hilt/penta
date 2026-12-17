@@ -53,7 +53,7 @@ import XCTest
         XCTAssertTrue(link.waitForExistence(timeout: 5))
         link.tap()
         XCTAssertTrue(app.buttons["page-done"].waitForExistence(timeout: 10))
-        XCTAssertFalse(app.navigationBars["Read the [docs](https://example.com) first"].exists)
+        XCTAssertFalse(app.navigationBars["Read the docs first"].exists)
     }
 
     /// A trailing swipe offers Reject; outside a `List` only from iOS 27 on.

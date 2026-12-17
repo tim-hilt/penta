@@ -169,9 +169,15 @@ enum MarkdownStyler {
         text.addAttributes([.link: url, .underlineStyle: NSUnderlineStyle.single.rawValue], range: range)
     }
 
-    /// The text views' link-text attributes: none, so that a link keeps the colour its line has
-    /// rather than the tint.
-    static var linkAppearance: [NSAttributedString.Key: Any] { [:] }
+    /// The text views' link-text attributes: no colour, so that a link keeps the colour its line has
+    /// rather than the tint; on the Mac the pointing hand, which replacing AppKit's default would lose.
+    static var linkAppearance: [NSAttributedString.Key: Any] {
+        #if canImport(UIKit)
+            [:]
+        #else
+            [.cursor: NSCursor.pointingHand]
+        #endif
+    }
 
     private static func headingFont(level: Int) -> PlatformFont {
         let scale: CGFloat = [1: 1.5, 2: 1.3, 3: 1.15][level] ?? 1

@@ -93,7 +93,7 @@ A **Web Link** is an address of a web page within a text, written `[text](addres
 - **Bare-address rule (core).**
   - Starts at `http://` or `https://`, case-insensitive. It must not directly follow a word character or `/`.
   - Runs to whitespace or `<`.
-  - Trailing `.,;:!?'"` is trimmed, repeatedly. A trailing `)` is trimmed only while the address has more `)` than `(`.
+  - Trailing `.,;:!?'"` and `*` are trimmed, repeatedly. It ends where a `[text](target)` or code span begins, so links never overlap. A trailing `)` is trimmed only while the address has more `)` than `(`.
   - Not inside code spans, code fences, Image/Video lines, or a `[text](target)` (text or target).
   - `www.`, `mailto:` and `<…>` aren't recognised.
 - **Plain Title text (core).** The function that gives a Title or line as plain text, which already reduces `[text](url)` to its text for the row preview, is used for every plain-text showing of a Title and for Command Menu matching.

@@ -196,6 +196,13 @@ mod tests {
     }
 
     #[test]
+    fn a_bare_address_running_into_a_link_stays_apart() {
+        let at = ArticleText::new("https://x.test/[b](https://y.test)");
+        assert_eq!(at.text(), "https://x.test/b");
+        assert_eq!(at.links().len(), 2);
+    }
+
+    #[test]
     fn images_and_text_without_links_are_left_alone() {
         let article =
             "# Title\n\n![a fox](https://x.test/f.png)\n\n- *item* `[x](y)`\n\n```\n[a](b)\n```\n";

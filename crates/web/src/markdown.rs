@@ -208,6 +208,12 @@ pub fn row_preview(text: &str) -> String {
     penta_base::markdown::row_preview(text)
 }
 
+/// A Title as plain text: each link replaced by its text.
+#[wasm_bindgen(js_name = titleText)]
+pub fn title_text(text: &str) -> String {
+    penta_base::markdown::title_text(text)
+}
+
 /// The references of the Attachments a text shows, in text order.
 #[wasm_bindgen(js_name = attachmentTargets)]
 pub fn attachment_targets(text: &str) -> Vec<String> {

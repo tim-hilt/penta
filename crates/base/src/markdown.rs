@@ -551,32 +551,40 @@ fn links_in(text: &str, inlines: &[InlineSpan]) -> Vec<LinkSpan> {
             None => i += 1,
         }
     }
-    add_bare_links(&mut links, &chars, &at, in_code);
+    let code = inlines
+        .iter()
+        .filter(|s| s.kind == Inline::Code)
+        .map(|s| (s.start, s.end));
+    add_bare_links(&mut links, &chars, &at, code);
     links
 }
 
-/// Adds the bare `http(s)://` addresses of `chars` that are not in code or in
-/// one of `links` to `links`, keeping them in text order.
+/// Adds the bare `http(s)://` addresses of `chars` outside `links` and the
+/// `code` spans to `links`, keeping them in text order. An address ends where
+/// one of those begins, so that links never overlap.
 fn add_bare_links(
     links: &mut Vec<LinkSpan>,
     chars: &[char],
     at: &[u32],
-    in_code: impl Fn(u32) -> bool,
+    code: impl Iterator<Item = (u32, u32)>,
 ) {
-    let marked = links.len();
+    let mut taken: Vec<(u32, u32)> = links.iter().map(|l| (l.start, l.end)).chain(code).collect();
+    taken.sort_unstable();
+    let mut next = taken.into_iter().peekable();
+    let char_at = |pos: u32| at.partition_point(|&a| a < pos);
     let mut i = 0;
     while i < chars.len() {
-        let inside = links[..marked]
-            .iter()
-            .find(|l| (l.start..l.end).contains(&at[i]));
-        if let Some(l) = inside {
-            while i < chars.len() && at[i] < l.end {
-                i += 1;
+        while next.next_if(|&(_, end)| end <= at[i]).is_some() {}
+        let stop = match next.peek() {
+            Some(&(start, end)) if start <= at[i] => {
+                i = char_at(end);
+                continue;
             }
-            continue;
-        }
-        match bare_address_at(chars, i) {
-            Some(end) if !in_code(at[i]) => {
+            Some(&(start, _)) => char_at(start),
+            None => chars.len(),
+        };
+        match bare_address_at(&chars[..stop], i) {
+            Some(end) => {
                 links.push(LinkSpan {
                     start: at[i],
                     end: at[end],
@@ -592,7 +600,8 @@ fn add_bare_links(
     links.sort_by_key(|l| l.start);
 }
 
-/// For a bare address starting at char `from`: the char after its end.
+/// For a bare address starting at char `from`: the char after its end. Trailing
+/// punctuation and emphasis markers are left out, as GitHub-flavoured Markdown does.
 fn bare_address_at(chars: &[char], from: usize) -> Option<usize> {
     let scheme_len = ["https://", "http://"].iter().find_map(|scheme| {
         let head = chars.get(from..from + scheme.len())?;
@@ -614,7 +623,7 @@ fn bare_address_at(chars: &[char], from: usize) -> Option<usize> {
         let kept = &chars[from..end];
         let count = |c| kept.iter().filter(|&&k| k == c).count();
         let last = kept[kept.len() - 1];
-        if ".,;:!?'\"".contains(last) || (last == ')' && count(')') > count('(')) {
+        if ".,;:!?'\"*".contains(last) || (last == ')' && count(')') > count('(')) {
             end -= 1;
         } else {
             break;
@@ -1375,6 +1384,19 @@ mod tests {
             );
         }
         assert_eq!(bare("https://x.y/a.b"), ["https://x.y/a.b"]);
+    }
+
+    #[test]
+    fn a_bare_address_in_emphasis_leaves_the_markers_out() {
+        assert_eq!(bare("*see https://x.y*"), ["https://x.y"]);
+        assert_eq!(bare("**https://x.y**."), ["https://x.y"]);
+    }
+
+    #[test]
+    fn a_bare_address_ends_where_a_link_or_code_begins() {
+        let d = parse_description("https://a.b/[c](d) https://e.f`g`");
+        let at: Vec<_> = d.links.iter().map(|l| (l.start, l.end)).collect();
+        assert_eq!(at, [(0, 12), (12, 18), (19, 30)]);
     }
 
     #[test]

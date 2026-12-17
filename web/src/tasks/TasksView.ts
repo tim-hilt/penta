@@ -1,4 +1,4 @@
-import { Direction, FilterSortKey, sortKeys } from "../core/Core";
+import { Direction, FilterSortKey, sortKeys, titleText } from "../core/Core";
 import { button, make, onNewKey } from "../Dom";
 import { filterDialog } from "./FilterDialogs";
 import { filterMenuItems, filterRows } from "./FiltersList";
@@ -242,7 +242,7 @@ export class TasksView {
     if (closes.length === 0) return;
     const text =
       closes.length === 1
-        ? `${closes[0].title} ${closes[0].closing}`
+        ? `${titleText(closes[0].title)} ${closes[0].closing}`
         : `${closes.length} Tasks closed`;
     this.toast.replaceChildren(
       make("span", "tasks-toast-text", [text]),

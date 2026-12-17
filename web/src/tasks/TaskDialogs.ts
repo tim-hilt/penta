@@ -1,4 +1,4 @@
-import { TaskQuickAdd, attachmentTargets } from "../core/Core";
+import { TaskQuickAdd, attachmentTargets, titleText } from "../core/Core";
 import { button, make } from "../Dom";
 import { DescriptionAttachments } from "./DescriptionAttachments";
 import { DescriptionField } from "./DescriptionField";
@@ -370,7 +370,7 @@ export function editTaskDialog(
 function parentField(id: string, title: string, open: (id: string) => void): HTMLElement {
   const opener = button("tasks-chip-title", "", () => open(id));
   opener.append(...titleNodes(title));
-  opener.setAttribute("aria-label", `Open ${title}`);
+  opener.setAttribute("aria-label", `Open ${titleText(title)}`);
   const chips = make("ul", "tasks-chips", [make("li", "tasks-chip-pair", [opener])]);
   return make("fieldset", "tasks-blocked", [make("legend", "", ["Parent"]), chips]);
 }
@@ -468,10 +468,10 @@ class BlockedByField {
           this.show();
           this.changed();
         });
-        remove.setAttribute("aria-label", `Remove ${blocker.title}`);
+        remove.setAttribute("aria-label", `Remove ${titleText(blocker.title)}`);
         const title = make("button", "tasks-chip-title", titleNodes(blocker.title));
         title.type = "button";
-        title.setAttribute("aria-label", `Open ${blocker.title}`);
+        title.setAttribute("aria-label", `Open ${titleText(blocker.title)}`);
         title.addEventListener("click", () => this.open(blocker.id));
         return make("li", "tasks-chip-pair", [title, remove]);
       }),
@@ -479,7 +479,7 @@ class BlockedByField {
     const open = this.candidates.filter((t) => !this.chosen.some((b) => b.id === t.id));
     this.choose.replaceChildren(
       new Option("Add Blocked by…", ""),
-      ...open.map((t) => new Option(t.title, t.id)),
+      ...open.map((t) => new Option(titleText(t.title), t.id)),
     );
     this.choose.hidden = open.length === 0;
   }

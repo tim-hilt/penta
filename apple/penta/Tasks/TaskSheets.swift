@@ -297,7 +297,7 @@ private struct EditTaskForm: View {
         #endif
         // As last saved; only the back button's label on the Blocker's form, the bar itself shows
         // no title (the header has it).
-        .navigationTitle(Text(AttributedString(title: task.title)))
+        .navigationTitle(Text(AttributedString(title: task.title, links: .plain)))
         #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
         #endif
@@ -408,7 +408,7 @@ private struct BlockedBySection: View {
                             blockedBy.append(Blocker(id: candidate.id, title: candidate.title))
                             save()
                         } label: {
-                            Text(AttributedString(title: candidate.title))
+                            Text(AttributedString(title: candidate.title, links: .plain))
                         }
                     }
                 }
