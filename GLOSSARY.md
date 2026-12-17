@@ -62,6 +62,10 @@ _Avoid_: Score, frequency, popularity, count
 Ending a Tag in Settings: it is Removed from every Item, Open or Closed, and its Tag Color forgotten.
 _Avoid_: Remove (that is one Item), clear
 
+**Rename a Tag**:
+Giving a Tag a new name in Settings, on every Item and in every Filter, keeping its Tag Color and Relevance. Renaming onto an existing Tag **merges** the two into one, which keeps the existing Tag's Tag Color and the sum of both Relevances.
+_Avoid_: Edit a Tag, retag
+
 **Link**:
 A reference from one item to another, possibly in another Context.
 _Avoid_: Bookmark, relation
