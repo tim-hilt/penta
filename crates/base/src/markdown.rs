@@ -479,14 +479,16 @@ pub fn row_preview(text: &str) -> String {
         let (_, from, len, ..) = line_block(line);
         let body = line[from + len..].trim_start_matches(' ');
         if !body.is_empty() {
-            return link_texts(body);
+            return title_text(body);
         }
     }
     String::new()
 }
 
-/// `line` with each link replaced by its text.
-fn link_texts(line: &str) -> String {
+/// A Title (or one line of text) as plain text: each link replaced by its text, all
+/// else as typed. What every place that shows a Title without formatting uses, and
+/// what a search or sort by Title looks at.
+pub fn title_text(line: &str) -> String {
     let mut d = Description::default();
     inline_spans(&mut d, line, 0);
     let units: Vec<u16> = line.encode_utf16().collect();
@@ -981,6 +983,17 @@ mod tests {
             "see *the* 😀 docs now"
         );
         assert_eq!(row_preview("`[a](b)` [c](d)"), "`[a](b)` c");
+    }
+
+    #[test]
+    fn a_title_is_plain_text_with_links_as_their_text() {
+        assert_eq!(title_text("[docs](https://x.y) and [b](c)"), "docs and b");
+        assert_eq!(
+            title_text("see https://x.y/z. now"),
+            "see https://x.y/z. now"
+        );
+        assert_eq!(title_text("`[a](b)` *[c](d)*"), "`[a](b)` *c*");
+        assert_eq!(title_text("plain"), "plain");
     }
 
     #[test]

@@ -346,7 +346,7 @@ impl CommandMenu<'_> {
                     item(
                         *context,
                         id,
-                        t.title.clone(),
+                        t.plain_title(),
                         &t.description,
                         Some(t.priority),
                         t.tags.clone(),
@@ -356,7 +356,7 @@ impl CommandMenu<'_> {
                     item(
                         *context,
                         id,
-                        n.title.clone(),
+                        n.plain_title(),
                         &n.preview,
                         None,
                         n.tags.clone(),
@@ -459,8 +459,8 @@ impl CommandMenu<'_> {
                 name_matched: found.title_matched || needle.is_none(),
                 row: Row {
                     context: Context::Tasks,
+                    title: found.task.plain_title(),
                     id: found.task.id,
-                    title: found.task.title,
                     snippet: found.snippet,
                     priority: Some(found.task.priority),
                     tags: found.task.tags,
@@ -468,7 +468,8 @@ impl CommandMenu<'_> {
             });
         }
         for note in (self.notes.list()?.into_iter()).filter(|n| tagged(&n.tags)) {
-            if !named(&note.title) {
+            let title = note.plain_title(); // what is shown and found
+            if !named(&title) {
                 search.notes.push(note.id);
                 continue;
             }
@@ -478,7 +479,7 @@ impl CommandMenu<'_> {
                 row: Row {
                     context: Context::Notes,
                     id: note.id,
-                    title: note.title,
+                    title,
                     snippet: start_of(&note.preview),
                     priority: None,
                     tags: note.tags,
@@ -564,13 +565,14 @@ impl Search {
             |ids: &mut Vec<String>, left: usize| ids.split_off(ids.len().saturating_sub(left));
         let notes = take(&mut self.notes, items);
         for found in menu.notes.search_ids(&self.query, &notes) {
+            let title = found.plain_title();
             self.hits.push(Hit {
                 changed: found.updated,
                 name_matched: false,
                 row: Row {
                     context: Context::Notes,
+                    title,
                     id: found.id,
-                    title: found.title,
                     snippet: found.snippet,
                     priority: None,
                     tags: found.tags,
@@ -856,6 +858,21 @@ mod tests {
         ] {
             assert_eq!(f.find(query), [expected], "{query}");
         }
+    }
+
+    #[test]
+    fn a_title_with_a_link_is_shown_and_found_by_its_text() {
+        let f = Fixture::new();
+        f.task("aaaaaaaaaaaa", "Read [the docs](https://x.test/p)", "", "");
+        f.note("bbbbbbbbbbbb", "Visit [the docs](https://x.test/p)", "", "");
+        assert_eq!(f.find("x.test"), []);
+        assert_eq!(
+            f.find("the docs"),
+            [at(T, "aaaaaaaaaaaa"), at(N, "bbbbbbbbbbbb")]
+        );
+        let found = f.complete("the docs");
+        let titles: Vec<_> = found.rows().iter().map(|r| item(r).title.clone()).collect();
+        assert_eq!(titles, ["Read the docs", "Visit the docs"]);
     }
 
     #[test]

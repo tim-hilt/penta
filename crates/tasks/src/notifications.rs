@@ -4,6 +4,7 @@
 
 use crate::due::{Day, Now, instant};
 use crate::store::Task;
+use penta_base::markdown::title_text;
 
 /// iOS keeps 64 pending local notifications; macOS gets the same.
 const MAX_PENDING: usize = 64;
@@ -61,7 +62,7 @@ pub fn plan(tasks: &[Task], now: Now) -> Vec<DueNotification> {
             (unix_seconds > now.unix_seconds).then(|| {
                 let notification = DueNotification {
                     task_id: task.id.clone(),
-                    title: task.title.clone(),
+                    title: title_text(&task.title),
                     at,
                 };
                 (unix_seconds, notification)
@@ -138,6 +139,13 @@ mod tests {
                 },
             }]
         );
+    }
+
+    #[test]
+    fn a_notification_shows_a_links_text_only() {
+        let mut linked = task("a", alone(4));
+        linked.title = "Read [the docs](https://x.y)".into();
+        assert_eq!(plan(&[linked], NOW)[0].title, "Read the docs");
     }
 
     #[test]

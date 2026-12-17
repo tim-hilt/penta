@@ -17,7 +17,7 @@ use penta_base::clock::{iso8601, now_ms};
 use penta_base::files::{DiskFiles, Files, Stamp};
 use penta_base::front_matter::{Document, Value};
 use penta_base::item_id::ItemId;
-use penta_base::markdown::attachment_targets;
+use penta_base::markdown::{attachment_targets, title_text};
 use penta_base::random::Entropy;
 use penta_base::tag;
 use penta_base::tag_store::TagStore;
@@ -66,6 +66,13 @@ pub struct Task {
     /// The Open Tasks it's Blocked by, in the order they were added; a Closed
     /// one, pending or Deleted, is left out.
     pub blocked_by: Vec<Blocker>,
+}
+
+impl Task {
+    /// The Title as plain text: a link shows only its text (`title_text`).
+    pub fn plain_title(&self) -> String {
+        title_text(&self.title)
+    }
 }
 
 /// The rows of a Filter under one heading: those of the Tag `tag`, or, if
@@ -817,7 +824,8 @@ impl Tasks {
         };
         let mut hits = Vec::new();
         for node in self.shown()?.into_values() {
-            let title_matched = needle.find(&node.task.title).is_some();
+            // What is shown, so the text of a link is found and not its address.
+            let title_matched = needle.find(&node.task.plain_title()).is_some();
             let snippet = match needle.find(&node.task.description) {
                 Some(snippet) => snippet,
                 None if title_matched => start_of(&node.task.description),
@@ -1483,6 +1491,24 @@ mod tests {
         assert_eq!(ids("port"), [b.id]);
         assert!(ids("  ").is_empty());
         assert!(ids("zzz").is_empty());
+    }
+
+    #[test]
+    fn search_finds_a_title_by_its_link_text_not_its_address() {
+        let dir = Scratch::new();
+        let tasks = dir.store();
+        tasks
+            .create("Read [the docs](https://x.y/page)", 4, &[], None)
+            .unwrap();
+        let matched = |q: &str| {
+            tasks
+                .search(q)
+                .unwrap()
+                .iter()
+                .filter(|f| f.title_matched)
+                .count()
+        };
+        assert_eq!((matched("docs"), matched("x.y")), (1, 0));
     }
 
     #[test]

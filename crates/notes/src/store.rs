@@ -8,7 +8,7 @@ use penta_base::clock::{iso8601, now_ms};
 use penta_base::files::{DiskFiles, Files};
 use penta_base::front_matter::{Document, Value};
 use penta_base::item_id::ItemId;
-use penta_base::markdown::{attachment_targets, row_preview};
+use penta_base::markdown::{attachment_targets, row_preview, title_text};
 use penta_base::random::Entropy;
 use penta_base::tag;
 use penta_base::tag_store::TagStore;
@@ -47,6 +47,13 @@ pub struct Row {
     pub tags: Vec<String>,
 }
 
+impl Row {
+    /// The Title as plain text: a link shows only its text (`title_text`).
+    pub fn plain_title(&self) -> String {
+        title_text(&self.title)
+    }
+}
+
 /// A Note that Search found.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Found {
@@ -59,6 +66,13 @@ pub struct Found {
     /// When it last changed, as UTC ISO 8601.
     pub updated: String,
     pub tags: Vec<String>,
+}
+
+impl Found {
+    /// The Title as plain text: a link shows only its text (`title_text`).
+    pub fn plain_title(&self) -> String {
+        title_text(&self.title)
+    }
 }
 
 /// The Notes in one folder (`Notes` in the app's storage).
@@ -309,7 +323,8 @@ impl Notes {
         let mut hits = Vec::new();
         for (id, file) in files {
             let title = file.scalar(TITLE).unwrap_or_default();
-            let title_matched = needle.find(title).is_some();
+            // What is shown, so the text of a link is found and not its address.
+            let title_matched = needle.find(&title_text(title)).is_some();
             let snippet = match needle.find(&file.body) {
                 Some(snippet) => snippet,
                 None if title_matched => start_of(&file.body),
