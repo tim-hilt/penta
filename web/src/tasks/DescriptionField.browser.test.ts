@@ -60,6 +60,14 @@ describe("DescriptionField", () => {
     expect(paste(field.element, "https://x.y")).toBe(false);
   });
 
+  it("wraps each selected line on pasting an address over several, skipping code", () => {
+    const field = open("# a b\n`c`\n- d");
+    selectRange(field.element, 2, 13);
+    expect(paste(field.element, "https://x.y")).toBe(true);
+    expect(field.value).toBe("# [a b](https://x.y)\n`c`\n- [d](https://x.y)");
+    expect(caretOffset(field.element)).toBe(43);
+  });
+
   it("reveals the first match, ignoring case and accents: selected, scrolled into view", () => {
     const field = open(`${"filler\n".repeat(200)}see the Café\nand CAFE`);
     field.element.style.cssText = "height: 80px; overflow: auto";

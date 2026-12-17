@@ -47,6 +47,16 @@ import Testing
         #expect(selection(of: view) == NSRange(location: 25, length: 0))
     }
 
+    @Test func pastingOverSeveralLinesWrapsEachInOneChange() {
+        let view = makeView("# a b\n`c`\n- d", selecting: NSRange(location: 2, length: 11))
+        copy("https://x.y")
+
+        view.paste(nil)
+
+        #expect(text(of: view) == "# [a b](https://x.y)\n`c`\n- [d](https://x.y)")
+        #expect(selection(of: view) == NSRange(location: 43, length: 0))
+    }
+
     @Test func pasteAndMatchStyleMakesALinkToo() {
         let view = makeView("see here", selecting: NSRange(location: 4, length: 4))
         copy("https://x.y")

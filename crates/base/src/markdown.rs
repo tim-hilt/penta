@@ -848,25 +848,67 @@ pub fn toggle_inline(text: &str, start: u32, end: u32, kind: Inline) -> TextEdit
     }
 }
 
-/// The edit for pasting `pasted` over the selection `start..end`: when the selection
-/// is text on one line and `pasted`, trimmed, is exactly one `http(s)://` address, the
-/// selection becomes the link `[text](address)` and the caret ends after it. `None`
-/// for an ordinary paste: nothing selected (or only spaces), several lines, code, an
+/// The edit for pasting `pasted` over the selection `start..end`: when `pasted`,
+/// trimmed, is exactly one `http(s)://` address, each line's selected text becomes
+/// the link `[text](address)` and the caret ends after the last one. Spaces at a
+/// selected part's ends and a line's block marker stay outside the link. A line that
+/// can't be wrapped stays as it is: nothing selected on it (or only spaces), code, an
 /// Image or Video line, an existing link touched, or text and address that wouldn't
-/// make exactly one link. Spaces at the selection's ends and a line's block marker
-/// stay outside the link.
+/// make exactly one link. `None`, an ordinary paste, when no line can be wrapped.
 pub fn paste_link(text: &str, start: u32, end: u32, pasted: &str) -> Option<TextEdit> {
-    let address: Vec<char> = pasted.trim().chars().collect();
-    if address.is_empty() || bare_address_at(&address, 0) != Some(address.len()) {
+    let address: String = pasted.trim().to_string();
+    let chars: Vec<char> = address.chars().collect();
+    if chars.is_empty() || bare_address_at(&chars, 0) != Some(chars.len()) {
         return None;
     }
     let units: Vec<u16> = text.encode_utf16().collect();
     let end = end.min(units.len() as u32);
     let start = start.min(end);
-    let line = lines(text)
-        .into_iter()
-        .find(|l| l.start <= start && end <= l.end)?;
     let description = parse_description(text);
+    let wraps: Vec<(u32, u32, String)> = lines(text)
+        .iter()
+        .filter(|l| l.start <= end && start <= l.end)
+        .filter_map(|l| {
+            wrap_in_line(
+                &units,
+                l,
+                start.max(l.start),
+                end.min(l.end),
+                &address,
+                &description,
+            )
+        })
+        .collect();
+    let (first, last) = (wraps.first()?, wraps.last()?);
+    let (from, to) = (first.0, last.1);
+    // Everything between the wrapped parts is kept.
+    let mut replacement = String::new();
+    let mut at = from;
+    for (wrap_from, wrap_to, link) in &wraps {
+        replacement += &String::from_utf16_lossy(&units[at as usize..*wrap_from as usize]);
+        replacement += link;
+        at = *wrap_to;
+    }
+    let caret = from + utf16_len(&replacement);
+    Some(TextEdit {
+        start: from,
+        end: to,
+        replacement,
+        selection_start: caret,
+        selection_end: caret,
+    })
+}
+
+/// The part `start..end` of `line` that `paste_link` replaces and the link that
+/// replaces it, or `None` when the line stays unchanged.
+fn wrap_in_line(
+    units: &[u16],
+    line: &Line,
+    start: u32,
+    end: u32,
+    address: &str,
+    description: &Description,
+) -> Option<(u32, u32, String)> {
     let blocked = description.blocks.iter().any(|b| {
         matches!(b.kind, Block::CodeFence | Block::Image | Block::Video)
             && b.start <= end
@@ -897,22 +939,13 @@ pub fn paste_link(text: &str, start: u32, end: u32, pasted: &str) -> Option<Text
         return None;
     }
     let selected = String::from_utf16_lossy(&units[from..to]);
-    let link: Vec<char> = format!("[{selected}]({})", address.iter().collect::<String>())
-        .chars()
-        .collect();
+    let link = format!("[{selected}]({address})");
     // Broken syntax (`]` in the text, an unbalanced `)` in the address) isn't one link.
-    if link_at(&link, 0).map(|(_, end)| end) != Some(link.len()) {
+    let chars: Vec<char> = link.chars().collect();
+    if link_at(&chars, 0).map(|(_, end)| end) != Some(chars.len()) {
         return None;
     }
-    let replacement: String = link.iter().collect();
-    let caret = from as u32 + utf16_len(&replacement);
-    Some(TextEdit {
-        start: from as u32,
-        end: to as u32,
-        replacement,
-        selection_start: caret,
-        selection_end: caret,
-    })
+    Some((from as u32, to as u32, link))
 }
 
 /// The references of the Attachments a text shows, in text order (fenced code shows
@@ -1720,7 +1753,41 @@ mod tests {
     fn pasting_is_ordinary_without_a_selected_word() {
         assert_eq!(paste_link("a b", 1, 1, "https://x.y"), None);
         assert_eq!(paste_link("a  b", 1, 3, "https://x.y"), None);
-        assert_eq!(paste_link("a\nb", 0, 3, "https://x.y"), None);
+        assert_eq!(paste_link("\n \n", 0, 3, "https://x.y"), None);
+    }
+
+    #[test]
+    fn pasting_wraps_each_selected_line_outside_its_markers() {
+        assert_eq!(
+            pasted("# a b\n- c\n\n> d e\n1. f", 2, 24, "http://x.y"),
+            Some((
+                "# [a b](http://x.y)\n- [c](http://x.y)\n\n> [d e](http://x.y)\n1. [f](http://x.y)"
+                    .into(),
+                77
+            ))
+        );
+        assert_eq!(
+            pasted("ab\ncd\nef", 1, 4, "http://x.y"),
+            Some(("a[b](http://x.y)\n[c](http://x.y)d\nef".into(), 32))
+        );
+    }
+
+    #[test]
+    fn pasting_skips_lines_that_cannot_be_wrapped() {
+        let clip = "http://x.y";
+        assert_eq!(
+            pasted("a\n`b`\n[c](http://z.z)\n![d](e.png)\n  \nf", 0, 38, clip),
+            Some((
+                "[a](http://x.y)\n`b`\n[c](http://z.z)\n![d](e.png)\n  \n[f](http://x.y)".into(),
+                66
+            ))
+        );
+        assert_eq!(
+            pasted("a]\nb", 0, 4, clip),
+            Some(("a]\n[b](http://x.y)".into(), 18))
+        );
+        assert_eq!(paste_link("```\na\n```\n\n", 0, 9, clip), None);
+        assert_eq!(paste_link("`a`\n[b](http://z.z)", 0, 19, clip), None);
     }
 
     #[test]
