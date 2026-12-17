@@ -5,7 +5,7 @@ import XCTest
 @MainActor final class NoteAutoscrollUITests: XCTestCase {
     private var app: XCUIApplication!
     private var title: XCUIElement { app.textFields["note-title"] }
-    private var body: XCUIElement { app.descendants(matching: .any)["note-body"] }
+    private var body: XCUIElement { app.textViews["note-body"] }
     /// The Title's top on screen; `nil` far off screen, where it has no frame or leaves the tree.
     private var titleTop: CGFloat? { title.exists && !title.frame.isNull ? title.frame.minY : nil }
 

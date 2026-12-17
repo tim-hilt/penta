@@ -8,9 +8,11 @@ struct DrawingView: View {
     let export: DrawingCopy
     let onBack: () -> Void
     @State private var controller = CanvasController()
-    /// Measured so the desktop panel can tell whether it fits beside the
-    /// toolbar; until then as if it did not, so the panel never overlaps it.
-    @State private var toolbarWidth: CGFloat = .infinity
+    #if os(macOS)
+        /// Measured so the desktop panel can tell whether it fits beside the
+        /// toolbar; until then as if it did not, so the panel never overlaps it.
+        @State private var toolbarWidth: CGFloat = .infinity
+    #endif
     /// The phone toolbar's Tool family picker, and the toolbar's top it sits above.
     @State private var family = FamilyPopoverState()
     @State private var toolbarTop: CGFloat = 0
@@ -47,6 +49,17 @@ struct DrawingView: View {
                         ToolbarItem(placement: .navigation) {
                             Button("Gallery", systemImage: "chevron.backward", action: onBack)
                             .accessibilityIdentifier("back-to-gallery")
+                        }
+                        // In one line with the bar's buttons, and in the bar:
+                        // lifted over it from the Canvas's chrome, the bar
+                        // would take its touches.
+                        if layout == .desktop {
+                            ToolbarItem(placement: .principal) {
+                                // The bar's large symbols would outgrow the 36 pt buttons.
+                                ToolBar(controller: controller).fixedSize().imageScale(.medium)
+                                .dynamicTypeSize(...Self.largestChromeType)
+                            }
+                            .sharedBackgroundVisibility(.hidden)
                         }
                         // Beside the main menu, in its capsule: the phone
                         // has no room for the zoom group at the bottom.
@@ -115,9 +128,7 @@ struct DrawingView: View {
         .focusedSceneValue(controller)
         .overlay {
             GeometryReader { container in
-                chrome(
-                    in: container.size, topInset: container.safeAreaInsets.top,
-                    bottomInset: container.safeAreaInsets.bottom)
+                chrome(in: container.size, bottomInset: container.safeAreaInsets.bottom)
             }
             .onGeometryChange(for: DrawingLayout.self, of: { DrawingLayout(containerSize: $0.size) }) {
                 layout = $0
@@ -146,38 +157,32 @@ struct DrawingView: View {
     /// Excalidraw's floating controls, laid out per `DrawingLayout` for the
     /// container's current size, so that they switch on every resize (Split
     /// View, Stage Manager, window resizing).
-    @ViewBuilder private func chrome(in size: CGSize, topInset: CGFloat, bottomInset: CGFloat) -> some View {
+    @ViewBuilder private func chrome(in size: CGSize, bottomInset: CGFloat) -> some View {
         switch DrawingLayout(containerSize: size) {
-        case .desktop: desktopChrome(in: size, topInset: topInset, bottomInset: bottomInset)
+        case .desktop: desktopChrome(in: size, bottomInset: bottomInset)
         case .mobile: mobileChrome(in: size)
         }
     }
 
-    /// How far the top controls rise, to sit in one line with the navigation
-    /// bar's buttons (iPad) instead of below the bar.
-    private func toolbarLift(_ topInset: CGFloat) -> CGFloat {
-        #if os(macOS)
-            0
-        #else
-            DrawingLayout.navigationButtonTop - DrawingLayout.margin - topInset
-        #endif
-    }
-
-    private func desktopChrome(in size: CGSize, topInset: CGFloat, bottomInset: CGFloat) -> some View {
+    /// The toolbar on top of the Canvas (Mac); an iPad has it in the
+    /// navigation bar, out of the panel's way.
+    private func desktopChrome(in size: CGSize, bottomInset: CGFloat) -> some View {
         ZStack {
-            ToolBar(controller: controller).fixedSize()
-                .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { toolbarWidth = $0 }
-                .offset(y: toolbarLift(topInset))
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            #if os(macOS)
+                ToolBar(controller: controller).fixedSize()
+                    .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { toolbarWidth = $0 }
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+                let top = DrawingLayout.propertiesTop(containerWidth: size.width, toolbarWidth: toolbarWidth)
+            #else
+                let top = DrawingLayout.margin
+            #endif
 
             if showsProperties {
-                let top = DrawingLayout.propertiesTop(containerWidth: size.width, toolbarWidth: toolbarWidth)
                 PropertiesPanel(
                     controller: controller,
                     maxHeight: DrawingLayout.propertiesMaxHeight(containerHeight: size.height, top: top)
                 )
                 .padding(.top, top - DrawingLayout.margin)
-                .offset(y: toolbarLift(topInset))
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             }
 
