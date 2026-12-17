@@ -1,5 +1,5 @@
 import { userEvent } from "vitest/browser";
-import { afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { loadCore } from "../core/Core";
 import wasmUrl from "../../generated/penta_web_bg.wasm?url";
 import { MemoryStorage } from "../storage/MemoryStorage";
@@ -93,9 +93,9 @@ const paragraphs = Array.from(
 const ARTICLE = `<html><head><title>On foxes</title></head><body><article><h1>On foxes</h1>${paragraphs}</article></body></html>`;
 
 /** The Reader open on a long Article served as a page. */
-const reading = async () => {
+const reading = async (page = ARTICLE) => {
   const opened = await open(
-    async () => new Response(ARTICLE, { headers: { "Content-Type": "text/html" } }),
+    async () => new Response(page, { headers: { "Content-Type": "text/html" } }),
   );
   const prepared = await opened.model.prepare("https://blog.example/foxes");
   if (prepared.kind !== "draft") throw new Error("expected a draft");
@@ -112,6 +112,17 @@ const select = (article: HTMLElement, start: number, end: number) => {
 };
 
 describe("the Reader", () => {
+  it("opens a bare address in the Article's text in a new tab", async () => {
+    const page = `<html><head><title>Links</title></head><body><article><h1>Links</h1><p>Written out: https://x.example/a, and more words to read here.</p></article></body></html>`;
+    const { query } = await reading(page);
+    const link = query<HTMLElement>(".bookmark-article a[data-href]");
+    expect(link.textContent).toBe("https://x.example/a");
+    const open = vi.spyOn(window, "open").mockReturnValue(null);
+    link.click();
+    expect(open).toHaveBeenCalledWith("https://x.example/a", "_blank", "noopener,noreferrer");
+    open.mockRestore();
+  });
+
   it("Highlights selected text, across paragraphs, in the Default Highlight Color", async () => {
     const { model, bookmark, query, article } = await reading();
     const text = article.textContent!;

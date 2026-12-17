@@ -53,6 +53,9 @@ impl ArticleText {
             let (text_end, end) = (link.text_end as usize, link.end as usize);
             text.extend_from_slice(&units[taken..start]);
             for (article, len) in [(start, text_start - start), (text_end, end - text_end)] {
+                if len == 0 {
+                    continue;
+                }
                 cuts.push(Cut {
                     article: article as u64,
                     len: len as u64,
@@ -159,6 +162,37 @@ mod tests {
                 ("more".to_owned(), "https://x.test/b")
             ]
         );
+    }
+
+    #[test]
+    fn a_bare_address_is_a_link_and_offsets_stay() {
+        let article = "😀 see https://x.test/a, and [b](https://y.test) (https://z.test).";
+        let at = ArticleText::new(article);
+        assert_eq!(
+            at.text(),
+            "😀 see https://x.test/a, and b (https://z.test)."
+        );
+        let links: Vec<_> = at
+            .links()
+            .iter()
+            .map(|l| (units(at.text(), l.start, l.end), l.address.as_str()))
+            .collect();
+        assert_eq!(
+            links,
+            [
+                ("https://x.test/a".to_owned(), "https://x.test/a"),
+                ("b".to_owned(), "https://y.test"),
+                ("https://z.test".to_owned(), "https://z.test")
+            ]
+        );
+        let n = at.text().encode_utf16().count() as u64;
+        for start in 0..n {
+            for end in start + 1..=n {
+                let (a, b) = at.article_range(start, end);
+                assert_eq!((at.text_offset(a), at.text_offset(b)), (start, end));
+            }
+        }
+        assert_eq!(at.quote(7, 23), "https://x.test/a");
     }
 
     #[test]

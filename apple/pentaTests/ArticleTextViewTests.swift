@@ -216,6 +216,19 @@ import Testing
                 == NSUnderlineStyle.patternDot.union(.single).rawValue)
     }
 
+    @Test func aBareAddressIsALinkInTheTextColour() throws {
+        let article = ArticleText(article: "Go to https://example.com/a, now.\n")
+        let text = article.text() as NSString
+        let address = text.range(of: "https://example.com/a")
+        let shown = Shown(article)
+        let appearance = shown.appearance(at: address.location)
+
+        #expect(appearance[NSAttributedString.Key.link] != nil)
+        #expect(appearance[NSAttributedString.Key.underlineStyle] as? Int == NSUnderlineStyle.single.rawValue)
+        #expect(shown.appearance(at: 0)[NSAttributedString.Key.link] == nil)
+        #expect(shown.appearance(at: address.location + address.length)[NSAttributedString.Key.link] == nil)
+    }
+
     #if !canImport(UIKit)
         @Test func aClickOnALinkIsHandedToTheAppNotTheSystem() {
             var opened: [URL] = []
