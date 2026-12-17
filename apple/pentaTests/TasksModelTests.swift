@@ -325,12 +325,44 @@ import Testing
         #expect(try openModel().allTags.map(\.name) == ["home", "work"])
     }
 
+    /// Notes and Bookmarks on the same Tags file as `openModel`'s Tasks.
+    func openOtherContexts() throws -> (notes: NotesModel, bookmarks: BookmarksModel) {
+        (
+            NotesModel(store: try NoteStore.open(root: root.appending(path: "Notes").path)),
+            BookmarksModel(store: try BookmarkStore.open(root: root.appending(path: "Bookmarks").path))
+        )
+    }
+
+    @Test func renamingATagReachesNotesAndBookmarksInPlaceOfTheOldName() throws {
+        let model = try openModel()
+        let (notes, bookmarks) = try openOtherContexts()
+        #expect(model.add(title: "Buy milk"))
+        model.edit(model.tasks[0], title: "Buy milk", description: "", priority: 4, tags: ["wrok"], due: nil)
+        notes.add()
+        let note = try #require(notes.openID)
+        notes.setTags(["home", "wrok"], of: note)
+        let details = Details(title: "T", site: "", cover: nil, excerpt: "", author: "", published: "")
+        let saved = try bookmarks.store.save(
+            address: "https://example.com/a", details: details, title: "", tags: ["wrok", "home"], article: nil,
+            images: [:])
+        notes.tagFilter = "wrok"
+        bookmarks.tagFilter = "wrok"
+
+        #expect(model.renameTag("wrok", to: "work", notes: notes, bookmarks: bookmarks))
+
+        #expect(model.tasks[0].tags.map(\.name) == ["work"])
+        #expect(notes.note(id: note)?.tags == ["home", "work"] && notes.tagFilter == "work")
+        #expect(bookmarks.bookmarks.first { $0.id == saved.bookmark.id }?.tags == ["work", "home"])
+        #expect(bookmarks.tagFilter == "work" && bookmarks.shown.count == 1)
+    }
+
     @Test func renamingATagMovesItOnEveryTaskAndKeepsItsColorAndRelevance() throws {
         let model = try openModel()
+        let (notes, bookmarks) = try openOtherContexts()
         #expect(model.add(title: "Buy milk"))
         model.edit(model.tasks[0], title: "Buy milk", description: "", priority: 4, tags: ["home", "wrok"], due: nil)
         model.setTagColor("wrok", to: "#d0021b")
-        #expect(model.renameTag("wrok", to: "work"))
+        #expect(model.renameTag("wrok", to: "work", notes: notes, bookmarks: bookmarks))
         #expect(model.tasks[0].tags.map(\.name) == ["home", "work"])
         #expect(model.allTags.map(\.name) == ["home", "work"])
         #expect(model.allTags.map(\.color) == [nil, "#d0021b"])
@@ -340,14 +372,15 @@ import Testing
 
     @Test func renamingATagToAnInvalidOrUnchangedNameChangesNothing() throws {
         let model = try openModel()
+        let (notes, bookmarks) = try openOtherContexts()
         #expect(model.add(title: "Buy milk"))
         model.edit(model.tasks[0], title: "Buy milk", description: "", priority: 4, tags: ["home", "work"], due: nil)
         for new in ["", "Bad Name", "work", "home"] {
             #expect(!model.canRenameTag("work", to: new))
-            #expect(!model.renameTag("work", to: new))
+            #expect(!model.renameTag("work", to: new, notes: notes, bookmarks: bookmarks))
         }
         #expect(model.canRenameTag("work", to: "job"))
-        #expect(!model.renameTag("unknown", to: "other"))
+        #expect(!model.renameTag("unknown", to: "other", notes: notes, bookmarks: bookmarks))
         #expect(model.tasks[0].tags.map(\.name) == ["home", "work"])
     }
 

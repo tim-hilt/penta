@@ -137,6 +137,12 @@ final class NotesModel {
         filesChanged()
     }
 
+    /// A Tag was renamed on the Notes' files: the list follows it if it was narrowed to it.
+    func tagRenamed(from old: String, to new: String) {
+        if chosenTag == old { chosenTag = new }
+        filesChanged()
+    }
+
     /// The Note as text to copy: its Title, then its Body after a blank line; either may be missing.
     func copyText(id: String) -> String {
         guard let note = note(id: id) else { return "" }

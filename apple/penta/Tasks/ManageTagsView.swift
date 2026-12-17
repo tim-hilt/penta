@@ -103,7 +103,7 @@ struct ManageTagsView: View {
                 if allowed != name { newName = allowed }
             }
         Button("Rename") {
-            if let tag = renaming { tasks.renameTag(tag, to: newName) }
+            if let tag = renaming { tasks.renameTag(tag, to: newName, notes: notes, bookmarks: bookmarks) }
         }
         .disabled(!canRename)
         Button("Cancel", role: .cancel) {}

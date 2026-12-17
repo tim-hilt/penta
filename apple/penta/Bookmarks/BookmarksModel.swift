@@ -236,6 +236,11 @@ final class BookmarksModel {
         reload()
     }
 
+    /// A Tag was renamed on the Bookmarks' files: the list follows it if it was narrowed to it.
+    func tagRenamed(from old: String, to new: String) {
+        if tagFilter == old { tagFilter = new } else { reload() }
+    }
+
     /// Adds the Article of the page as it is now (or the given `html` of it, see `prepare`) to a
     /// Bookmark without one. A Bookmark Saved elsewhere gets it as a Bookmark Saved here, which the
     /// app takes in (`exchangeWithShareExtension`). False if the page can't be downloaded or has no text, and nothing changes.

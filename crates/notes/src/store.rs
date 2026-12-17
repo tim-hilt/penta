@@ -184,8 +184,31 @@ impl Notes {
     /// Takes `tag` off every Note, for the app's Delete a Tag, which also
     /// forgets the Tag itself. Repeating it after an interruption finishes the job.
     pub fn remove_tag_everywhere(&self, tag: &str) -> io::Result<()> {
+        self.retag_everywhere(tag, |tags| {
+            tags.iter().filter(|t| *t != tag).cloned().collect()
+        })
+    }
+
+    /// Gives every Note carrying `old` that Tag's `new` name in its place, for
+    /// the app's Rename a Tag, which also moves the Tag in the Tags file.
+    /// Neither raises Relevance nor brings `old` back; repeating it after an
+    /// interruption finishes the job. `new` must be valid.
+    pub fn rename_tag_everywhere(&self, old: &str, new: &str) -> io::Result<()> {
+        self.retag_everywhere(old, |tags| tag::rename_in(tags, old, new))
+    }
+
+    /// Gives every Note carrying `tag` the Tags `retagged` makes of its own.
+    /// The Tags file is left alone.
+    fn retag_everywhere(
+        &self,
+        tag: &str,
+        retagged: impl Fn(&[String]) -> Vec<String>,
+    ) -> io::Result<()> {
         for row in self.list_tagged(tag)? {
-            self.remove_tag(&row.id, tag)?;
+            let (_, path, mut file) = self.find(&row.id)?;
+            let tags = retagged(&tags_of(&file));
+            set_tags(&mut file, tags);
+            self.touch(&path, &mut file)?;
         }
         Ok(())
     }
@@ -529,6 +552,23 @@ mod tests {
         assert_eq!(notes.read(&a).unwrap().tags, ["y"]);
         assert!(notes.read(&b).unwrap().tags.is_empty());
         assert!(notes.list_tagged("x").unwrap().is_empty());
+    }
+
+    #[test]
+    fn renaming_a_tag_puts_the_new_name_in_its_place_once_without_raising_relevance() {
+        let scratch = Scratch::new();
+        let notes = scratch.store();
+        let a = notes.create(&tags(&["x", "y", "z"])).unwrap().id;
+        let b = notes.create(&tags(&["z", "y"])).unwrap().id;
+        let c = notes.create(&tags(&["q"])).unwrap().id;
+        let relevance = tags_file(&scratch);
+        notes.rename_tag_everywhere("y", "z").unwrap();
+        assert_eq!(notes.read(&a).unwrap().tags, ["x", "z"]);
+        assert_eq!(notes.read(&b).unwrap().tags, ["z"]);
+        assert_eq!(notes.read(&c).unwrap().tags, ["q"]);
+        assert_eq!(tags_file(&scratch), relevance);
+        notes.rename_tag_everywhere("x", "w").unwrap();
+        assert_eq!(notes.read(&a).unwrap().tags, ["w", "z"]);
     }
 
     #[test]

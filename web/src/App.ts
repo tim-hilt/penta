@@ -48,6 +48,7 @@ import { CommandMenuView } from "./commandmenu/CommandMenuView";
 import { RecentItems } from "./commandmenu/RecentItems";
 import { Confirmation } from "./commandmenu/Confirmation";
 import { Shell } from "./shell/Shell";
+import { renameInAllContexts } from "./tasks/RenameTag";
 import { TaskFiles } from "./tasks/TaskFiles";
 import { TasksModel } from "./tasks/TasksModel";
 import { TasksSidebar } from "./tasks/TasksSidebar";
@@ -102,6 +103,8 @@ export async function startApp(
     notes.removeTagEverywhere(tag);
     bookmarks.removeTagEverywhere(tag);
   };
+
+  tasks.renameTagEverywhere = renameInAllContexts(notes, bookmarks);
 
   startCommandMenu({
     core,

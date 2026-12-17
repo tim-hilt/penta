@@ -1,4 +1,5 @@
 import {
+  type BookmarkStore,
   type Details,
   Images,
   extractDetails,
@@ -289,6 +290,17 @@ export class BookmarksModel {
     await this.files.refreshTags();
     this.store.setTags(id, tags).free();
     this.changed();
+  }
+
+  /** Runs `change` on the store, which renames a Tag on its Bookmarks, then saves and tells the view. */
+  changeStore(change: (store: BookmarkStore) => void): void {
+    try {
+      change(this.store);
+    } finally {
+      if (this.tag !== undefined && !this.store.tagsInUse().includes(this.tag))
+        this.tag = undefined;
+      this.changed();
+    }
   }
 
   /** Takes `tag` off every Bookmark, as part of Delete a Tag. */

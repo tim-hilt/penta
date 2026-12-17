@@ -379,8 +379,31 @@ impl Bookmarks {
     /// Takes `tag` off every Bookmark, for the app's Delete a Tag, which also
     /// forgets the Tag itself. Repeating it after an interruption finishes the job.
     pub fn remove_tag_everywhere(&self, tag: &str) -> io::Result<()> {
+        self.retag_everywhere(tag, |tags| {
+            tags.iter().filter(|t| *t != tag).cloned().collect()
+        })
+    }
+
+    /// Gives every Bookmark carrying `old` that Tag's `new` name in its place,
+    /// for the app's Rename a Tag, which also moves the Tag in the Tags file.
+    /// Neither raises Relevance nor brings `old` back; repeating it after an
+    /// interruption finishes the job. `new` must be valid.
+    pub fn rename_tag_everywhere(&self, old: &str, new: &str) -> io::Result<()> {
+        self.retag_everywhere(old, |tags| tag::rename_in(tags, old, new))
+    }
+
+    /// Gives every Bookmark carrying `tag` the Tags `retagged` makes of its
+    /// own. The Tags file is left alone.
+    fn retag_everywhere(
+        &self,
+        tag: &str,
+        retagged: impl Fn(&[String]) -> Vec<String>,
+    ) -> io::Result<()> {
         for bookmark in self.list_tagged(tag)? {
-            self.remove_tag(&bookmark.id, tag)?;
+            self.modify(&bookmark.id, |file| {
+                let saved = tags_of(file);
+                set_tags(file, retagged(&saved));
+            })?;
         }
         Ok(())
     }
@@ -1714,6 +1737,26 @@ mod tests {
         store.remove_tag_everywhere("x").unwrap();
         assert_eq!(store.read(&a.id).unwrap().tags, ["y"]);
         assert!(store.read(&b.id).unwrap().tags.is_empty());
+    }
+
+    #[test]
+    fn renaming_a_tag_puts_the_new_name_in_its_place_once_without_raising_relevance() {
+        let scratch = Scratch::new();
+        let store = scratch.store();
+        let a = plain(&store, "https://a.test/1");
+        let b = plain(&store, "https://a.test/2");
+        let c = plain(&store, "https://a.test/3");
+        store
+            .set_tags(&a.id, &["x".into(), "y".into(), "z".into()])
+            .unwrap();
+        store.set_tags(&b.id, &["z".into(), "y".into()]).unwrap();
+        store.set_tags(&c.id, &["q".into()]).unwrap();
+        let relevance = tags_file(&scratch);
+        store.rename_tag_everywhere("y", "z").unwrap();
+        assert_eq!(store.read(&a.id).unwrap().tags, ["x", "z"]);
+        assert_eq!(store.read(&b.id).unwrap().tags, ["z"]);
+        assert_eq!(store.read(&c.id).unwrap().tags, ["q"]);
+        assert_eq!(tags_file(&scratch), relevance);
     }
 
     #[test]

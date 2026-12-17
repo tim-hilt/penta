@@ -598,13 +598,19 @@ final class TasksModel {
         new != old && isValidTag(tag: new) && !allTags.contains { $0.name == new }
     }
 
-    /// Renames a Tag on every Task, keeping its Tag Color and Relevance. False, changing nothing, if
-    /// `new` isn't a valid name, is unchanged or is a Tag already.
+    /// Renames a Tag on every Task, Note and Bookmark, keeping its Tag Color and Relevance. False,
+    /// changing nothing, if `new` isn't a valid name, is unchanged or is a Tag already.
     @discardableResult
-    func renameTag(_ old: String, to new: String) -> Bool {
+    func renameTag(_ old: String, to new: String, notes: NotesModel, bookmarks: BookmarksModel) -> Bool {
         guard canRenameTag(old, to: new) else { return false }
-        defer { reload() }
-        return (try? store.renameTag(old: old, new: new)) != nil
+        defer {
+            reload()
+            notes.tagRenamed(from: old, to: new)
+            bookmarks.tagRenamed(from: old, to: new)
+        }
+        return
+            (try? penta.renameTag(
+                tasks: store, notes: notes.store, bookmarks: bookmarks.store, old: old, new: new)) != nil
     }
 
     /// Resets a Tag's Relevance to 0, which puts it after the Tags used since.

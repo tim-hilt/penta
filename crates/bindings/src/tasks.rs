@@ -4,6 +4,8 @@
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
+use crate::bookmarks::BookmarkStore;
+use crate::notes::NoteStore;
 use penta_base::tags::{Entry as TagEntry, Suggestions as TagSuggestions, Tags};
 use penta_tasks::{
     Blocker, Day, Direction, Due, DueNotification, Error, Filter, FilterSort, FilterSortKey,
@@ -428,6 +430,28 @@ impl TaskQuickAdd {
     }
 }
 
+/// Renames a Tag on every Task, Note and Bookmark, keeping its Tag Color and
+/// Relevance: the Tags file first, then each Context, so that an interrupted
+/// Rename leaves `old` on some Items, grey, and renaming again finishes it.
+/// `InvalidTag`, changing nothing, for an unknown `old`, an invalid or
+/// unchanged `new`, or a `new` that is a Tag already.
+#[uniffi::export]
+pub fn rename_tag(
+    tasks: &TaskStore,
+    notes: &NoteStore,
+    bookmarks: &BookmarkStore,
+    old: String,
+    new: String,
+) -> Result<(), TasksError> {
+    tasks.0.rename_tag(&old, &new).map_err(|e| match e.kind() {
+        std::io::ErrorKind::InvalidInput => TasksError::InvalidTag,
+        _ => e.into(),
+    })?;
+    notes.0.rename_tag_everywhere(&old, &new)?;
+    bookmarks.0.rename_tag_everywhere(&old, &new)?;
+    Ok(())
+}
+
 /// The Tasks in a folder, see `penta_tasks::Tasks`.
 #[derive(uniffi::Object)]
 pub struct TaskStore(pub(crate) Tasks);
@@ -614,17 +638,6 @@ impl TaskStore {
     /// Delete can just be repeated.
     pub fn delete_tag(&self, tag: String) -> Result<(), TasksError> {
         Ok(self.0.delete_tag(&tag)?)
-    }
-
-    /// Renames a Tag on every Task, keeping its Tag Color and Relevance.
-    /// `InvalidTag`, changing nothing, for an unknown `old`, an invalid or
-    /// unchanged `new`, or a `new` that is a Tag already. An interrupted
-    /// Rename leaves `old` on some Tasks, grey; it can't just be repeated.
-    pub fn rename_tag(&self, old: String, new: String) -> Result<(), TasksError> {
-        self.0.rename_tag(&old, &new).map_err(|e| match e.kind() {
-            std::io::ErrorKind::InvalidInput => TasksError::InvalidTag,
-            _ => e.into(),
-        })
     }
 
     /// Resets a Tag's Relevance to 0.
@@ -869,18 +882,33 @@ mod tests {
     }
 
     #[test]
-    fn renaming_a_tag_moves_it_on_every_task_keeping_its_color_and_refuses_bad_input() {
+    fn one_rename_reaches_tasks_notes_and_bookmarks_keeping_the_tag_color_and_refuses_bad_input() {
         let dir = std::env::temp_dir().join(format!("penta-bindings-ren-{}", std::process::id()));
         let path = |name: &str| dir.join(name).to_string_lossy().into_owned();
         let store = TaskStore::open(path("Tasks")).unwrap();
+        let notes = NoteStore::open(path("Notes")).unwrap();
+        let bookmarks = BookmarkStore::open(path("Bookmarks")).unwrap();
         let task = store
             .create("t".into(), 4, vec!["home".into(), "wrok".into()], None)
             .unwrap();
+        let note = notes.0.create(&["wrok".into()]).unwrap();
+        let bookmark = bookmarks
+            .0
+            .save(
+                "https://a.test/1",
+                &Default::default(),
+                "",
+                &["wrok".into(), "home".into()],
+                None,
+                &Default::default(),
+            )
+            .unwrap()
+            .bookmark;
         store
             .set_tag_color("wrok".into(), Some("#d0021b".into()))
             .unwrap();
 
-        store.rename_tag("wrok".into(), "work".into()).unwrap();
+        rename_tag(&store, &notes, &bookmarks, "wrok".into(), "work".into()).unwrap();
 
         let listed = store.tasks().unwrap();
         assert_eq!(listed[0].id, task.id);
@@ -888,8 +916,13 @@ mod tests {
             colors(&listed[0]),
             [("home", None), ("work", Some("#d0021b"))]
         );
+        assert_eq!(notes.0.read(&note.id).unwrap().tags, ["work"]);
+        assert_eq!(
+            bookmarks.0.read(&bookmark.id).unwrap().tags,
+            ["work", "home"]
+        );
         for (old, new) in [("wrok", "x"), ("work", "Bad"), ("work", "work")] {
-            let refused = store.rename_tag(old.into(), new.into());
+            let refused = rename_tag(&store, &notes, &bookmarks, old.into(), new.into());
             assert!(
                 matches!(refused, Err(TasksError::InvalidTag)),
                 "{old} {new}"

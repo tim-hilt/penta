@@ -1,4 +1,4 @@
-import { attachmentTargets } from "../core/Core";
+import { type NoteStore, attachmentTargets } from "../core/Core";
 import type { Tag } from "../tasks/TasksModel";
 import type { NoteFiles } from "./NoteFiles";
 
@@ -169,6 +169,15 @@ export class NotesModel {
   removeTagEverywhere(tag: string): void {
     this.store.removeTagEverywhere(tag);
     this.changed();
+  }
+
+  /** Runs `change` on the store, which renames a Tag on its Notes, then saves and tells the view. */
+  changeStore(change: (store: NoteStore) => void): void {
+    try {
+      change(this.store);
+    } finally {
+      this.changed();
+    }
   }
 
   /** The Note as text to copy: its Title, then its Body after a blank line; either may be missing. */

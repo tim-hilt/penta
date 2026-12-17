@@ -1,8 +1,12 @@
 import {
+  BookmarkStore,
   type Direction,
   type FilterSortKey,
+  NoteStore,
   TaskQuickAdd,
+  type TaskStore,
   isValidTag,
+  renameTag,
   stripForbiddenTagCharacters,
   typedQuery,
   unfinishedQueryTag,
@@ -153,6 +157,24 @@ export class TasksModel {
   onSaved: () => void = () => {};
   /** Called with a Tag before it is Deleted, for the other Contexts to Remove it from their Items first. */
   onTagDeleted: (tag: string) => void = () => {};
+  /**
+   * Renames a Tag on the Tasks `store` and every other Context's Items, in the core's order. App
+   * wires it to the Notes and Bookmarks; as it stands, only the Tasks have Items.
+   */
+  renameTagEverywhere: (store: TaskStore, old: string, name: string) => void = (
+    store,
+    old,
+    name,
+  ) => {
+    const notes = new NoteStore([], []);
+    const bookmarks = new BookmarkStore([], []);
+    try {
+      renameTag(store, notes, bookmarks, old, name);
+    } finally {
+      notes.free();
+      bookmarks.free();
+    }
+  };
   /** The Closes the toast offers to Revert, first made first. */
   pendingCloses: PendingClose[] = [];
   /** The IDs of the Tasks of the edit view, the first opened first: each Blocker or Subtask opened is pushed. */
@@ -688,9 +710,12 @@ export class TasksModel {
     return name !== old && isValidTag(name) && !this.allTags.some((tag) => tag.name === name);
   }
 
-  /** Renames a Tag on every Task, keeping its Tag Color and Relevance. False, changing nothing, if `canRenameTag` refuses it. */
+  /** Renames a Tag on every Item, keeping its Tag Color and Relevance. False, changing nothing, if `canRenameTag` refuses it. */
   renameTag(old: string, name: string): boolean {
-    return this.canRenameTag(old, name) && this.apply(() => this.files.store.renameTag(old, name));
+    return (
+      this.canRenameTag(old, name) &&
+      this.apply(() => this.renameTagEverywhere(this.files.store, old, name))
+    );
   }
 
   /** `text` without the characters a Tag can never contain. */

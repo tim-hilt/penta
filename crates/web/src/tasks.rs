@@ -4,6 +4,8 @@
 //! memory: the client hands in the files it has saved when opening, and after
 //! each change saves the files `take_changes` names.
 
+use crate::bookmarks::BookmarkStore;
+use crate::notes::NoteStore;
 use penta_tasks::{
     Due, Error as TasksError, Files, FilterSort, MemoryFiles, QuickAdd, Row, ShortcutMeaning, Tasks,
 };
@@ -379,6 +381,27 @@ impl ListedTask {
     }
 }
 
+/// Renames a Tag on every Task, Note and Bookmark, keeping its Tag Color and
+/// Relevance: the Tags file (of `tasks`) first, then each Context, so that an
+/// interrupted Rename leaves `old` on some Items, grey, and renaming again
+/// finishes it. Fails, changing nothing, for an unknown `old`, an invalid or
+/// unchanged `new`, or a `new` that is a Tag already.
+#[wasm_bindgen(js_name = renameTag)]
+pub fn rename_tag(
+    tasks: &TaskStore,
+    notes: &NoteStore,
+    bookmarks: &BookmarkStore,
+    old: &str,
+    new: &str,
+) -> Result<(), JsError> {
+    tasks.tasks.rename_tag(old, new).map_err(error)?;
+    notes.notes.rename_tag_everywhere(old, new).map_err(error)?;
+    bookmarks
+        .bookmarks
+        .rename_tag_everywhere(old, new)
+        .map_err(error)
+}
+
 /// The Tasks of this Device, see `penta_tasks::Tasks`.
 #[wasm_bindgen]
 pub struct TaskStore {
@@ -630,15 +653,6 @@ impl TaskStore {
     #[wasm_bindgen(js_name = deleteTag)]
     pub fn delete_tag(&self, tag: &str) -> Result<(), JsError> {
         self.tasks.delete_tag(tag).map_err(error)
-    }
-
-    /// Renames a Tag on every Task, keeping its Tag Color and Relevance.
-    /// Fails, changing nothing, for an unknown `old`, an invalid or unchanged
-    /// `new`, or a `new` that is a Tag already. An interrupted Rename leaves
-    /// `old` on some Tasks, grey; it can't just be repeated.
-    #[wasm_bindgen(js_name = renameTag)]
-    pub fn rename_tag(&self, old: &str, new: &str) -> Result<(), JsError> {
-        self.tasks.rename_tag(old, new).map_err(error)
     }
 
     /// Every Open Task, Subtasks included, in the order of All Tasks.
