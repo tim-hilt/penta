@@ -47,13 +47,25 @@ import XCTest
         app.otherElements.matching(identifier: "task-row").containing(.staticText, identifier: title).firstMatch
     }
 
-    /// A Web Link in a row's Title opens its page on a sheet, not the Task.
+    /// A Web Link in a row's Title opens its page in Safari inside the app, not the Task.
     func testAWebLinkInARowsTitleOpensThePageAndNotTheTask() {
         let link = app.links["docs"]
         XCTAssertTrue(link.waitForExistence(timeout: 5))
         link.tap()
-        XCTAssertTrue(app.buttons["page-done"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.otherElements["TopBrowserBar"].waitForExistence(timeout: 10))
         XCTAssertFalse(app.navigationBars["Read the docs first"].exists)
+    }
+
+    /// A Web Link in a Description opens its page once, in Safari inside the app, not also in Safari.
+    func testAWebLinkInADescriptionOpensThePageOnceInsideTheApp() {
+        app.terminate()
+        app.launchArguments = ["-UITestingOpenTaskSheet"]
+        app.launch()
+        let link = app.links["bakery"]
+        XCTAssertTrue(link.waitForExistence(timeout: 10))
+        link.tap()
+        XCTAssertTrue(app.otherElements["TopBrowserBar"].waitForExistence(timeout: 10))
+        XCTAssertNotEqual(XCUIApplication(bundleIdentifier: "com.apple.mobilesafari").state, .runningForeground)
     }
 
     /// A trailing swipe offers Reject; outside a `List` only from iOS 27 on.

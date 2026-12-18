@@ -134,7 +134,7 @@ private struct NoteRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             if !row.title.isEmpty {
-                Text(AttributedString(title: row.title))
+                Text(AttributedString(title: row.title, links: .clickable)).tint(.primary)
                 if !row.preview.isEmpty {
                     Text(AttributedString(title: row.preview, links: .plain)).lineLimit(1).font(.subheadline)
                         .foregroundStyle(.secondary)

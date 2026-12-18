@@ -32,6 +32,7 @@ extension NotesModel {
                     ["books", "personal"]
                 ),
                 ("", "Buy oat milk\nand bread", []),
+                ("Read the [docs](https://example.com) first", "", []),
             ]
             if arguments.contains("-UITestingManyNotes") { samples += (1...30).map { ("Note \($0)", "", []) } }
             for (title, body, tags) in samples.reversed() {

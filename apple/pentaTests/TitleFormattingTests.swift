@@ -34,19 +34,22 @@ import Testing
         #expect(String(AttributedString(title: "2 * 3").characters) == "2 * 3")
     }
 
-    @Test func aMarkdownLinkShowsItsTextUnderlinedAndNotClickableUnlessAsked() {
+    @Test func aMarkdownLinkShowsItsTextPlainUnlessClickable() {
         let title = AttributedString(title: "see [docs](https://x.y) now")
         #expect(String(title.characters) == "see docs now")
-        let run = title.runs.first { String(title[$0.range].characters) == "docs" }
-        #expect(run?.underlineStyle == .single)
-        #expect(run?.link == nil)
-        #expect(run?.foregroundColor == nil)
+        #expect(title.runs.allSatisfy { $0.underlineStyle == nil && $0.link == nil })
+    }
+
+    @Test func aLinkBehindHiddenMarkersIsPlain() {
+        let title = AttributedString(title: "see [docs](https://x.y)", markers: .hidden)
+        #expect(title.runs.allSatisfy { $0.underlineStyle == nil && $0.link == nil })
     }
 
     @Test func aClickableLinkOpensItsPage() {
         let title = AttributedString(title: "[docs](https://x.y)", links: .clickable)
         #expect(title.runs.first?.link?.absoluteString == "https://x.y")
         #expect(title.runs.first?.underlineStyle == .single)
+        #expect(title.runs.first?.foregroundColor == nil)
     }
 
     @Test func aBareAddressIsALinkToItself() {

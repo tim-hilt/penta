@@ -6,7 +6,7 @@ extension AttributedString {
     /// Markers are removed, or with `markers: .hidden` kept but made too small to see, so that the
     /// text keeps its length for an editor; `.shown` keeps them as typed, and then the links are plain
     /// text too, so that a tap places the caret. Otherwise `links` says how they are drawn.
-    init(title: String, markers: Markers = .removed, links: Links = .underlined) {
+    init(title: String, markers: Markers = .removed, links: Links = .plain) {
         self.init(title)
         let parsed = parseTitle(text: title)
         let spans = parsed.inlines
@@ -24,8 +24,9 @@ extension AttributedString {
         guard markers != .shown else { return }
         for link in parsed.links {
             guard let range = Range(link.textRange, in: self) else { continue }
-            if links != .plain { self[range].underlineStyle = .single }
-            if links == .clickable { self[range].link = URL(string: link.target) }
+            guard links == .clickable else { continue }
+            self[range].underlineStyle = .single
+            self[range].link = URL(string: link.target)
         }
         let ranges = spans.flatMap { [$0.openingMarker, $0.closingMarker] } + parsed.links.flatMap(\.markers)
         // Sequences like `->` become one glyph where the text isn't edited; no marker overlaps one.
@@ -47,9 +48,9 @@ extension AttributedString {
 
     enum Markers { case shown, hidden, removed }
 
-    /// How a Title draws its links: `plain` as their text, `underlined` too, `clickable` also opening
-    /// the page. Always in the text's own colour.
-    enum Links { case plain, underlined, clickable }
+    /// How a Title draws its links: `plain` as their text, or `clickable`, underlined and opening the
+    /// page, in the text's own colour. Only links a tap opens are underlined.
+    enum Links { case plain, clickable }
 }
 
 extension LinkSpan {

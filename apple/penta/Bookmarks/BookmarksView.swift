@@ -2,7 +2,7 @@ import SwiftUI
 
 /// The Bookmarks Context: its Bookmarks, newest Saved first, each with Cover, Title, Site, Tags and a
 /// mark if it has an Article, narrowed to one Tag from the menu. Tapping one opens its Article in the
-/// Reader, or else its page in the in-app browser; swipe right or the context menu Edit it (its
+/// Reader, or else its page through `WebLinks`; swipe right or the context menu Edit it (its
 /// Details), swipe left or the context menu Delete it, after asking. "+" opens the Save sheet.
 /// ⌘F opens the Command Menu, which finds Bookmarks by Title, Site, Address and Article.
 struct BookmarksView: View {
@@ -75,7 +75,7 @@ struct BookmarksView: View {
         existing = nil
     }
 
-    /// Opens the Bookmark: its Article in the Reader, or else its page in the in-app browser.
+    /// Opens the Bookmark: its Article in the Reader, or else its page through `WebLinks`.
     private func open(_ bookmark: Bookmark) {
         if bookmark.hasArticle {
             model.openID = bookmark.id

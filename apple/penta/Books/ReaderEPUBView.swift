@@ -19,8 +19,8 @@ import WebKit
 /// applied to each Chapter as it loads, and going to a place loads its Chapter first
 /// (`ReaderEPUBScript`).
 ///
-/// Files come from the core through `EPUBSchemeHandler`. Web links open in the
-/// browser through `openExternally`; links inside the book are Jumps. A Jump goes
+/// Files come from the core through `EPUBSchemeHandler`. Web and `mailto:` links open
+/// outside the book through `openExternally`; links inside the book are Jumps. A Jump goes
 /// to a place and remembers the top of the viewport as the Back place, named by
 /// its Chapter in the Table of Contents (`contents`); only the latest is kept.
 /// `onOpen` is called once the opening Chapter is laid out and the view has scrolled
@@ -58,13 +58,7 @@ import WebKit
 /// offers "Add Comment", which reports the spot in the text to `onAddComment`.
 final class ReaderEPUBView: WKWebView, ReaderBookView {
     /// Opens a web link outside the Reader.
-    var openExternally: (URL) -> Void = { url in
-        #if os(iOS)
-            UIApplication.shared.open(url)
-        #else
-            NSWorkspace.shared.open(url)
-        #endif
-    }
+    var openExternally: (URL) -> Void = { WebLinks.open($0) }
 
     let book: EpubBook
     private let callbacks: ReaderCallbacks
@@ -645,7 +639,7 @@ final class ReaderEPUBView: WKWebView, ReaderBookView {
 #endif
 
 extension ReaderEPUBView: WKNavigationDelegate {
-    /// Links in the book are Jumps and web links go to the browser. Nothing else
+    /// Links in the book are Jumps and web links go to `openExternally`. Nothing else
     /// navigates a frame away from its Chapter.
     func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction) async
         -> WKNavigationActionPolicy
@@ -655,7 +649,7 @@ extension ReaderEPUBView: WKNavigationDelegate {
         return .cancel
     }
 
-    /// Follows a link the reader activated: a Jump if it points into the book, else the browser.
+    /// Follows a link the reader activated: a Jump if it points into the book, else `openExternally`.
     fileprivate func follow(_ url: URL?) {
         guard let url, let scheme = url.scheme else { return }
         if scheme == EPUBSchemeHandler.scheme {
@@ -670,7 +664,7 @@ extension ReaderEPUBView: WKNavigationDelegate {
 }
 
 extension ReaderEPUBView: WKUIDelegate {
-    /// Links that ask for a new window (`target="_blank"`) go to the browser too.
+    /// Links that ask for a new window (`target="_blank"`) go to `openExternally` too.
     func webView(
         _ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
         for navigationAction: WKNavigationAction, windowFeatures: WKWindowFeatures

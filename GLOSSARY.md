@@ -71,7 +71,7 @@ A reference from one item to another, possibly in another Context.
 _Avoid_: Bookmark, relation, Web Link
 
 **Web Link**:
-An address of a web page within a text, written `[text](address)` or bare; shown in the text's own color, underlined, and opened on a page inside the app (in a new tab on the web).
+An address of a web page within a text, written `[text](address)` or bare; shown in the text's own color, underlined where a tap opens it. It opens in the app that owns the address, else in Safari inside the app on iOS, the default browser on macOS and a new tab on the web.
 _Avoid_: Link (that is a reference between Items), URL, hyperlink
 
 ### Command Menu

@@ -29,7 +29,7 @@ Taking a Bookmark's Article away with its Markup and Reading Progress, keeping t
 _Avoid_: Delete (that is the whole Bookmark), remove
 
 **Open Page**:
-Opening a Bookmark's Address on a page inside the app (in a new tab on the web).
+Opening a Bookmark's Address the way a Web Link opens.
 _Avoid_: Visit, open link
 
 ### Details

@@ -24,7 +24,7 @@ import PDFKit
 /// can return there. Only the latest Jump is remembered, and only for as long
 /// as the view lives.
 /// Following a link to a place in the Book is a Jump; links to web pages
-/// keep PDFKit's behaviour and are not. A Book Search session counts as
+/// open through `WebLinks` and are not. A Book Search session counts as
 /// one Jump from where the search started.
 final class ReaderPDFView: PDFView, ReaderBookView {
     /// PDFKit's own scroll view; nil until it has one.
@@ -173,6 +173,7 @@ final class ReaderPDFView: PDFView, ReaderBookView {
 
     override init(frame: CGRect) {
         super.init(frame: frame)
+        delegate = self
         setUpPlatform()
         NotificationCenter.default.addObserver(
             self, selector: #selector(scaleDidChange), name: .PDFViewScaleChanged, object: self)
@@ -974,6 +975,10 @@ extension Highlight {
     }
 
     fileprivate var look: Look { Look(id: id, anchor: anchor, color: color) }
+}
+
+extension ReaderPDFView: @MainActor PDFViewDelegate {
+    func pdfViewWillClick(onLink sender: PDFView, with url: URL) { WebLinks.open(url) }
 }
 
 #if os(iOS)

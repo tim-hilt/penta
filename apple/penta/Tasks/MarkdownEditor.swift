@@ -4,7 +4,7 @@ import UniformTypeIdentifiers
 /// A Description edited in Live Preview (ADR-0028): a TextKit 2 text view whose lines are styled
 /// from the core's parse (`MarkdownStyler`), the caret's line raw. The text is exactly what was
 /// typed. It grows with its content, so the sheet around it scrolls. Links open on a tap or click,
-/// through the `openURL` action (web pages on the page sheet),
+/// through the `openURL` action (web pages through `WebLinks`),
 /// and pasting takes only the plain text, or a picture or video, which `attachments` keeps. What it
 /// refuses (another video format) is told in an alert. While
 /// focused it offers ⌘B, ⌘I and ⌘E (`FormatCommands`).
@@ -46,7 +46,7 @@ struct MarkdownEditor: View {
         } message: {
             Text("Only pictures and MP4 or MOV videos can be attached.")
         }
-        .opensWebLinksInApp()
+        .opensWebLinks()
     }
 }
 
@@ -472,8 +472,6 @@ private let copyImageTitle = String(localized: "Copy Image to Clipboard")
             var colors = TextColors.system
             /// Opens a tapped link; the environment's.
             var openURL = OpenURLAction { _ in .systemAction }
-            /// The link under the touch that is going on, as it was drawn when the touch began.
-            private var touched: URL?
             /// The Video under the touch that is going on, with the selection and focus it found.
             private var touchedVideo: (url: URL, selection: NSRange, focused: Bool)?
             /// Where the Image is whose menu is open, to lift it alone.
@@ -577,19 +575,12 @@ private let copyImageTitle = String(localized: "Copy Image to Clipboard")
             }
 
             func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
-                touched = nil
                 touchedVideo = nil
-                if let view = recognizer.view as? UITextView {
-                    let point = touch.location(in: view)
-                    if case (let video as VideoAttachment, _)? = view.textStorage.image(
-                        at: point, in: view.textLayoutManager)
-                    {
-                        touchedVideo = (video.url, view.selectedRange, view.isFirstResponder)
-                    }
-                    if let position = view.closestPosition(to: point) {
-                        let index = view.offset(from: view.beginningOfDocument, to: position)
-                        touched = view.textStorage.link(at: point, near: index, in: view.textLayoutManager)
-                    }
+                if let view = recognizer.view as? UITextView,
+                    case (let video as VideoAttachment, _)? = view.textStorage.image(
+                        at: touch.location(in: view), in: view.textLayoutManager)
+                {
+                    touchedVideo = (video.url, view.selectedRange, view.isFirstResponder)
                 }
                 return true
             }
@@ -598,9 +589,15 @@ private let copyImageTitle = String(localized: "Copy Image to Clipboard")
                 _ recognizer: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith other: UIGestureRecognizer
             ) -> Bool { true }
 
+            /// A tapped link opens through `openURL`, not the system's browser.
+            func textView(_ textView: UITextView, primaryActionFor textItem: UITextItem, defaultAction: UIAction)
+                -> UIAction?
+            {
+                guard case .link(let url) = textItem.content else { return defaultAction }
+                return UIAction { [weak self] _ in self?.openURL(url) }
+            }
+
             @objc func tapped(_ tap: UITapGestureRecognizer) {
-                if let touched { openURL(touched) }
-                touched = nil
                 guard let (url, selection, focused) = touchedVideo, let view = tap.view as? UITextView else { return }
                 touchedVideo = nil
                 VideoPlayer.play(url, from: view)
