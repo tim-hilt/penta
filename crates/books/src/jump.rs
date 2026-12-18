@@ -1,19 +1,20 @@
-//! Back and Book Search sessions (GLOSSARY.md) for one open book view,
-//! whatever its Format: where the latest Jump came from, and where a session
-//! started. The view passes the top of its viewport in and moves the viewport
+//! Back and sessions (GLOSSARY.md) for one open book view, whatever its
+//! Format: where the latest Jump came from, and where a session started. A
+//! session is a Book Search or a Scrub: however often it moves the viewport, it
+//! is one Jump. The view passes the top of its viewport in and moves the viewport
 //! itself.
 
 use crate::progress::Place;
 
-/// Where Back returns to, and where the Book Search session started.
+/// Where Back returns to, and where the session started.
 #[derive(Debug, Default, Clone, PartialEq)]
 pub struct JumpHistory {
     back_place: Option<Place>,
     /// Where the latest Jump landed, or the first place seen after opening or a
-    /// Book Search reveal; none until known. Moving far from it ends Back.
+    /// session's move; none until known. Moving far from it ends Back.
     landing: Option<Place>,
-    /// Where the current Book Search session started; none outside one.
-    search_start: Option<Place>,
+    /// Where the current session started; none outside one.
+    session_start: Option<Place>,
 }
 
 impl JumpHistory {
@@ -42,21 +43,21 @@ impl JumpHistory {
         self.back_place.take()
     }
 
-    /// Starts a Book Search session at `top`. Until `end_search_session`, every
-    /// `did_reveal` makes `top` the Back place, so the session is one Jump: Back
-    /// returns to where the search started, also after an earlier Back.
-    pub fn begin_search_session(&mut self, top: Option<Place>) {
-        self.search_start = top;
+    /// Starts a session (a Book Search or a Scrub) at `top`. Until `end_session`,
+    /// every `did_move` makes `top` the Back place, so the session is one Jump:
+    /// Back returns to where it started, also after an earlier Back.
+    pub fn begin_session(&mut self, top: Option<Place>) {
+        self.session_start = top;
     }
 
     /// Ends the session. The Back place it recorded stays.
-    pub fn end_search_session(&mut self) {
-        self.search_start = None;
+    pub fn end_session(&mut self) {
+        self.session_start = None;
     }
 
-    /// A Book Search match was revealed by moving the viewport.
-    pub fn did_reveal(&mut self) {
-        if let Some(start) = self.search_start {
+    /// The session moved the viewport: to a Book Search match, or by Scrubbing.
+    pub fn did_move(&mut self) {
+        if let Some(start) = self.session_start {
             self.back_place = Some(start);
             self.landing = None;
         }
@@ -64,10 +65,10 @@ impl JumpHistory {
 
     /// The viewport moved to `top`. Back is forgotten once the reader has moved on:
     /// back at the Back place, or about a page or more from where they landed.
-    /// Does nothing during a Book Search session.
+    /// Does nothing during a session.
     pub fn did_scroll(&mut self, top: Place) {
         let Some(back) = self.back_place else { return };
-        if self.search_start.is_some() {
+        if self.session_start.is_some() {
             return;
         }
         match self.landing {
@@ -154,8 +155,8 @@ mod tests {
     #[test]
     fn a_search_session_keeps_back_while_scrolling() {
         let mut history = JumpHistory::default();
-        history.begin_search_session(Some(pdf(1, 700.0)));
-        history.did_reveal();
+        history.begin_session(Some(pdf(1, 700.0)));
+        history.did_move();
         history.did_scroll(pdf(20, 700.0));
         assert_eq!(history.back_place(), Some(pdf(1, 700.0)));
     }
@@ -188,10 +189,37 @@ mod tests {
     #[test]
     fn a_search_session_leaves_its_back_place_after_it_ends() {
         let mut history = JumpHistory::default();
-        history.begin_search_session(Some(pdf(1, 700.0)));
-        history.did_reveal();
-        history.end_search_session();
+        history.begin_session(Some(pdf(1, 700.0)));
+        history.did_move();
+        history.end_session();
         history.did_scroll(pdf(20, 700.0));
+        assert_eq!(history.back_place(), Some(pdf(1, 700.0)));
+    }
+
+    #[test]
+    fn a_scrub_is_one_jump_from_where_it_started() {
+        let mut history = jumped(pdf(1, 700.0), pdf(3, 700.0));
+        history.begin_session(Some(pdf(3, 700.0)));
+        history.did_move();
+        history.did_scroll(pdf(40, 700.0));
+        history.did_move();
+        history.did_scroll(pdf(80, 700.0));
+        history.end_session();
+        history.did_scroll(pdf(80, 600.0));
+        assert_eq!(history.back_place(), Some(pdf(3, 700.0)));
+        history.did_scroll(pdf(82, 700.0));
+        assert_eq!(
+            history.back_place(),
+            None,
+            "moving on from the landing ends Back"
+        );
+    }
+
+    #[test]
+    fn a_session_that_never_moves_keeps_the_earlier_back_place() {
+        let mut history = jumped(pdf(1, 700.0), pdf(10, 700.0));
+        history.begin_session(Some(pdf(10, 700.0)));
+        history.end_session();
         assert_eq!(history.back_place(), Some(pdf(1, 700.0)));
     }
 }

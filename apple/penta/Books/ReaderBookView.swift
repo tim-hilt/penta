@@ -13,6 +13,18 @@ protocol ReaderBookView: AnyObject {
     /// Back: returns to where the latest Jump started; nothing without one.
     func goBack()
 
+    /// How far down the Book the viewport is, from 0 at the start to 1 at the
+    /// end; nil until known.
+    var scrubFraction: Double? { get }
+    /// What the Scrubber shows for where the viewport is; nil until known.
+    var scrubLabel: PlaceName? { get }
+    /// Scrub: moves the viewport to `fraction` of the way down the Book (see
+    /// `scrubFraction`). The scrubs between `beginScrub()` and `endScrub()` are one
+    /// Jump, from where the first started.
+    func beginScrub()
+    func scrub(to fraction: Double)
+    func endScrub()
+
     /// The Back place changed in the core's JumpHistory: reports it, named for
     /// the Format.
     func backDidChange(to place: Place?)
@@ -68,7 +80,7 @@ struct ReaderCallbacks {
     /// Called when the reader changes the text size of EPUBs by zooming, with the new size (`TextSize`).
     var onTextSizeChange: (CGFloat) -> Void = { _ in }
     /// Called when the Back place appears, changes or goes; nil when there is none.
-    var onBackChange: (BackTarget?) -> Void = { _ in }
+    var onBackChange: (PlaceName?) -> Void = { _ in }
 }
 
 /// Tells the document view when the core's JumpHistory changes the Back place,
@@ -85,24 +97,24 @@ final class BackChange: BackObserver, @unchecked Sendable {
     }
 }
 
-/// How the Back capsule names the place it returns to: "Back to p. 42", or
-/// "Back to <Chapter>" where there are no page numbers.
-struct BackTarget: Equatable {
-    /// As shown after "Back to ".
+/// How the Reader names a place, as the Back capsule ("Back to p. 42") and the
+/// Scrubber show it: by its page, or by its Chapter where there are no page numbers.
+struct PlaceName: Equatable {
+    /// As shown, e.g. after "Back to ".
     let name: String
-    /// As VoiceOver reads it after "Back to ".
+    /// As VoiceOver reads it.
     let spokenName: String
 
     /// The Chapter or Section called `title`, in a Format without page numbers.
-    static func chapter(_ title: String) -> BackTarget {
-        BackTarget(name: title, spokenName: title)
+    static func chapter(_ title: String) -> PlaceName {
+        PlaceName(name: title, spokenName: title)
     }
 
     /// The beginning of a Book, before its first Chapter.
-    static let beginning = BackTarget(name: "the beginning", spokenName: "the beginning")
+    static let beginning = PlaceName(name: "the beginning", spokenName: "the beginning")
 
     /// The page with printed page number `number`.
-    static func page(_ number: String) -> BackTarget {
-        BackTarget(name: "p. \(number)", spokenName: "page \(number)")
+    static func page(_ number: String) -> PlaceName {
+        PlaceName(name: "p. \(number)", spokenName: "page \(number)")
     }
 }

@@ -24,8 +24,8 @@
 //
 // It posts to the `reader` message handler: "opened" once the opening chapter is laid out
 // at its place (the others load on from there), "tap" for a tap on text that isn't a link,
-// and `[chapter, offset]` for the reader's place at the top of the viewport: once before
-// "opened", then as the page scrolls. The top of the viewport is always in a loaded
+// and `[chapter, offset, end]` for the reader's place at the top of the viewport, `end` 1 when
+// the page is scrolled to its end: once before "opened", then as the page scrolls. The top of the viewport is always in a loaded
 // chapter, and the position is only reported while it is. Tests and later features call
 // `window.penta` in the same content world.
 //
@@ -62,7 +62,8 @@
 (() => {
   const config = window.pentaConfig;
   // No text autosizing: on iOS it cancels most of the zoom, so the text size wouldn't change.
-  const style = ':where(html) { padding: 0 24px; -webkit-text-size-adjust: none } '
+  // No scroll bar: the Reader's Scrubber stands in for it.
+  const style = ':where(html) { padding: 0 24px; -webkit-text-size-adjust: none; scrollbar-width: none } '
     + ':where(img, svg, video) { max-width: 100% }';
   const lengths = config.lengths;
   const count = lengths.length;
@@ -146,8 +147,12 @@
     }
     return [index, starts[low] + from - 1];
   };
+  // Reports the place, and whether the page is scrolled to its end (1) or not (0): within
+  // about two lines of it, as iOS may or may not count the inset under the home indicator
+  // in `innerHeight`.
   const report = () => {
-    if (anchor) post(anchor);
+    const end = window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 48;
+    if (anchor) post([...anchor, end ? 1 : 0]);
   };
 
   // The index of the text node holding the character at offset: the last one

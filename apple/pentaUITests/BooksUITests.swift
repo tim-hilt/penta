@@ -53,6 +53,24 @@ import XCTest
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "the keyboard is up")
     }
 
+    /// Dragging the Scrubber's thumb, faded or not, Scrubs through the Book as one Jump.
+    func testDraggingTheScrubberScrubsAsOneJump() throws {
+        app.terminate()
+        app.launchArguments = ["-UITestingOpenReader"]
+        app.launch()
+        let thumb = app.descendants(matching: .any)["scrubber"].firstMatch
+        XCTAssertTrue(thumb.waitForExistence(timeout: 10))
+        Thread.sleep(forTimeInterval: 2)  // faded
+
+        let bottom = app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.97, dy: 0.95))
+        thumb.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            .press(forDuration: 0.1, thenDragTo: bottom)
+
+        let back = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Back to'")).firstMatch
+        XCTAssertTrue(back.waitForExistence(timeout: 5), "the Scrub is a Jump")
+        XCTAssertGreaterThan(thumb.frame.midY, app.windows.firstMatch.frame.midY, "the thumb stays where it was let go")
+    }
+
     func testAddingAHighlightCommentOpensTheKeyboard() throws {
         app.terminate()
         app.launchArguments = ["-UITestingOpenReader"]

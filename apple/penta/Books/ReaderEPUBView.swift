@@ -42,6 +42,8 @@ import WebKit
 /// the reader types; the matches are listed in `results` and marked in the text, each Chapter
 /// as it loads. Going to a match scrolls it into view, loading its Chapter, and
 /// during one search session that is one Jump: Back returns to where the search started.
+/// A Scrub goes by the core's characters, not the page's height, which is estimated
+/// for Chapters not loaded; it too is one Jump.
 ///
 /// Highlights are drawn over their words by the page (`ReaderEPUBScript`), so they follow
 /// the text when it reflows. A Highlight is placed at the positions it stores, or, when the
@@ -131,6 +133,8 @@ final class ReaderEPUBView: WKWebView, ReaderBookView {
 
     /// The position at the top of the viewport, as last reported; nil until opened.
     private var top: Place?
+    /// Whether the page is scrolled to its end, as last reported.
+    private var isAtEnd = false
     private var isOpen = false
     /// Scrolls to a Jump's or Back's place in flight. Until they land, the page may still report
     /// the old position, which must not end Back.
@@ -233,6 +237,8 @@ final class ReaderEPUBView: WKWebView, ReaderBookView {
             scrollView.pinchGestureRecognizer?.isEnabled = false
             // No scroll edge effect: the pages show unfaded under the bar.
             scrollView.topEdgeEffect.isHidden = true
+            // The Scrubber stands in for it.
+            scrollView.showsVerticalScrollIndicator = false
             scrollView.panGestureRecognizer.addTarget(self, action: #selector(panned))
             let pinch = UIPinchGestureRecognizer(target: self, action: #selector(pinched))
             pinch.delegate = self
@@ -257,8 +263,9 @@ final class ReaderEPUBView: WKWebView, ReaderBookView {
         func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
             guard let view else { return }
             switch message.body {
-            case let position as [Int] where position.count == 2:
+            case let position as [Int] where position.count == 3:
                 view.top = .epub(spineIndex: position[0], offset: position[1])
+                view.isAtEnd = position[2] == 1
                 if view.isOpen {
                     if view.scrollsInFlight == 0 {
                         view.history.didScroll(to: .epub(spineIndex: position[0], offset: position[1]))
@@ -319,15 +326,68 @@ final class ReaderEPUBView: WKWebView, ReaderBookView {
     /// Scrolls `place` to the top of the viewport, loading its Chapter first; the page then
     /// reports the new position.
     private func go(to place: Place) {
-        guard isOpen, let (spineIndex, offset) = place.epubPosition else { return }
+        guard isOpen else { return }
+        // At once: a report of the old position meanwhile must not end Back.
         scrollsInFlight += 1
         Task {
-            _ = try? await callAsyncJavaScript(
-                "return await penta.scrollToPosition([\(spineIndex), \(offset)])", in: nil,
-                contentWorld: .defaultClient)
+            await scroll(to: place)
             scrollsInFlight -= 1
         }
     }
+
+    /// Asks the page to scroll `place` to the top; count it in `scrollsInFlight` meanwhile.
+    private func scroll(to place: Place) async {
+        guard let (spineIndex, offset) = place.epubPosition else { return }
+        _ = try? await callAsyncJavaScript(
+            "return await penta.scrollToPosition([\(spineIndex), \(offset)])", in: nil,
+            contentWorld: .defaultClient)
+    }
+
+    // MARK: Scrub
+
+    /// The scrub waiting for the one in flight to land; only the latest is kept.
+    private var nextScrub: Place?
+    private var isScrubbing = false
+
+    /// How far through the Book's text the top of the viewport is, in characters, so
+    /// that it doesn't depend on which Chapters are loaded; 1 at the end of the page.
+    var scrubFraction: Double? {
+        if isAtEnd { return 1 }
+        return top.flatMap(book.fraction(place:))
+    }
+
+    /// The Chapter at the top of the viewport and how far through the Book it is.
+    var scrubLabel: PlaceName? {
+        guard let top, let fraction = scrubFraction else { return nil }
+        let percent = fraction.formatted(.percent.precision(.fractionLength(0)))
+        guard let chapter = contents.chapterTitle(place: top) else {
+            return PlaceName(name: percent, spokenName: percent)
+        }
+        return PlaceName(name: "\(chapter) · \(percent)", spokenName: "\(chapter), \(percent)")
+    }
+
+    func beginScrub() { history.beginSession(at: top) }
+
+    /// Goes to the place `fraction` through the text, loading its Chapter. While a scrub
+    /// is in flight, the next waits for it, and a later one replaces it.
+    func scrub(to fraction: Double) {
+        guard isOpen else { return }
+        history.didMove()
+        nextScrub = book.placeAt(fraction: fraction)
+        guard !isScrubbing else { return }
+        isScrubbing = true
+        scrollsInFlight += 1
+        Task {
+            while let place = nextScrub {
+                nextScrub = nil
+                await scroll(to: place)
+            }
+            scrollsInFlight -= 1
+            isScrubbing = false
+        }
+    }
+
+    func endScrub() { history.endSession() }
     func zoomIn() { changeTextSize(to: TextSize.zoomedIn(from: textSize)) }
     func zoomOut() { changeTextSize(to: TextSize.zoomedOut(from: textSize)) }
     func zoomToFitWidth() { changeTextSize(to: TextSize.normal) }
@@ -354,11 +414,11 @@ final class ReaderEPUBView: WKWebView, ReaderBookView {
     /// `endSearchSession()`, every `reveal` that moves the text makes the top of
     /// the viewport the Back place, so the session is one Jump: Back returns to
     /// where the search started, also after an earlier Back.
-    func beginSearchSession() { history.beginSearchSession(at: top) }
+    func beginSearchSession() { history.beginSession(at: top) }
 
     /// Ends the Book Search session, called when the find bar closes. The
     /// Back place it recorded stays.
-    func endSearchSession() { history.endSearchSession() }
+    func endSearchSession() { history.endSession() }
 
     /// Marks `matches` in the text, the one at `current` apart; no matches clears the marks.
     func markMatches(_ matches: [BookSearch.Match], current: Int?) {
@@ -375,7 +435,7 @@ final class ReaderEPUBView: WKWebView, ReaderBookView {
         let script = "return await penta.reveal([\(match.chunkIndex), \(match.range.location), \(match.range.length)])"
         Task {
             let moved = try? await callAsyncJavaScript(script, in: nil, contentWorld: .defaultClient) as? Bool
-            if moved == true { history.didReveal() }
+            if moved == true { history.didMove() }
         }
     }
 

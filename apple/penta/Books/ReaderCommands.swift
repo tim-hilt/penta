@@ -5,7 +5,7 @@
         /// The Reader of the focused window, if one is showing.
         @Entry var reader: ReaderHandle?
         /// The focused Reader's Back place; nil when it has none (see `GoCommands`).
-        @Entry var backTarget: BackTarget?
+        @Entry var backTarget: PlaceName?
         /// Opens the focused Reader's Table of Contents; nil when it has none (see `GoCommands`).
         @Entry var showTableOfContents: Binding<Bool>?
         /// The color scheme the focused Reader shows in, which ⇧⌘D switches its pages

@@ -17,6 +17,7 @@ pub use crate::details::format_of;
 use crate::details::{self, Details, Format, Size};
 use crate::epub::{self, Epub};
 use crate::files::{self, flush_ordered, ignore_not_found, unique_name, write_atomically};
+use crate::fraction;
 use crate::listing::{Listing, Sort, SortKey, progress_changes_gallery};
 use crate::markup::{Anchor, Highlight, Markup, PageComment, Rgb};
 use crate::progress::{Place, ReadingProgress};
@@ -91,13 +92,10 @@ impl Book {
                     spine_index,
                     offset,
                 },
-            ) => {
-                let before = items.iter().take(spine_index as usize);
-                let in_item = items
-                    .get(spine_index as usize)
-                    .map_or(0, |&n| offset.min(n));
-                (before.sum::<u64>() + in_item, items.iter().sum())
-            }
+            ) => (
+                fraction::characters_before(items, spine_index, offset),
+                items.iter().sum(),
+            ),
             _ => return None,
         };
         (total > 0).then(|| (100 * u128::from(reached) / u128::from(total)).min(100) as u8)

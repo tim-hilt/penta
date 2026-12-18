@@ -69,8 +69,16 @@ The view in which a Book is read, one at a time.
 _Avoid_: Reading mode, viewer
 
 **Jump**:
-Moving to another place in a Book by choosing a Chapter, Section, Book Search match or link, rather than by scrolling.
+Moving to another place in a Book by choosing a Chapter, Section, Book Search match or link, or by a Scrub, rather than by scrolling.
 _Avoid_: Navigate, go to
+
+**Scrubber**:
+The thumb on the Reader's trailing edge that stands for how far through the Book the reader is: by height for PDFs, by characters for EPUBs.
+_Avoid_: Scroll bar, scroll indicator, slider
+
+**Scrub**:
+Moving quickly through a Book by dragging the Scrubber or tapping its track. One Scrub is one Jump.
+_Avoid_: Seek, fast scroll
 
 **Back**:
 Returning to where the reader was before the latest Jump.

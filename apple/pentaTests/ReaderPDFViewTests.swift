@@ -152,7 +152,7 @@ import Testing
 
     @Test func reportsTheBackPlaceAsItComesAndGoes() throws {
         let reader = try makeReader(size: portrait)
-        var reported: [BackTarget?] = []
+        var reported: [PlaceName?] = []
         reader.callbacks.onBackChange = { reported.append($0) }
         reader.jump(to: target)
         reader.goBack()
@@ -185,6 +185,40 @@ import Testing
         let top = try #require(reader.topOfViewport)
         reader.reveal(match)
         try expectAtTop(top, of: reader)
+    }
+
+    // MARK: Scrub
+
+    @Test func scrubbingMovesToAFractionOfTheBook() throws {
+        let reader = try makeReader(size: portrait)
+        #expect(try #require(reader.scrubFraction) < 0.001)
+        #expect(reader.scrubLabel == .page("1"))
+        reader.scrub(to: 0.5)
+        #expect(abs(try #require(reader.scrubFraction) - 0.5) < 0.001)
+        #expect(try #require(reader.topOfViewport?.pageIndex) == 3, "the middle of eight pages, less a screen")
+        reader.scrub(to: 1)
+        #expect(reader.scrubFraction == 1)
+        #expect(reader.scrubLabel == .page("8"))
+    }
+
+    @Test func aScrubIsOneJumpFromWhereItStarted() throws {
+        let reader = try makeReader(size: portrait)
+        reader.go(to: Place.pdf(pageIndex: 1, point: CGPoint(x: 0, y: 400)))
+        let start = try #require(reader.topOfViewport)
+        reader.beginScrub()
+        reader.scrub(to: 0.3)
+        reader.scrub(to: 0.9)
+        reader.scrub(to: 0.6)
+        reader.endScrub()
+        #expect(reader.backPlace == start)
+        reader.goBack()
+        try expectAtTop(start, of: reader)
+    }
+
+    @Test func scrubbingOutsideAScrubRecordsNothing() throws {
+        let reader = try makeReader(size: portrait)
+        reader.scrub(to: 0.5)
+        #expect(reader.backPlace == nil)
     }
 
     // MARK: Search session

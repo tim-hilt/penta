@@ -11,8 +11,8 @@ extension TableOfContents {
     }
 
     /// How Back names `place`: by its Chapter, or the beginning of the Book before the first one.
-    func backTarget(at place: Place) -> BackTarget {
-        chapterTitle(place: place).map(BackTarget.chapter) ?? .beginning
+    func backTarget(at place: Place) -> PlaceName {
+        chapterTitle(place: place).map(PlaceName.chapter) ?? .beginning
     }
 
     private static func entries(under outline: PDFOutline, in document: PDFDocument) -> [ContentsEntry] {

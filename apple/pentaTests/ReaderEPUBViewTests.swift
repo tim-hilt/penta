@@ -431,7 +431,7 @@ import WebKit
 
     @Test func theBackCapsuleNamesTheChapterOfTheBackPlace() async throws {
         let book = try await navigableBook()
-        var reported: [BackTarget?] = []
+        var reported: [PlaceName?] = []
         let reader = try await openReader(
             book: book, onScreen: true, contents: book.tableOfContents(), onBackChange: { reported.append($0) })
 
@@ -441,6 +441,51 @@ import WebKit
         reader.back()
 
         #expect(reported == [.chapter("Start"), .chapter("Middle"), nil])
+    }
+
+    // MARK: Scrub
+
+    @Test func scrubbingGoesThroughTheTextByCharacters() async throws {
+        let book = try await importedBook(chapters: [paragraphs(40), paragraphs(40), paragraphs(40), paragraphs(40)])
+        let reader = try await openReader(book: book, onScreen: true)
+        #expect(reader.scrubFraction == 0)
+
+        reader.scrub(to: 0.5)
+        try await eventually { reader.topOfViewport?.epubPosition?.spineIndex == 2 }
+        #expect(reader.topOfViewport?.epubPosition?.spineIndex == 2, "the middle of four even Chapters")
+        #expect(abs(try #require(reader.scrubFraction) - 0.5) < 0.02)
+
+        reader.scrub(to: 1)
+        try await eventually { reader.scrubFraction == 1 }
+        #expect(reader.scrubFraction == 1, "the end of the page is the end of the Book")
+    }
+
+    @Test func onlyTheLatestOfQuickScrubsLands() async throws {
+        let book = try await importedBook(chapters: (0..<6).map { _ in paragraphs(40) })
+        let reader = try await openReader(book: book, onScreen: true)
+        for step in 1...20 { reader.scrub(to: Double(step) / 40) }
+        reader.scrub(to: 0.9)
+        try await eventually { reader.topOfViewport?.epubPosition?.spineIndex == 5 }
+        #expect(abs(try #require(reader.scrubFraction) - 0.9) < 0.02)
+    }
+
+    @Test func aScrubIsOneJumpFromWhereItStarted() async throws {
+        let book = try await navigableBook()
+        let reader = try await openReader(book: book, onScreen: true, contents: book.tableOfContents())
+        let start = try #require(reader.topOfViewport)
+        #expect(reader.scrubLabel?.name == "Start · \(0.0.formatted(.percent))")
+
+        reader.beginScrub()
+        reader.scrub(to: 0.6)
+        reader.scrub(to: 0.4)
+        try await eventually { reader.topOfViewport?.epubPosition?.spineIndex == 1 }
+        reader.endScrub()
+
+        #expect(reader.scrubLabel?.name.hasPrefix("Middle · ") == true)
+        #expect(reader.backPlace == start)
+        reader.back()
+        try await eventually { reader.topOfViewport == start }
+        #expect(reader.topOfViewport == start)
     }
 
     // MARK: Book Search
@@ -1439,7 +1484,7 @@ private func openReader(
     onAddComment: @escaping (Place) -> Void = { _ in },
     onPageCommentTap: @escaping (PageComment, CGPoint) -> Void = { _, _ in },
     onTextSizeChange: @escaping (CGFloat) -> Void = { _ in },
-    onBackChange: @escaping (BackTarget?) -> Void = { _ in }, openExternally: @escaping (URL) -> Void = { _ in },
+    onBackChange: @escaping (PlaceName?) -> Void = { _ in }, openExternally: @escaping (URL) -> Void = { _ in },
     host: ((ReaderEPUBView) -> Void)? = nil
 ) async throws -> ReaderEPUBView {
     var reader: ReaderEPUBView?

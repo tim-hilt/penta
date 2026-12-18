@@ -465,6 +465,33 @@ impl EpubBook {
         self.0.characters()
     }
 
+    /// How far through the text `place` is, from 0 to 1, see
+    /// `penta_books::fraction`; none for a PDF Place.
+    pub fn fraction(&self, place: Place) -> Option<f64> {
+        let Place::Epub {
+            spine_index,
+            offset,
+        } = place
+        else {
+            return None;
+        };
+        Some(penta_books::fraction::fraction(
+            &self.0.characters(),
+            spine_index,
+            offset,
+        ))
+    }
+
+    /// The Place `fraction` of the way through the text, see `penta_books::fraction`.
+    pub fn place_at(&self, fraction: f64) -> Place {
+        let (spine_index, offset) =
+            penta_books::fraction::position_at(&self.0.characters(), fraction);
+        Place::Epub {
+            spine_index,
+            offset,
+        }
+    }
+
     /// The Table of Contents: Chapters with their nested Sections.
     pub fn table_of_contents(&self) -> Arc<TableOfContents> {
         Arc::new(TableOfContents(Arc::new(contents::TableOfContents::new(
@@ -535,7 +562,7 @@ impl TableOfContents {
     }
 }
 
-/// Where Back returns to and where a Book Search session started, for one
+/// Where Back returns to and where a session (Book Search or Scrub) started, for one
 /// book view, see `penta_books::jump::JumpHistory`. Behind a lock, so each
 /// call is cheap enough for every scroll, and the observer is told about Back
 /// place changes outside it.
@@ -580,18 +607,18 @@ impl JumpHistory {
         self.change(|h| h.go_back())
     }
 
-    /// Starts a Book Search session at `at`, the top of the viewport.
-    pub fn begin_search_session(&self, at: Option<Place>) {
-        self.change(|h| h.begin_search_session(at))
+    /// Starts a session (Book Search or Scrub) at `at`, the top of the viewport.
+    pub fn begin_session(&self, at: Option<Place>) {
+        self.change(|h| h.begin_session(at))
     }
 
-    pub fn end_search_session(&self) {
-        self.change(|h| h.end_search_session())
+    pub fn end_session(&self) {
+        self.change(|h| h.end_session())
     }
 
-    /// A Book Search match was revealed by moving the viewport.
-    pub fn did_reveal(&self) {
-        self.change(|h| h.did_reveal())
+    /// The session moved the viewport: to a Book Search match, or by Scrubbing.
+    pub fn did_move(&self) {
+        self.change(|h| h.did_move())
     }
 
     /// The viewport moved to `to`, the top of it.
@@ -990,16 +1017,16 @@ mod tests {
     }
 
     #[test]
-    fn a_search_session_reports_its_back_place_once() {
+    fn a_session_reports_its_back_place_once() {
         let places = Arc::new(BackPlaces::default());
         let history = JumpHistory::new(places.clone());
-        history.begin_search_session(Some(pdf(1, 700.0)));
-        history.did_reveal();
+        history.begin_session(Some(pdf(1, 700.0)));
+        history.did_move();
         assert_eq!(places.places(), [Some(pdf(1, 700.0))]);
         // Reveals, scrolls and ending the session leave the Back place alone.
-        history.did_reveal();
+        history.did_move();
         history.did_scroll(pdf(20, 700.0));
-        history.end_search_session();
+        history.end_session();
         assert_eq!(places.places().len(), 1);
     }
 

@@ -38,6 +38,9 @@ import SwiftUI
 /// about a page from where the Jump landed, or back at where it started. Following a link in the Book is a
 /// Jump too, and tapping a link doesn't switch Immersive Mode.
 ///
+/// The Scrubber, a thumb on the trailing edge, Scrubs through the Book (see
+/// `ScrubberView`); also in Immersive Mode. A drag of it is one Jump.
+///
 /// A trailing toolbar cog opens a popover, on iPhone too, to change Page Style
 /// while reading, unless Immersive Mode hides it.
 ///
@@ -57,7 +60,8 @@ struct ReaderView: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.horizontalSizeClass) private var sizeClass
-    @State private var handle = ReaderHandle()
+    @State private var handle: ReaderHandle
+    @State private var scrubber: Scrubber
     @State private var saverSlot = SaverSlot()
     @State private var isShowingContents = false
     @State private var isShowingPageStyle = false
@@ -67,7 +71,7 @@ struct ReaderView: View {
     @State private var pageComments: [PageComment]
     @State private var openMarkup: OpenMarkup?
     /// The Back place; nil when there is none.
-    @State private var backTarget: BackTarget?
+    @State private var backTarget: PlaceName?
     /// Immersive Mode; on macOS, whether the window is in full screen.
     @State private var isImmersive = false
 
@@ -75,6 +79,9 @@ struct ReaderView: View {
         self.book = book
         self.loaded = loaded
         self.onGoToGallery = onGoToGallery
+        let handle = ReaderHandle()
+        _handle = State(initialValue: handle)
+        _scrubber = State(initialValue: Scrubber(handle: handle))
         _highlights = State(initialValue: loaded.highlights)
         _pageComments = State(initialValue: loaded.pageComments)
     }
@@ -179,7 +186,10 @@ struct ReaderView: View {
             contents: loaded.contents, textSize: settings.epubTextSize,
             callbacks: ReaderCallbacks(
                 onSingleTap: toggleImmersive, onOpen: { saver.opened() }, onDragScroll: enterImmersive,
-                onScroll: { saver.scrolled() },
+                onScroll: {
+                    saver.scrolled()
+                    scrubber.viewportMoved()
+                },
                 onHighlight: highlight,
                 onHighlightTap: { openMarkup = OpenMarkup(target: .highlight($0.id), point: $1) },
                 onAddComment: addPageComment,
@@ -206,6 +216,7 @@ struct ReaderView: View {
                 // safe area, whatever the Appearance.
                 .ignoresSafeArea(.container, edges: [.top, .bottom])
             #endif
+            .overlay { ScrubberView(scrubber: scrubber) }
             .overlay(alignment: .bottom) {
                 if let backTarget {
                     BackCapsule(target: backTarget) { handle.view?.goBack() }
@@ -364,7 +375,7 @@ private struct OpenMarkup: Identifiable {
 
 /// The floating "Back to p. 42" button, on a native material.
 private struct BackCapsule: View {
-    let target: BackTarget
+    let target: PlaceName
     let action: () -> Void
 
     var body: some View {

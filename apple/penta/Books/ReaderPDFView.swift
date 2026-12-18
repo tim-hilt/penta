@@ -25,7 +25,8 @@ import PDFKit
 /// as the view lives.
 /// Following a link to a place in the Book is a Jump; links to web pages
 /// open through `WebLinks` and are not. A Book Search session counts as
-/// one Jump from where the search started.
+/// one Jump from where the search started, and so does a Scrub, which goes by
+/// the pages' height.
 final class ReaderPDFView: PDFView, ReaderBookView {
     /// PDFKit's own scroll view; nil until it has one.
     private var scrollView: PlatformScrollView? {
@@ -263,18 +264,46 @@ final class ReaderPDFView: PDFView, ReaderBookView {
     /// printed page number of the place.
     func backDidChange(to place: Place?) {
         callbacks.onBackChange(
-            place?.pdfPosition.flatMap { document?.printedPageNumber(at: $0.pageIndex) }.map(BackTarget.page))
+            place?.pdfPosition.flatMap { document?.printedPageNumber(at: $0.pageIndex) }.map(PlaceName.page))
     }
+
+    // MARK: Scrub
+
+    /// How far the pages are scrolled down: exact, as PDFKit lays out every page.
+    var scrubFraction: Double? {
+        guard let (offset, range) = verticalScroll else { return nil }
+        return range > 0 ? min(max(offset / range, 0), 1) : 0
+    }
+
+    /// The printed page number of the page in the middle of the viewport, so that the
+    /// end of the Book names its last page.
+    var scrubLabel: PlaceName? {
+        guard let document, let page = page(for: CGPoint(x: viewportRect.midX, y: viewportRect.midY), nearest: true)
+        else { return nil }
+        return .page(document.printedPageNumber(at: document.index(for: page)))
+    }
+
+    func beginScrub() { history.beginSession(at: topOfViewport) }
+
+    func scrub(to fraction: Double) {
+        guard let (offset, range) = verticalScroll else { return }
+        let to = min(max(fraction, 0), 1) * range
+        guard abs(to - offset) >= 1 else { return }
+        history.didMove()
+        scrollVertically(to: to)
+    }
+
+    func endScrub() { history.endSession() }
 
     /// Starts a Book Search session, called when the find bar opens. Until
     /// `endSearchSession()`, every `reveal` that moves the view makes the
     /// current top of the viewport the Back place, so the session is one Jump:
     /// Back returns to where the search started, also after an earlier Back.
-    func beginSearchSession() { history.beginSearchSession(at: topOfViewport) }
+    func beginSearchSession() { history.beginSession(at: topOfViewport) }
 
     /// Ends the Book Search session, called when the find bar closes. The
     /// Back place it recorded stays.
-    func endSearchSession() { history.endSearchSession() }
+    func endSearchSession() { history.endSession() }
 
     /// Scrolls a Book Search match into view, a third of the way down the
     /// viewport; does nothing if it is already fully in view. Within a search
@@ -289,7 +318,7 @@ final class ReaderPDFView: PDFView, ReaderBookView {
         let fitsAcross = viewportRect.minX <= viewRect.minX && viewRect.maxX <= viewportRect.maxX
         let x = fitsAcross ? top.point.x : rect.minX - 20 / scaleFactor
         let y = rect.maxY + viewportRect.height / 3 / scaleFactor
-        history.didReveal()
+        history.didMove()
         go(to: Place.pdf(pageIndex: document.index(for: page), point: CGPoint(x: x, y: y)))
     }
 
@@ -636,7 +665,8 @@ final class ReaderPDFView: PDFView, ReaderBookView {
         private func observeScrolling() {
             // No scroll edge effect: the pages show unfaded under the bar.
             scrollView?.topEdgeEffect.isHidden = true
-            letScrollIndicatorScrub()
+            // The Scrubber stands in for it.
+            scrollView?.showsVerticalScrollIndicator = false
             if let pan = scrollView?.panGestureRecognizer {
                 pan.addTarget(self, action: #selector(panned))
                 // A drag too short to leave a tap's slop must not also toggle Immersive Mode back.
@@ -652,20 +682,18 @@ final class ReaderPDFView: PDFView, ReaderBookView {
                 }
         }
 
-        /// The native scroll indicator can be grabbed with a press while it shows, then
-        /// dragged to scrub through the Book. PDFKit's and our presses, and text
-        /// selection, would take that press first, so they wait for the indicator's,
-        /// which fails at once off the indicator.
-        private func letScrollIndicatorScrub() {
-            guard let scrollView, let documentView else { return }
-            // The scroll view's only long presses are its indicators'.
-            let indicatorPresses = (scrollView.gestureRecognizers ?? []).filter { $0 is UILongPressGestureRecognizer }
-            let presses = ((gestureRecognizers ?? []) + (documentView.gestureRecognizers ?? [])).filter {
-                $0 is UILongPressGestureRecognizer || $0 is UIPanGestureRecognizer
-            }
-            for press in presses {
-                for indicatorPress in indicatorPresses { press.require(toFail: indicatorPress) }
-            }
+        /// How far the pages are scrolled down from their top, and how far they can be.
+        fileprivate var verticalScroll: (offset: CGFloat, range: CGFloat)? {
+            guard let scrollView else { return nil }
+            let inset = scrollView.adjustedContentInset
+            let range = scrollView.contentSize.height + inset.top + inset.bottom - scrollView.bounds.height
+            return (scrollView.contentOffset.y + inset.top, max(range, 0))
+        }
+
+        /// Scrolls the pages `offset` down from their top.
+        fileprivate func scrollVertically(to offset: CGFloat) {
+            guard let scrollView else { return }
+            scrollView.contentOffset.y = offset - scrollView.adjustedContentInset.top
         }
 
         /// Below any part of the view hidden behind bars.
@@ -870,7 +898,32 @@ final class ReaderPDFView: PDFView, ReaderBookView {
         /// The part of the view showing pages, in the view's coordinates.
         private var viewportRect: CGRect { bounds }
 
+        /// How far the pages are scrolled down from their top, and how far they can be.
+        fileprivate var verticalScroll: (offset: CGFloat, range: CGFloat)? {
+            guard let clip = scrollView?.contentView, let pages = scrollView?.documentView else { return nil }
+            let inset = clip.contentInsets
+            let range = pages.frame.height + inset.top + inset.bottom - clip.bounds.height
+            let offset =
+                pages.isFlipped
+                ? clip.bounds.minY + inset.top : pages.frame.height + inset.top - clip.bounds.maxY
+            return (offset, max(range, 0))
+        }
+
+        /// Scrolls the pages `offset` down from their top.
+        fileprivate func scrollVertically(to offset: CGFloat) {
+            guard let scrollView, let pages = scrollView.documentView else { return }
+            let clip = scrollView.contentView
+            let inset = clip.contentInsets
+            let y =
+                pages.isFlipped
+                ? offset - inset.top : pages.frame.height + inset.top - offset - clip.bounds.height
+            clip.scroll(to: CGPoint(x: clip.bounds.minX, y: y))
+            scrollView.reflectScrolledClipView(clip)
+        }
+
         private func observeScrolling() {
+            // The Scrubber stands in for it.
+            scrollView?.hasVerticalScroller = false
             guard let clip = scrollView?.contentView else { return }
             clip.postsBoundsChangedNotifications = true
             NotificationCenter.default.addObserver(
