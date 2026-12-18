@@ -60,6 +60,19 @@
 
         @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
 
+        /// Between appearing and disappearing. Only then does UIKit switch tabs with a transition.
+        private(set) var isOnScreen = false
+
+        override func viewDidAppear(_ animated: Bool) {
+            super.viewDidAppear(animated)
+            isOnScreen = true
+        }
+
+        override func viewDidDisappear(_ animated: Bool) {
+            super.viewDidDisappear(animated)
+            isOnScreen = false
+        }
+
         /// Gives every tab the root `makeRoot` builds for its Context, and the tab bar the Theme's
         /// look: unselected labels and symbols in its text colour, its accent as the tint. Called again
         /// when any of it changes.
@@ -110,8 +123,9 @@
 
         /// Starts a Context Swipe `step` Contexts on (1 next, -1 previous); `nil` past the ends. The tab
         /// bar's selection moves with the transition, `AppNavigation.selected` only when it completes.
+        /// `nil` too before the tabs are on screen: UIKit would switch at once, and the slide never end.
         func beginSwipe(step: Int) -> ContextSlide? {
-            guard let next = navigation.selected.neighbour(step) else { return nil }
+            guard isOnScreen, let next = navigation.selected.neighbour(step) else { return nil }
             let slide = ContextSlide(
                 step: step, transition: ContextSwipe.transition(reduceMotion: UIAccessibility.isReduceMotionEnabled)
             ) { [weak self] in self?.swipeEnded(to: next, completed: $0) }

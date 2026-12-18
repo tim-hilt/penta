@@ -16,6 +16,17 @@
             return (controller, navigation, buttons)
         }
 
+        /// `controller` as the root of a window, once it has appeared.
+        private func show(_ controller: ContextTabController) async throws {
+            let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
+            let window = scene.map(UIWindow.init(windowScene:)) ?? UIWindow()
+            window.rootViewController = controller
+            window.makeKeyAndVisible()
+            TestWindows.keep(window)
+            for _ in 0..<100 where !controller.isOnScreen { try await Task.sleep(for: .milliseconds(20)) }
+            try #require(controller.isOnScreen)
+        }
+
         @Test func thereIsOneTabPerContextInOrderOpenOnTheSelectedOne() {
             let (controller, _, _) = make(selected: .drawings)
             #expect(
@@ -107,8 +118,17 @@
             #expect(controller.showsFirstScreen)
         }
 
-        @Test func noTabIsTappedWhileASwipeSettles() {
+        /// UIKit would switch at once, without the slide, which then never ends.
+        @Test func noSwipeStartsBeforeTheTabsAppear() {
             let (controller, _, _) = make()
+            #expect(controller.beginSwipe(step: 1) == nil)
+            #expect(controller.selectedIndex == 0)
+            #expect(controller.tabBarController(controller, shouldSelect: controller.viewControllers![2]))
+        }
+
+        @Test func noTabIsTappedWhileASwipeSettles() async throws {
+            let (controller, _, _) = make()
+            try await show(controller)
             #expect(controller.beginSwipe(step: 1) != nil)
             #expect(!controller.tabBarController(controller, shouldSelect: controller.viewControllers![2]))
         }

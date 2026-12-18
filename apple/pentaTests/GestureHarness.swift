@@ -120,9 +120,10 @@
             return false
         }
 
-        /// A height below the open Filter's rows: the five seeded Tasks end above the middle of the window.
-        /// (Its rows are SwiftUI's, which ignore synthesized touches; `ContextSwipeUITests` swipes on them.)
-        var belowFilterRows: CGFloat { window.bounds.height * 0.85 }
+        /// A height below the open Filter's rows, which end above the middle of the window, and above the
+        /// tab bar's accessory, which isn't the Filter's. (Its rows are SwiftUI's, which ignore synthesized
+        /// touches; `ContextSwipeUITests` swipes on them.)
+        var belowFilterRows: CGFloat { window.bounds.height * 0.7 }
 
         /// A height of the window's middle at which a touch is on a row, or off every row; `nil` if none.
         func height(onRow: Bool) -> CGFloat? {
@@ -136,7 +137,7 @@
             from start: CGPoint, to end: CGPoint, over duration: Duration = .milliseconds(200)
         ) async throws {
             let steps = 12
-            finger.down(at: start)
+            try await touchDown(at: start)
             for step in 1...steps {
                 try await Task.sleep(for: duration / steps)
                 let t = CGFloat(step) / CGFloat(steps)
@@ -148,13 +149,21 @@
 
         /// Drags a finger from `start` to `end` and holds it there, for `lift()`.
         func drag(from start: CGPoint, to end: CGPoint) async throws {
-            finger.down(at: start)
+            try await touchDown(at: start)
             for step in 1...12 {
                 try await Task.sleep(for: .milliseconds(20))
                 let t = CGFloat(step) / 12
                 finger.move(to: CGPoint(x: start.x + (end.x - start.x) * t, y: start.y + (end.y - start.y) * t))
             }
             try await Task.sleep(for: .milliseconds(100))
+        }
+
+        /// Puts the finger down once the tabs are on screen, as a person's can't come sooner: before, a
+        /// Context Swipe doesn't start.
+        private func touchDown(at point: CGPoint) async throws {
+            for _ in 0..<100 where !tabs.isOnScreen { try await Task.sleep(for: .milliseconds(20)) }
+            try #require(tabs.isOnScreen)
+            finger.down(at: point)
         }
 
         /// Lifts the finger a `drag` left down, and waits for what it set off to settle.
