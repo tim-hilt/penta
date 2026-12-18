@@ -172,9 +172,13 @@ final class ReaderPDFView: PDFView, ReaderBookView {
         func findPrevious() { find.previous() }
     #endif
 
+    /// Opens links with `WebLinks`. A separate object: on macOS, PDFView
+    /// as its own delegate forwards its delegate calls to itself until the stack overflows.
+    private let linkOpener = LinkOpener()
+
     override init(frame: CGRect) {
         super.init(frame: frame)
-        delegate = self
+        delegate = linkOpener
         setUpPlatform()
         NotificationCenter.default.addObserver(
             self, selector: #selector(scaleDidChange), name: .PDFViewScaleChanged, object: self)
@@ -1032,7 +1036,7 @@ extension Highlight {
     fileprivate var look: Look { Look(id: id, anchor: anchor, color: color) }
 }
 
-extension ReaderPDFView: @MainActor PDFViewDelegate {
+@MainActor private final class LinkOpener: NSObject, @MainActor PDFViewDelegate {
     func pdfViewWillClick(onLink sender: PDFView, with url: URL) { WebLinks.open(url) }
 }
 
