@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 import Testing
 
 @testable import penta
@@ -100,5 +101,14 @@ import Testing
             LinkPaste.edit(from: "see here", selected: NSRange(location: 4, length: 0), to: "see https://x.yhere")
                 == nil)
         #expect(LinkPaste.edit(from: "see", selected: NSRange(location: 4, length: 4), to: "see https://x.y") == nil)
+    }
+
+    @Test func aSelectionBeyondTheTextSelectsNothing() {
+        // A vertical TextField reports its cursor at 1 in an empty Title.
+        let other = "x"
+        let selection = TextSelection(range: other.endIndex..<other.endIndex)
+
+        #expect(selection.utf16Range(in: "") == nil)
+        #expect(selection.utf16Range(in: "ab") == NSRange(location: 1, length: 0))
     }
 }

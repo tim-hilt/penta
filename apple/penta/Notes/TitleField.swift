@@ -53,20 +53,15 @@ struct TitleField: View {
     /// Remembers the selection while it is of the text as `known`.
     private func moved() {
         guard text == known else { return }
-        if case .selection(let range)? = selection?.indices {
-            selected = NSRange(range, in: text)
-        } else {
-            selected = NSRange()
-        }
+        selected = selection?.utf16Range(in: text) ?? NSRange()
     }
 
     private static let font = Font.largeTitle.bold()
 
     /// Toggles Inline formatting on the selection, which stays selected.
     private func format(_ kind: Inline) {
-        var range = text.endIndex..<text.endIndex
-        if case .selection(let selected)? = selection?.indices { range = selected }
-        let selected = NSRange(range, in: text)
+        let selected =
+            selection?.utf16Range(in: text) ?? NSRange(location: text.utf16.count, length: 0)
         let edit = toggleInline(
             text: text, start: UInt32(selected.location), end: UInt32(selected.location + selected.length),
             kind: kind)
@@ -81,5 +76,14 @@ struct TitleField: View {
         known = formatted
         let after = NSRange(location: Int(edit.selectionStart), length: Int(edit.selectionEnd - edit.selectionStart))
         if let after = Range(after, in: formatted) { selection = TextSelection(range: after) }
+    }
+}
+
+extension TextSelection {
+    /// The UTF-16 range selected in `text`; none for no range, or one beyond `text`: a vertical
+    /// TextField reports its cursor at 1 in empty text.
+    func utf16Range(in text: String) -> NSRange? {
+        guard case .selection(let range) = indices, range.upperBound <= text.endIndex else { return nil }
+        return NSRange(range, in: text)
     }
 }
