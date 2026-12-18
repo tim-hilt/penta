@@ -51,9 +51,9 @@ enum PageAppearance: Equatable, Sendable {
 /// their colors. Changing `appearance` or `highlights` affects pages drawn
 /// from then on; `ReaderPDFView` redraws its pages when they change (ADR-0013).
 final class StyledDocument: PDFDocument, PDFDocumentDelegate {
-    /// A Highlight's rectangle on a page, in PDF page space.
+    /// A Highlight's rectangles on a page, in PDF page space.
     fileprivate struct Mark: Sendable {
-        let rect: CGRect
+        let rects: [CGRect]
         let color: RGB
     }
 
@@ -67,7 +67,7 @@ final class StyledDocument: PDFDocument, PDFDocumentDelegate {
             var byPage: [Int: [Mark]] = [:]
             for highlight in highlights {
                 for page in highlight.anchor.pages {
-                    byPage[page.page, default: []] += page.cgRects.map { Mark(rect: $0, color: highlight.tint) }
+                    byPage[page.page, default: []].append(Mark(rects: page.cgRects, color: highlight.tint))
                 }
             }
             marks.withLock { $0 = byPage }
@@ -132,7 +132,8 @@ private final class StyledPage: PDFPage {
     }
 
     /// Multiplies the Highlights' colors into what is drawn, so text on them
-    /// stays as dark as it was.
+    /// stays as dark as it was. Each rectangle grows by a padding and gets rounded
+    /// corners; a Highlight is filled once, so its overlapping lines don't darken.
     fileprivate func paint(_ marks: [StyledDocument.Mark], in context: CGContext, box: PDFDisplayBox) {
         guard !marks.isEmpty else { return }
         let transform = transform(for: box)
@@ -140,7 +141,15 @@ private final class StyledPage: PDFPage {
         context.setBlendMode(.multiply)
         for mark in marks {
             context.setFillColor(CGColor(srgbRed: mark.color.r, green: mark.color.g, blue: mark.color.b, alpha: 1))
-            context.fill(mark.rect.applying(transform))
+            let path = CGMutablePath()
+            for rect in mark.rects {
+                let line = rect.height
+                path.addRoundedRect(
+                    in: rect.insetBy(dx: -0.12 * line, dy: -0.12 * line), cornerWidth: 0.25 * line,
+                    cornerHeight: 0.25 * line, transform: transform)
+            }
+            context.addPath(path)
+            context.fillPath()
         }
         context.restoreGState()
     }

@@ -123,6 +123,25 @@ import Testing
         #expect(paper.r > paper.b + 0.1 && paper.g > paper.b + 0.1)
     }
 
+    @Test func highlightsReachPastTheirTextWithRoundedCorners() throws {
+        let document = try highlightedBook(in: .light)
+        let image = try #require(document.page(at: 0)?.image(pixelWidth: 612))
+        func pixel(_ x: Int, _ y: Int) -> RGB { image.pixel(x: x, y: 792 - y) }
+        #expect(pixel(8, 36).isClose(to: RGB.sampleYellow))  // left of the text, on its line
+        #expect(pixel(15, 41).isClose(to: RGB.sampleYellow))  // above the text
+        #expect(pixel(7, 42).isClose(to: RGB(1, 1, 1)))  // the rounded corner
+    }
+
+    @Test func theLinesOfAHighlightOverlapWithoutDarkening() throws {
+        let document = try document(in: .light)
+        let lines = [CGRect(x: 40, y: 40, width: 10, height: 20), CGRect(x: 40, y: 60, width: 10, height: 20)]
+        document.highlights = [
+            Highlight(id: "a", anchor: .pdf([PageRects(pageIndex: 0, rects: lines)]), quotedText: "x")
+        ]
+        let image = try #require(document.page(at: 0)?.image(pixelWidth: 612))
+        #expect(image.pixel(x: 45, y: 792 - 60).isClose(to: RGB.sampleYellow))
+    }
+
     @Test func aHighlightOnAnotherPageDoesNotShowHere() throws {
         let document = try document(in: .light)
         let anchor = Anchor.pdf([PageRects(pageIndex: 1, rects: [CGRect(x: 10, y: 20, width: 10, height: 20)])])
