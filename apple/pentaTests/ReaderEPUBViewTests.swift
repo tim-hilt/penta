@@ -153,6 +153,24 @@ import WebKit
         #expect(reader.topOfViewport == .epub(spineIndex: 0, offset: 0))
     }
 
+    /// A line that can't come to the top, the page being too short, leaves the page at its end. iOS
+    /// takes a scroll past it for a moment, then moves the text back under the reader.
+    @Test func goingToALineThatCantComeToTheTopScrollsOnlyToTheEnd() async throws {
+        let reader = try await openReader(
+            book: importedBook(chapters: ["<p>Call me Ishmael.</p>"]), onScreen: true)
+
+        let furthest = try await reader.callAsyncJavaScript(
+            """
+            const scrollTo = window.scrollTo, asked = [];
+            window.scrollTo = (x, y) => { asked.push(y); scrollTo.call(window, x, y); };
+            await penta.scrollToPosition([0, 3]);
+            window.scrollTo = scrollTo;
+            return Math.max(...asked) - (document.documentElement.scrollHeight - window.innerHeight);
+            """, contentWorld: .defaultClient)
+
+        #expect(furthest as? Double == 0)
+    }
+
     @Test func openingAtASavedPlaceLandsThereAndReportsIt() async throws {
         let book = try await importedBook(chapters: [paragraphs(20), paragraphs(60), paragraphs(5)])
         let place = Place.epub(spineIndex: 1, offset: try offset(of: "Paragraph 30 ", in: 1, of: book))

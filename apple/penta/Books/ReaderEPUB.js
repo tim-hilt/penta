@@ -414,6 +414,10 @@
   const lineY = ([i, offset]) =>
     window.scrollY + frames[i].getBoundingClientRect().top + lineTop(frames[i], offset);
   const held = () => { heldY = window.scrollY; heldAt = performance.now(); };
+  // How far the page can scroll towards y: not past its end, which iOS takes for a moment and
+  // then scrolls back from on its own, moving the text under the reader.
+  const reachable = y => Math.max(0, Math.min(y, document.documentElement.scrollHeight - window.innerHeight));
+  const scrollPage = y => window.scrollTo(0, reachable(y));
   // Takes the position at the top of the viewport as the place, pinned or not.
   const anchorHere = pin => {
     const at = position();
@@ -427,11 +431,11 @@
   // Keeps the place after the text moved; by `shift` while its chapter isn't loaded.
   const hold = shift => {
     if (!anchor || status[anchor[0]] !== 'loaded') {
-      if (shift) window.scrollBy(0, shift);
+      if (shift) scrollPage(window.scrollY + shift);
       return;
     }
     const y = lineY(anchor);
-    const to = pinned ? y - anchorDrop : window.scrollY + y - anchorY;
+    const to = reachable(pinned ? y - anchorDrop : window.scrollY + y - anchorY);
     anchorY = y;
     if (Math.abs(to - window.scrollY) < 1) return;
     window.scrollTo(0, to);
@@ -441,7 +445,7 @@
   // the page moving it: the second after which other scrolling unpins it keeps running.
   const goBack = () => {
     if (!anchor || status[anchor[0]] !== 'loaded') return;
-    heldY = lineY(anchor) - anchorDrop;
+    heldY = reachable(lineY(anchor) - anchorDrop);
     if (Math.abs(heldY - window.scrollY) >= 1) window.scrollTo(0, heldY);
   };
   const watchReader = target => ['touchstart', 'wheel', 'keydown', 'mousedown'].forEach(type =>
@@ -544,7 +548,7 @@
       if (!near) {
         anchor = null;
         pinned = true;
-        window.scrollTo(0, top);
+        scrollPage(top);
         held();
         moved = true;
       }
@@ -557,7 +561,7 @@
   // Scrolls the line holding the character at offset of loaded chapter i to the top.
   const scrollToLine = (i, offset) => {
     const frame = frames[i];
-    window.scrollTo(0, window.scrollY + frame.getBoundingClientRect().top + lineTop(frame, offset));
+    scrollPage(window.scrollY + frame.getBoundingClientRect().top + lineTop(frame, offset));
   };
 
   // Goes to a position, loading its chapter first; a later one replaces it. Returns whether
@@ -585,7 +589,7 @@
     if (!rect) return moved;
     const top = frame.getBoundingClientRect().top + rect.top;
     if (!moved && top >= 0 && top + rect.height <= window.innerHeight) return false;
-    window.scrollTo(0, window.scrollY + top - window.innerHeight / 3);
+    scrollPage(window.scrollY + top - window.innerHeight / 3);
     anchorHere(true);
     return true;
   };
