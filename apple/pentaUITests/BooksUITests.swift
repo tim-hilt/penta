@@ -71,11 +71,13 @@ import XCTest
         XCTAssertGreaterThan(thumb.frame.midY, app.windows.firstMatch.frame.midY, "the thumb stays where it was let go")
     }
 
+    /// A new Comment on a Highlight opens in editing with the keyboard up.
     func testAddingAHighlightCommentOpensTheKeyboard() throws {
         app.terminate()
         app.launchArguments = ["-UITestingOpenReader"]
         app.launch()
-        let word = app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.415))
+        let word = app.staticTexts["Zettelkasten in Practice"].firstMatch
+        XCTAssertTrue(word.waitForExistence(timeout: 10))
         let highlight = app.descendants(matching: .any)["Highlight"].firstMatch
         for _ in 0..<3 where !highlight.exists {
             word.press(forDuration: 1)

@@ -311,7 +311,7 @@ import WebKit
                 window.rootViewController = controller
                 window.makeKeyAndVisible()
                 controller.view.addSubview(reader)
-                openWindows.append(window)
+                TestWindows.keep(window)
             }
             let reader = try await openReader(book: importedBook(chapters: [paragraphs(40)]), host: host)
             controller.view.layoutIfNeeded()
@@ -399,7 +399,7 @@ import WebKit
             files: ["OEBPS/nav.xhtml": Data(nav.utf8)])
     }
 
-    /// Waits until `condition` holds, for up to two seconds.
+    /// Waits until `condition` holds, for up to ten seconds.
     private func eventually(_ condition: () async throws -> Bool) async throws {
         for _ in 0..<200 {
             if try await condition() { return }
@@ -1130,13 +1130,19 @@ extension ReaderEPUBViewTests {
                 """))
     }
 
-    /// Waits until paragraph `number` of Chapter `chapter` is at the top of the viewport, within `tolerance`.
+    /// Waits until paragraph `number` of Chapter `chapter` is at the top of the viewport, within `tolerance`,
+    /// and stays there: iOS may scroll the page back for a moment after it moved, until the page undoes it.
     private func expectParagraphAtTop(
         _ reader: ReaderEPUBView, _ number: Int, of chapter: Int, tolerance: Double = 2
     ) async throws {
         try await eventually {
-            guard let distance = try await self.distance(reader, toParagraph: number, of: chapter) else { return false }
-            return abs(distance) < tolerance
+            for _ in 0..<5 {
+                guard let distance = try await self.distance(reader, toParagraph: number, of: chapter),
+                    abs(distance) < tolerance
+                else { return false }
+                try await Task.sleep(for: .milliseconds(50))
+            }
+            return true
         }
         let found = try #require(try await distance(reader, toParagraph: number, of: chapter))
         #expect(abs(found) < tolerance, "Paragraph \(number) of Chapter \(chapter) is \(found) pt from the top")
@@ -1269,10 +1275,8 @@ extension ReaderEPUBViewTests {
         let target = Place.epub(spineIndex: 9, offset: try offset(of: "Deep target", in: 9, of: book))
         try await eventually { reader.topOfViewport == target }
         #expect(reader.topOfViewport == target)
-        let top = try await reader.evaluate(
-            "document.querySelectorAll('iframe')[9].getBoundingClientRect().top + frame(9).getElementById('deep').getBoundingClientRect().top"
-        )
-        #expect(abs(try #require(Double(top))) < 2)
+        // The place is reported once its line is at the top; the page then aligns it exactly.
+        try await expectParagraphAtTop(reader, 12, of: 9)
         #expect(reader.backPlace == start)
     }
 
@@ -1535,10 +1539,7 @@ private func openReader(
     return opened
 }
 
-/// The windows showing the views under test, which a view only holds weakly. A web view
-/// only reports scrolling while it is on screen.
-@MainActor private var openWindows: [AnyObject] = []
-
+/// Puts `reader` on screen: a web view only reports scrolling there.
 @MainActor
 private func show(_ reader: ReaderEPUBView) {
     #if os(iOS)
@@ -1555,7 +1556,7 @@ private func show(_ reader: ReaderEPUBView) {
         window.contentView = reader
         window.orderFrontRegardless()
     #endif
-    openWindows.append(window)
+    TestWindows.keep(window)
 }
 
 extension ReaderEPUBView {

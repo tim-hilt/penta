@@ -68,6 +68,7 @@
                     .environment(tasks).environment(notes).environment(bookmarks).appliesAppearance()
                     .appliesTheme().environment(themes))
             window.makeKeyAndVisible()
+            TestWindows.keep(window)
             window.layoutIfNeeded()
             guard let found = Self.tabController(in: window.rootViewController!) else { throw HarnessError.noTabs }
             tabs = found

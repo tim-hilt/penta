@@ -186,7 +186,7 @@
             window.overrideUserInterfaceStyle = interfaceStyle
             window.addSubview(reader)
             window.makeKeyAndVisible()
-            windows.append(window)
+            TestWindows.keep(window)
             reader.frame = window.bounds
             reader.layoutIfNeeded()
             return reader

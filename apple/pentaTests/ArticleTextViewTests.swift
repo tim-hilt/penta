@@ -269,11 +269,6 @@ import Testing
 
     // MARK: Hosting
 
-    #if canImport(UIKit)
-        /// Kept alive for the test run.
-        private static var windows: [UIWindow] = []
-    #endif
-
     /// The window the text view fills.
     private static let frame = CGRect(x: 0, y: 0, width: 400, height: 800)
 
@@ -292,7 +287,7 @@ import Testing
             window.frame = Self.frame
             window.rootViewController = UIHostingController(rootView: text.ignoresSafeArea())
             window.makeKeyAndVisible()
-            Self.windows.append(window)
+            TestWindows.keep(window)
         #else
             let window = NSWindow(contentRect: Self.frame, styleMask: [.borderless], backing: .buffered, defer: false)
             window.contentView = NSHostingView(rootView: text)

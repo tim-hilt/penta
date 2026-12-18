@@ -142,7 +142,7 @@
                 )
                 .environment(settings))
             window.makeKeyAndVisible()
-            windows.append(window)
+            TestWindows.keep(window)
             return window
         }
 

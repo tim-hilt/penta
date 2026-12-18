@@ -55,9 +55,6 @@
         }
     }
 
-    /// Windows of the views under test, which a view only holds weakly.
-    @MainActor var windows: [UIWindow] = []
-
     extension RGB {
         func isClose(to other: RGB) -> Bool {
             abs(r - other.r) < 0.05 && abs(g - other.g) < 0.05 && abs(b - other.b) < 0.05

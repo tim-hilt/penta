@@ -848,9 +848,6 @@ private func viewPoint(of rect: CGRect, in reader: ReaderPDFView) -> CGPoint {
 }
 
 #if os(iOS)
-    /// Windows of the Readers under test, which a view only holds weakly.
-    @MainActor private var openWindows: [UIWindow] = []
-
     /// A Reader on an eight-page Book, filling the view of `controller`,
     /// the root of a window of `size`, so it gets the controller's safe area.
     @MainActor
@@ -861,7 +858,7 @@ private func viewPoint(of rect: CGRect, in reader: ReaderPDFView) -> CGPoint {
         let window = UIWindow(frame: CGRect(origin: .zero, size: size))
         window.rootViewController = controller
         window.makeKeyAndVisible()
-        openWindows.append(window)
+        TestWindows.keep(window)
         reader.frame = controller.view.bounds
         controller.view.addSubview(reader)
         reader.document = try makePDF(named: "Long.pdf", pageCount: 8)
@@ -891,7 +888,7 @@ private func makeReader(
         window.frame = reader.frame
         window.addSubview(reader)
         window.makeKeyAndVisible()
-        openWindows.append(window)
+        TestWindows.keep(window)
     #else
         let window = NSWindow(
             contentRect: reader.frame, styleMask: [.titled, .resizable], backing: .buffered,
