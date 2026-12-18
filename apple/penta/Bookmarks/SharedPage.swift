@@ -3,19 +3,27 @@ import UniformTypeIdentifiers
 
 /// What a Share sheet hands the extension: the Address, and the page's HTML as the user sees it
 /// when a browser shared it. Without HTML (a URL from another app, or a page too large to take
-/// along) the page is downloaded.
+/// along) the page is downloaded. A PDF is no page: it is Imported as a Book (`SharedBook`).
 struct SharedPage: Equatable {
     let address: String
     let html: String?
+    /// The type the browser names the document it shows, if it does.
+    var contentType: String?
 
-    /// From the results of `ShareExtension.js`, which runs in the browser's page: its `url` and
-    /// `html`. Nil without a `url`; HTML beyond `Download.limit` is left out, to stay within the
+    /// Whether the Address is that of a PDF: the browser shows one, or the Address ends in `.pdf`.
+    var isPDF: Bool {
+        contentType == "application/pdf" || URL(string: address)?.pathExtension.lowercased() == "pdf"
+    }
+
+    /// From the results of `ShareExtension.js`, which runs in the browser's page: its `url`, `html`
+    /// and `contentType`. Nil without a `url`; HTML beyond `Download.limit` is left out, to stay within the
     /// extension's memory.
     init?(preprocessed results: [AnyHashable: Any]) {
         guard let address = results["url"] as? String, !address.isEmpty else { return nil }
         self.address = address
         let html = results["html"] as? String
         self.html = html.flatMap { $0.utf8.count <= Download.limit ? $0 : nil }
+        contentType = results["contentType"] as? String
     }
 
     init(address: String, html: String? = nil) {

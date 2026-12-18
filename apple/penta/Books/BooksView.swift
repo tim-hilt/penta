@@ -77,6 +77,16 @@ struct BooksView: View {
         ) { result in
             if case .success(let urls) = result { Task { await importFiles(urls) } }
         }
+        // A Book shared through the Share extension opens once Imported.
+        .onChange(of: library.sharedFiles, initial: true) {
+            let shared = library.sharedFiles
+            guard !shared.isEmpty else { return }
+            library.sharedFiles = []
+            Task {
+                await importFiles(shared)
+                for file in shared { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
+            }
+        }
         .alert(rejection?.title ?? "", isPresented: Binding(isPresenting: $rejection), presenting: rejection) { _ in
         } message: { alert in
             Text(alert.message)

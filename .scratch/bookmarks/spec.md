@@ -41,7 +41,7 @@ The Bookmarks Context is a "Coming soon" placeholder. The user keeps web pages i
 17. As a user, I want to Save a page while offline from the Share sheet with its Article, since my browser already has the page, so that a flight doesn't stop me.
 18. As a user, I want a pasted Address Saved while offline kept with its Address only and the Address as its Title, so that I don't lose it, and can Add Article later.
 19. As a user, I want a page that fails to download Saved without an Article, with the reason shown, so that the Bookmark is kept anyway.
-20. As a user, I want an Address to a PDF or EPUB Saved as a Bookmark without an Article, so that I can Import it into Books myself if I want to read it there.
+20. As a user, I want an Address to a PDF or EPUB Saved as a Bookmark without an Article, so that I can Import it into Books myself if I want to read it there. A PDF shared from the Share sheet is Imported as a Book instead and opens in the Reader.
 21. As a user, I want the Article's images and the Cover downloaded with the Bookmark, so that it is complete offline and after the site is gone.
 22. As a user, I want a Bookmark without an Article to keep its Cover too, so that the list looks complete offline.
 23. As a user, I want an image that fails to download left out without failing the Save, so that one broken image doesn't cost me the Article.

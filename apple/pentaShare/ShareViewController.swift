@@ -37,6 +37,14 @@ import SwiftUI
 
     @objc(ShareViewController)
     final class ShareViewController: NSViewController {
+        /// Opens the app, then calls `done`.
+        func openApp(then done: @escaping () -> Void) {
+            Task {
+                _ = try? await NSWorkspace.shared.open(URL(string: "penta://share")!, configuration: .init())
+                done()
+            }
+        }
+
         override func loadView() {
             view = NSHostingView(rootView: root)
             preferredContentSize = NSSize(width: 420, height: 320)
@@ -50,12 +58,8 @@ extension ShareViewController {
             [weak extensionContext] in
             extensionContext?.completeRequest(returningItems: nil)
         } openApp: { [weak self] done in
-            #if canImport(UIKit)
-                guard let self else { return done() }
-                self.openApp(then: done)
-            #else
-                done()
-            #endif
+            guard let self else { return done() }
+            self.openApp(then: done)
         }
     }
 }

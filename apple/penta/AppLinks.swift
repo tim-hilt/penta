@@ -12,6 +12,9 @@ struct AppLinks {
     let notes: NotesModel
     let bookmarks: BookmarksModel
 
+    /// What the Share extension opens the app with, once it Saved or handed over something.
+    static let share = URL(string: "penta://share")!
+
     /// `cloudFolder` is the Cloud Provider's Drawings folder on this Device, if any.
     func follow(_ url: URL, cloudFolder: URL? = nil) {
         if url.isFileURL { return open(file: url, cloudFolder: cloudFolder) }

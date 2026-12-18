@@ -1,7 +1,8 @@
 import SwiftUI
 
 /// What the Share extension shows: the Save sheet for the page that was shared, into the Bookmarks
-/// the app takes in when it comes to the front: once Saved, the app is opened, on the Bookmark.
+/// the app takes in when it comes to the front: once Saved, the app is opened, on the Bookmark. A
+/// shared PDF is handed over at once, and the app opened to Import it and open it in the Reader.
 struct ShareRoot: View {
     let items: [NSExtensionItem]
     let complete: () -> Void
@@ -11,7 +12,7 @@ struct ShareRoot: View {
     @State private var model: BookmarksModel?
     @State private var page: SharedPage?
     @State private var tags: [String] = []
-    @State private var failed = false
+    @State private var failure: Failure?
 
     var body: some View {
         Group {
@@ -27,21 +28,26 @@ struct ShareRoot: View {
                     ShareTagsField(tags: $0, known: tags)
                 }
                 .environment(model)
-            } else if failed {
-                ContentUnavailableView(
-                    "Can't Save This", systemImage: "bookmark.slash",
-                    description: Text("Only web pages can be saved.")
-                )
-                .overlay(alignment: .topTrailing) { Button("Cancel", action: complete).padding() }
+            } else if let failure {
+                failure.view
+                    .overlay(alignment: .topTrailing) { Button("Cancel", action: complete).padding() }
             } else {
                 ProgressView()
             }
         }
         .task {
-            guard let handoff = ShareHandoff.live, let inbox = try? handoff.openInbox(),
-                let shared = await SharedPage(items: items)
-            else {
-                failed = true
+            guard let handoff = ShareHandoff.live else {
+                failure = .noPage
+                return
+            }
+            do {
+                if try await SharedBook(handoff: handoff).handOver(items) { return openApp(complete) }
+            } catch {
+                failure = .noBook
+                return
+            }
+            guard let inbox = try? handoff.openInbox(), let shared = await SharedPage(items: items) else {
+                failure = .noPage
                 return
             }
             let published = handoff.published()
@@ -51,6 +57,26 @@ struct ShareRoot: View {
             tags = published.tags
             self.model = model
             page = shared
+        }
+    }
+}
+
+/// Why nothing was shared.
+private enum Failure {
+    /// Not a web page, or no App Group to Save into.
+    case noPage
+    /// A PDF that couldn't be had, e.g. a download that failed or gave no PDF.
+    case noBook
+
+    @ViewBuilder var view: some View {
+        switch self {
+        case .noPage:
+            ContentUnavailableView(
+                "Can't Save This", systemImage: "bookmark.slash", description: Text("Only web pages can be saved."))
+        case .noBook:
+            ContentUnavailableView(
+                "Can't Import This", systemImage: "book.closed",
+                description: Text("The PDF couldn't be downloaded."))
         }
     }
 }

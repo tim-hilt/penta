@@ -105,9 +105,10 @@ targets:
           DEAD_CODE_STRIPPING: YES
     scheme:
       testTargets: [pentaTests]
-  # Saves the page of Safari's Share sheet (or the URL of another app) as a Bookmark. It
-  # shares the app's Bookmarks code and the core, and Saves into the App Group, from which the
-  # app takes the Bookmarks in; it must stay small, as an extension has little memory.
+  # Saves the page of Safari's Share sheet (or the URL of another app) as a Bookmark, or hands
+  # a PDF over to be Imported as a Book. It shares the app's Bookmarks code and the core, and Saves
+  # into the App Group, from which the app takes them in; it must stay small, as an extension has
+  # little memory.
   pentaShare:
     type: app-extension
     platform: auto
@@ -123,6 +124,9 @@ targets:
       - penta/Bookmarks/SharedPage.swift
       - penta/Bookmarks/ShareHandoff.swift
       - penta/Bookmarks/SVGRenderer.swift
+      - penta/Books/DroppedFiles.swift
+      - penta/Books/ImportableTypes.swift
+      - penta/Books/SharedBook.swift
       - penta/Tasks/MarkdownImages.swift
       - penta/Tasks/VideoAttachments.swift
     dependencies:
@@ -143,9 +147,15 @@ targets:
           NSExtensionAttributes:
             # Safari runs the script in the page and hands over its results; other apps share a URL.
             NSExtensionJavaScriptPreprocessingFile: ShareExtension
-            NSExtensionActivationRule:
-              NSExtensionActivationSupportsWebPageWithMaxCount: 1
-              NSExtensionActivationSupportsWebURLWithMaxCount: 1
+            # A web page (the script's results), a web URL, or a PDF: Safari's PDF viewer hands over
+            # its data beside the URL, which no key of the dictionary form matches.
+            NSExtensionActivationRule: >-
+              SUBQUERY(extensionItems, $item, SUBQUERY($item.attachments, $attachment,
+              ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO "com.apple.property-list"
+              OR ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO "com.adobe.pdf"
+              OR (ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO "public.url"
+              AND NOT (ANY $attachment.registeredTypeIdentifiers UTI-CONFORMS-TO "public.file-url"))
+              ).@count >= 1).@count >= 1
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_ID).share

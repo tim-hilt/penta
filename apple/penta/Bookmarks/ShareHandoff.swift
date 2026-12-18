@@ -1,9 +1,10 @@
 import Foundation
 
-/// How the app and its Share extension pass Bookmarks: the extension is a separate app with a
-/// sandbox of its own, so both use a folder in the App Group. The extension Saves into the `inbox`,
+/// How the app and its Share extension pass Bookmarks and Books: the extension is a separate app with
+/// a sandbox of its own, so both use a folder in the App Group. The extension Saves into the `inbox`,
 /// a Bookmarks folder the app takes from whenever it comes to the front (`Bookmarks.takeFrom`); the
 /// app publishes what is Saved and the Tags there are, which the extension can't read otherwise.
+/// Shared PDFs wait in a Books folder, one per subfolder under its name, for the app to Import.
 struct ShareHandoff {
     static let group = "group.com.timhilt.penta"
 
@@ -55,6 +56,31 @@ struct ShareHandoff {
 
     private var inboxFolder: URL { folder.appending(path: "Bookmarks", directoryHint: .isDirectory) }
     private var publishedFile: URL { folder.appending(path: "Published.json") }
+    private var booksFolder: URL { folder.appending(path: "Books", directoryHint: .isDirectory) }
+
+    /// Moves the Book's File at `file` to the app, under its name. It shows up whole: it is moved
+    /// into the Books folder with its subfolder.
+    func handOver(book file: URL) throws {
+        let files = FileManager.default
+        let staging = folder.appending(path: "Incoming-\(UUID().uuidString)", directoryHint: .isDirectory)
+        try files.createDirectory(at: staging, withIntermediateDirectories: true)
+        try files.moveItem(at: file, to: staging.appending(path: file.lastPathComponent))
+        try files.createDirectory(at: booksFolder, withIntermediateDirectories: true)
+        try files.moveItem(at: staging, to: booksFolder.appending(path: staging.lastPathComponent))
+    }
+
+    /// Moves the Files of the Books handed over into `destination`, for the app to Import, and gives
+    /// them; each is taken once.
+    func takeBooks(into destination: URL) throws -> [URL] {
+        let files = FileManager.default
+        let handedOver = (try? files.contentsOfDirectory(at: booksFolder, includingPropertiesForKeys: nil)) ?? []
+        return try handedOver.sorted { $0.lastPathComponent < $1.lastPathComponent }.flatMap { subfolder in
+            let taken = destination.appending(path: subfolder.lastPathComponent, directoryHint: .isDirectory)
+            try files.createDirectory(at: destination, withIntermediateDirectories: true)
+            try files.moveItem(at: subfolder, to: taken)
+            return try files.contentsOfDirectory(at: taken, includingPropertiesForKeys: nil)
+        }
+    }
 
     func openInbox() throws -> BookmarkStore { try BookmarkStore.open(root: inboxFolder.path) }
 

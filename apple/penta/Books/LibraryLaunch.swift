@@ -13,9 +13,11 @@ extension LibraryModel {
     static func forLaunch() -> LibraryModel {
         let arguments = ProcessInfo.processInfo.arguments
         guard arguments.contains(where: { $0.hasPrefix("-UITesting") }) else {
-            return LibraryModel(
+            let library = LibraryModel(
                 core: openOrTemporary(documentsFolder), coversFolder: .cachesDirectory.appending(path: "Covers"),
                 defaults: .standard)
+            library.handoff = .live
+            return library
         }
         let root = temporaryRoot()
         let core = openOrTemporary(root.appending(path: "Books"))

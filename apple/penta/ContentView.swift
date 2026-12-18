@@ -49,20 +49,16 @@ struct ContentView: View {
             .sheet(isPresented: Bindable(navigation).isShowingSettings) { SettingsView().themed() }
         #endif
         .onOpenURL {
-            AppLinks(
-                navigation: navigation, gallery: gallery, library: library, tasks: tasks, notes: notes,
-                bookmarks: bookmarks
-            ).follow($0, cloudFolder: cloud.drawingsFolder)
+            // The Share extension opens the app with `penta://share` (on a Mac, the app may be in front already).
+            if $0 == AppLinks.share { return exchangeWithShareExtension() }
+            links.follow($0, cloudFolder: cloud.drawingsFolder)
         }
         .task { attachCloudBacking() }
         .task { await tasks.followChangesFromOutside() }
         // A tapped Due notification opens its Task's sheet.
         .onChange(of: tasks.notifier?.tappedTask, initial: true) {
             guard let id = tasks.notifier?.tappedTask, let link = URL(string: "penta://tasks/\(id)") else { return }
-            AppLinks(
-                navigation: navigation, gallery: gallery, library: library, tasks: tasks, notes: notes,
-                bookmarks: bookmarks
-            ).follow(link)
+            links.follow(link)
             tasks.notifier?.handledTap()
         }
         .onChange(of: isShowingItem, initial: true) { navigation.isItemOpen = isShowingItem }
@@ -71,14 +67,7 @@ struct ContentView: View {
         }
         .onChange(of: cloud.progress, initial: true) { gallery.syncProgress = cloud.progress }
         .onChange(of: cloud.status, initial: true) { gallery.syncStatus = cloud.status }
-        // Takes in what the Share extension Saved, and tells it what is Saved.
-        .onChange(of: scenePhase, initial: true) {
-            guard let arrived = bookmarks.exchangeWithShareExtension(tags: tasks.allTags.map(\.name)) else { return }
-            AppLinks(
-                navigation: navigation, gallery: gallery, library: library, tasks: tasks, notes: notes,
-                bookmarks: bookmarks
-            ).show(arrived)
-        }
+        .onChange(of: scenePhase, initial: true) { exchangeWithShareExtension() }
         // A Filter on dates shows other Tasks once the day, or the zone, has changed.
         .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in tasks.syncDidChange() }
         .onReceive(NotificationCenter.default.publisher(for: NSNotification.Name.NSSystemTimeZoneDidChange)) { _ in
@@ -109,6 +98,19 @@ struct ContentView: View {
 
 extension ContentView {
     private var isShowingItem: Bool { gallery.open != nil || library.open != nil }
+
+    private var links: AppLinks {
+        AppLinks(
+            navigation: navigation, gallery: gallery, library: library, tasks: tasks, notes: notes,
+            bookmarks: bookmarks)
+    }
+
+    /// Takes in what the Share extension Saved or handed over and opens it: a Bookmark, or a Book once
+    /// the Gallery has Imported it. Tells the extension what is Saved.
+    private func exchangeWithShareExtension() {
+        if let arrived = bookmarks.exchangeWithShareExtension(tags: tasks.allTags.map(\.name)) { links.show(arrived) }
+        if library.takeSharedBooks() { links.follow(URL(string: "penta://\(AppContext.books.rawValue)")!) }
+    }
 
     /// The open Drawing or Book, which `goToGallery` leaves.
     @ViewBuilder private func openItem(goToGallery: @escaping () -> Void) -> some View {

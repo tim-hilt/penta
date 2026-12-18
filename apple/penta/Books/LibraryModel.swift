@@ -135,6 +135,10 @@ final class LibraryModel {
     private(set) var runningImport: RunningImport?
     /// Whether the Gallery shows the system's file picker for an Import; the Command Menu opens it too.
     var isChoosingFiles = false
+    /// Files shared through the Share extension, for the Gallery to Import and open.
+    var sharedFiles: [URL] = []
+    /// Where the Share extension hands over Books; nil for no extension.
+    @ObservationIgnored var handoff: ShareHandoff?
     private var openID: String?
     /// The Highlight Colors to choose from: the built-in ones, yellow first, then
     /// the Custom Colors in the order added.
@@ -320,6 +324,15 @@ final class LibraryModel {
         }
         guard urls.count == 1, let opening else { return .problems(problems) }
         return .open(opening, problems: problems)
+    }
+
+    /// Takes the Books the Share extension handed over into `sharedFiles`, each in a temporary
+    /// folder of its own. False if there are none.
+    func takeSharedBooks() -> Bool {
+        let folder = URL.temporaryDirectory.appending(path: "Shared Books", directoryHint: .isDirectory)
+        guard let taken = try? handoff?.takeBooks(into: folder), !taken.isEmpty else { return false }
+        sharedFiles += taken
+        return true
     }
 
     /// Deletes the Book, its File, its state and its Cover. If that fails,
