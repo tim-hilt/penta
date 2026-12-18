@@ -231,6 +231,8 @@ final class ReaderEPUBView: WKWebView, ReaderBookView {
         #if os(iOS)
             // The text size takes the pinch, not the page's scale.
             scrollView.pinchGestureRecognizer?.isEnabled = false
+            // No scroll edge effect: the pages show unfaded under the bar.
+            scrollView.topEdgeEffect.isHidden = true
             scrollView.panGestureRecognizer.addTarget(self, action: #selector(panned))
             let pinch = UIPinchGestureRecognizer(target: self, action: #selector(pinched))
             pinch.delegate = self

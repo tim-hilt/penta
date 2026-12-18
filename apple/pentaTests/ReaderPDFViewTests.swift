@@ -33,6 +33,14 @@ import Testing
         #expect(reader.showsPages)
     }
 
+    #if os(iOS)
+        @Test func pagesShowUnfadedUnderTheBar() throws {
+            let reader = try makeReader(size: portrait)
+            let scrollView = try #require(reader.subviews.lazy.compactMap { $0 as? UIScrollView }.first)
+            #expect(scrollView.topEdgeEffect.isHidden)
+        }
+    #endif
+
     @Test func pdfKitMayReadTheBookOffTheMainThread() async throws {
         // PDFKit's form-field detection does, on its own queue, as pages scroll into view.
         nonisolated(unsafe) let reader = try makeReader(size: portrait)

@@ -634,6 +634,8 @@ final class ReaderPDFView: PDFView, ReaderBookView {
         }
 
         private func observeScrolling() {
+            // No scroll edge effect: the pages show unfaded under the bar.
+            scrollView?.topEdgeEffect.isHidden = true
             letScrollIndicatorScrub()
             if let pan = scrollView?.panGestureRecognizer {
                 pan.addTarget(self, action: #selector(panned))

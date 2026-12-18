@@ -14,6 +14,13 @@ import WebKit
         #expect(try await reader.chapterText(0).contains("First chapter text"))
     }
 
+    #if os(iOS)
+        @Test func pagesShowUnfadedUnderTheBar() async throws {
+            let reader = try await openReader(chapters: ["<p>Text</p>"])
+            #expect(reader.scrollView.topEdgeEffect.isHidden)
+        }
+    #endif
+
     @Test func allChaptersAreReachableByScrollingOneColumn() async throws {
         let chapters = (1...3).map { "<div style=\"height: 1000px\">Chapter \($0)</div>" }
         let reader = try await openReader(

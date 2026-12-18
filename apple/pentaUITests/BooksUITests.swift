@@ -35,4 +35,42 @@ import XCTest
 
         XCTAssertTrue(app.buttons[identifier].waitForNonExistence(timeout: 5), "the Book is gone")
     }
+
+    /// A new page Comment opens in editing with the keyboard up, for typing right away.
+    func testAddingAPageCommentOpensTheKeyboard() throws {
+        app.terminate()
+        app.launchArguments = ["-UITestingOpenReader"]
+        app.launch()
+        let emptySpot = app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
+        let add = app.descendants(matching: .any)["Add Comment"].firstMatch
+        for _ in 0..<3 where !add.exists {
+            emptySpot.press(forDuration: 1)
+            _ = add.waitForExistence(timeout: 3)
+        }
+        add.tap()
+
+        XCTAssertTrue(app.textViews.firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "the keyboard is up")
+    }
+
+    func testAddingAHighlightCommentOpensTheKeyboard() throws {
+        app.terminate()
+        app.launchArguments = ["-UITestingOpenReader"]
+        app.launch()
+        let word = app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0.415))
+        let highlight = app.descendants(matching: .any)["Highlight"].firstMatch
+        for _ in 0..<3 where !highlight.exists {
+            word.press(forDuration: 1)
+            _ = highlight.waitForExistence(timeout: 3)
+        }
+        highlight.tap()
+        Thread.sleep(forTimeInterval: 1)
+        word.tap()
+        let add = app.buttons["Add Comment"].firstMatch
+        XCTAssertTrue(add.waitForExistence(timeout: 5))
+        add.tap()
+
+        XCTAssertTrue(app.textViews.firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "the keyboard is up")
+    }
 }
