@@ -729,7 +729,7 @@ import WebKit
             quotedText: quoted, color: color, comment: comment)
     }
 
-    private let yellow = "penta-hl-ffeb3c"
+    private let yellow = "ffeb3c"
 
     /// Selects, in chapter 0, from `startNode`'s character `start` to `endNode`'s character `end`,
     /// the nodes found by the JavaScript expressions in `frame`'s document.
@@ -744,12 +744,13 @@ import WebKit
             """)
     }
 
-    /// What the Highlight drawn in `name` covers in chapter `index`, range by range.
-    private func covered(_ reader: ReaderEPUBView, _ name: String, in index: Int = 0) async throws -> [String] {
+    /// What the Highlights painted in `color` (`rrggbb`) cover in chapter `index`, one by one.
+    private func covered(_ reader: ReaderEPUBView, _ color: String, in index: Int = 0) async throws -> [String] {
         let list = try await reader.evaluateClient(
             """
-            JSON.stringify([...(document.querySelectorAll('iframe')[\(index)].contentWindow.CSS.highlights.get('\(name)') \
-            ?? [])].map(r => r.toString()))
+            JSON.stringify([...(document.querySelectorAll('iframe')[\(index)].contentDocument\
+            ?.querySelectorAll('.penta-highlights path') ?? [])].filter(p => p.dataset.color === '\(color)')\
+            .map(p => penta.text(\(index)).slice(+p.dataset.from, +p.dataset.to)))
             """)
         return (try? JSONDecoder().decode([String].self, from: Data(list.utf8))) ?? []
     }
@@ -822,7 +823,7 @@ import WebKit
         // Chapter 1 loads after the one that opens, and is drawn once it has.
         try await eventually { try await self.covered(reader, self.yellow, in: 1) == ["Some"] }
         #expect(try await covered(reader, yellow, in: 1) == ["Some"])
-        #expect(try await covered(reader, "penta-hl-00ff00") == ["e Ishm"])
+        #expect(try await covered(reader, "00ff00") == ["e Ishm"])
     }
 
     @Test func highlightsStayOnTheSameWordsWhenTheTextSizeChanges() async throws {
@@ -841,6 +842,18 @@ import WebKit
         // It moved and grew with the text it covers.
         #expect(after.width > before.width)
         #expect(after.maxY != before.maxY)
+    }
+
+    @Test func aHighlightIsPaintedPastItsWordsLikeInPDFBooks() async throws {
+        let reader = try await openReader(
+            book: importedBook(chapters: ["<p>Call me <b id=\"b\">Ishmael</b>. Some years ago</p>"]),
+            highlights: [highlight("a", from: (0, 8), to: (0, 15), quoting: "Ishmael")])
+
+        let words = try await reader.elementBox("b")
+        let pad = HighlightPaint.padding * words.height
+        let painted = try await reader.highlightBox(yellow)
+        #expect(abs(painted.minX - (words.minX - pad)) < 0.5 && abs(painted.maxX - (words.maxX + pad)) < 0.5)
+        #expect(abs(painted.minY - (words.minY - pad)) < 0.5 && abs(painted.maxY - (words.maxY + pad)) < 0.5)
     }
 
     @Test func aHighlightWhoseOffsetsNoLongerMatchIsFoundByItsQuotedText() async throws {
@@ -866,10 +879,10 @@ import WebKit
             highlights: [highlight("a", from: (0, 0), to: (0, 4), quoting: "Call")])
 
         reader.highlights = [highlight("b", from: (0, 8), to: (0, 15), quoting: "Ishmael", color: RGB(0, 1, 0))]
-        try await eventually { try await !self.covered(reader, "penta-hl-00ff00").isEmpty }
+        try await eventually { try await !self.covered(reader, "00ff00").isEmpty }
 
         #expect(try await covered(reader, yellow) == [])
-        #expect(try await covered(reader, "penta-hl-00ff00") == ["Ishmael"])
+        #expect(try await covered(reader, "00ff00") == ["Ishmael"])
     }
 
     /// Clicks the element `selector` of chapter 0 at `dx` points right of and 2 below its top-left corner.
@@ -936,21 +949,25 @@ import WebKit
             ],
             onHighlightTap: { tapped.append(($0.id, $1)) })
 
+        /// The right end of the words under a painted one-line box: inside its padding, like in PDF Books.
+        func wordsEnd(_ painted: CGRect) -> CGFloat {
+            painted.maxX - HighlightPaint.padding * painted.height / (1 + 2 * HighlightPaint.padding)
+        }
         // Only the Highlight with a Comment has one, at the right end of its last line.
         var icons = try await reader.noteIcons()
         #expect(icons.map { $0.id } == ["a"])
         #expect(icons[0].box.size == CGSize(width: 18, height: 18))
         #expect(icons[0].color == "rgb(0, 255, 0)")
-        let end = try await reader.highlightBox("penta-hl-00ff00")
-        #expect(abs(icons[0].box.midX - end.maxX) < 2)
+        let end = try await reader.highlightBox("00ff00")
+        #expect(abs(icons[0].box.midX - wordsEnd(end)) < 1)
 
         reader.textSize = TextSize.zoomedIn(from: reader.textSize)
         try await reader.settle()
 
         icons = try await reader.noteIcons()
         #expect(icons[0].box.size == CGSize(width: 18, height: 18))
-        let moved = try await reader.highlightBox("penta-hl-00ff00")
-        #expect(abs(icons[0].box.midX - moved.maxX) < 2)
+        let moved = try await reader.highlightBox("00ff00")
+        #expect(abs(icons[0].box.midX - wordsEnd(moved)) < 1)
         #expect(moved.maxX > end.maxX)
 
         // Clicking the icon opens the Highlight's popover at it.
@@ -1436,6 +1453,29 @@ extension ReaderEPUBViewTests {
             try await expectShown(RGB(1, 0, 0), at: picture, in: reader)
         }
 
+        @Test(arguments: [PageAppearance.light, .dark(night)])
+        func highlightsArePaintedLikeInPDFBooks(_ appearance: PageAppearance) async throws {
+            let anchor = Anchor.epub(
+                start: EpubPosition(spineIndex: 0, offset: 0), end: EpubPosition(spineIndex: 0, offset: 1))
+            let block = "<p style=\"margin: 40px; font: 100px/1 sans-serif; color: #000\">\u{2588}</p>"
+            let reader = try await openReader(
+                book: try await importedBook(chapters: [block]), appearance: appearance, onScreen: true,
+                highlights: [Highlight(id: "a", anchor: anchor, quotedText: "\u{2588}", color: .sampleYellow)])
+            // In the view: the page starts below the bars.
+            let painted = try await reader.highlightBox(RGB.sampleYellow.hex)
+                .offsetBy(dx: 0, dy: reader.safeAreaInsets.top)
+            let pad = painted.height * HighlightPaint.padding / (1 + 2 * HighlightPaint.padding)
+            let ink = if case .dark(let colors) = appearance { colors.ink } else { RGB(0, 0, 0) }
+
+            // The text stays as it was, the paper in the padding takes the Highlight's paint.
+            try await expectShown(ink, at: CGPoint(x: painted.midX, y: painted.midY), in: reader)
+            try await expectShown(
+                HighlightPaint.fill(of: .sampleYellow, in: appearance),
+                at: CGPoint(x: painted.minX + pad / 2, y: painted.midY), in: reader)
+            // The corners are rounded.
+            try await expectShown(appearance.paper, at: CGPoint(x: painted.minX + 1, y: painted.minY + 1), in: reader)
+        }
+
         @Test func theBackgroundIsPaperFromTheFirstFrame() async throws {
             let reader = ReaderEPUBView(
                 book: try await book(), place: nil, contents: TableOfContents(entries: []), textSize: TextSize.normal,
@@ -1612,17 +1652,17 @@ extension ReaderEPUBView {
     fileprivate func hasHighlightDrawn() async throws -> Bool {
         try await evaluateClient(
             """
-            [...document.querySelectorAll('iframe')].some(f => \
-            [...f.contentWindow.CSS.highlights.keys()].some(name => name.startsWith('penta-hl-')))
+            [...document.querySelectorAll('iframe')].some(f => !!f.contentDocument?.querySelector('.penta-highlights path'))
             """) == "true"
     }
 
-    /// The bounding box, in the page's coordinates, of what the Highlight `name` covers in chapter 0.
-    fileprivate func highlightBox(_ name: String) async throws -> CGRect {
+    /// The bounding box, in the page's coordinates, of the first Highlight painted in `color` in chapter 0.
+    fileprivate func highlightBox(_ color: String) async throws -> CGRect {
         let box = try await evaluateClient(
             """
-            (() => { const f = document.querySelector('iframe'), r = [...f.contentWindow.CSS.highlights.get('\(name)')][0]\
-            .getBoundingClientRect(), o = f.getBoundingClientRect(); \
+            (() => { const f = document.querySelector('iframe'), r = f.contentDocument\
+            .querySelector('.penta-highlights path[data-color="\(color)"]').getBoundingClientRect(), \
+            o = f.getBoundingClientRect(); \
             return [r.left + o.left, r.top + o.top, r.width, r.height].join(','); })()
             """
         ).split(separator: ",").compactMap { Double($0) }

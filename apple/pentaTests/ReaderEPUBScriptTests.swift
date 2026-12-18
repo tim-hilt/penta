@@ -13,6 +13,9 @@ import Testing
         #expect(config["textSize"] as? Double == 1.25)
         #expect(config["appearance"] is NSNull)
         #expect(config["channel"] as? String == ReaderEPUBScript.channel)
+        #expect(
+            config["highlightPaint"] as? [String: Double]
+                == ["padding": HighlightPaint.padding, "radius": HighlightPaint.radius])
     }
 
     @Test func noStartIsNullAndDarkPagesCarryTheirColorsAsCSS() throws {

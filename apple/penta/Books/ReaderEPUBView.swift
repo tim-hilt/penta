@@ -46,7 +46,7 @@ import WebKit
 /// for Chapters not loaded; it too is one Jump.
 ///
 /// Highlights are drawn over their words by the page (`ReaderEPUBScript`), so they follow
-/// the text when it reflows. A Highlight is placed at the positions it stores, or, when the
+/// the text when it reflows, painted like in PDF Books (`HighlightPaint`). A Highlight is placed at the positions it stores, or, when the
 /// text there isn't its quoted text, where the core finds that text (`EpubBook.relocate`);
 /// one that is found nowhere isn't drawn. Choosing "Highlight" in the selection menu, or
 /// `highlightSelection()`, reports the selection's positions and text to `onHighlight` and
@@ -478,10 +478,14 @@ final class ReaderEPUBView: WKWebView, ReaderBookView {
     /// Tells the page the Highlights once it is open.
     private func syncHighlights() {
         guard isOpen else { return }
+        var fills: [String: String] = [:]
         let drawn: [[String: Any]] = highlights.compactMap { highlight in
             guard let span = span(of: highlight) else { return nil }
+            let color = highlight.tint.hex
+            let fill = fills[color] ?? HighlightPaint.fill(of: highlight.tint, in: pageAppearance).hex
+            fills[color] = fill
             return [
-                "id": highlight.id, "color": highlight.tint.hex, "comment": highlight.comment != nil,
+                "id": highlight.id, "color": color, "fill": fill, "comment": highlight.comment != nil,
                 "start": [span.start.spine, span.start.utf16Offset], "end": [span.end.spine, span.end.utf16Offset],
             ]
         }
@@ -581,6 +585,7 @@ final class ReaderEPUBView: WKWebView, ReaderBookView {
         guard isOpen, pageAppearance != toldAppearance else { return }
         toldAppearance = pageAppearance
         callPage("setAppearance", with: ReaderEPUBScript.appearance(of: pageAppearance))
+        syncHighlights()  // their fill follows the Page Style
     }
 
     #if os(iOS)

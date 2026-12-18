@@ -45,6 +45,34 @@ enum PageAppearance: Equatable, Sendable {
     }
 }
 
+/// How Highlights are painted in PDF and EPUB Books alike. Each line box grows by
+/// `padding` and gets corners of `radius`, both fractions of its height; a Highlight
+/// is one shape (`outline`), so its overlapping lines don't darken. The shape is
+/// blended so the text on it stays as readable as it was: on Light Pages its color
+/// is multiplied in; on Dark Pages the PDF page is reversed after that, which on
+/// paper and ink equals lightening with the color reversed like the page (`fill`).
+enum HighlightPaint {
+    static let padding = 0.12
+    static let radius = 0.25
+
+    /// The shape over `rects`, each padded and rounded, moved by `transform`.
+    static func outline(of rects: [CGRect], transform: CGAffineTransform = .identity) -> CGPath {
+        let path = CGMutablePath()
+        for rect in rects where rect.width > 0 && rect.height > 0 {
+            let padded = rect.insetBy(dx: -padding * rect.height, dy: -padding * rect.height)
+            let corner = min(radius * rect.height, padded.width / 2, padded.height / 2)
+            path.addRoundedRect(in: padded, cornerWidth: corner, cornerHeight: corner, transform: transform)
+        }
+        return path
+    }
+
+    /// The color a Highlight in `tint` is painted with in `appearance`.
+    static func fill(of tint: RGB, in appearance: PageAppearance) -> RGB {
+        guard case .dark(let colors) = appearance else { return tint }
+        return tint.reversed(in: colors) ?? tint
+    }
+}
+
 /// A `PDFDocument` whose pages can be drawn as Dark Pages, with Highlights
 /// drawn into them. Only what is drawn changes, never the File, and overlays
 /// PDFKit draws on top of the page (search highlights, the selection) keep
@@ -131,9 +159,7 @@ private final class StyledPage: PDFPage {
         context.draw(reversed, in: area)
     }
 
-    /// Multiplies the Highlights' colors into what is drawn, so text on them
-    /// stays as dark as it was. Each rectangle grows by a padding and gets rounded
-    /// corners; a Highlight is filled once, so its overlapping lines don't darken.
+    /// Multiplies the Highlights into what is drawn (`HighlightPaint`).
     fileprivate func paint(_ marks: [StyledDocument.Mark], in context: CGContext, box: PDFDisplayBox) {
         guard !marks.isEmpty else { return }
         let transform = transform(for: box)
@@ -141,17 +167,27 @@ private final class StyledPage: PDFPage {
         context.setBlendMode(.multiply)
         for mark in marks {
             context.setFillColor(CGColor(srgbRed: mark.color.r, green: mark.color.g, blue: mark.color.b, alpha: 1))
-            let path = CGMutablePath()
-            for rect in mark.rects {
-                let line = rect.height
-                path.addRoundedRect(
-                    in: rect.insetBy(dx: -0.12 * line, dy: -0.12 * line), cornerWidth: 0.25 * line,
-                    cornerHeight: 0.25 * line, transform: transform)
-            }
-            context.addPath(path)
+            context.addPath(HighlightPaint.outline(of: mark.rects, transform: transform))
             context.fillPath()
         }
         context.restoreGState()
+    }
+}
+
+extension RGB {
+    /// This color as a Dark Page in `colors` shows it: reversed like the page, by the same code.
+    fileprivate func reversed(in colors: PageColors) -> RGB? {
+        guard
+            let pixel = CGContext(
+                data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 0, space: .sRGB,
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+        else { return nil }
+        pixel.setFillColor(CGColor(srgbRed: r, green: g, blue: b, alpha: 1))
+        pixel.fill(CGRect(x: 0, y: 0, width: 1, height: 1))
+        guard let reversed = pixel.makeImage()?.reversed(in: colors),
+            let bytes = reversed.dataProvider?.data.flatMap({ CFDataGetBytePtr($0) })
+        else { return nil }
+        return RGB(Double(bytes[0]) / 255, Double(bytes[1]) / 255, Double(bytes[2]) / 255)
     }
 }
 
@@ -160,12 +196,14 @@ extension CGImage {
     private static let core = CIContext(options: [.workingColorSpace: NSNull(), .outputColorSpace: NSNull()])
 
     /// Inverts, then rotates the hue by half a turn to bring the colors back
-    /// (grays stay gray), then maps black to the paper and white to the ink.
+    /// (grays stay gray), then maps black to the paper and white to the ink:
+    /// every color lands between the two.
     fileprivate func reversed(in colors: PageColors) -> CGImage? {
         let (paper, ink) = (colors.paper, colors.ink)
         let mapped = CIImage(cgImage: self)
             .applyingFilter("CIColorInvert")
             .applyingFilter("CIHueAdjust", parameters: [kCIInputAngleKey: Double.pi])
+            .applyingFilter("CIColorClamp")  // the rotation may leave 0…1: keep within paper and ink
             .applyingFilter(
                 "CIColorMatrix",
                 parameters: [

@@ -34,10 +34,9 @@
 // `penta.setFindMarks` marks Book Search matches as CSS highlights, the current one in
 // another color.
 //
-// `penta.setHighlights` draws Highlights as CSS highlights over their words, one color each,
-// so they follow the text when it reflows, and puts a Comment icon at the end of those with a
-// Comment, in a layer above the chapters that the text size doesn't scale. `penta.takeSelection`
-// hands over the selection as `[chapter, offset, chapter, offset, text]` and clears it. A
+// `penta.setHighlights` paints Highlights over their words, so they follow the text when it
+// reflows, and puts a Comment icon at the end of those with a Comment, in a layer above the
+// chapters that the text size doesn't scale. `penta.takeSelection` hands over the selection as `[chapter, offset, chapter, offset, text]` and clears it. A
 // click on a Highlight or its Comment icon posts `{ highlight, x, y }`, the point in the view's
 // coordinates; `{ selection }` is posted when the selection appears or goes.
 //
@@ -78,7 +77,7 @@
   // loaded) and whether that was measured.
   let frames = [];
   const status = [], heights = [], measured = [];
-  const sheets = new Map(), watchers = new Map(), waiting = new Map();
+  const sheets = new Map(), layers = new Map(), watchers = new Map(), waiting = new Map();
   const loaded = () => frames.flatMap((frame, i) => status[i] === 'loaded' ? [i] : []);
   // The chapters are loaded within this many viewports of the viewport, and released
   // beyond that many.
@@ -220,29 +219,68 @@
     return null;
   };
 
-  // Highlights: { id, color: 'rrggbb', comment, start: [chapter, offset], end: [chapter, offset] },
-  // oldest first, with the DOM ranges of their words in each loaded chapter.
-  let placed = [], highlightNames = new Set(), highlightCss = '';
+  // Highlights: { id, color: 'rrggbb', fill: 'rrggbb', comment, start: [chapter, offset],
+  // end: [chapter, offset] }, oldest first, with the DOM ranges of their words in each loaded
+  // chapter. `fill` is the color they are painted with in the Page Style.
+  let placed = [];
   const rgb = color => [0, 2, 4].map(i => parseInt(color.substr(i, 2), 16)).join(', ');
 
-  // Finds the words of the Highlights in loaded chapter `index` and draws them.
+  // Finds the words of the Highlights in loaded chapter `index`.
   const placeHighlights = index => {
-    const frame = frames[index], { CSS, Highlight } = frame.contentWindow;
+    const frame = frames[index];
     const length = textOf(frame.contentDocument).length;
-    const groups = new Map();
     for (const highlight of placed) {
       highlight.segments.delete(index);
       if (index < highlight.start[0] || index > highlight.end[0]) continue;
       const from = index === highlight.start[0] ? highlight.start[1] : 0;
       const to = index === highlight.end[0] ? highlight.end[1] : length;
       const range = to > from ? rangeOf(frame, from, to - from) : null;
-      if (!range) continue;
-      highlight.segments.set(index, range);
-      const name = 'penta-hl-' + highlight.color;
-      if (!groups.has(name)) groups.set(name, new Highlight());
-      groups.get(name).add(range);
+      if (range) highlight.segments.set(index, range);
     }
-    groups.forEach((group, name) => CSS.highlights.set(name, group));
+  };
+
+  // Paints the Highlights of loaded chapter `index` like PDF Books do (`HighlightPaint`, whose
+  // `padding` and `radius` come in `config.highlightPaint`): one path each over the boxes of its
+  // words, padded and rounded, in a layer above the text that blends it in (`css`). Each path
+  // carries its Highlight's `id`, `color` and the offsets `from` and `to` of the words it covers.
+  const { padding, radius } = config.highlightPaint;
+  const svg = 'http://www.w3.org/2000/svg';
+  // The outline of `box` padded and rounded, clockwise from its top left, moved by (dx, dy).
+  const roundedBox = (box, dx, dy) => {
+    const pad = padding * box.height, w = box.width + 2 * pad, h = box.height + 2 * pad;
+    const r = Math.min(radius * box.height, w / 2, h / 2);
+    const arc = (x, y) => 'a' + r + ',' + r + ' 0 0 1 ' + x + ',' + y;
+    return 'M' + (box.left + dx - pad + r) + ',' + (box.top + dy - pad)
+      + 'h' + (w - 2 * r) + arc(r, r) + 'v' + (h - 2 * r) + arc(-r, r)
+      + 'h' + (2 * r - w) + arc(-r, -r) + 'v' + (2 * r - h) + arc(r, -r) + 'z';
+  };
+  const paintHighlights = index => {
+    const doc = frames[index].contentDocument;
+    let layer = layers.get(index);
+    if (!layer) {
+      layer = doc.createElementNS(svg, 'svg');
+      layer.setAttribute('class', 'penta-highlights');
+      layer.style.cssText = 'position: absolute !important; left: 0 !important; top: 0 !important;'
+        + ' width: 100% !important; height: 100% !important; overflow: visible !important;'
+        + ' pointer-events: none !important; z-index: 2147483647 !important; display: block !important';
+      doc.documentElement.append(layer);
+      layers.set(index, layer);
+    }
+    const origin = layer.getBoundingClientRect(), text = textOf(doc), paths = [];
+    for (const highlight of placed) {
+      const range = highlight.segments.get(index);
+      const boxes = range ? [...range.getClientRects()].filter(box => box.width && box.height) : [];
+      if (!boxes.length) continue;
+      const path = doc.createElementNS(svg, 'path');
+      path.setAttribute('d', boxes.map(box => roundedBox(box, -origin.left, -origin.top)).join(''));
+      path.style.cssText = 'fill: #' + highlight.fill + ' !important; stroke: none !important';
+      path.dataset.id = highlight.id;
+      path.dataset.color = highlight.color;
+      path.dataset.from = pointOffset(text, range.startContainer, range.startOffset);
+      path.dataset.to = pointOffset(text, range.endContainer, range.endOffset);
+      paths.push(path);
+    }
+    layer.replaceChildren(...paths);
   };
 
   // The newest Highlight with a box at (x, y) in chapter index; null if none.
@@ -283,8 +321,10 @@
     });
   });
 
-  // Puts each Comment icon at the end of its Highlight, centered on its top-right corner.
-  const layOutComments = () => {
+  // Paints the Highlights and puts each Comment icon at the end of its Highlight, centered on
+  // the top-right corner of its words.
+  const layOut = () => {
+    loaded().forEach(paintHighlights);
     comments.replaceChildren();
     for (const highlight of placed) {
       // The chapter of its last word: the one before, if it ends right at the start of the next.
@@ -318,7 +358,7 @@
 
   const setPageComments = list => {
     pageComments = list;
-    layOutComments();
+    layOut();
   };
 
   // Where the icon of a page Comment at [chapter, offset] is centered, in the viewport.
@@ -357,15 +397,9 @@
   };
 
   const setHighlights = list => {
-    const all = loaded();
-    all.forEach(index => highlightNames.forEach(name => frames[index].contentWindow.CSS.highlights.delete(name)));
-    highlightNames = new Set(list.map(highlight => 'penta-hl-' + highlight.color));
     placed = list.map(highlight => ({ ...highlight, segments: new Map() }));
-    all.forEach(placeHighlights);
-    highlightCss = [...highlightNames].map(name =>
-      ' ::highlight(' + name + ') { background-color: rgba(' + rgb(name.slice(-6)) + ', 0.55) }').join('');
-    render();
-    layOutComments();
+    loaded().forEach(placeHighlights);
+    layOut();
   };
 
   // The Book Search matches by chapter, as [offset, length, number], and the number of
@@ -464,7 +498,7 @@
     }
     if (!changed) return;
     if (keepPlace) hold(shift);
-    scheduleComments();
+    scheduleLayout();
   };
   const fit = i => setHeights([[i, frames[i].contentDocument.documentElement.offsetHeight]]);
 
@@ -509,9 +543,10 @@
     if (watchers.has(i)) watchers.get(i).disconnect();
     watchers.delete(i);
     sheets.delete(i);
+    layers.delete(i);
     placed.forEach(highlight => highlight.segments.delete(i));
     settle(i);
-    scheduleComments();
+    scheduleLayout();
   };
 
   // Loads the chapters near the viewport and releases those far from it, but for that of a
@@ -623,7 +658,7 @@
       anchorHere(pinned);
     }
     scheduleUpdate();
-    layOutComments();
+    layOut();
     if (ready) report();
   };
 
@@ -660,7 +695,8 @@
   ].join(' ') : '';
   const marks = ' ::highlight(penta-find) { background-color: rgba(255, 204, 0, 0.4) }'
     + ' ::highlight(penta-find-current) { background-color: rgb(255, 149, 0); color: black }';
-  const css = () => style + ' body { zoom: ' + textSize + ' }' + dark() + marks + highlightCss;
+  const blend = () => ' .penta-highlights { mix-blend-mode: ' + (appearance ? 'lighten' : 'multiply') + ' !important }';
+  const css = () => style + ' body { zoom: ' + textSize + ' }' + dark() + marks + blend();
   let ready = false, queued = false;
   const lines = 'linear-gradient(rgba(0, 0, 0, 0.6), rgba(0, 0, 0, 0.6))';
   const commentCss = ' .penta-comment { position: absolute; width: ' + iconSize + 'px; height: ' + iconSize + 'px; box-sizing: border-box;'
@@ -672,10 +708,10 @@
       + (ready ? '' : ' iframe { visibility: hidden }') + commentCss;
   };
   let layingOut = false;
-  const scheduleComments = () => {
+  const scheduleLayout = () => {
     if (layingOut) return;
     layingOut = true;
-    requestAnimationFrame(() => { layingOut = false; layOutComments(); });
+    requestAnimationFrame(() => { layingOut = false; layOut(); });
   };
   let selecting = false;
   const selectionChanged = () => {
@@ -738,7 +774,7 @@
     (doc.head || doc.documentElement).append(sheet);
     keepSharp(doc);
     fit(i);
-    const watcher = new ResizeObserver(() => { fit(i); scheduleComments(); });
+    const watcher = new ResizeObserver(() => { fit(i); scheduleLayout(); });
     watcher.observe(doc.documentElement);
     watchers.set(i, watcher);
     doc.addEventListener('selectionchange', selectionChanged);
@@ -754,7 +790,7 @@
     placeHighlights(i);
     markMatches(i);
     reestimate();
-    layOutComments();
+    layOut();
     scheduleUpdate();
     if (ready) report();
     settle(i);

@@ -36,6 +36,7 @@ enum ReaderEPUBScript {
             "start": startJSON,
             "textSize": Double(textSize),
             "appearance": self.appearance(of: appearance),
+            "highlightPaint": ["padding": HighlightPaint.padding, "radius": HighlightPaint.radius],
         ]
         // Only JSON-safe values, so serializing cannot fail.
         let json = try! JSONSerialization.data(withJSONObject: configuration)

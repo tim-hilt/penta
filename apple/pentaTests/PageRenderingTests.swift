@@ -121,6 +121,27 @@ import Testing
         #expect(!paper.isClose(to: colors.paper, tolerance: 0.1))
         #expect(!paper.isClose(to: RGB.sampleYellow, tolerance: 0.1))
         #expect(paper.r > paper.b + 0.1 && paper.g > paper.b + 0.1)
+        // What EPUB Books paint a Highlight with on Dark Pages.
+        #expect(paper.isClose(to: HighlightPaint.fill(of: .sampleYellow, in: .dark(colors))))
+    }
+
+    @Test func darkPagesReverseColorsToBetweenPaperAndInk() {
+        let colors = PageColors(paper: RGB(0.1, 0.2, 0.3), ink: RGB(0.9, 0.8, 0.7))
+        for tint in [RGB.sampleYellow, RGB(1, 0, 0), RGB(0, 0, 1), RGB(0, 1, 0)] {
+            let fill = HighlightPaint.fill(of: tint, in: .dark(colors))
+            for (value, paper, ink) in [(fill.r, 0.1, 0.9), (fill.g, 0.2, 0.8), (fill.b, 0.3, 0.7)] {
+                #expect((paper - 0.01...ink + 0.01).contains(value), "\(tint) → \(fill)")
+            }
+        }
+    }
+
+    @Test func aNarrowHighlightKeepsItsCornersWithinItself() {
+        let outline = HighlightPaint.outline(of: [CGRect(x: 0, y: 0, width: 1, height: 20)])
+        #expect(outline.boundingBox.width > 1)
+    }
+
+    @Test func lightPagesPaintHighlightsInTheirOwnColor() {
+        #expect(HighlightPaint.fill(of: .sampleYellow, in: .light) == .sampleYellow)
     }
 
     @Test func highlightsReachPastTheirTextWithRoundedCorners() throws {
