@@ -70,6 +70,8 @@ import XCTest
 
     /// Nothing matches "buy milk", so the first row is "New Task 'Buy milk'", which Return runs, as ⌘Return
     /// does for any selection. XCUITest's ⌘Return does not reach the simulator's field (see ticket 08).
+    /// The Task is looked up in the menu rather than its "Task added": that shows for 2 s, which a loaded
+    /// simulator spends on the tap alone (`CommandRunnerTests` covers it).
     func testATypedTaskIsAddedWithoutSwitchingContext() throws {
         continueAfterFailure = false
         let app = try launchNotes()
@@ -80,9 +82,11 @@ import XCTest
         // The Return key is "Return" on an iPhone and "Go" on an iPad.
         app.keyboards.buttons.matching(NSPredicate(format: "identifier IN {'Return', 'Go'}")).firstMatch.tap()
 
-        XCTAssertTrue(app.staticTexts["Task added"].waitForExistence(timeout: 5))
-        XCTAssertFalse(field.exists, "adding a Task closes the menu")
+        XCTAssertTrue(field.waitForNonExistence(timeout: 5), "adding a Task closes the menu")
         XCTAssertTrue(app.staticTexts["Reading list"].exists, "the Context stays")
+        XCTAssertTrue(openMenu(app).exists)
+        type("milk", in: app)
+        XCTAssertTrue(app.descendants(matching: .any)["Task, Buy milk"].firstMatch.waitForExistence(timeout: 5))
     }
 
     /// ⌘F in a list opens the Command Menu, which replaced its Search; typing a word of a Body finds the
