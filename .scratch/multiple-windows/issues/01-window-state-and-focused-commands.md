@@ -7,7 +7,7 @@ Spec: .scratch/multiple-windows/spec.md
 
 **Blocked by:** None (can start immediately)
 
-**Status:** in-review
+**Status:** done
 
 - [x] The Window state is created per Window and passed into its view tree; no app-wide navigation object remains.
 - [x] Every menu command acts on the focused Window's state; a command with no target in the focused Window is disabled.

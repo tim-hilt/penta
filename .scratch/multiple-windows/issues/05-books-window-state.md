@@ -7,7 +7,7 @@ Spec: .scratch/multiple-windows/spec.md
 
 **Blocked by:** 01
 
-**Status:** in-review
+**Status:** done
 
 - [x] Unit test: two Window states over one Library model each keep their own open Book.
 - [x] Unit test: Reading Progress saved from one Window state is what the Library holds for all.

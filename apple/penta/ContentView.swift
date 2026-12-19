@@ -37,9 +37,7 @@ struct ContentView: View {
 
     init(
         tasksWindow: TasksWindow, notesWindow: NotesWindow, bookmarksWindow: BookmarksWindow,
-        libraryWindow: LibraryWindow,
-        gallery: Gallery = .forLaunch(),
-        navigation: AppNavigation = .forLaunch()
+        libraryWindow: LibraryWindow, gallery: Gallery, navigation: AppNavigation
     ) {
         _tasksWindow = State(initialValue: tasksWindow)
         _notesWindow = State(initialValue: notesWindow)
@@ -224,13 +222,9 @@ extension ContentView {
                     AnyView(
                         ContextRoot(context: context, gallery: gallery)
                             .environment(navigation).environment(library).environment(cloud).environment(tasks)
-                            .environment(tasksWindow).environment(notesWindow).environment(bookmarksWindow).environment(
-                                libraryWindow
-                            ).environment(
-                                notes
-                            )
-                            .environment(bookmarks)
-                            .environment(themes)
+                            .environment(notes).environment(bookmarks).environment(themes)
+                            .environment(tasksWindow).environment(notesWindow).environment(bookmarksWindow)
+                            .environment(libraryWindow)
                             .environment(readerSettings).environment(gallery).environment(addButtons)
                             .environment(\.palette, palette)
                             .addButtonPlacement(from: addButtons))

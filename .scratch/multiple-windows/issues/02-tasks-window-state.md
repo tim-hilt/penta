@@ -7,7 +7,7 @@ Spec: .scratch/multiple-windows/spec.md
 
 **Blocked by:** 01
 
-**Status:** in-review
+**Status:** done
 
 - [x] Unit test: two Window states over one Tasks model keep their own list or Filter and Task sheet.
 - [x] Unit test: a Task added through one Window state shows in the other's list.

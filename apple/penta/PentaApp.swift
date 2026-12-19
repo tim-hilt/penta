@@ -39,10 +39,7 @@ struct PentaApp: App {
         // iPadOS get one window as the app does not declare multiple scenes.
         #if os(macOS)
             Window(Text(verbatim: "Penta"), id: "main") {
-                ContentView(
-                    tasksWindow: .forLaunch(over: tasks), notesWindow: .forLaunch(over: notes),
-                    bookmarksWindow: .forLaunch(over: bookmarks), libraryWindow: .forLaunch(over: library)
-                ).firstLaunchWindowSize().environment(cloud)
+                AppWindow().firstLaunchWindowSize().environment(cloud)
                     .environment(readerSettings).environment(library).environment(tasks).environment(notes)
                     .environment(bookmarks).appliesAppearance().appliesTheme().environment(themes)
             }
@@ -63,10 +60,7 @@ struct PentaApp: App {
             }
         #else
             WindowGroup {
-                ContentView(
-                    tasksWindow: .forLaunch(over: tasks), notesWindow: .forLaunch(over: notes),
-                    bookmarksWindow: .forLaunch(over: bookmarks), libraryWindow: .forLaunch(over: library)
-                ).environment(cloud).environment(readerSettings)
+                AppWindow().environment(cloud).environment(readerSettings)
                     .environment(library).environment(tasks).environment(notes).environment(bookmarks)
                     .appliesAppearance().appliesTheme().environment(themes)
             }
@@ -77,5 +71,37 @@ struct PentaApp: App {
                 FormatCommands()
             }
         #endif
+    }
+}
+
+/// A Window's `ContentView`, with the Window's own state made once, over the shared models, when it first
+/// shows. Not in the scene's content, which SwiftUI runs again whenever a model read there changes:
+/// each run would make (and drop) a whole new state.
+private struct AppWindow: View {
+    @Environment(TasksModel.self) private var tasks
+    @Environment(NotesModel.self) private var notes
+    @Environment(BookmarksModel.self) private var bookmarks
+    @Environment(LibraryModel.self) private var library
+    @State private var made = Made()
+
+    /// Keeps the `ContentView` first made; not observed, so keeping it redraws nothing.
+    @MainActor private final class Made {
+        private var view: ContentView?
+
+        func view(_ make: () -> ContentView) -> ContentView {
+            if let view { return view }
+            let made = make()
+            view = made
+            return made
+        }
+    }
+
+    var body: some View {
+        made.view {
+            ContentView(
+                tasksWindow: .forLaunch(over: tasks), notesWindow: .forLaunch(over: notes),
+                bookmarksWindow: .forLaunch(over: bookmarks), libraryWindow: .forLaunch(over: library),
+                gallery: .forLaunch(), navigation: .forLaunch())
+        }
     }
 }
