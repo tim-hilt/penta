@@ -17,8 +17,12 @@ The stored bytes of a Book, as kept on disk and in cloud storage.
 _Avoid_: Book (when meaning the bytes)
 
 **Title**:
-The name shown for a Book: the title stored in the PDF, or the file name if the PDF has none.
+The name shown for a Book: the one the user gave by Rename, else the title stored in the PDF, or the file name if the PDF has none.
 _Avoid_: Name, filename
+
+**Rename**:
+Giving a Book another Title on this Device; the File is unchanged.
+_Avoid_: Edit title
 
 **Author**:
 The author stored in the PDF, if any.

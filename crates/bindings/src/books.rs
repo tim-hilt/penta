@@ -791,6 +791,11 @@ impl Library {
         ));
     }
 
+    /// Gives Book `id` the Title `title`; blank restores the File's own.
+    pub fn rename(&self, id: String, title: String) -> Result<(), LibraryError> {
+        Ok(self.core.rename(&id, &title)?)
+    }
+
     pub fn delete(&self, id: String) -> Result<(), LibraryError> {
         Ok(self.core.delete(&id)?)
     }

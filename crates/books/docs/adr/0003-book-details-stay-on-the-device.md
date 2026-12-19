@@ -1,6 +1,6 @@
 # Book details are kept by the core, on each Device only
 
-A Book's details (stored title, author, page count) are read from the File by the client's `PdfReader` (ADR-0010), or by the core for an EPUB (ADR-0005), and kept by the core in a hidden `.details/<id>` file beside the Books; the core derives the Title and percentage read from them. They are never synced: every Device reads them from the same File, and Delete takes them along with the Book.
+A Book's details (stored title, author, page count) are read from the File by the client's `PdfReader` (ADR-0010), or by the core for an EPUB (ADR-0005), and kept by the core in a hidden `.details/<id>` file beside the Books; the core derives the Title and percentage read from them. They are never synced: every Device reads them from the same File, and Delete takes them along with the Book. Rename replaces the stored title in the details, never in the File, so a renamed Title is the Device's own and a Device where the details are read anew shows the File's title.
 
 ## Considered Options
 

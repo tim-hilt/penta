@@ -1738,3 +1738,25 @@ fn listing_1000_books_with_reading_progress_takes_under_100_ms() {
     assert!(books.iter().all(|d| d.progress.is_some()));
     assert!(elapsed < Duration::from_millis(100), "took {elapsed:?}");
 }
+
+#[test]
+fn rename_changes_the_title_and_survives_reopening() {
+    let scratch = Scratch::new();
+    let library = scratch.library();
+    let source = scratch.file("a.pdf", PDF);
+    let book = import_with(&library, &source, &reading(details(Some("Old"), None, 1)));
+    library.rename(&book.id, "  New\nname ").unwrap();
+    assert_eq!(library.books().unwrap()[0].title(), "New name");
+    drop(library);
+    assert_eq!(scratch.library().books().unwrap()[0].title(), "New name");
+}
+
+#[test]
+fn renaming_to_blank_falls_back_to_the_file_name() {
+    let scratch = Scratch::new();
+    let library = scratch.library();
+    let source = scratch.file("a.pdf", PDF);
+    let book = import_with(&library, &source, &reading(details(Some("Old"), None, 1)));
+    library.rename(&book.id, " ").unwrap();
+    assert_eq!(library.books().unwrap()[0].title(), "a");
+}

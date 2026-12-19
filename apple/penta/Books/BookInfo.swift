@@ -26,20 +26,23 @@ struct BookInfo {
 }
 
 extension View {
-    /// A context menu offering "Delete" and showing the Book's info. On iOS
+    /// A context menu offering "Rename" and "Delete" and showing the Book's info. On iOS
     /// the info is the preview, as menu items there truncate and grey out;
     /// macOS shows no previews, so there it's lines in the menu.
-    func bookContextMenu(_ book: Book, delete: @escaping () -> Void) -> some View {
+    func bookContextMenu(_ book: Book, rename: @escaping () -> Void, delete: @escaping () -> Void) -> some View {
         #if os(macOS)
             contextMenu {
                 ForEach(BookInfo(book).rows) { row in
                     Text("\(String(localized: row.label)): \(row.value)")
                 }
                 Divider()
+                Button("Rename", systemImage: "pencil", action: rename)
                 Button("Delete", systemImage: "trash", role: .destructive, action: delete)
             }
         #else
             contextMenu {
+                Button("Rename", systemImage: "pencil", action: rename)
+                    .accessibilityIdentifier("rename")
                 Button("Delete", systemImage: "trash", role: .destructive, action: delete)
                     .accessibilityIdentifier("delete")
             } preview: {

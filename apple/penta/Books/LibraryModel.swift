@@ -330,6 +330,12 @@ final class LibraryModel {
         await relist { try? $0.delete(id: id) }
     }
 
+    /// Gives the Book the Title `title`; blank restores the File's own.
+    func rename(_ book: Book, to title: String) async {
+        let id = book.id
+        await relist { try? $0.rename(id: id, title: title) }
+    }
+
     /// EPUB `book`, opened for reading off the main thread. Nil for a PDF, and
     /// for an EPUB the core can't read.
     func epub(of book: Book) async -> EpubBook? {

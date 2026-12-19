@@ -868,6 +868,20 @@ impl Library {
         self.books.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
+    /// Gives Book `id` the Title `title`, kept in its details on this Device
+    /// (ADR-0003); the File is left alone. A blank `title` restores the one
+    /// stored in the File's name. Does nothing for a Book that isn't in the
+    /// Library or has no details yet. An `id` that isn't an Item ID is
+    /// `InvalidInput`.
+    pub fn rename(&self, id: &str, title: &str) -> io::Result<()> {
+        check_id(id)?;
+        let Some(mut details) = self.details_of(id) else {
+            return Ok(());
+        };
+        details.title = Some(title.to_owned());
+        self.set_details(id, &details)
+    }
+
     /// Deletes the Book `id` and its File, state and details. Deleting a Book
     /// that isn't there does nothing. An `id` that isn't an Item ID (e.g. a
     /// path) is `InvalidInput`.

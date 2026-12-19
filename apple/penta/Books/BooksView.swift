@@ -5,7 +5,7 @@ import SwiftUI
 /// which finds Books. Import by the "+" button, File > Import… or dropping Files
 /// onto the grid; a single File opens its Book, new or already in the Library.
 /// A cell's context menu (long-press, right-click) shows the Book's
-/// `BookInfo`; it or a VoiceOver action offers "Delete", after confirmation.
+/// `BookInfo`; it or a VoiceOver action offers "Rename" (the Title shown) and "Delete", after confirmation.
 ///
 /// With a keyboard (Mac, iPad), arrow keys move a highlight through the grid;
 /// nothing is highlighted until the first press.
@@ -17,6 +17,8 @@ struct BooksView: View {
     @State private var isDropTargeted = false
     @State private var rejection: ImportAlert?
     @State private var deleting: Book?
+    @State private var renaming: Book?
+    @State private var newTitle = ""
     @State private var scroll = ScrollActivity()
     @State private var columnCount = 2
     /// The id of the Book under the keyboard highlight; nil until the first arrow press.
@@ -89,10 +91,20 @@ struct BooksView: View {
                 for file in shared { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
             }
         }
+        .alert("Rename", isPresented: Binding(isPresenting: $renaming), presenting: renaming) { book in
+            TextField("Title", text: $newTitle)
+            Button("Rename") { Task { await library.rename(book, to: newTitle) } }
+            Button("Cancel", role: .cancel) {}
+        }
         .alert(rejection?.title ?? "", isPresented: Binding(isPresenting: $rejection), presenting: rejection) { _ in
         } message: { alert in
             Text(alert.message)
         }
+    }
+
+    private func startRenaming(_ book: Book) {
+        newTitle = book.title
+        renaming = book
     }
 
     private func isDeleting(_ book: Book) -> Binding<Bool> {
@@ -117,9 +129,10 @@ struct BooksView: View {
                     }
                     .galleryHighlight(highlighted == book.id)
                     .id(book.id)
-                    .bookContextMenu(book) { deleting = book }
+                    .bookContextMenu(book, rename: { startRenaming(book) }, delete: { deleting = book })
                     .accessibilityLabel(book.accessibilityLabel)
                     .accessibilityIdentifier("book-\(book.id)")
+                    .accessibilityAction(named: "Rename") { startRenaming(book) }
                     .accessibilityAction(named: "Delete") { deleting = book }
                     // On the cell, so that the dialog's popover points at it.
                     .confirmationDialog("Delete", isPresented: isDeleting(book)) {
