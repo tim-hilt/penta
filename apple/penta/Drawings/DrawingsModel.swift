@@ -132,9 +132,10 @@ final class DrawingsModel {
         reload()
     }
 
-    /// Deletes a Drawing for good; the caller confirms with the user first.
+    /// Deletes a Drawing for good; the caller confirms with the user first. A Window that has it open closes it.
     func delete(_ name: String) throws {
         try store.delete(name)
+        for drawing in openDrawings where drawing.name == name { drawing.syncWithFile() }
         reload()
     }
 

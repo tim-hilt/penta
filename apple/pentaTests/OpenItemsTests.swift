@@ -8,10 +8,12 @@ import Testing
     /// A Window's links, and how often it was brought to the front.
     @MainActor private final class Window {
         let links: AppLinks
+        private let tasksFolder: URL
         private(set) var fronted = 0
 
-        init(_ links: AppLinks) {
+        init(_ links: AppLinks, tasksFolder: URL) {
             self.links = links
+            self.tasksFolder = tasksFolder
             links.register { [unowned self] in fronted += 1 }
         }
 
@@ -29,6 +31,30 @@ import Testing
             links.follow(URL(string: "penta://\(context.rawValue)")!)
             links.notes.openID = nil
         }
+
+        /// Deletes the Item through this Window's state, as the user, the CLI or a Sync would.
+        func delete(_ context: AppContext, _ id: String) async throws {
+            switch context {
+            case .drawings:
+                let name = try #require(links.drawings.model.drawings.first { $0.itemID == id }).name
+                links.drawings.deleteDrawing(named: name)
+            case .books: await links.books.model.delete(try #require(links.books.model.book(id: id)))
+            case .notes: links.notes.model.delete(id: id)
+            case .bookmarks: links.bookmarks.model.delete(id: id)
+            case .tasks:
+                let files = try FileManager.default.subpathsOfDirectory(atPath: tasksFolder.path)
+                for file in files.map({ tasksFolder.appending(path: $0) }) where file.pathExtension == "md" {
+                    if try String(contentsOf: file, encoding: .utf8).contains(id) {
+                        try FileManager.default.removeItem(at: file)
+                    }
+                }
+                links.tasks.model.syncDidChange()
+            }
+        }
+
+        /// Whether the Window shows the Context's list: no Item is open in it.
+        var showsList: Bool { current == nil && links.drawings.open == nil }
+        private var current: OpenItems.Item? { links.current }
 
         func isOpen(_ context: AppContext, _ id: String) -> Bool { links.current == .init(context: context, id: id) }
     }
@@ -52,7 +78,8 @@ import Testing
                 core: try Library.open(root: root.appending(path: "Books").path),
                 coversFolder: root.appending(path: "Covers"),
                 defaults: UserDefaults(suiteName: root.lastPathComponent)!)
-            let tasks = TasksModel(store: try TaskStore.withFilters(root: root.appending(path: "Tasks").path))
+            let tasksFolder = root.appending(path: "Tasks")
+            let tasks = TasksModel(store: try TaskStore.withFilters(root: tasksFolder.path), folder: tasksFolder)
             let bookmarks = BookmarksModel(store: try BookmarkStore.open(root: root.appending(path: "Bookmarks").path))
             let notes = NotesModel(store: try NoteStore.open(root: root.appending(path: "Notes").path))
 
@@ -86,7 +113,8 @@ import Testing
                     AppLinks(
                         navigation: AppNavigation(remembering: nil), drawings: DrawingsWindow(over: drawings),
                         books: LibraryWindow(over: library), tasks: tasksWindow, notes: NotesWindow(over: notes),
-                        bookmarks: BookmarksWindow(over: bookmarks), openItems: record))
+                        bookmarks: BookmarksWindow(over: bookmarks), openItems: record),
+                    tasksFolder: tasksFolder)
             }
             a = window()
             b = window()
@@ -185,5 +213,20 @@ import Testing
         setup.a.arrive(.notes, id)
 
         #expect(setup.a.isOpen(.notes, id))
+    }
+
+    @Test(arguments: AppContext.allCases)
+    func anItemDeletedInOneWindowClosesInTheOtherAndIsFreed(context: AppContext) async throws {
+        let setup = try await Setup()
+        let id = try #require(setup.ids[context])
+        setup.b.follow(context, id)
+
+        try await setup.a.delete(context, id)
+
+        #expect(setup.b.showsList)
+        #expect(setup.b.links.navigation.selected == context)
+        let held = setup.a.links.openItems.bringToFront(
+            .init(context: context, id: id), besides: setup.a.links.navigation)
+        #expect(!held && setup.b.fronted == 0)
     }
 }

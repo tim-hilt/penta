@@ -7,9 +7,9 @@ Spec: .scratch/multiple-windows/spec.md
 
 **Blocked by:** 08
 
-**Status:** ready-for-agent
+**Status:** in-review
 
-- [ ] Unit test: Deleting an Item through Window state A closes it in Window state B, which shows the list.
-- [ ] Unit test: the open-Items record no longer holds the Deleted Item.
-- [ ] The rule holds for each Context's Items.
-- [ ] `make check` passes.
+- [x] Unit test: Deleting an Item through Window state A closes it in Window state B, which shows the list.
+- [x] Unit test: the open-Items record no longer holds the Deleted Item.
+- [x] The rule holds for each Context's Items.
+- [x] `make check` passes.
