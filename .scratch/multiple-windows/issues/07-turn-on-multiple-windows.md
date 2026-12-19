@@ -17,14 +17,14 @@ Until 08 lands, the same Item can be open in two Windows.
 
 **Blocked by:** 02, 03, 04, 05, 06
 
-**Status:** ready-for-agent
+**Status:** in-review
 
 - [ ] Mac UI test: open a second Window, switch its Context, and the first Window keeps its own.
-- [ ] A new Window shows the Context of the Window in front.
-- [ ] Closing the last Mac Window leaves the app running; clicking the Dock icon opens a Window.
-- [ ] A Mac relaunch opens one Window on the last Context used, with no Item open.
-- [ ] Mac Window titles follow the open Item or the Context.
-- [ ] `MainWindowFrameTests` still holds: 1280 × 800 pt on first launch, the saved frame later.
-- [ ] Each Window has its own undo history.
-- [ ] Code comments that still describe "the single window" are updated.
+- [x] A new Window shows the Context of the Window in front.
+- [x] Closing the last Mac Window leaves the app running; clicking the Dock icon opens a Window.
+- [x] A Mac relaunch opens one Window on the last Context used, with no Item open.
+- [x] Mac Window titles follow the open Item or the Context.
+- [x] `MainWindowFrameTests` still holds: 1280 × 800 pt on first launch, the saved frame later.
+- [x] Each Window has its own undo history.
+- [x] Code comments that still describe "the single window" are updated.
 - [ ] iPhone behaves as before; the full `make test-ui` and `make check` pass.

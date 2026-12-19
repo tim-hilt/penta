@@ -32,6 +32,7 @@ struct ContentView: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.palette) private var palette
+    @Environment(\.appearsActive) private var appearsActive
     @Environment(\.colorScheme) private var colorScheme
     #if os(macOS)
         @Environment(\.openSettings) private var openSettings
@@ -80,6 +81,8 @@ struct ContentView: View {
             links.follow(link)
             tasks.notifier?.handledTap()
         }
+        // A new Window opens on the Context of the one in front.
+        .onChange(of: appearsActive, initial: true) { if appearsActive { navigation.rememberSelected() } }
         .onChange(of: isShowingItem, initial: true) { navigation.isItemOpen = isShowingItem }
         .onChange(of: openedItem?.id) {
             if let item = openedItem { RecentItems().record(item.context, id: item.id) }
@@ -107,6 +110,7 @@ struct ContentView: View {
             #endif
         }
         #if os(macOS)
+            .navigationTitle(title)
             // A Mac app quits without going to the background first.
             .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
                 tasks.commit()
@@ -121,6 +125,11 @@ struct ContentView: View {
 
 extension ContentView {
     private var isShowingItem: Bool { drawingsWindow.open != nil || libraryWindow.open != nil }
+
+    /// The Mac Window's title: the open Item's, else the Context's.
+    private var title: String {
+        drawingsWindow.open?.name ?? libraryWindow.open?.title ?? String(localized: navigation.selected.title)
+    }
 
     private var links: AppLinks {
         AppLinks(

@@ -46,6 +46,9 @@ final class AppNavigation {
         selected = defaults?.string(forKey: Self.lastContextKey).flatMap(AppContext.init(rawValue:)) ?? .tasks
     }
 
+    /// Makes the shown Context the one a new Window (or launch) opens on: called as this Window comes to the front.
+    func rememberSelected() { defaults?.set(selected.rawValue, forKey: Self.lastContextKey) }
+
     /// Follows a `penta://<context>[/<id>]` link: switches to the Context (closing
     /// Settings) and returns the Item ID to open there, if any. Other URLs and unknown
     /// Contexts are ignored (`nil` and nothing changes).

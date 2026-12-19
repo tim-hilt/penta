@@ -64,7 +64,7 @@ struct CanvasCommands: Commands {
         CommandGroup(replacing: .saveItem) {
             #if os(macOS)
                 // The Canvas has no Gallery button on a Mac: ⌘W, which would
-                // close the app's only window, leaves the Drawing instead.
+                // close the Window, leaves the Drawing instead.
                 if let backToGallery {
                     Button("Back to Gallery", action: backToGallery)
                         .keyboardShortcut("w")

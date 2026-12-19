@@ -13,7 +13,7 @@ enum Launcher {
 
 struct PentaApp: App {
     #if os(macOS)
-        init() { _ = MainWindowFrame.applies }  // before the window saves its frame
+        init() { MainWindowFrame.prepare() }  // before the window saves its frame
     #else
         /// UI tests (`-UITesting…`) run without UIKit animations: a row's context menu, with the row
         /// draggable, would never let the app idle, so each step on it waited 60 s.
@@ -34,16 +34,17 @@ struct PentaApp: App {
     @State private var themes = ThemeStore.forLaunch()
 
     var body: some Scene {
-        // One window for now: a second would let the same Drawing be open twice, and the two autosaves
-        // would overwrite each other's changes. iOS and iPadOS get one window as the app does not
-        // declare multiple scenes.
+        // Each Window is a complete app over the shared models. Mac: a window group (File → New Window, ⌘N),
+        // not restored, so a relaunch opens one Window; the app stays running when the last one closes.
+        // iPad: the Info.plist declares multiple scenes. iPhone has one.
         #if os(macOS)
-            Window(Text(verbatim: "Penta"), id: "main") {
+            WindowGroup("Penta", id: "main") {
                 AppWindow().firstLaunchWindowSize().environment(cloud)
                     .environment(readerSettings).environment(library).environment(drawings).environment(tasks)
                     .environment(notes)
                     .environment(bookmarks).appliesAppearance().appliesTheme().environment(themes)
             }
+            .restorationBehavior(.disabled)
             .commands {
                 GoCommands()
                 FilterCommands()

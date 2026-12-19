@@ -2,9 +2,9 @@
     import AppKit
     import SwiftUI
 
-    /// The Mac window's size on first launch.
+    /// The first Mac Window's size on first launch; macOS places and sizes later Windows.
     ///
-    /// Why not `.defaultSize`: a SwiftUI `Window` here opens at 900 × 450 pt
+    /// Why not `.defaultSize`: a SwiftUI window here opens at 900 × 450 pt
     /// whatever `.defaultSize`, `.windowResizability` or an ideal content size
     /// say (the Canvas is an `NSViewRepresentable` and gives no ideal size;
     /// only a minimum content size is honoured, which would stop the window
@@ -13,7 +13,7 @@
     /// ourselves, once, when the app has no saved frame. SwiftUI autosaves the
     /// frame under `savedFrameKey` afterwards and restores it on later launches.
     enum MainWindowFrame {
-        static let savedFrameKey = "NSWindow Frame main"
+        static let savedFrameKey = "NSWindow Frame main-AppWindow-1"
         static let preferredSize = CGSize(width: 1280, height: 800)
 
         /// Whether the user has never had a window frame saved. Read before the
@@ -32,7 +32,16 @@
         }
 
         /// Decided once per process, before SwiftUI opens the window.
-        static let applies = isFirstLaunch()
+        @MainActor private static var applies = isFirstLaunch()
+
+        /// Whether the window asking is the one to size: the first, on a first launch; false for every later one.
+        @MainActor static func claim() -> Bool {
+            defer { applies = false }
+            return applies
+        }
+
+        /// Reads the saved frame before the window saves its own.
+        @MainActor static func prepare() { _ = applies }
     }
 
     extension View {
@@ -43,13 +52,17 @@
     }
 
     private struct WindowSizer: NSViewRepresentable {
-        final class Coordinator { var done = false }
+        /// Made once per Window: only the first Window, on a first launch, `sizes`.
+        @MainActor final class Coordinator {
+            var done = false
+            let sizes = MainWindowFrame.claim()
+        }
 
         func makeCoordinator() -> Coordinator { Coordinator() }
         func makeNSView(context: Context) -> NSView { NSView() }
 
         func updateNSView(_ view: NSView, context: Context) {
-            guard MainWindowFrame.applies, !context.coordinator.done else { return }
+            guard context.coordinator.sizes, !context.coordinator.done else { return }
             DispatchQueue.main.async {
                 guard !context.coordinator.done, let window = view.window, let screen = window.screen else { return }
                 context.coordinator.done = true

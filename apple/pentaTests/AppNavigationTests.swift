@@ -33,6 +33,16 @@ import Testing
         #expect(AppNavigation(remembering: defaults).selected == .notes)
     }
 
+    @Test func aNewWindowShowsTheContextOfTheWindowInFrontNotTheOneSwitchedToLast() {
+        let defaults = device()
+        let front = AppNavigation(remembering: defaults)
+        let behind = AppNavigation(remembering: defaults)
+        front.selected = .books
+        behind.selected = .notes
+        front.rememberSelected()
+        #expect(AppNavigation(remembering: defaults).selected == .books)
+    }
+
     @Test func newFilterNeedsTheTasksContextWithNoItemOpen() {
         let navigation = AppNavigation(remembering: nil)
         #expect(navigation.canCreateFilter)

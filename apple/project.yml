@@ -53,6 +53,9 @@ targets:
             UTTypeTagSpecification:
               public.filename-extension: [excalidraw]
               public.mime-type: [application/vnd.excalidraw+json]
+        # More Windows on iPad (ignored on iPhone); the scenes themselves come from SwiftUI's `WindowGroup`.
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: true
         # Launch screen background follows the appearance: white, or the dark
         # Canvas colour (ADR-0010). The colour lives in Assets.xcassets.
         UILaunchScreen:
