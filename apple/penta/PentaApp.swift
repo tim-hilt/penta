@@ -32,6 +32,8 @@ struct PentaApp: App {
     @State private var notes = NotesModel.forLaunch()
     @State private var bookmarks = BookmarksModel.forLaunch()
     @State private var themes = ThemeStore.forLaunch()
+    /// Which Window has which Item open, for all Windows.
+    @State private var openItems = OpenItems()
 
     var body: some Scene {
         // Each Window is a complete app over the shared models. Mac: a window group (File → New Window, ⌘N),
@@ -39,7 +41,7 @@ struct PentaApp: App {
         // iPad: the Info.plist declares multiple scenes. iPhone has one.
         #if os(macOS)
             WindowGroup("Penta", id: "main") {
-                AppWindow().firstLaunchWindowSize().environment(cloud)
+                AppWindow().firstLaunchWindowSize().environment(\.openItems, openItems).environment(cloud)
                     .environment(readerSettings).environment(library).environment(drawings).environment(tasks)
                     .environment(notes)
                     .environment(bookmarks).appliesAppearance().appliesTheme().environment(themes)
@@ -62,7 +64,7 @@ struct PentaApp: App {
             }
         #else
             WindowGroup {
-                AppWindow().environment(cloud).environment(readerSettings)
+                AppWindow().environment(\.openItems, openItems).environment(cloud).environment(readerSettings)
                     .environment(library).environment(drawings).environment(tasks).environment(notes).environment(
                         bookmarks
                     )

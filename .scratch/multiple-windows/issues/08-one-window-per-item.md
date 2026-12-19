@@ -7,10 +7,10 @@ Spec: .scratch/multiple-windows/spec.md
 
 **Blocked by:** 07
 
-**Status:** ready-for-agent
+**Status:** in-review
 
-- [ ] Unit test: opening an Item in Window A, then in Window B, answers "open in A", and B is unchanged.
-- [ ] Unit test: after A closes the Item, or A itself closes, B opens it.
-- [ ] Unit test: the rule holds for each Context's Items.
-- [ ] Mac UI test: open the same Note in two Windows; the first Window comes to the front and the second still shows its list.
-- [ ] `CommandRunnerTests` and the existing UI tests pass; `make check` passes.
+- [x] Unit test: opening an Item in Window A, then in Window B, answers "open in A", and B is unchanged.
+- [x] Unit test: after A closes the Item, or A itself closes, B opens it.
+- [x] Unit test: the rule holds for each Context's Items.
+- [x] Mac UI test: open the same Note in two Windows; the first Window comes to the front and the second still shows its list.
+- [x] `CommandRunnerTests` and the existing UI tests pass; `make check` passes.

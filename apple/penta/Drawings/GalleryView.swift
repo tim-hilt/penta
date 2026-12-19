@@ -10,6 +10,7 @@ import UniformTypeIdentifiers
 struct GalleryView: View {
     @Environment(DrawingsModel.self) private var model
     @Environment(DrawingsWindow.self) private var window
+    @Environment(\.links) private var links
 
     /// The Drawing being renamed and the name typed so far.
     @State private var renaming: DrawingStore.Entry?
@@ -28,7 +29,7 @@ struct GalleryView: View {
             LazyVGrid(columns: columns, spacing: 16) {
                 ForEach(model.drawings) { drawing in
                     Button {
-                        window.openDrawing(itemID: drawing.id)
+                        links.open(.drawings, id: drawing.id) { window.openDrawing(itemID: drawing.id) }
                     } label: {
                         Card(
                             drawing: drawing, thumbnails: model.thumbnails, hasDiskFile: model.hasDiskFile(drawing))

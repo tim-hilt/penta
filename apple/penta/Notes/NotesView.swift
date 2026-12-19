@@ -40,6 +40,7 @@ enum NotesLayout {
 private struct NotesBrowser: View {
     @Environment(NotesWindow.self) private var window
     @Environment(NotesModel.self) private var model
+    @Environment(\.links) private var links
     /// Whether a row pushes its editor, rather than selecting.
     let pushes: Bool
     @State private var deletingNote: String?
@@ -48,8 +49,21 @@ private struct NotesBrowser: View {
         list.accessibilityIdentifier("notes-browser")
     }
 
+    /// The open Note, which another Window may have open: selecting it brings that Window forward instead.
+    private var selection: Binding<String?> {
+        Binding(
+            get: { window.openID },
+            set: { id in
+                guard let id else {
+                    window.openID = nil
+                    return
+                }
+                links.open(.notes, id: id) { window.openID = id }
+            })
+    }
+
     private var list: some View {
-        List(selection: pushes ? nil : Bindable(window).openID) {
+        List(selection: pushes ? nil : selection) {
             ForEach(window.notes, id: \.id) { note in
                 row(id: note.id) { NoteRow(row: note) }
                     .themedRows()

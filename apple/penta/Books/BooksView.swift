@@ -13,6 +13,7 @@ import SwiftUI
 struct BooksView: View {
     @Environment(LibraryWindow.self) private var window
     @Environment(LibraryModel.self) private var library
+    @Environment(\.links) private var links
     @State private var isDropTargeted = false
     @State private var rejection: ImportAlert?
     @State private var deleting: Book?
@@ -110,7 +111,7 @@ struct BooksView: View {
             ) {
                 ForEach(books) { book in
                     Button {
-                        window.openBook(id: book.id)
+                        open(book.id)
                     } label: {
                         BookCell(book: book)
                     }
@@ -134,6 +135,10 @@ struct BooksView: View {
         .padding(GalleryLayout.spacing)
     }
 
+    private func open(_ id: String) {
+        links.open(.books, id: id) { window.openBook(id: id) }
+    }
+
     /// Moves the highlight. False if the key isn't ours.
     private func handleArrow(_ arrow: GridHighlight.Arrow) -> Bool {
         let ids = library.sortedBooks.map(\.id)
@@ -149,7 +154,7 @@ struct BooksView: View {
         guard let highlighted else { return false }
         switch press.key {
         case .return:
-            window.openBook(id: highlighted)
+            open(highlighted)
         case .delete where press.modifiers == .command:
             deleting = library.sortedBooks.first { $0.id == highlighted }
         default:
@@ -173,7 +178,7 @@ struct BooksView: View {
     private func importFiles(_ urls: [URL]) async {
         switch await library.importFiles(urls) {
         case .open(let book, let problems):
-            window.openBook(id: book.id)
+            open(book.id)
             rejection = ImportAlert(problems)
         case .problems(let problems):
             rejection = ImportAlert(problems)

@@ -9,6 +9,7 @@ struct BookmarksView: View {
     @Environment(BookmarksWindow.self) private var window
     @Environment(BookmarksModel.self) private var model
     @Environment(\.openURL) private var openURL
+    @Environment(\.links) private var links
     @State private var isSaving = false
     /// The Bookmark the Save sheet found Saved already, whose Details show once the sheet is gone.
     @State private var existing: String?
@@ -79,7 +80,7 @@ struct BookmarksView: View {
     /// Opens the Bookmark: its Article in the Reader, or else its page through `WebLinks`.
     private func open(_ bookmark: Bookmark) {
         if bookmark.hasArticle {
-            window.openID = bookmark.id
+            links.open(.bookmarks, id: bookmark.id) { window.openID = bookmark.id }
         } else if let url = URL(string: bookmark.address) {
             openURL(url)
         }

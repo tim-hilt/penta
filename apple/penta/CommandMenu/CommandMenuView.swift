@@ -311,6 +311,7 @@ private struct CommandMenuLayer: ViewModifier {
     @Environment(BookmarksWindow.self) private var bookmarksWindow
     @Environment(BookmarksModel.self) private var bookmarks
     @Environment(ThemeStore.self) private var themes
+    @Environment(\.openItems) private var openItems
     @AppStorage(Theme.key, store: .look) private var theme = ""
     @AppStorage(Appearance.key, store: .look) private var appearance = Appearance.system
     #if os(macOS)
@@ -322,7 +323,7 @@ private struct CommandMenuLayer: ViewModifier {
             links: AppLinks(
                 navigation: navigation, drawings: drawingsWindow, books: libraryWindow, tasks: tasksWindow,
                 notes: notesWindow,
-                bookmarks: bookmarksWindow),
+                bookmarks: bookmarksWindow, openItems: openItems),
             openSettings: {
                 #if os(macOS)
                     openSettings()

@@ -194,6 +194,7 @@ private struct GroupHeading: View {
 private struct TaskListRow: View {
     @Environment(TasksModel.self) private var model
     @Environment(TasksWindow.self) private var window
+    @Environment(\.links) private var links
     let task: ListedTask
     let margin: CGFloat
     let mark: DropZone?
@@ -218,7 +219,7 @@ private struct TaskListRow: View {
             }
             .overlay { DropMark(zone: mark) }
             .contentShape(Rectangle())
-            .onTapGesture { window.startEditing(task) }
+            .onTapGesture { links.open(.tasks, id: task.id) { window.startEditing(task) } }
             .onDrag {
                 onLift()
                 return NSItemProvider(object: task.id as NSString)

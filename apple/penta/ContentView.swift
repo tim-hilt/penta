@@ -32,6 +32,8 @@ struct ContentView: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.palette) private var palette
+    @Environment(\.openItems) private var openItems
+    @State private var windowHandle = WindowHandle()
     @Environment(\.appearsActive) private var appearsActive
     @Environment(\.colorScheme) private var colorScheme
     #if os(macOS)
@@ -65,6 +67,9 @@ struct ContentView: View {
         // A Task sheet shows the menu itself, over it.
         .commandMenuLayer(isCovered: navigation.selected == .tasks && tasksWindow.isShowingSheet)
         .opensWebLinks()
+        .windowHandle(windowHandle)
+        .onAppear { links.register(bringToFront: windowHandle.bringToFront) }
+        .onDisappear { links.unregister() }
         #if os(iOS)
             .sheet(isPresented: Bindable(navigation).isShowingSettings) { SettingsView().themed() }
         #endif
@@ -84,8 +89,8 @@ struct ContentView: View {
         // A new Window opens on the Context of the one in front.
         .onChange(of: appearsActive, initial: true) { if appearsActive { navigation.rememberSelected() } }
         .onChange(of: isShowingItem, initial: true) { navigation.isItemOpen = isShowingItem }
-        .onChange(of: openedItem?.id) {
-            if let item = openedItem { RecentItems().record(item.context, id: item.id) }
+        .onChange(of: links.current?.id) {
+            if let item = links.current { RecentItems().record(item.context, id: item.id) }
         }
         .onChange(of: cloud.progress, initial: true) { drawings.syncProgress = cloud.progress }
         .onChange(of: cloud.status, initial: true) { drawings.syncStatus = cloud.status }
@@ -119,7 +124,8 @@ struct ContentView: View {
         // Outermost, so that the whole Window's tree reads it from the environment.
         .environment(navigation).environment(tasksWindow).environment(notesWindow).environment(bookmarksWindow)
         .environment(libraryWindow).environment(drawingsWindow)
-        .focusedSceneValue(\.navigation, navigation).focusedSceneValue(\.tasksWindow, tasksWindow)
+        .environment(\.links, links).focusedSceneValue(\.navigation, navigation).focusedSceneValue(
+            \.tasksWindow, tasksWindow)
     }
 }
 
@@ -135,7 +141,7 @@ extension ContentView {
         AppLinks(
             navigation: navigation, drawings: drawingsWindow, books: libraryWindow, tasks: tasksWindow,
             notes: notesWindow,
-            bookmarks: bookmarksWindow)
+            bookmarks: bookmarksWindow, openItems: openItems)
     }
 
     /// Takes in what the Share extension Saved or handed over and opens it: a Bookmark, or a Book once
@@ -163,21 +169,6 @@ extension ContentView {
     /// Closes the open Drawing or Book at once.
     private func closeItem() {
         if drawingsWindow.open != nil { drawingsWindow.close() } else { libraryWindow.closeBook() }
-    }
-
-    /// The Item shown in front, whichever Context and however it was opened, if any; what the
-    /// Command Menu lists as recent.
-    private var openedItem: (context: AppContext, id: String)? {
-        if let name = drawingsWindow.open?.name, let id = drawings.drawings.first(where: { $0.name == name })?.itemID {
-            return (.drawings, id)
-        }
-        if let id = libraryWindow.open?.id { return (.books, id) }
-        return switch navigation.selected {
-        case .tasks: tasksWindow.editing.last.map { (.tasks, $0) }
-        case .notes: notesWindow.openID.map { (.notes, $0) }
-        case .bookmarks: (bookmarksWindow.openID ?? bookmarksWindow.detailsID).map { (.bookmarks, $0) }
-        default: nil
-        }
     }
 
     /// The shown Context, Filters list or Filter, as the sidebar's selection.
@@ -236,7 +227,7 @@ extension ContentView {
                             .environment(notes).environment(bookmarks).environment(themes)
                             .environment(tasksWindow).environment(notesWindow).environment(bookmarksWindow)
                             .environment(libraryWindow).environment(drawings).environment(drawingsWindow)
-                            .environment(readerSettings).environment(addButtons)
+                            .environment(readerSettings).environment(addButtons).environment(\.links, links)
                             .environment(\.palette, palette)
                             .addButtonPlacement(from: addButtons))
                 }

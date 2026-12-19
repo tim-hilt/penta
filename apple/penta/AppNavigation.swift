@@ -53,11 +53,16 @@ final class AppNavigation {
     /// Settings) and returns the Item ID to open there, if any. Other URLs and unknown
     /// Contexts are ignored (`nil` and nothing changes).
     func follow(_ url: URL) -> Link? {
-        guard url.scheme == "penta", let host = url.host(), let context = AppContext(rawValue: host) else { return nil }
+        guard let link = Self.link(for: url) else { return nil }
         isShowingSettings = false
-        selected = context
-        let id = url.pathComponents.dropFirst().first
-        return Link(context: context, itemID: id)
+        selected = link.context
+        return link
+    }
+
+    /// What a `penta://<context>[/<id>]` link names, without following it; nil for any other URL.
+    static func link(for url: URL) -> Link? {
+        guard url.scheme == "penta", let host = url.host(), let context = AppContext(rawValue: host) else { return nil }
+        return Link(context: context, itemID: url.pathComponents.dropFirst().first)
     }
 
     /// Shows `text` for a moment and has VoiceOver say it.
