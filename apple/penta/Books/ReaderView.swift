@@ -237,7 +237,8 @@ struct ReaderView: View {
         #if os(iOS)
             ZStack {
                 Color.clear.onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) {
-                    if !isImmersive { scrubberTrack = $0 }
+                    // Like the pages' insets, also taken on a new width (rotation).
+                    if !isImmersive || $0.width != scrubberTrack?.width { scrubberTrack = $0 }
                 }
                 GeometryReader { proxy in
                     let frame = proxy.frame(in: .global)

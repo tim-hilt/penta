@@ -71,7 +71,8 @@ import XCTest
         XCTAssertGreaterThan(thumb.frame.midY, app.windows.firstMatch.frame.midY, "the thumb stays where it was let go")
     }
 
-    /// The bars coming and going (Immersive Mode) leave the Scrubber's thumb where it is.
+    /// The bars coming and going (Immersive Mode) leave the Scrubber's thumb where it is,
+    /// also midway through a short Book, where it moves most per point scrolled.
     func testTogglingTheBarsKeepsTheScrubberStill() throws {
         app.terminate()
         app.launchArguments = ["-UITestingOpenReader"]
@@ -80,14 +81,23 @@ import XCTest
         XCTAssertTrue(thumb.waitForExistence(timeout: 10))
         let back = app.buttons["back"].firstMatch
         XCTAssertTrue(back.waitForExistence(timeout: 5))
-        let before = thumb.frame
-        XCTAssertGreaterThanOrEqual(before.minY, back.frame.maxY, "the thumb starts below the bar")
-
-        app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
-
+        XCTAssertGreaterThanOrEqual(thumb.frame.minY, back.frame.maxY, "the thumb starts below the bar")
+        let window = app.windows.firstMatch
+        window.swipeUp()  // also hides the bars
         XCTAssertTrue(back.waitForNonExistence(timeout: 5), "the bars are hidden")
+        Thread.sleep(forTimeInterval: 2)  // the scroll settles
+        let hidden = thumb.frame
+
+        let middle = window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        middle.tap()
+        XCTAssertTrue(back.waitForExistence(timeout: 5), "the bars are shown")
         Thread.sleep(forTimeInterval: 1)  // the bars' animation
-        XCTAssertEqual(thumb.frame.minY, before.minY, accuracy: 1, "the thumb stays put")
+        XCTAssertEqual(thumb.frame.minY, hidden.minY, accuracy: 0.5, "the thumb stays put as the bars show")
+
+        middle.tap()
+        XCTAssertTrue(back.waitForNonExistence(timeout: 5), "the bars are hidden")
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertEqual(thumb.frame.minY, hidden.minY, accuracy: 0.5, "the thumb stays put as the bars hide")
     }
 
     /// A new Comment on a Highlight opens in editing with the keyboard up.

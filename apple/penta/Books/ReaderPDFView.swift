@@ -829,11 +829,16 @@ final class ReaderPDFView: PDFView, ReaderBookView {
             styleBackdrops()
         }
 
-        /// Insets the pages by the safe area without moving them. Bars come and go
-        /// over the pages (Immersive Mode), changing only the safe area; adjusting
-        /// for it itself, UIKit's scroll view would move the pages along with the bars.
+        /// The size the pages were last inset for.
+        private var insetSize = CGSize.zero
+
+        /// Insets the pages by the bars as they are when the view gets its size, like
+        /// `ReaderEPUBView`. Bars come and go over the pages (Immersive Mode), changing
+        /// only the safe area; following it, UIKit's scroll view would move the pages
+        /// along with the bars, and the scroll range, so the Scrubber's fraction, would change.
         private func insetBySafeArea() {
-            guard let scrollView else { return }
+            guard let scrollView, window != nil, bounds.size != insetSize else { return }
+            insetSize = bounds.size
             scrollView.contentInsetAdjustmentBehavior = .never
             // A status-bar tap must not jump to the Book's start.
             scrollView.scrollsToTop = false
