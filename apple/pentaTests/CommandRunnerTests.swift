@@ -34,7 +34,7 @@ import Testing
             let notes = NotesModel(store: try NoteStore.open(root: root.appending(path: "Notes").path))
             links = AppLinks(
                 navigation: AppNavigation(remembering: nil), gallery: gallery, library: library, tasks: window,
-                notes: notes, bookmarks: bookmarks)
+                notes: NotesWindow(over: notes), bookmarks: bookmarks)
             let box = Box()
             settingsOpened = box
             runner = CommandRunner(links: links, settings: settings, openSettings: { box.count += 1 })
@@ -104,7 +104,7 @@ import Testing
 
         #expect(window.links.navigation.selected == .notes)
         let id = try #require(window.links.notes.openID)
-        #expect(window.links.notes.note(id: id)?.title == "Plans")
+        #expect(window.links.notes.model.note(id: id)?.title == "Plans")
     }
 
     @Test func newDrawingOpensADrawingNamedFromTheTextOrByDate() throws {
@@ -186,7 +186,7 @@ import Testing
         let notes = window.links.notes
         notes.add()
         let id = try #require(notes.openID)
-        notes.save(id: id, title: "Plan", body: "Visit the Café\n")
+        notes.model.save(id: id, title: "Plan", body: "Visit the Café\n")
         notes.openID = nil
 
         window.runner.open(item(.notes, id: id, snippet: "Visit the Café", matched: 10..<14))
@@ -202,7 +202,7 @@ import Testing
         let notes = window.links.notes
         notes.add()
         let id = try #require(notes.openID)
-        notes.save(id: id, title: "Plan", body: "Visit the Café\n")
+        notes.model.save(id: id, title: "Plan", body: "Visit the Café\n")
         notes.openID = nil
 
         window.runner.open(item(.notes, id: id, snippet: "Visit the Café"))

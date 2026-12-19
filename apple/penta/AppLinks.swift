@@ -9,7 +9,7 @@ struct AppLinks {
     let gallery: Gallery
     let library: LibraryModel
     let tasks: TasksWindow
-    let notes: NotesModel
+    let notes: NotesWindow
     let bookmarks: BookmarksModel
 
     /// What the Share extension opens the app with, once it Saved or handed over something.
@@ -29,7 +29,7 @@ struct AppLinks {
         case .books: library.openBook(id: itemID)
         case .tasks: tasks.openLinked(id: itemID)
         case .bookmarks: bookmarks.openLinked(id: itemID)
-        case .notes: if notes.note(id: itemID) != nil { notes.openID = itemID }
+        case .notes: if notes.model.note(id: itemID) != nil { notes.openID = itemID }
         }
     }
 

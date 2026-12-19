@@ -148,7 +148,7 @@ extension AppNavigationTests {
         let notes = NotesModel(store: try NoteStore.open(root: root.appending(path: "Notes").path))
         let links = AppLinks(
             navigation: AppNavigation(remembering: device()), gallery: gallery, library: library, tasks: window,
-            notes: notes, bookmarks: bookmarks)
+            notes: NotesWindow(over: notes), bookmarks: bookmarks)
         return (links, gallery, library, window, bookmarks)
     }
 
@@ -169,7 +169,7 @@ extension AppNavigationTests {
         let (links, _, _, _, _) = try makeLinks()
         links.notes.add()
         let id = try #require(links.notes.openID)
-        links.notes.save(id: id, title: "Plans", body: "")  // an empty Note is discarded when left
+        links.notes.model.save(id: id, title: "Plans", body: "")  // an empty Note is discarded when left
         links.notes.openID = nil
 
         links.follow(URL(string: "penta://notes/\(id)")!)

@@ -20,7 +20,7 @@ struct CommandRunner {
         case .newNote(let title):
             go(to: .notes)
             links.notes.add()
-            if !title.isEmpty, let id = links.notes.openID { links.notes.save(id: id, title: title, body: "") }
+            if !title.isEmpty, let id = links.notes.openID { links.notes.model.save(id: id, title: title, body: "") }
         case .newDrawing(let name):
             go(to: .drawings)
             links.gallery.createDrawing(named: name)

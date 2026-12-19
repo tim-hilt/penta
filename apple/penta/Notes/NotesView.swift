@@ -5,7 +5,7 @@ import UniformTypeIdentifiers
 /// The Notes Context: the flat list of Notes beside the open Note's editor where there is room
 /// (Mac, iPad); on an iPhone the list with each Note pushed over it.
 struct NotesView: View {
-    @Environment(NotesModel.self) private var model
+    @Environment(NotesWindow.self) private var model
     @Environment(\.horizontalSizeClass) private var sizeClass
 
     var body: some View {
@@ -38,6 +38,7 @@ enum NotesLayout {
 /// The Notes newest changed first. Copy and Delete in a row's context menu, Delete by swipe, and on
 /// the Mac with the Delete key. ⌘F opens the Command Menu, which finds Notes by Title and Body.
 private struct NotesBrowser: View {
+    @Environment(NotesWindow.self) private var window
     @Environment(NotesModel.self) private var model
     /// Whether a row pushes its editor, rather than selecting.
     let pushes: Bool
@@ -48,8 +49,8 @@ private struct NotesBrowser: View {
     }
 
     private var list: some View {
-        List(selection: pushes ? nil : Bindable(model).openID) {
-            ForEach(model.notes, id: \.id) { note in
+        List(selection: pushes ? nil : Bindable(window).openID) {
+            ForEach(window.notes, id: \.id) { note in
                 row(id: note.id) { NoteRow(row: note) }
                     .themedRows()
                     // On the row, so the dialog's popover anchors there.
@@ -77,7 +78,7 @@ private struct NotesBrowser: View {
             if !model.tagsInUse.isEmpty {
                 ToolbarItem {
                     Menu("Tag", systemImage: "line.3.horizontal.decrease") {
-                        Picker("Tag", selection: Bindable(model).tagFilter) {
+                        Picker("Tag", selection: Bindable(window).tagFilter) {
                             Text("All Notes").tag(String?.none)
                             ForEach(model.tagsInUse, id: \.self) { Text($0).tag(Optional($0)) }
                         }
@@ -87,13 +88,13 @@ private struct NotesBrowser: View {
             }
         }
         .overlay {
-            if model.notes.isEmpty {
+            if window.notes.isEmpty {
                 ContentUnavailableView("No Notes", systemImage: "note.text", description: Text("Tap + to write one."))
             }
         }
         #if os(macOS)
             .onDeleteCommand {
-                if let id = model.openID { delete(id) }
+                if let id = window.openID { delete(id) }
             }
         #endif
     }
@@ -116,10 +117,10 @@ private struct NotesBrowser: View {
 
 /// The "+" for a new Note.
 private struct AddNoteButton: ViewModifier {
-    @Environment(NotesModel.self) private var model
+    @Environment(NotesWindow.self) private var window
 
     func body(content: Content) -> some View {
-        content.addButton("New Note", identifier: "add-note") { model.add() }
+        content.addButton("New Note", identifier: "add-note") { window.add() }
     }
 }
 
@@ -155,6 +156,7 @@ private struct NoteRow: View {
 /// The Title and Body of one Note, saved as typed. A Note the Command Menu found by its Body opens
 /// scrolled to the match, selected.
 private struct NoteEditor: View {
+    @Environment(NotesWindow.self) private var window
     @Environment(NotesModel.self) private var model
     @Environment(TasksModel.self) private var tasks
     let id: String
@@ -170,10 +172,10 @@ private struct NoteEditor: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
-                TitleField(text: $title, autofocus: model.newID == id)
+                TitleField(text: $title, autofocus: window.newID == id)
                 TagsRow(tags: tags) { isPickingTags = true }
                 MarkdownEditor(
-                    text: $text, placeholder: "Note", attachments: model.attachments(for: id), reveal: $reveal
+                    text: $text, placeholder: "Note", attachments: window.attachments(for: id), reveal: $reveal
                 )
                 .accessibilityIdentifier("note-body")
             }
@@ -185,7 +187,7 @@ private struct NoteEditor: View {
             isLoaded = true
             revealMatch()
         }
-        .onChange(of: model.revealing?.id) { revealMatch() }
+        .onChange(of: window.revealing?.id) { revealMatch() }
         .onChange(of: title) { save() }
         .onChange(of: text) { save() }
         // Sync may have merged another Device's edits in: shown, the next keystroke keeps them.
@@ -217,7 +219,8 @@ private struct NoteEditor: View {
 
     /// Scrolls to what the Command Menu found, if it is in the Body.
     private func revealMatch() {
-        guard isLoaded, let query = model.takeRevealing(in: id), let found = firstMatch(text: text, query: query) else {
+        guard isLoaded, let query = window.takeRevealing(in: id), let found = firstMatch(text: text, query: query)
+        else {
             return
         }
         reveal = NSRange(found.start, found.end)

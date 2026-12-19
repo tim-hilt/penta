@@ -7,33 +7,18 @@ import Observation
     import UIKit
 #endif
 
-/// The Notes Context's state: the flat list of Notes and the open Note, from the core's store. It only forwards to the store; every Notes rule lives in the core.
+/// The Notes: their files, Tags and operations, from the core's store. What a Window shows of them (the Tag
+/// filter, the open Note) is in its `NotesWindow`. It only forwards to the store; every Notes rule lives in the core.
 @MainActor @Observable
 final class NotesModel {
     let store: NoteStore
-    @ObservationIgnored private let defaults: UserDefaults?
-    private static let noteKey = "notesLastNote"
 
-    /// The Notes and the Tags in use, read since the files last changed; read again on demand.
-    @ObservationIgnored private var listed: [ListedNote]?
+    /// The Notes by the Tag they are narrowed to (nil: all), and the Tags in use, read since the files
+    /// last changed; read again on demand.
+    @ObservationIgnored private var listed: [String?: [ListedNote]] = [:]
     @ObservationIgnored private var used: [String]?
 
-    /// The Tag the user narrowed the list to, even if no Note carries it any more.
-    private var chosenTag: String?
-
-    /// The Tag the list is narrowed to; nil for "All Notes", which it drops back to once no Note
-    /// carries its Tag.
-    var tagFilter: String? {
-        get { chosenTag.flatMap { tagsInUse.contains($0) ? $0 : nil } }
-        set {
-            chosenTag = newValue
-            listed = nil
-            // A cached `notes` doesn't read `chosenTag`: views asking for it must hear of the change.
-            changes += 1
-        }
-    }
-
-    /// The Tags some Note carries, by Relevance: what the list can be narrowed to.
+    /// The Tags some Note carries, by Relevance: what a list can be narrowed to.
     var tagsInUse: [String] {
         _ = changes
         if let used { return used }
@@ -42,68 +27,35 @@ final class NotesModel {
         return tags
     }
 
-    /// Grows when the files change, so that views asking for `notes` read them again.
+    /// Grows when the files change, so that views asking for `notes(tagged:)` read them again.
     private var changes = 0
-
-    /// The text the Command Menu found in the Body of Note `id`, as written there: that Note's
-    /// editor scrolls to its first match and takes this (`takeRevealing`).
-    var revealing: (id: String, text: String)?
-
-    /// The text to scroll to in Note `id`, if any; asked for once. Another Note's editor gets nil.
-    func takeRevealing(in id: String) -> String? {
-        guard let revealing, revealing.id == id else { return nil }
-        self.revealing = nil
-        return revealing.text
-    }
-
-    /// The open Note's ID. Leaving a Note (opening another, or none) discards it if it is empty.
-    var openID: String? {
-        didSet {
-            guard oldValue != openID else { return }
-            if let oldValue {
-                try? store.releaseAttachments(id: oldValue, references: Array(attachmentsInPlay))
-                try? store.discardIfEmpty(id: oldValue)
-            }
-            attachmentsInPlay = openID.flatMap { note(id: $0) }.map { Set(attachmentTargets(text: $0.body)) } ?? []
-            if openID != newID { newID = nil }
-            defaults?.set(openID, forKey: Self.noteKey)
-            filesChanged()
-        }
-    }
-
-    /// The Attachments the open Note started with or added, until it is left.
-    @ObservationIgnored private var attachmentsInPlay: Set<String> = []
-
-    /// The Note just added and not yet left: its editor takes the focus on the Title.
-    private(set) var newID: String?
 
     /// How often Sync changed the files: when it grows, an open editor takes the Note as saved.
     private(set) var syncs = 0
 
-    /// `defaults` holds the last Note, which opens again unless it is gone; `nil` remembers nothing.
-    init(store: NoteStore, defaults: UserDefaults? = nil) {
+    @ObservationIgnored private let windows = NSHashTable<NotesWindow>.weakObjects()
+
+    init(store: NoteStore) {
         self.store = store
-        self.defaults = defaults
-        if let id = defaults?.string(forKey: Self.noteKey), notes.contains(where: { $0.id == id }) {
-            openID = id
-        }
     }
 
-    // MARK: Navigation
-
-    /// What is pushed over the list, for a narrow window: the open Note's ID.
-    var pushedPath: [String] {
-        get { openID.map { [$0] } ?? [] }
-        set { openID = newValue.last }
-    }
+    /// Tells `window` of every change to the files that concerns what it shows.
+    func register(_ window: NotesWindow) { windows.add(window) }
 
     // MARK: Notes
 
-    /// Adds an empty Note and opens it, for its Title to be typed.
-    func add() {
-        guard let note = try? store.create(tags: tagFilter.map { [$0] } ?? []) else { return }
-        newID = note.id
-        openID = note.id
+    /// Adds an empty Note carrying `tags`.
+    func create(tags: [String]) -> Note? {
+        defer { filesChanged() }
+        return try? store.create(tags: tags)
+    }
+
+    /// A Window left the Note `id`: it is discarded if empty, and its Attachments that no longer appear
+    /// in `references` are Deleted.
+    func leave(id: String, keeping references: Set<String>) {
+        try? store.releaseAttachments(id: id, references: Array(references))
+        try? store.discardIfEmpty(id: id)
+        filesChanged()
     }
 
     /// The Note `id` as last saved.
@@ -114,7 +66,7 @@ final class NotesModel {
     func save(id: String, title: String, body: String) {
         guard (try? store.edit(id: id, title: title, body: body)) != nil else { return }
         // Its Tags are as they were.
-        listed = nil
+        listed = [:]
         listChange?.cancel()
         listChange = Task { [weak self] in
             guard (try? await Task.sleep(for: .milliseconds(500))) != nil else { return }
@@ -137,9 +89,9 @@ final class NotesModel {
         filesChanged()
     }
 
-    /// A Tag was renamed on the Notes' files: the list follows it if it was narrowed to it.
+    /// A Tag was renamed on the Notes' files: the Windows follow it if they were narrowed to it.
     func tagRenamed(from old: String, to new: String) {
-        if chosenTag == old { chosenTag = new }
+        for window in windows.allObjects { window.tagRenamed(from: old, to: new) }
         filesChanged()
     }
 
@@ -165,30 +117,25 @@ final class NotesModel {
         !(note(id: id)?.body.isEmpty ?? true)
     }
 
-    /// Deletes the Note; the open one closes.
+    /// Deletes the Note; where it is open, it closes.
     func delete(id: String) {
-        if openID == id { openID = nil }
+        for window in windows.allObjects where window.openID == id { window.openID = nil }
         try? store.delete(id: id)
         filesChanged()
     }
 
     // MARK: Attachments
 
-    /// Keeps a picture beside the Note `id`, as `StoredImage` stores it; the
-    /// reference for its Body. Nil if it is no image. Leaving the Note Deletes it if the Body
-    /// doesn't show it.
+    /// Keeps a picture beside the Note `id`, as `StoredImage` stores it; the reference for its Body. Nil
+    /// if it is no image.
     func addAttachment(_ picture: Data, to id: String) -> String? {
-        let reference = StoredImage.bytes(of: picture).flatMap { try? store.addAttachment(id: id, bytes: $0) }
-        if let reference, id == openID { attachmentsInPlay.insert(reference) }
-        return reference
+        StoredImage.bytes(of: picture).flatMap { try? store.addAttachment(id: id, bytes: $0) }
     }
 
     /// Keeps the Video at `file` beside the Note `id`, copied; the reference for its Body. Nil if it is
     /// no MP4 or MOV.
     func addAttachment(file: URL, to id: String) -> String? {
-        let reference = try? store.addAttachmentFile(id: id, path: file.path)
-        if let reference, id == openID { attachmentsInPlay.insert(reference) }
-        return reference
+        try? store.addAttachmentFile(id: id, path: file.path)
     }
 
     /// The bytes of the Attachment `reference` names beside the Note `id`.
@@ -196,34 +143,26 @@ final class NotesModel {
         try? store.readAttachment(id: id, reference: reference)
     }
 
-    /// What the Body editor of the Note `id` keeps its Attachments with.
-    func attachments(for id: String) -> AttachmentSource {
-        AttachmentSource(
-            add: { [self] in addAttachment($0, to: id) }, read: { [self] in attachment($0, of: id) },
-            file: { [store] in store.attachmentFile(reference: $0).map(URL.init(fileURLWithPath:)) },
-            addFile: { [self] in addAttachment(file: $0, to: id) })
-    }
-
-    /// The Notes, newest changed first: those carrying `tagFilter`, or all.
-    var notes: [ListedNote] {
+    /// The Notes, newest changed first: those carrying `tag`, or all.
+    func notes(tagged tag: String?) -> [ListedNote] {
         _ = changes
-        if let listed { return listed }
-        let notes = (try? tagFilter.map { try store.notesTagged(tag: $0) } ?? store.notes()) ?? []
-        listed = notes
+        if let cached = listed[tag] { return cached }
+        let notes = (try? tag.map { try store.notesTagged(tag: $0) } ?? store.notes()) ?? []
+        listed[tag] = notes
         return notes
     }
 
-    /// Sync wrote or deleted Note files: the list shows what is there now, and an open Note it
+    /// Sync wrote or deleted Note files: the lists show what is there now, and an open Note it
     /// Deleted closes.
     func syncDidChange() {
-        if let openID, note(id: openID) == nil { self.openID = nil }
+        for window in windows.allObjects { window.closeIfGone() }
         syncs += 1
         filesChanged()
     }
 
-    /// Note files were written or Deleted: the list and the Tags in use are read again.
+    /// Note files were written or Deleted: the lists and the Tags in use are read again.
     private func filesChanged() {
-        listed = nil
+        listed = [:]
         used = nil
         changes += 1
     }

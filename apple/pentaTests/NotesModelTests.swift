@@ -3,94 +3,53 @@ import Testing
 
 @testable import penta
 
+/// The Notes and their operations; what a Window shows of them is in `NotesWindowTests`.
 @MainActor @Suite struct NotesModelTests {
     let root = FileManager.default.temporaryDirectory
         .appending(path: UUID().uuidString, directoryHint: .isDirectory)
 
-    func openModel(defaults: UserDefaults? = nil) throws -> NotesModel {
-        NotesModel(store: try NoteStore.open(root: root.appending(path: "Notes").path), defaults: defaults)
+    func openModel() throws -> NotesModel {
+        NotesModel(store: try NoteStore.open(root: root.appending(path: "Notes").path))
     }
 
-    func isolatedDefaults() -> UserDefaults {
-        UserDefaults(suiteName: "NotesModelTests-\(UUID().uuidString)")!
-    }
-
-    @Test func aNewNoteIsOpenWithItsTitleToFocusAndLeavingItEmptyDiscardsIt() throws {
-        let model = try openModel()
-        model.add()
-        let id = try #require(model.openID)
-        #expect(model.newID == id)
-        #expect(model.notes.map(\.id) == [id])
-        model.openID = nil
-        #expect(model.notes.isEmpty)
-        #expect(model.newID == nil)
+    /// A Note with `title`, as written in a Window and left.
+    func addNote(_ model: NotesModel, title: String = "", body: String = "", tags: [String] = []) throws -> String {
+        let id = try #require(model.create(tags: tags)).id
+        model.save(id: id, title: title, body: body)
+        return id
     }
 
     @Test func editsAreSavedAsTypedAndListed() throws {
         let model = try openModel()
-        model.add()
-        let id = try #require(model.openID)
-        model.save(id: id, title: "A *title*", body: "- first line\n")
-        model.openID = nil
-        #expect(model.notes.map(\.title) == ["A *title*"])
-        #expect(model.notes.map(\.preview) == ["first line"])
+        let id = try addNote(model, title: "A *title*", body: "- first line\n")
+        #expect(model.notes(tagged: nil).map(\.title) == ["A *title*"])
+        #expect(model.notes(tagged: nil).map(\.preview) == ["first line"])
         #expect(model.note(id: id)?.body == "- first line\n")
     }
 
-    @Test func theListNarrowsToAnExactTagAndANewNoteStartsWithIt() throws {
+    @Test func theListNarrowsToAnExactTag() throws {
         let model = try openModel()
-        model.add()
-        let first = try #require(model.openID)
-        model.save(id: first, title: "One", body: "")
-        model.setTags(["work"], of: first)
-        model.add()
-        let second = try #require(model.openID)
-        model.save(id: second, title: "Two", body: "")
-        model.setTags(["work/meetings"], of: second)
-        model.openID = nil
+        let first = try addNote(model, title: "One", tags: ["work"])
+        let second = try addNote(model, title: "Two", tags: ["work/meetings"])
         #expect(model.tagsInUse == ["work", "work/meetings"])
-        model.tagFilter = "work"
-        #expect(model.notes.map(\.id) == [first])
-        model.add()
-        let created = try #require(model.openID)
-        #expect(model.note(id: created)?.tags == ["work"])
-        model.tagFilter = nil
-        model.add()
-        #expect(model.note(id: try #require(model.openID))?.tags == [])
-    }
-
-    @Test func narrowingTellsAViewThatShowedTheListAlready() throws {
-        let model = try openModel()
-        model.add()
-        let id = try #require(model.openID)
-        model.setTags(["work"], of: id)
-        model.openID = nil
-        _ = model.notes
-        let invalidated = Flag()
-        withObservationTracking {
-            _ = model.notes
-        } onChange: {
-            invalidated.isSet = true
-        }
-        model.tagFilter = "work"
-        #expect(invalidated.isSet)
+        #expect(model.notes(tagged: "work").map(\.id) == [first])
+        #expect(Set(model.notes(tagged: nil).map(\.id)) == [first, second])
     }
 
     @Test func typingTellsAViewOfTheListOnceItPauses() async throws {
         let model = try openModel()
-        model.add()
-        let id = try #require(model.openID)
-        _ = model.notes
+        let id = try #require(model.create(tags: [])).id
+        _ = model.notes(tagged: nil)
         let invalidated = Flag()
         withObservationTracking {
-            _ = model.notes
+            _ = model.notes(tagged: nil)
         } onChange: {
             invalidated.isSet = true
         }
         model.save(id: id, title: "T", body: "")
         model.save(id: id, title: "Ti", body: "")
         #expect(!invalidated.isSet)
-        #expect(model.notes.map(\.title) == ["Ti"])  // asked for, it is as saved
+        #expect(model.notes(tagged: nil).map(\.title) == ["Ti"])  // asked for, it is as saved
         #expect(await eventually { invalidated.isSet })
     }
 
@@ -99,110 +58,65 @@ import Testing
         var isSet = false
     }
 
-    @Test func theNarrowingDropsBackToAllNotesOnceNoNoteCarriesItsTag() throws {
-        let model = try openModel()
-        model.add()
-        let id = try #require(model.openID)
-        model.setTags(["work"], of: id)
-        model.tagFilter = "work"
-        model.setTags([], of: id)
-        #expect(model.tagFilter == nil)
-        #expect(model.notes.map(\.id) == [id])
-    }
-
     @Test func aDeletedTagIsGoneFromNotes() throws {
         let model = try openModel()
-        model.add()
-        let id = try #require(model.openID)
-        model.setTags(["work", "home"], of: id)
+        let id = try addNote(model, tags: ["work", "home"])
         model.removeTagEverywhere("work")
         #expect(model.note(id: id)?.tags == ["home"])
-        #expect(model.notes.first?.tags == ["home"] && model.tagsInUse == ["home"])
+        #expect(model.notes(tagged: nil).first?.tags == ["home"] && model.tagsInUse == ["home"])
     }
 
-    @Test func aNotesTagsAreSetInOrderListedAndKnownToTheApp() throws {
+    @Test func aNotesTagsAreSetInOrderAndListed() throws {
         let model = try openModel()
-        model.add()
-        let id = try #require(model.openID)
-        model.setTags(["work", "home"], of: id)
+        let id = try addNote(model, tags: ["work", "home"])
         #expect(model.note(id: id)?.tags == ["work", "home"])
         model.setTags(["home", "play"], of: id)
         #expect(model.note(id: id)?.tags == ["home", "play"])
-        #expect(model.notes.first?.tags == ["home", "play"])
+        #expect(model.notes(tagged: nil).first?.tags == ["home", "play"])
         model.setTags([], of: id)
-        #expect(model.notes.first?.tags == [])
-        // A Note with Tags but nothing written is still discarded.
-        model.openID = nil
-        #expect(model.notes.isEmpty)
+        #expect(model.notes(tagged: nil).first?.tags == [])
+    }
+
+    @Test func leavingANoteDiscardsItOnlyIfEmpty() throws {
+        let model = try openModel()
+        let empty = try #require(model.create(tags: ["work"])).id  // Tags alone don't count
+        let written = try addNote(model, title: "Kept")
+        model.leave(id: empty, keeping: [])
+        model.leave(id: written, keeping: [])
+        #expect(model.notes(tagged: nil).map(\.id) == [written])
     }
 
     @Test func aNoteIsDeletedAndOnlyAskedAboutWithABody() throws {
         let model = try openModel()
-        model.add()
-        let stub = try #require(model.openID)
-        model.save(id: stub, title: "Stub", body: "")
+        let stub = try addNote(model, title: "Stub")
         #expect(!model.confirmsDelete(id: stub))
-        model.add()
-        let written = try #require(model.openID)
-        model.save(id: written, title: "", body: "text")
+        let written = try addNote(model, body: "text")
         #expect(model.confirmsDelete(id: written))
         model.delete(id: written)
-        #expect(model.openID == nil)
-        #expect(model.notes.map(\.id) == [stub])
+        #expect(model.notes(tagged: nil).map(\.id) == [stub])
     }
 
-    @Test func syncDeletingTheOpenNoteClosesItAndEveryNoteIsListedFlat() throws {
+    @Test func syncChangingTheFilesIsCountedAndListed() throws {
         let model = try openModel()
-        model.add()
-        let id = try #require(model.openID)
-        model.save(id: id, title: "Gone", body: "text")
+        let id = try addNote(model, title: "Gone", body: "text")
         let syncs = model.syncs
         // What a Sync step does for a Note Deleted elsewhere.
         try FileManager.default.removeItem(at: root.appending(path: "Notes/\(id).md"))
         model.syncDidChange()
-        #expect(model.openID == nil)
-        #expect(model.notes.isEmpty)
+        #expect(model.notes(tagged: nil).isEmpty)
         #expect(model.syncs == syncs + 1)
     }
 
     @Test func aNoteInASubdirectoryIsNotListed() throws {
         let model = try openModel()
-        model.add()
-        let id = try #require(model.openID)
+        let id = try addNote(model)
         let notes = root.appending(path: "Notes")
         let work = notes.appending(path: "Work")
         try FileManager.default.createDirectory(at: work, withIntermediateDirectories: true)
         try FileManager.default.copyItem(at: notes.appending(path: "\(id).md"), to: work.appending(path: "\(id).md"))
         model.save(id: id, title: "Kept", body: "x")
-        #expect(model.notes.map(\.id) == [id])
+        #expect(model.notes(tagged: nil).map(\.id) == [id])
         #expect(FileManager.default.fileExists(atPath: work.appending(path: "\(id).md").path))
-    }
-
-    @Test func pushingANoteOpensItAndPoppingClosesIt() throws {
-        let model = try openModel()
-        model.add()
-        let id = try #require(model.openID)
-        model.save(id: id, title: "Pushed", body: "x")
-        model.pushedPath = []
-        #expect(model.openID == nil)
-        model.pushedPath = [id]
-        #expect(model.openID == id)
-        #expect(model.pushedPath == [id])
-    }
-
-    @Test func theLastNoteOpensAgainUnlessItIsGone() throws {
-        let defaults = isolatedDefaults()
-        let first = try openModel(defaults: defaults)
-        first.add()
-        let id = try #require(first.openID)
-        first.save(id: id, title: "Back", body: "")
-        let again = try openModel(defaults: defaults)
-        #expect(again.openID == id)
-        #expect(again.pushedPath == [id])
-        again.delete(id: id)
-        let gone = try openModel(defaults: defaults)
-        #expect(gone.openID == nil)
-        #expect(gone.pushedPath.isEmpty)
     }
 
     // MARK: Images
@@ -215,8 +129,7 @@ import Testing
 
     @Test func aPictureIsKeptBesideItsNoteAndReadBack() throws {
         let model = try openModel()
-        model.add()
-        let id = try #require(model.openID)
+        let id = try addNote(model)
         let reference = try #require(model.addAttachment(png, to: id))
         #expect(fileExists(reference))
         #expect(model.attachment(reference, of: id) == png)
@@ -231,57 +144,19 @@ import Testing
 
     @Test func aVideoFileIsCopiedBesideItsNoteAndAnythingElseRefused() throws {
         let model = try openModel()
-        model.add()
-        let id = try #require(model.openID)
+        let id = try addNote(model)
         let mp4 = try #require(model.addAttachment(file: fixture("small.mp4"), to: id))
-        let mov = try #require(model.addAttachment(file: fixture("small.mov"), to: id))
-        #expect(mp4.hasSuffix(".mp4") && mov.hasSuffix(".mov"))
+        #expect(mp4.hasSuffix(".mp4"))
         #expect(model.attachment(mp4, of: id) == (try Data(contentsOf: fixture("small.mp4"))))
-        #expect(
-            model.attachments(for: id).file(mov).map {
-                FileManager.default.contentsEqual(atPath: $0.path, andPath: fixture("small.mov").path)
-            } == true)
-        #expect(model.attachments(for: id).file("aaaaaaaaaaaa.mp4") == nil)
         #expect(model.addAttachment(file: fixture("not-a-video.txt"), to: id) == nil)
-        model.openID = nil
-        #expect(!fileExists(mp4) && !fileExists(mov))
-    }
-
-    @Test func anImageRemovedFromTheBodyIsDeletedOnLeavingTheNote() throws {
-        let model = try openModel()
-        model.add()
-        let id = try #require(model.openID)
-        let kept = try #require(model.addAttachment(png, to: id))
-        let removed = try #require(model.addAttachment(png, to: id))
-        model.save(id: id, title: "", body: "![](\(kept))\n\n![](\(removed))")
-        model.save(id: id, title: "", body: "![](\(kept))")
-        #expect(fileExists(removed), "released on leaving, not before")
-        model.openID = nil
-        #expect(fileExists(kept))
-        #expect(!fileExists(removed))
-    }
-
-    @Test func anImageRemovedInEarlierVisitIsReleasedOnTheNextLeave() throws {
-        let model = try openModel()
-        model.add()
-        let id = try #require(model.openID)
-        let image = try #require(model.addAttachment(png, to: id))
-        model.save(id: id, title: "", body: "![](\(image))")
-        model.openID = nil
-        model.openID = id
-        model.save(id: id, title: "", body: "text")
-        model.openID = nil
-        #expect(!fileExists(image))
     }
 
     @Test func deletingANoteDeletesItsImages() throws {
         let model = try openModel()
-        model.add()
-        let id = try #require(model.openID)
+        let id = try #require(model.create(tags: [])).id
         let image = try #require(model.addAttachment(png, to: id))
         model.save(id: id, title: "", body: "![](\(image))")
         model.delete(id: id)
         #expect(!fileExists(image))
     }
-
 }

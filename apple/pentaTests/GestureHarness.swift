@@ -27,6 +27,7 @@
         let tasks: TasksModel
         let tasksWindow: TasksWindow
         let notes: NotesModel
+        let notesWindow: NotesWindow
         let gallery: Gallery
         let library: LibraryModel
         private let finger: TouchSynthesizer
@@ -46,12 +47,13 @@
             tasks = TasksModel(store: taskStore)
             tasksWindow = TasksWindow(over: tasks)
             notes = NotesModel(store: noteStore)
+            notesWindow = NotesWindow(over: notes)
             let bookmarks = BookmarksModel(store: bookmarkStore)
             library = LibraryModel(
                 core: try Library.open(root: root.appending(path: "Books").path),
                 coversFolder: root.appending(path: "Covers"), defaults: defaults)
             tasksWindow.list = opensFilter ? .filter(tasks.filters[0].id) : .filters
-            if opensNote { notes.openID = notes.notes.first?.id }
+            if opensNote { notesWindow.openID = notesWindow.notes.first?.id }
 
             let store = DrawingStore.appDrawings(temporary: true)
             _ = try store.add(Data(contentsOf: SampleDrawing.url), named: "sample")
@@ -65,7 +67,9 @@
             window.frame = scene?.screen.bounds ?? CGRect(x: 0, y: 0, width: 393, height: 852)
             // As `PentaApp` builds it.
             window.rootViewController = UIHostingController(
-                rootView: ContentView(tasksWindow: tasksWindow, gallery: gallery, navigation: navigation).environment(
+                rootView: ContentView(
+                    tasksWindow: tasksWindow, notesWindow: notesWindow, gallery: gallery, navigation: navigation
+                ).environment(
                     CloudBackingModel(credentials: .forLaunch())
                 )
                 .environment(ReaderSettings(defaults: defaults)).environment(library)

@@ -7,9 +7,9 @@ Spec: .scratch/multiple-windows/spec.md
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** in-review
 
-- [ ] Unit test: two Window states over one Notes model keep their own Tag filter and open Note.
-- [ ] Unit test: a Note saved through one Window state shows, renamed, in the other's list.
-- [ ] Adding a Note opens it in the Window it was added from, tagged with that Window's Tag filter.
-- [ ] `NotesModelTests` is moved to whichever side owns each behaviour and passes; Notes UI tests pass; `make check` passes.
+- [x] Unit test: two Window states over one Notes model keep their own Tag filter and open Note.
+- [x] Unit test: a Note saved through one Window state shows, renamed, in the other's list.
+- [x] Adding a Note opens it in the Window it was added from, tagged with that Window's Tag filter.
+- [x] `NotesModelTests` is moved to whichever side owns each behaviour and passes; Notes UI tests pass; `make check` passes.

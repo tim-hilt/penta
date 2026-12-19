@@ -5,18 +5,17 @@ extension NotesModel {
     static let documentsFolder = URL.documentsDirectory.appending(path: "Notes", directoryHint: .isDirectory)
 
     /// The Notes for this launch: the Notes folder. For UI tests and screenshots (`-UITesting…`) it
-    /// is empty and temporary, with sample Notes when launched with `-UITestingOpenNotes`, and
-    /// also the "Reading list" open with `-UITestingOpenNote`. `-UITestingManyNotes` adds older
+    /// is empty and temporary, with sample Notes when launched with `-UITestingOpenNotes`
+    /// or `-UITestingOpenNote`. `-UITestingManyNotes` adds older
     /// ones, enough for the list to scroll.
     @MainActor
     static func forLaunch() -> NotesModel {
         let arguments = ProcessInfo.processInfo.arguments
         guard arguments.contains(where: { $0.hasPrefix("-UITesting") }) else {
-            return NotesModel(store: openOrTemporary(documentsFolder), defaults: .standard)
+            return NotesModel(store: openOrTemporary(documentsFolder))
         }
         let store = openOrTemporary(temporaryFolder())
-        let opensNote = arguments.contains("-UITestingOpenNote")
-        if opensNote || arguments.contains("-UITestingOpenNotes") {
+        if arguments.contains("-UITestingOpenNote") || arguments.contains("-UITestingOpenNotes") {
             var samples = [
                 ("Reply to Anna", "About the trip: *train* or **plane**?\n", ["personal"]),
                 (
@@ -40,9 +39,7 @@ extension NotesModel {
                 _ = try? store.edit(id: note.id, title: title, body: body)
             }
         }
-        let model = NotesModel(store: store)
-        if opensNote { model.openID = model.notes.first { $0.title == "Reading list" }?.id }
-        return model
+        return NotesModel(store: store)
     }
 
     private static func temporaryFolder() -> URL {

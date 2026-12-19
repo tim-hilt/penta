@@ -39,7 +39,8 @@ struct PentaApp: App {
         // iPadOS get one window as the app does not declare multiple scenes.
         #if os(macOS)
             Window(Text(verbatim: "Penta"), id: "main") {
-                ContentView(tasksWindow: .forLaunch(over: tasks)).firstLaunchWindowSize().environment(cloud)
+                ContentView(tasksWindow: .forLaunch(over: tasks), notesWindow: .forLaunch(over: notes))
+                    .firstLaunchWindowSize().environment(cloud)
                     .environment(readerSettings).environment(library).environment(tasks).environment(notes)
                     .environment(bookmarks).appliesAppearance().appliesTheme().environment(themes)
             }
@@ -60,7 +61,9 @@ struct PentaApp: App {
             }
         #else
             WindowGroup {
-                ContentView(tasksWindow: .forLaunch(over: tasks)).environment(cloud).environment(readerSettings)
+                ContentView(tasksWindow: .forLaunch(over: tasks), notesWindow: .forLaunch(over: notes)).environment(
+                    cloud
+                ).environment(readerSettings)
                     .environment(library).environment(tasks).environment(notes).environment(bookmarks)
                     .appliesAppearance().appliesTheme().environment(themes)
             }

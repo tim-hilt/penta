@@ -275,7 +275,7 @@
         let gallerySwipe: GallerySwipe
         let makeRoot: (AppContext) -> AnyView
         @Environment(TasksWindow.self) private var tasks
-        @Environment(NotesModel.self) private var notes
+        @Environment(NotesWindow.self) private var notes
         @Environment(BookmarksModel.self) private var bookmarks
         @Environment(\.palette) private var palette
         @Environment(\.colorScheme) private var colorScheme
