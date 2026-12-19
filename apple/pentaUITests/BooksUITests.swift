@@ -71,6 +71,25 @@ import XCTest
         XCTAssertGreaterThan(thumb.frame.midY, app.windows.firstMatch.frame.midY, "the thumb stays where it was let go")
     }
 
+    /// The bars coming and going (Immersive Mode) leave the Scrubber's thumb where it is.
+    func testTogglingTheBarsKeepsTheScrubberStill() throws {
+        app.terminate()
+        app.launchArguments = ["-UITestingOpenReader"]
+        app.launch()
+        let thumb = app.descendants(matching: .any)["scrubber"].firstMatch
+        XCTAssertTrue(thumb.waitForExistence(timeout: 10))
+        let back = app.buttons["back"].firstMatch
+        XCTAssertTrue(back.waitForExistence(timeout: 5))
+        let before = thumb.frame
+        XCTAssertGreaterThanOrEqual(before.minY, back.frame.maxY, "the thumb starts below the bar")
+
+        app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+
+        XCTAssertTrue(back.waitForNonExistence(timeout: 5), "the bars are hidden")
+        Thread.sleep(forTimeInterval: 1)  // the bars' animation
+        XCTAssertEqual(thumb.frame.minY, before.minY, accuracy: 1, "the thumb stays put")
+    }
+
     /// A new Comment on a Highlight opens in editing with the keyboard up.
     func testAddingAHighlightCommentOpensTheKeyboard() throws {
         app.terminate()

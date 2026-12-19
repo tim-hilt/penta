@@ -74,6 +74,10 @@ struct ReaderView: View {
     @State private var backTarget: PlaceName?
     /// Immersive Mode; on macOS, whether the window is in full screen.
     @State private var isImmersive = false
+    #if os(iOS)
+        /// The Scrubber's track with the bars shown, kept through Immersive Mode.
+        @State private var scrubberTrack: CGRect?
+    #endif
 
     init(book: Book, loaded: LoadedBook, onGoToGallery: @escaping () -> Void) {
         self.book = book
@@ -216,7 +220,7 @@ struct ReaderView: View {
                 // safe area, whatever the Appearance.
                 .ignoresSafeArea(.container, edges: [.top, .bottom])
             #endif
-            .overlay { ScrubberView(scrubber: scrubber) }
+            .overlay { scrubberView }
             .overlay(alignment: .bottom) {
                 if let backTarget {
                     BackCapsule(target: backTarget) { handle.view?.goBack() }
@@ -225,6 +229,28 @@ struct ReaderView: View {
                 }
             }
             .animation(.default, value: backTarget)
+    }
+
+    /// Its track stays where the bars leave room even while they are hidden, so the
+    /// thumb stays put as they come and go, like the pages.
+    @ViewBuilder private var scrubberView: some View {
+        #if os(iOS)
+            ZStack {
+                Color.clear.onGeometryChange(for: CGRect.self, of: { $0.frame(in: .global) }) {
+                    if !isImmersive { scrubberTrack = $0 }
+                }
+                GeometryReader { proxy in
+                    let frame = proxy.frame(in: .global)
+                    let track = scrubberTrack ?? frame
+                    ScrubberView(scrubber: scrubber)
+                        .padding(.top, max(track.minY - frame.minY, 0))
+                        .padding(.bottom, max(frame.maxY - track.maxY, 0))
+                }
+                .ignoresSafeArea(.container, edges: [.top, .bottom])
+            }
+        #else
+            ScrubberView(scrubber: scrubber)
+        #endif
     }
 
     /// The popover of the Highlight or page Comment `open`; nothing if it is gone.
