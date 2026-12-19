@@ -18,6 +18,8 @@ struct ContentView: View {
     @State private var notesWindow: NotesWindow
     /// What this Window shows of Bookmarks, over the shared model.
     @State private var bookmarksWindow: BookmarksWindow
+    /// What this Window shows of Books, over the shared model.
+    @State private var libraryWindow: LibraryWindow
     @Environment(LibraryModel.self) private var library
     @Environment(CloudBackingModel.self) private var cloud
     @Environment(TasksModel.self) private var tasks
@@ -35,12 +37,14 @@ struct ContentView: View {
 
     init(
         tasksWindow: TasksWindow, notesWindow: NotesWindow, bookmarksWindow: BookmarksWindow,
+        libraryWindow: LibraryWindow,
         gallery: Gallery = .forLaunch(),
         navigation: AppNavigation = .forLaunch()
     ) {
         _tasksWindow = State(initialValue: tasksWindow)
         _notesWindow = State(initialValue: notesWindow)
         _bookmarksWindow = State(initialValue: bookmarksWindow)
+        _libraryWindow = State(initialValue: libraryWindow)
         _gallery = State(initialValue: gallery)
         _navigation = State(initialValue: navigation)
     }
@@ -111,16 +115,17 @@ struct ContentView: View {
         #endif
         // Outermost, so that the whole Window's tree reads it from the environment.
         .environment(navigation).environment(tasksWindow).environment(notesWindow).environment(bookmarksWindow)
+        .environment(libraryWindow)
         .focusedSceneValue(\.navigation, navigation).focusedSceneValue(\.tasksWindow, tasksWindow)
     }
 }
 
 extension ContentView {
-    private var isShowingItem: Bool { gallery.open != nil || library.open != nil }
+    private var isShowingItem: Bool { gallery.open != nil || libraryWindow.open != nil }
 
     private var links: AppLinks {
         AppLinks(
-            navigation: navigation, gallery: gallery, library: library, tasks: tasksWindow, notes: notesWindow,
+            navigation: navigation, gallery: gallery, books: libraryWindow, tasks: tasksWindow, notes: notesWindow,
             bookmarks: bookmarksWindow)
     }
 
@@ -140,7 +145,7 @@ extension ContentView {
             )
             // A fresh view per Drawing: its geometry is requested once.
             .id(drawing.name)
-        } else if let book = library.open {
+        } else if let book = libraryWindow.open {
             // A new Reader per Book, so that nothing of the previous one carries over.
             OpenBookView(book: book, onGoToGallery: goToGallery).id(book.id)
         }
@@ -148,7 +153,7 @@ extension ContentView {
 
     /// Closes the open Drawing or Book at once.
     private func closeItem() {
-        if gallery.open != nil { gallery.close() } else { library.closeBook() }
+        if gallery.open != nil { gallery.close() } else { libraryWindow.closeBook() }
     }
 
     /// The Item shown in front, whichever Context and however it was opened, if any; what the
@@ -157,7 +162,7 @@ extension ContentView {
         if let name = gallery.open?.name, let id = gallery.drawings.first(where: { $0.name == name })?.itemID {
             return (.drawings, id)
         }
-        if let id = library.open?.id { return (.books, id) }
+        if let id = libraryWindow.open?.id { return (.books, id) }
         return switch navigation.selected {
         case .tasks: tasksWindow.editing.last.map { (.tasks, $0) }
         case .notes: notesWindow.openID.map { (.notes, $0) }
@@ -220,6 +225,8 @@ extension ContentView {
                         ContextRoot(context: context, gallery: gallery)
                             .environment(navigation).environment(library).environment(cloud).environment(tasks)
                             .environment(tasksWindow).environment(notesWindow).environment(bookmarksWindow).environment(
+                                libraryWindow
+                            ).environment(
                                 notes
                             )
                             .environment(bookmarks)

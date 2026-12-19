@@ -30,6 +30,7 @@
         let notesWindow: NotesWindow
         let gallery: Gallery
         let library: LibraryModel
+        let libraryWindow: LibraryWindow
         private let finger: TouchSynthesizer
 
         /// The window of a phone showing `context`; for Tasks, with its first Filter open if `opensFilter`;
@@ -52,6 +53,7 @@
             library = LibraryModel(
                 core: try Library.open(root: root.appending(path: "Books").path),
                 coversFolder: root.appending(path: "Covers"), defaults: defaults)
+            libraryWindow = LibraryWindow(over: library)
             tasksWindow.list = opensFilter ? .filter(tasks.filters[0].id) : .filters
             if opensNote { notesWindow.openID = notesWindow.notes.first?.id }
 
@@ -69,7 +71,7 @@
             window.rootViewController = UIHostingController(
                 rootView: ContentView(
                     tasksWindow: tasksWindow, notesWindow: notesWindow,
-                    bookmarksWindow: BookmarksWindow(over: bookmarks),
+                    bookmarksWindow: BookmarksWindow(over: bookmarks), libraryWindow: libraryWindow,
                     gallery: gallery, navigation: navigation
                 ).environment(
                     CloudBackingModel(credentials: .forLaunch())
@@ -110,7 +112,7 @@
         func openBook() async throws {
             guard case .imported(let book) = await library.import(try writePDF(named: "a.pdf", pageCount: 2))
             else { throw HarnessError.noBook }
-            library.openBook(id: book.id)
+            libraryWindow.openBook(id: book.id)
             for _ in 0..<100 where !window.contains(ReaderPDFView.self) { try await Task.sleep(for: .milliseconds(50)) }
             try await settle()
         }

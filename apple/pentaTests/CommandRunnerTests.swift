@@ -34,7 +34,8 @@ import Testing
                     download: { _ in throw URLError(.notConnectedToInternet) }))
             let notes = NotesModel(store: try NoteStore.open(root: root.appending(path: "Notes").path))
             links = AppLinks(
-                navigation: AppNavigation(remembering: nil), gallery: gallery, library: library, tasks: window,
+                navigation: AppNavigation(remembering: nil), gallery: gallery, books: LibraryWindow(over: library),
+                tasks: window,
                 notes: NotesWindow(over: notes), bookmarks: bookmarks)
             let box = Box()
             settingsOpened = box
@@ -123,7 +124,7 @@ import Testing
         let window = try Window()
         window.runner.run(.importBook, field: window.typed(""))
         #expect(window.links.navigation.selected == .books)
-        #expect(window.links.library.isChoosingFiles)
+        #expect(window.links.books.isChoosingFiles)
     }
 
     @Test func openAndImportShowTheGalleryAndTheirFilePicker() throws {

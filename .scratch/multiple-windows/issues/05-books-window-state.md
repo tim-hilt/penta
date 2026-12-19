@@ -7,9 +7,9 @@ Spec: .scratch/multiple-windows/spec.md
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** in-review
 
-- [ ] Unit test: two Window states over one Library model each keep their own open Book.
-- [ ] Unit test: Reading Progress saved from one Window state is what the Library holds for all.
-- [ ] The Reader and Import menus act on the focused Window.
-- [ ] `LibraryModelTests` is moved to whichever side owns each behaviour and passes; Books UI tests pass; `make check` passes.
+- [x] Unit test: two Window states over one Library model each keep their own open Book.
+- [x] Unit test: Reading Progress saved from one Window state is what the Library holds for all.
+- [x] The Reader and Import menus act on the focused Window.
+- [x] `LibraryModelTests` is moved to whichever side owns each behaviour and passes; Books UI tests pass; `make check` passes.

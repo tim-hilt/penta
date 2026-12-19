@@ -113,7 +113,8 @@ private struct LibraryListing: Sendable {
 }
 
 /// The Library as the Books Context sees it: its Books, Imports, Covers and
-/// the open Book, on the core's Books folder.
+/// Reading Progress, on the core's Books folder. What a Window shows of it (the open Book, the
+/// file picker) is in its `LibraryWindow`.
 @MainActor @Observable
 final class LibraryModel {
     /// Every Book, newest Import first.
@@ -127,19 +128,13 @@ final class LibraryModel {
             Task { await relist { _ in } }
         }
     }
-    /// The Book that fills the window, if any. A Book that leaves the Library
-    /// meanwhile closes by itself.
-    var open: Book? { openID.flatMap(book(id:)) }
     /// Non-nil from the start of an Import until it finishes. The UI is
     /// disabled meanwhile.
     private(set) var runningImport: RunningImport?
-    /// Whether the Gallery shows the system's file picker for an Import; the Command Menu opens it too.
-    var isChoosingFiles = false
     /// Files shared through the Share extension, for the Gallery to Import and open.
     var sharedFiles: [URL] = []
     /// Where the Share extension hands over Books; nil for no extension.
     @ObservationIgnored var handoff: ShareHandoff?
-    private var openID: String?
     /// The Highlight Colors to choose from: the built-in ones, yellow first, then
     /// the Custom Colors in the order added.
     private(set) var highlightColors: [HighlightColor]
@@ -204,13 +199,6 @@ final class LibraryModel {
 
     /// The Book with `id`, if it is in the Library.
     func book(id: String) -> Book? { books.first { $0.id == id } }
-
-    /// Opens the Book with `id`; nothing happens if it isn't in the Library.
-    func openBook(id: String) {
-        if book(id: id) != nil { openID = id }
-    }
-
-    func closeBook() { openID = nil }
 
     /// The saved Cover of `book`, loaded and decoded off the main thread, or
     /// nil if there is none. Cheap, so safe to call while scrolling; never renders.
@@ -352,7 +340,7 @@ final class LibraryModel {
 
     /// Saves `place` as Reading Progress of `book`, read `lastRead`. The
     /// core writes off the main thread, in order; this returns when it has, with
-    /// the Book updated in every window. The Library is listed again only if
+    /// the Book updated in every Window. The Library is listed again only if
     /// the core says the Gallery shows something new. Does nothing for a
     /// Book that was Deleted. A failed write is ignored: the next save
     /// replaces it.

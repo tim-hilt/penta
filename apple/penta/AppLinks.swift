@@ -7,7 +7,7 @@ import Foundation
 struct AppLinks {
     let navigation: AppNavigation
     let gallery: Gallery
-    let library: LibraryModel
+    let books: LibraryWindow
     let tasks: TasksWindow
     let notes: NotesWindow
     let bookmarks: BookmarksWindow
@@ -20,13 +20,13 @@ struct AppLinks {
         if url.isFileURL { return open(file: url, cloudFolder: cloudFolder) }
         guard let link = navigation.follow(url) else { return }
         gallery.close()
-        library.closeBook()
+        books.closeBook()
         tasks.openLinked(id: nil)
         bookmarks.openLinked(id: nil)
         guard let itemID = link.itemID else { return }
         switch link.context {
         case .drawings: gallery.openDrawing(linkedItemID: itemID)
-        case .books: library.openBook(id: itemID)
+        case .books: books.openBook(id: itemID)
         case .tasks: tasks.openLinked(id: itemID)
         case .bookmarks: bookmarks.openLinked(id: itemID)
         case .notes: if notes.model.note(id: itemID) != nil { notes.openID = itemID }
@@ -38,7 +38,7 @@ struct AppLinks {
         navigation.isShowingSettings = false
         navigation.selected = .bookmarks
         gallery.close()
-        library.closeBook()
+        books.closeBook()
         tasks.openLinked(id: nil)
         bookmarks.show(bookmark)
     }
@@ -47,7 +47,7 @@ struct AppLinks {
     private func open(file url: URL, cloudFolder: URL?) {
         navigation.isShowingSettings = false
         navigation.selected = .drawings
-        library.closeBook()
+        books.closeBook()
         tasks.openLinked(id: nil)
         bookmarks.openLinked(id: nil)
         gallery.openFile(at: url, cloudFolder: cloudFolder)

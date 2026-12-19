@@ -11,6 +11,7 @@ import SwiftUI
 /// nothing is highlighted until the first press.
 /// Return opens the highlighted cell and ⌘⌫ asks to Delete it.
 struct BooksView: View {
+    @Environment(LibraryWindow.self) private var window
     @Environment(LibraryModel.self) private var library
     @State private var isDropTargeted = false
     @State private var rejection: ImportAlert?
@@ -41,7 +42,7 @@ struct BooksView: View {
                     if let id { proxy.scrollTo(id) }
                 }
         }
-        .addButton("Import…", identifier: "import") { library.isChoosingFiles = true }
+        .addButton("Import…", identifier: "import") { window.isChoosingFiles = true }
         .overlay {
             if library.books.isEmpty {
                 ContentUnavailableView(
@@ -67,12 +68,12 @@ struct BooksView: View {
             handleAction(press) ? .handled : .ignored
         }
         .disabled(library.runningImport != nil)
-        .focusedSceneValue(\.isImporting, library.runningImport == nil ? Bindable(library).isChoosingFiles : nil)
+        .focusedSceneValue(\.isImporting, library.runningImport == nil ? Bindable(window).isChoosingFiles : nil)
         .overlay {
             if let running = library.runningImport { ImportProgressModal(running: running) }
         }
         .fileImporter(
-            isPresented: Bindable(library).isChoosingFiles, allowedContentTypes: ImportableTypes.all,
+            isPresented: Bindable(window).isChoosingFiles, allowedContentTypes: ImportableTypes.all,
             allowsMultipleSelection: true
         ) { result in
             if case .success(let urls) = result { Task { await importFiles(urls) } }
@@ -109,7 +110,7 @@ struct BooksView: View {
             ) {
                 ForEach(books) { book in
                     Button {
-                        library.openBook(id: book.id)
+                        window.openBook(id: book.id)
                     } label: {
                         BookCell(book: book)
                     }
@@ -148,7 +149,7 @@ struct BooksView: View {
         guard let highlighted else { return false }
         switch press.key {
         case .return:
-            library.openBook(id: highlighted)
+            window.openBook(id: highlighted)
         case .delete where press.modifiers == .command:
             deleting = library.sortedBooks.first { $0.id == highlighted }
         default:
@@ -172,7 +173,7 @@ struct BooksView: View {
     private func importFiles(_ urls: [URL]) async {
         switch await library.importFiles(urls) {
         case .open(let book, let problems):
-            library.openBook(id: book.id)
+            window.openBook(id: book.id)
             rejection = ImportAlert(problems)
         case .problems(let problems):
             rejection = ImportAlert(problems)

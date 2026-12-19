@@ -41,7 +41,7 @@ struct PentaApp: App {
             Window(Text(verbatim: "Penta"), id: "main") {
                 ContentView(
                     tasksWindow: .forLaunch(over: tasks), notesWindow: .forLaunch(over: notes),
-                    bookmarksWindow: .forLaunch(over: bookmarks)
+                    bookmarksWindow: .forLaunch(over: bookmarks), libraryWindow: .forLaunch(over: library)
                 ).firstLaunchWindowSize().environment(cloud)
                     .environment(readerSettings).environment(library).environment(tasks).environment(notes)
                     .environment(bookmarks).appliesAppearance().appliesTheme().environment(themes)
@@ -65,7 +65,7 @@ struct PentaApp: App {
             WindowGroup {
                 ContentView(
                     tasksWindow: .forLaunch(over: tasks), notesWindow: .forLaunch(over: notes),
-                    bookmarksWindow: .forLaunch(over: bookmarks)
+                    bookmarksWindow: .forLaunch(over: bookmarks), libraryWindow: .forLaunch(over: library)
                 ).environment(cloud).environment(readerSettings)
                     .environment(library).environment(tasks).environment(notes).environment(bookmarks)
                     .appliesAppearance().appliesTheme().environment(themes)

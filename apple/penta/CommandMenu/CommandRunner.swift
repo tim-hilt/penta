@@ -28,7 +28,7 @@ struct CommandRunner {
             Task { await saveBookmark(address) }
         case .importBook:
             go(to: .books)
-            links.library.isChoosingFiles = true
+            links.books.isChoosingFiles = true
         case .openFile:
             go(to: .drawings)
             links.gallery.picking = .open

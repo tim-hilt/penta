@@ -778,38 +778,6 @@ import UniformTypeIdentifiers
         #expect(library.book(id: book.id) == nil)
     }
 
-    // MARK: Open Book
-
-    @Test func openingABookFillsTheWindowUntilItIsClosed() async throws {
-        let library = try openLibrary()
-        let book = try await importBook(into: library)
-        #expect(library.open == nil)
-
-        library.openBook(id: book.id)
-        #expect(library.open == book)
-
-        library.closeBook()
-        #expect(library.open == nil)
-    }
-
-    @Test func openingAnUnknownBookDoesNothing() throws {
-        let library = try openLibrary()
-
-        library.openBook(id: "unknown")
-
-        #expect(library.open == nil)
-    }
-
-    @Test func aBookDeletedWhileOpenClosesItself() async throws {
-        let library = try openLibrary()
-        let book = try await importBook(into: library)
-        library.openBook(id: book.id)
-
-        await library.delete(book)
-
-        #expect(library.open == nil)
-    }
-
     @Test func deletingABookRemovesItsFile() async throws {
         let library = try openLibrary()
         let book = try await importBook(into: library)
