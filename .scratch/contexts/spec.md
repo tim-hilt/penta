@@ -154,7 +154,7 @@ Each Context keeps its Items as plain, visible files in its own folder (`Drawing
 - Settings: a gear in the root toolbar of every Context on iPhone and iPad; `Settings` scene on Mac. One Settings view holds Cloud Backing, Appearance and a Books section (Page Style, Page Colors, Highlight Colors).
 - Placeholders are `ContentUnavailableView` with the Context's icon, name and "Coming soon".
 - Client code is grouped per Context (Drawings, Books) with the shell at the top level; the former Leaf Swift client becomes the Books folder, its Settings merged, its own Cloud Backing UI removed, using the app's Cloud Backing model.
-- The bundle keeps its single window.
+- The bundle keeps its single window. *(Superseded by ADR-0046: multiple Windows on Mac and iPad.)*
 
 ### Web shell
 

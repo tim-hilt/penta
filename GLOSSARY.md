@@ -22,6 +22,10 @@ _Avoid_: Back swipe (Back is the Reader's return after a Jump)
 One Task, Note, Drawing, Bookmark or Book: what a Context holds, and what a Link points to.
 _Avoid_: Entry, object, document
 
+**Window**:
+One window of the app on a Mac or iPad, a complete app of its own: its Context, open Item and lists; all Windows share the Items. An Item is open in at most one Window.
+_Avoid_: Scene, tab, instance
+
 **Item ID**:
 The random identifier an Item gets when it is created and keeps for life, through renames and edits; what links and Links use.
 _Avoid_: Name, hash, key
