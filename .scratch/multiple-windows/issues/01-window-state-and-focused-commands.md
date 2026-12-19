@@ -7,10 +7,10 @@ Spec: .scratch/multiple-windows/spec.md
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** in-review
 
-- [ ] The Window state is created per Window and passed into its view tree; no app-wide navigation object remains.
-- [ ] Every menu command acts on the focused Window's state; a command with no target in the focused Window is disabled.
-- [ ] Remembering the last Context still works: any Context switch writes it, and a launch reads it.
-- [ ] `penta://` links, the Command Menu and UI-test launch arguments behave as before.
-- [ ] `AppNavigationTests` and the existing UI tests pass; `make check` passes.
+- [x] The Window state is created per Window and passed into its view tree; no app-wide navigation object remains.
+- [x] Every menu command acts on the focused Window's state; a command with no target in the focused Window is disabled.
+- [x] Remembering the last Context still works: any Context switch writes it, and a launch reads it.
+- [x] `penta://` links, the Command Menu and UI-test launch arguments behave as before.
+- [x] `AppNavigationTests` and the existing UI tests pass; `make check` passes.

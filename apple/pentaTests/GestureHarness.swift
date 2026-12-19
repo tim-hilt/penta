@@ -63,10 +63,12 @@
             window.frame = scene?.screen.bounds ?? CGRect(x: 0, y: 0, width: 393, height: 852)
             // As `PentaApp` builds it.
             window.rootViewController = UIHostingController(
-                rootView: ContentView(gallery: gallery).environment(CloudBackingModel(credentials: .forLaunch()))
-                    .environment(navigation).environment(ReaderSettings(defaults: defaults)).environment(library)
-                    .environment(tasks).environment(notes).environment(bookmarks).appliesAppearance()
-                    .appliesTheme().environment(themes))
+                rootView: ContentView(gallery: gallery, navigation: navigation).environment(
+                    CloudBackingModel(credentials: .forLaunch())
+                )
+                .environment(ReaderSettings(defaults: defaults)).environment(library)
+                .environment(tasks).environment(notes).environment(bookmarks).appliesAppearance()
+                .appliesTheme().environment(themes))
             window.makeKeyAndVisible()
             TestWindows.keep(window)
             window.layoutIfNeeded()

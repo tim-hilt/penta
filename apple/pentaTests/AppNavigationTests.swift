@@ -24,6 +24,25 @@ import Testing
         #expect(AppNavigation(remembering: device()).selected == .tasks)
     }
 
+    @Test func aWindowsContextSwitchIsTheNextLaunchsContextAndLeavesAnotherWindowAlone() {
+        let defaults = device()
+        let first = AppNavigation(remembering: defaults)
+        let second = AppNavigation(remembering: defaults)
+        second.selected = .notes
+        #expect(first.selected == .tasks)
+        #expect(AppNavigation(remembering: defaults).selected == .notes)
+    }
+
+    @Test func newFilterNeedsTheTasksContextWithNoItemOpen() {
+        let navigation = AppNavigation(remembering: nil)
+        #expect(navigation.canCreateFilter)
+        navigation.isItemOpen = true
+        #expect(!navigation.canCreateFilter)
+        navigation.isItemOpen = false
+        navigation.selected = .notes
+        #expect(!navigation.canCreateFilter)
+    }
+
     @Test func switchingSelectsTheContext() {
         let navigation = AppNavigation(remembering: device())
         navigation.selected = .books

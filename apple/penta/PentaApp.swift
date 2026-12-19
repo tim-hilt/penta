@@ -25,7 +25,6 @@ struct PentaApp: App {
     #endif
 
     @State private var cloud = CloudBackingModel()
-    @State private var navigation = AppNavigation.forLaunch()
     @State private var readerSettings = ReaderSettings.forLaunch()
     @State private var library = LibraryModel.forLaunch()
     @State private var tasks = TasksModel.forLaunch()
@@ -40,13 +39,13 @@ struct PentaApp: App {
         // iPadOS get one window as the app does not declare multiple scenes.
         #if os(macOS)
             Window(Text(verbatim: "Penta"), id: "main") {
-                ContentView().firstLaunchWindowSize().environment(cloud).environment(navigation)
+                ContentView().firstLaunchWindowSize().environment(cloud)
                     .environment(readerSettings).environment(library).environment(tasks).environment(notes)
                     .environment(bookmarks).appliesAppearance().appliesTheme().environment(themes)
             }
             .commands {
-                GoCommands(navigation: navigation)
-                FilterCommands(navigation: navigation, tasks: tasks)
+                GoCommands()
+                FilterCommands(tasks: tasks)
                 ReaderCommands(settings: readerSettings)
                 CanvasCommands()
                 ImportCommands()
@@ -61,13 +60,13 @@ struct PentaApp: App {
             }
         #else
             WindowGroup {
-                ContentView().environment(cloud).environment(navigation).environment(readerSettings)
+                ContentView().environment(cloud).environment(readerSettings)
                     .environment(library).environment(tasks).environment(notes).environment(bookmarks)
                     .appliesAppearance().appliesTheme().environment(themes)
             }
             .commands {
-                GoCommands(navigation: navigation)
-                FilterCommands(navigation: navigation, tasks: tasks)
+                GoCommands()
+                FilterCommands(tasks: tasks)
                 CanvasCommands()
                 FormatCommands()
             }

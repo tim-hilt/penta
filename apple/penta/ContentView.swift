@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The single window: the five Contexts as tabs (a tab bar on an iPhone, a sidebar on an iPad),
+/// A Window: the five Contexts as tabs (a tab bar on an iPhone, a sidebar on an iPad),
 /// or in a Mac's sidebar, whose Tasks section lists the Filters; each with its own stack of
 /// pushed screens; while a Drawing or a Book is open, that alone (over the tabs, which a Gallery
 /// Swipe shows: `ItemCover`). On
@@ -11,7 +11,7 @@ struct ContentView: View {
         @State private var addButtons = AddButtons()
         @State private var gallerySwipe = GallerySwipe()
     #endif
-    @Environment(AppNavigation.self) private var navigation
+    @State private var navigation: AppNavigation
     @Environment(LibraryModel.self) private var library
     @Environment(CloudBackingModel.self) private var cloud
     @Environment(TasksModel.self) private var tasks
@@ -27,7 +27,10 @@ struct ContentView: View {
         @Environment(\.openSettings) private var openSettings
     #endif
 
-    init(gallery: Gallery = .forLaunch()) { _gallery = State(initialValue: gallery) }
+    init(gallery: Gallery = .forLaunch(), navigation: AppNavigation = .forLaunch()) {
+        _gallery = State(initialValue: gallery)
+        _navigation = State(initialValue: navigation)
+    }
 
     var body: some View {
         Group {
@@ -93,6 +96,9 @@ struct ContentView: View {
                 tasks.commit()
             }
         #endif
+        // Outermost, so that the whole Window's tree reads it from the environment.
+        .environment(navigation)
+        .focusedSceneValue(\.navigation, navigation)
     }
 }
 

@@ -2,9 +2,10 @@ import Foundation
 import Observation
 import SwiftUI
 
-/// Where the user is in the app: the selected Context, whether Settings is
-/// open over it, and whether an Item of it fills the window. The selected Context is the last one,
-/// remembered per Device; Tasks on the first launch.
+/// What one Window shows: the selected Context, whether Settings is
+/// open over it, and whether an Item of it fills the Window. Each Window creates its own (`ContentView`)
+/// and publishes it as the focused scene value `\.navigation`, which the menu commands act on. The selected
+/// Context is the last one switched to in any Window, remembered per Device; Tasks on the first launch.
 @MainActor @Observable
 final class AppNavigation {
     /// The Context shown; changing it is remembered.
@@ -32,6 +33,9 @@ final class AppNavigation {
 
     /// Focused work is not left by accident: no switching while an Item is open.
     var canSwitchContext: Bool { !isItemOpen }
+
+    /// Whether New Filter has a target: the Tasks list is showing and no Item covers it.
+    var canCreateFilter: Bool { selected == .tasks && !isItemOpen }
 
     @ObservationIgnored private let defaults: UserDefaults?
     private static let lastContextKey = "lastContext"
@@ -71,4 +75,9 @@ final class AppNavigation {
         let context: AppContext
         let itemID: String?
     }
+}
+
+extension FocusedValues {
+    /// The focused Window's state; nil while no Window is focused, which disables the commands that act on it.
+    @Entry var navigation: AppNavigation?
 }
