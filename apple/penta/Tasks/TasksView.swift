@@ -4,28 +4,30 @@ import SwiftUI
 /// list is its home; a Filter opens on top of it.
 struct TasksView: View {
     @Environment(TasksModel.self) private var model
+    @Environment(TasksWindow.self) private var window
 
     var body: some View {
         // In the Tasks tab's stack, rooted here at the Filters list, with a Filter pushed on it
-        // (its path is `model.openFilterPath`).
+        // (its path is `window.openFilterPath`).
         FiltersList()
             .addButton(
                 "New Filter", identifier: "add-filter",
-                isCovered: model.filterRequest != nil || model.isShowingSheet,
-                action: model.newFilter
+                isCovered: window.filterRequest != nil || window.isShowingSheet,
+                action: window.newFilter
             )
             .navigationTitle(model.title(of: .filters))
             #if os(iOS)
                 .toolbar { SettingsToolbarItem() }
             #endif
             .navigationDestination(for: String.self) { FilterView(id: $0) }
-            .taskSheets(isInFront: model.openFilterPath.isEmpty)
+            .taskSheets(isInFront: window.openFilterPath.isEmpty)
     }
 }
 
 /// The Tasks the Filter `id` matches, with its Sort menu and a "+" for a new Task.
 struct FilterView: View {
     @Environment(TasksModel.self) private var model
+    @Environment(TasksWindow.self) private var window
     let id: String
 
     var body: some View {
@@ -33,8 +35,8 @@ struct FilterView: View {
             .pullDownOpensCommandMenu()
             .addButton(
                 "New Task", identifier: "add-task",
-                isCovered: model.filterRequest != nil || model.isShowingSheet
-            ) { model.isAddingTask = true }
+                isCovered: window.filterRequest != nil || window.isShowingSheet
+            ) { window.isAddingTask = true }
             .navigationTitle(model.title(of: .filter(id)))
             .toolbar { ToolbarItem { SortMenu() } }
             #if os(iOS)
@@ -45,13 +47,14 @@ struct FilterView: View {
     }
 }
 
-/// The Tasks of the list shown (`model.tasks`) as rows with their actions, and the toast of the
+/// The Tasks of the list shown (`window.tasks`) as rows with their actions, and the toast of the
 /// pending Closes; a Task Closed or Reverted animates out or in. A row dragged onto another of its
 /// Group becomes its Subtask, between two it moves there, and below the rows or on a heading to the
 /// end of its Group (`RowDrop`).
 /// Not a `List`: there, a drag only reorders and never reaches a row's drop target.
 private struct TaskListView: View {
     @Environment(TasksModel.self) private var model
+    @Environment(TasksWindow.self) private var window
     let emptyText: LocalizedStringKey
     /// The row being dragged, from its lift until it is dropped.
     @State private var dragged: GroupRow?
@@ -69,7 +72,7 @@ private struct TaskListView: View {
 
     var body: some View {
         Group {
-            if model.tasks.isEmpty && !model.isGrouped {  // a Group's heading shows even when empty
+            if window.tasks.isEmpty && !window.isGrouped {  // a Group's heading shows even when empty
                 ContentUnavailableView {
                     AppContext.tasks.label
                 } description: {
@@ -79,7 +82,7 @@ private struct TaskListView: View {
                 ScrollView {
                     VStack(spacing: 0) {
                         LazyVStack(alignment: .leading, spacing: 0) {
-                            ForEach(model.groups, id: \.tag) { group in
+                            ForEach(window.groups, id: \.tag) { group in
                                 if let tag = group.tag {
                                     GroupHeading(tag: tag, margin: margin)
                                         .onDrop(of: [.text], delegate: endDrop)
@@ -107,7 +110,7 @@ private struct TaskListView: View {
         }
         .safeAreaInset(edge: .bottom) {
             // While the edit sheet is open, its own toast shows instead.
-            if !model.pendingCloses.isEmpty, model.editing.isEmpty {
+            if !model.pendingCloses.isEmpty, window.editing.isEmpty {
                 ClosedToast(closings: model.pendingCloses)
             }
         }
@@ -129,7 +132,7 @@ private struct TaskListView: View {
     }
 
     private func perform(_ dragged: GroupRow, on row: String?, at zone: DropZone) {
-        withAnimation { model.drop(dragged.id, on: row, at: zone, in: dragged.tag) }
+        withAnimation { window.drop(dragged.id, on: row, at: zone, in: dragged.tag) }
     }
 }
 
@@ -190,6 +193,7 @@ private struct GroupHeading: View {
 /// dragged over it the mark of where it would land.
 private struct TaskListRow: View {
     @Environment(TasksModel.self) private var model
+    @Environment(TasksWindow.self) private var window
     let task: ListedTask
     let margin: CGFloat
     let mark: DropZone?
@@ -214,7 +218,7 @@ private struct TaskListRow: View {
             }
             .overlay { DropMark(zone: mark) }
             .contentShape(Rectangle())
-            .onTapGesture { model.startEditing(task) }
+            .onTapGesture { window.startEditing(task) }
             .onDrag {
                 onLift()
                 return NSItemProvider(object: task.id as NSString)
@@ -300,15 +304,15 @@ extension View {
 
 /// The Filter's Sort: a Picker of the Sort keys, and a Direction section while the key has one.
 private struct SortMenu: View {
-    @Environment(TasksModel.self) private var model
+    @Environment(TasksWindow.self) private var window
 
     var body: some View {
-        if let sort = model.sort {
+        if let sort = window.sort {
             Menu {
                 Picker(
                     "Sort",
                     selection: Binding(
-                        get: { sortKey(sort: sort) }, set: { model.setSort(sortWithKey(sort: sort, key: $0)) })
+                        get: { sortKey(sort: sort) }, set: { window.setSort(sortWithKey(sort: sort, key: $0)) })
                 ) {
                     ForEach(sortKeys(), id: \.self) { key in
                         switch key {
@@ -322,7 +326,7 @@ private struct SortMenu: View {
                     Section("Direction") {
                         Picker(
                             "Direction",
-                            selection: Binding(get: { direction }, set: { model.setSort(sort.with(direction: $0)) })
+                            selection: Binding(get: { direction }, set: { window.setSort(sort.with(direction: $0)) })
                         ) {
                             Text("Ascending").tag(Direction.ascending)
                             Text("Descending").tag(Direction.descending)

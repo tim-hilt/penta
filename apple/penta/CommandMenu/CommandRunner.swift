@@ -66,7 +66,7 @@ struct CommandRunner {
     /// Adds the Task the field describes, with its Priority and Tags, where the user is, and
     /// confirms. Nothing happens for an empty Title.
     func addTask(from field: TaskQuickAdd) {
-        let isAdded = links.tasks.add(field, description: "", priority: 4, tags: [])
+        let isAdded = links.tasks.model.add(field, description: "", priority: 4, tags: [])
         if isAdded { links.navigation.confirm(String(localized: "Task added")) }
     }
 

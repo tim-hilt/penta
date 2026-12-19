@@ -12,6 +12,8 @@ struct ContentView: View {
         @State private var gallerySwipe = GallerySwipe()
     #endif
     @State private var navigation: AppNavigation
+    /// What this Window shows of Tasks, over the shared model.
+    @State private var tasksWindow: TasksWindow
     @Environment(LibraryModel.self) private var library
     @Environment(CloudBackingModel.self) private var cloud
     @Environment(TasksModel.self) private var tasks
@@ -27,7 +29,8 @@ struct ContentView: View {
         @Environment(\.openSettings) private var openSettings
     #endif
 
-    init(gallery: Gallery = .forLaunch(), navigation: AppNavigation = .forLaunch()) {
+    init(tasksWindow: TasksWindow, gallery: Gallery = .forLaunch(), navigation: AppNavigation = .forLaunch()) {
+        _tasksWindow = State(initialValue: tasksWindow)
         _gallery = State(initialValue: gallery)
         _navigation = State(initialValue: navigation)
     }
@@ -45,7 +48,7 @@ struct ContentView: View {
             #endif
         }
         // A Task sheet shows the menu itself, over it.
-        .commandMenuLayer(isCovered: navigation.selected == .tasks && tasks.isShowingSheet)
+        .commandMenuLayer(isCovered: navigation.selected == .tasks && tasksWindow.isShowingSheet)
         .environment(gallery)
         .opensWebLinks()
         #if os(iOS)
@@ -97,8 +100,8 @@ struct ContentView: View {
             }
         #endif
         // Outermost, so that the whole Window's tree reads it from the environment.
-        .environment(navigation)
-        .focusedSceneValue(\.navigation, navigation)
+        .environment(navigation).environment(tasksWindow)
+        .focusedSceneValue(\.navigation, navigation).focusedSceneValue(\.tasksWindow, tasksWindow)
     }
 }
 
@@ -107,7 +110,7 @@ extension ContentView {
 
     private var links: AppLinks {
         AppLinks(
-            navigation: navigation, gallery: gallery, library: library, tasks: tasks, notes: notes,
+            navigation: navigation, gallery: gallery, library: library, tasks: tasksWindow, notes: notes,
             bookmarks: bookmarks)
     }
 
@@ -146,7 +149,7 @@ extension ContentView {
         }
         if let id = library.open?.id { return (.books, id) }
         return switch navigation.selected {
-        case .tasks: tasks.editing.last.map { (.tasks, $0) }
+        case .tasks: tasksWindow.editing.last.map { (.tasks, $0) }
         case .notes: notes.openID.map { (.notes, $0) }
         case .bookmarks: (bookmarks.openID ?? bookmarks.detailsID).map { (.bookmarks, $0) }
         default: nil
@@ -157,8 +160,8 @@ extension ContentView {
     private var destination: Binding<TabDestination> {
         let isStacked = sizeClass == .compact
         return Binding(
-            get: { TabDestination(selected: navigation.selected, list: tasks.list, isStacked: isStacked) },
-            set: { $0.select(in: navigation, tasks: tasks) })
+            get: { TabDestination(selected: navigation.selected, list: tasksWindow.list, isStacked: isStacked) },
+            set: { $0.select(in: navigation, tasks: tasksWindow) })
     }
 
     #if os(macOS)
@@ -170,7 +173,7 @@ extension ContentView {
                 detail(of: destination.wrappedValue)
             }
             .filterRequests()
-            .contextTrackpadSwipe(navigation: navigation, tasks: tasks)
+            .contextTrackpadSwipe(navigation: navigation, tasks: tasksWindow)
         }
 
         /// The stack of the sidebar's selection. Nothing is pushed on the Filters list: the sidebar always
@@ -178,7 +181,7 @@ extension ContentView {
         @ViewBuilder private func detail(of destination: TabDestination) -> some View {
             switch destination {
             case .filters:
-                NavigationStack(path: Binding(get: { [] }, set: { $0.last.map { tasks.list = .filter($0) } })) {
+                NavigationStack(path: Binding(get: { [] }, set: { $0.last.map { tasksWindow.list = .filter($0) } })) {
                     ContextFirstScreen(context: .tasks, gallery: gallery)
                 }
             case .filter(let id):
@@ -206,7 +209,7 @@ extension ContentView {
                     AnyView(
                         ContextRoot(context: context, gallery: gallery)
                             .environment(navigation).environment(library).environment(cloud).environment(tasks)
-                            .environment(notes).environment(bookmarks).environment(themes)
+                            .environment(tasksWindow).environment(notes).environment(bookmarks).environment(themes)
                             .environment(readerSettings).environment(gallery).environment(addButtons)
                             .environment(\.palette, palette)
                             .addButtonPlacement(from: addButtons))
@@ -257,7 +260,7 @@ extension ContentView {
                         AppContext.tasks.label
                     }
                     .sectionActions {
-                        Button("New Filter", systemImage: "plus", action: tasks.newFilter)
+                        Button("New Filter", systemImage: "plus", action: tasksWindow.newFilter)
                             .accessibilityIdentifier("add-filter-sidebar")
                     }
                 }

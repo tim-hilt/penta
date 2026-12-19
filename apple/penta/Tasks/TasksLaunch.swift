@@ -10,7 +10,7 @@ extension TasksModel {
     /// What a `-UITesting…` Tasks launch argument sets up, on top of the sample Tasks and the Filters
     /// All Tasks (shown), Active and Backlog that every one adds. Setups of all given arguments
     /// combine; a new scenario is one row in `launchSetups`.
-    private struct LaunchSetup {
+    fileprivate struct LaunchSetup {
         /// Filters enough to fill the Filters list on an iPhone.
         var moreFilters = false
         /// The Filters list is shown, where a Device starts; otherwise a Filter is.
@@ -23,7 +23,7 @@ extension TasksModel {
         var withVideo = false
     }
 
-    private static let launchSetups: [String: LaunchSetup] = [
+    fileprivate static let launchSetups: [String: LaunchSetup] = [
         "-UITestingOpenTasks": LaunchSetup(),
         "-UITestingOpenTaskSheet": LaunchSetup(opensSheet: true),
         "-UITestingOpenVideoTaskSheet": LaunchSetup(opensSheet: true, withVideo: true),
@@ -40,8 +40,7 @@ extension TasksModel {
         let arguments = ProcessInfo.processInfo.arguments
         guard arguments.contains(where: { $0.hasPrefix("-UITesting") }) else {
             return TasksModel(
-                store: openOrTemporary(documentsFolder), folder: documentsFolder, defaults: .standard,
-                notifier: DueNotifier())
+                store: openOrTemporary(documentsFolder), folder: documentsFolder, notifier: DueNotifier())
         }
         let folder = launchFolder() ?? temporaryFolder()
         let store = openOrTemporary(folder)
@@ -51,18 +50,11 @@ extension TasksModel {
                 to: store, moreFilters: setups.contains { $0.moreFilters },
                 withVideo: setups.contains { $0.withVideo })
         }
-        var grouped: Filter?
         if setups.contains(where: { $0.groupedFilter }) {
-            grouped = try? store.createFilter(
+            _ = try? store.createFilter(
                 title: "Projects", query: "!@backlog", groupBy: "@home @backlog", now: .current)
         }
-        let model = TasksModel(store: store, folder: folder)
-        if !setups.contains(where: { $0.showsFilters }), let first = model.filters.first {
-            model.list = .filter(first.id)
-        }
-        if let grouped { model.list = .filter(grouped.id) }
-        if setups.contains(where: { $0.opensSheet }), let task = model.tasks.first { model.startEditing(task) }
-        return model
+        return TasksModel(store: store, folder: folder)
     }
 
     private static func addSamples(to store: TaskStore, moreFilters: Bool, withVideo: Bool) {
@@ -164,5 +156,28 @@ extension TasksModel {
     private static func openOrTemporary(_ folder: URL) -> TaskStore {
         (try? TaskStore.open(root: folder.path))
             ?? (try! TaskStore.open(root: temporaryFolder().path))
+    }
+}
+
+extension TasksWindow {
+    /// The Window's Tasks for this launch: it remembers the last list. For UI tests and screenshots
+    /// (`-UITesting…`) it shows what the arguments in `launchSetups` ask for, and remembers nothing.
+    static func forLaunch(over model: TasksModel) -> TasksWindow {
+        let arguments = ProcessInfo.processInfo.arguments
+        guard arguments.contains(where: { $0.hasPrefix("-UITesting") }) else {
+            return TasksWindow(over: model, remembering: .standard)
+        }
+        let setups = arguments.compactMap { TasksModel.launchSetups[$0] }
+        let window = TasksWindow(over: model)
+        if !setups.contains(where: { $0.showsFilters }), let first = model.filters.first {
+            window.list = .filter(first.id)
+        }
+        if setups.contains(where: { $0.groupedFilter }),
+            let grouped = model.filters.first(where: { $0.title == "Projects" })
+        {
+            window.list = .filter(grouped.id)
+        }
+        if setups.contains(where: { $0.opensSheet }), let task = window.tasks.first { window.startEditing(task) }
+        return window
     }
 }

@@ -39,13 +39,13 @@ struct PentaApp: App {
         // iPadOS get one window as the app does not declare multiple scenes.
         #if os(macOS)
             Window(Text(verbatim: "Penta"), id: "main") {
-                ContentView().firstLaunchWindowSize().environment(cloud)
+                ContentView(tasksWindow: .forLaunch(over: tasks)).firstLaunchWindowSize().environment(cloud)
                     .environment(readerSettings).environment(library).environment(tasks).environment(notes)
                     .environment(bookmarks).appliesAppearance().appliesTheme().environment(themes)
             }
             .commands {
                 GoCommands()
-                FilterCommands(tasks: tasks)
+                FilterCommands()
                 ReaderCommands(settings: readerSettings)
                 CanvasCommands()
                 ImportCommands()
@@ -60,13 +60,13 @@ struct PentaApp: App {
             }
         #else
             WindowGroup {
-                ContentView().environment(cloud).environment(readerSettings)
+                ContentView(tasksWindow: .forLaunch(over: tasks)).environment(cloud).environment(readerSettings)
                     .environment(library).environment(tasks).environment(notes).environment(bookmarks)
                     .appliesAppearance().appliesTheme().environment(themes)
             }
             .commands {
                 GoCommands()
-                FilterCommands(tasks: tasks)
+                FilterCommands()
                 CanvasCommands()
                 FormatCommands()
             }

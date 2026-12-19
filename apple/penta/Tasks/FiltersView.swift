@@ -5,6 +5,7 @@ import SwiftUI
 /// menu too). An empty list offers to create one.
 struct FiltersList: View {
     @Environment(TasksModel.self) private var model
+    @Environment(TasksWindow.self) private var window
 
     var body: some View {
         if model.filters.isEmpty {
@@ -13,7 +14,7 @@ struct FiltersList: View {
             } description: {
                 Text("No Filters yet.")
             } actions: {
-                Button("New Filter", action: model.newFilter)
+                Button("New Filter", action: window.newFilter)
             }
         } else {
             List {
@@ -22,9 +23,9 @@ struct FiltersList: View {
                         .themedRows()
                         .swipeActions(edge: .trailing) {
                             SwipeAction("Delete", systemImage: "trash", role: .destructive) {
-                                model.confirmDeleting(filter)
+                                window.confirmDeleting(filter)
                             }
-                            SwipeAction("Edit", systemImage: "pencil") { model.edit(filter) }
+                            SwipeAction("Edit", systemImage: "pencil") { window.edit(filter) }
                         }
                         .contextMenu { FilterMenu(filter: filter) }
                 }
@@ -38,38 +39,39 @@ struct FiltersList: View {
 
 /// The context menu of a Filter's row, in the sidebar and in the Filters list.
 struct FilterMenu: View {
-    @Environment(TasksModel.self) private var model
+    @Environment(TasksWindow.self) private var window
     let filter: Filter
 
     var body: some View {
-        Button("New Filter…", systemImage: "plus", action: model.newFilter)
-        Button("Edit", systemImage: "pencil") { model.edit(filter) }
-        Button("Delete", systemImage: "trash", role: .destructive) { model.confirmDeleting(filter) }.tint(.red)
+        Button("New Filter…", systemImage: "plus", action: window.newFilter)
+        Button("Edit", systemImage: "pencil") { window.edit(filter) }
+        Button("Delete", systemImage: "trash", role: .destructive) { window.confirmDeleting(filter) }.tint(.red)
     }
 }
 
 extension View {
-    /// The Filter sheet (new, or editing) and the Delete confirmation, for `model.filterRequest`.
+    /// The Filter sheet (new, or editing) and the Delete confirmation, for `window.filterRequest`.
     /// Once, over the whole window, so that every entry point shows the same sheet.
     func filterRequests() -> some View { modifier(FilterRequests()) }
 }
 
 private struct FilterRequests: ViewModifier {
     @Environment(TasksModel.self) private var model
+    @Environment(TasksWindow.self) private var window
 
     private var sheet: Binding<FilterRequest?> {
         Binding(
             get: {
-                switch model.filterRequest {
-                case .new, .edit: model.filterRequest
+                switch window.filterRequest {
+                case .new, .edit: window.filterRequest
                 default: nil
                 }
             },
-            set: { if $0 == nil { model.closeFilterRequest() } })
+            set: { if $0 == nil { window.closeFilterRequest() } })
     }
 
     private var deleting: Filter? {
-        if case .delete(let filter) = model.filterRequest { filter } else { nil }
+        if case .delete(let filter) = window.filterRequest { filter } else { nil }
     }
 
     func body(content: Content) -> some View {
@@ -82,7 +84,7 @@ private struct FilterRequests: ViewModifier {
             }
             .confirmationDialog(
                 "Delete “\(deleting?.title ?? "")”?",
-                isPresented: Binding(get: { deleting != nil }, set: { if !$0 { model.closeFilterRequest() } }),
+                isPresented: Binding(get: { deleting != nil }, set: { if !$0 { window.closeFilterRequest() } }),
                 titleVisibility: .visible, presenting: deleting
             ) { filter in
                 Button("Delete", role: .destructive) { model.deleteFilter(filter.id) }
@@ -127,6 +129,7 @@ private struct FilterRow: View {
 /// Tags, shows why, inline, and can't be saved.
 struct FilterSheet: View {
     @Environment(TasksModel.self) private var model
+    @Environment(TasksWindow.self) private var window
     @Environment(\.dismiss) private var dismiss
     private let editing: Filter?
     @State private var title: String
@@ -242,7 +245,7 @@ struct FilterSheet: View {
             if let editing {
                 model.editFilter(editing.id, title: title, query: query, groupBy: groupBy)
             } else {
-                model.addFilter(title: title, query: query, groupBy: groupBy)
+                window.addFilter(title: title, query: query, groupBy: groupBy)
             }
         if saved { dismiss() }
     }

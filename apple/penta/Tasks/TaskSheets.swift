@@ -9,17 +9,17 @@ extension View {
 }
 
 private struct TaskSheets: ViewModifier {
-    @Environment(TasksModel.self) private var model
+    @Environment(TasksWindow.self) private var window
     let isInFront: Bool
 
     func body(content: Content) -> some View {
         content
-            .sheet(isPresented: Binding(get: { isInFront && model.isAddingTask }, set: { model.isAddingTask = $0 })) {
-                NewTaskSheet(model: model).themed().commandMenuLayer()
+            .sheet(isPresented: Binding(get: { isInFront && window.isAddingTask }, set: { window.isAddingTask = $0 })) {
+                NewTaskSheet(window: window).themed().commandMenuLayer()
             }
             .sheet(
                 isPresented: Binding(
-                    get: { isInFront && !model.editing.isEmpty }, set: { if !$0 { model.closeEditing() } })
+                    get: { isInFront && !window.editing.isEmpty }, set: { if !$0 { window.closeEditing() } })
             ) { EditTaskSheet().themed().commandMenuLayer() }
     }
 }
@@ -29,6 +29,7 @@ private struct TaskSheets: ViewModifier {
 /// above the keyboard picks the Priority and Tags, showing what the Task will get, Shortcuts included.
 private struct NewTaskSheet: View {
     @Environment(TasksModel.self) private var model
+    @Environment(TasksWindow.self) private var window
     @Environment(\.dismiss) private var dismiss
     @State private var quickAdd: TaskQuickAdd
     /// Quick Add's Title, kept up to date by the field.
@@ -47,8 +48,8 @@ private struct NewTaskSheet: View {
     /// Only the Title's first appearance takes the focus, not a later one after scrolling.
     @State private var autofocusTitle = true
 
-    init(model: TasksModel) {
-        _quickAdd = State(initialValue: model.newQuickAdd())
+    init(window: TasksWindow) {
+        _quickAdd = State(initialValue: window.newQuickAdd())
     }
 
     var body: some View {
@@ -61,7 +62,7 @@ private struct NewTaskSheet: View {
                 )
                 .accessibilityIdentifier("task-title")
                 .themedRows()
-                MarkdownEditor(text: $description, placeholder: "Description", attachments: model.attachments)
+                MarkdownEditor(text: $description, placeholder: "Description", attachments: window.attachments)
                     .themedRows()
                     .accessibilityIdentifier("task-description")
             }
@@ -104,7 +105,7 @@ private struct NewTaskSheet: View {
             .frame(minWidth: 360)
         #endif
         .presentationDetents([.medium, .large])
-        .onDisappear { model.releaseAttachments() }
+        .onDisappear { window.releaseAttachments() }
     }
 
     /// The picked Tags, then the Shortcut Tags not among them.
@@ -126,8 +127,8 @@ private struct NewTaskSheet: View {
         guard model.add(quickAdd, description: description, priority: pickedPriority, tags: pickedTags) else {
             return
         }
-        model.releaseAttachments()
-        quickAdd = model.newQuickAdd()
+        window.releaseAttachments()
+        quickAdd = window.newQuickAdd()
         title = ""
         description = ""
         pickedPriority = 4
@@ -141,18 +142,19 @@ private struct NewTaskSheet: View {
 /// While the Title on top is empty the sheet can't be left.
 private struct EditTaskSheet: View {
     @Environment(TasksModel.self) private var model
+    @Environment(TasksWindow.self) private var window
     /// Dismisses the sheet, not a pushed form; its binding then empties the model's stack.
     @Environment(\.dismiss) private var dismiss
 
     /// The pushed Tasks; popping (Back, edge swipe) goes through the model.
     private var pushed: Binding<[String]> {
         Binding(
-            get: { Array(model.editing.dropFirst()) },
+            get: { Array(window.editing.dropFirst()) },
             set: { path in
-                if path.count > model.editing.count - 1, let id = path.last {
-                    model.open(id: id)
+                if path.count > window.editing.count - 1, let id = path.last {
+                    window.open(id: id)
                 } else {
-                    while model.editing.count > path.count + 1, model.back() {}
+                    while window.editing.count > path.count + 1, window.back() {}
                 }
             }
         )
@@ -160,12 +162,12 @@ private struct EditTaskSheet: View {
 
     @ViewBuilder private func form(_ id: String?) -> some View {
         // Its own identity per Task: a link may swap the bottom Task while the sheet stays.
-        if let task = id.flatMap(model.task(id:)) { EditTaskForm(task: task, done: { dismiss() }).id(task.id) }
+        if let task = id.flatMap(window.task(id:)) { EditTaskForm(task: task, done: { dismiss() }).id(task.id) }
     }
 
     var body: some View {
         NavigationStack(path: pushed) {
-            form(model.editing.first)
+            form(window.editing.first)
                 .navigationDestination(for: String.self) { form($0) }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -177,9 +179,9 @@ private struct EditTaskSheet: View {
             }
         }
         .animation(.default, value: model.pendingCloses)
-        .interactiveDismissDisabled(model.isLeavingBlocked)
+        .interactiveDismissDisabled(window.isLeavingBlocked)
         // After the forms' last save, which their own onDisappear does.
-        .onDisappear { Task { model.releaseAttachments() } }
+        .onDisappear { Task { window.releaseAttachments() } }
         #if os(macOS)
             .frame(minWidth: 360)
         #endif
@@ -195,6 +197,7 @@ private struct EditTaskSheet: View {
 /// opens its own form on top (the Parent just below is gone back to); Back then shows this one as last saved.
 private struct EditTaskForm: View {
     @Environment(TasksModel.self) private var model
+    @Environment(TasksWindow.self) private var window
     let task: ListedTask
     let done: () -> Void
     @State private var title: String
@@ -259,7 +262,7 @@ private struct EditTaskForm: View {
                         .foregroundStyle(.secondary)
                 }
                 MarkdownEditor(
-                    text: $description, placeholder: "Description", attachments: model.attachments, onBlur: save
+                    text: $description, placeholder: "Description", attachments: window.attachments, onBlur: save
                 )
                 .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 8, trailing: 16))
                 .accessibilityIdentifier("task-description")
@@ -304,7 +307,7 @@ private struct EditTaskForm: View {
         .toolbar {
             #if os(iOS)
                 ToolbarItem(placement: .principal) { Color.clear.accessibilityHidden(true) }
-                if task.id == model.editing.first {
+                if task.id == window.editing.first {
                     ToolbarItem(placement: .cancellationAction) {
                         Button(role: .close, action: done)
                             .disabled(!hasTitle)
@@ -348,7 +351,7 @@ private struct EditTaskForm: View {
 
     /// Shows what is saved now: this Task may have been edited from a Blocker's form on top.
     private func refresh() {
-        guard let saved = model.task(id: task.id) else { return }
+        guard let saved = window.task(id: task.id) else { return }
         (title, description, priority, tags, due, blockedBy) =
             (saved.title, saved.description, saved.priority, saved.tags.map(\.name), saved.due, saved.blockedBy)
         startQuickAdd(from: saved.title)
@@ -363,7 +366,7 @@ private struct EditTaskForm: View {
     /// show the result. With none pending it just saves.
     private func commitQuickAdd() {
         guard quickAdd.priority() != nil || !quickAdd.tags().isEmpty || quickAdd.due() != nil,
-            let saved = model.commit(
+            let saved = window.commit(
                 quickAdd, to: task, description: description, priority: priority, tags: tags, due: due)
         else { return save() }
         (title, priority, tags, due) = (saved.title, saved.priority, saved.tags.map(\.name), saved.due)
@@ -372,7 +375,7 @@ private struct EditTaskForm: View {
 
     /// Saves what is edited, if the Tags are valid.
     private func save() {
-        model.edit(task, title: title, description: description, priority: priority, tags: tags, due: due)
+        window.edit(task, title: title, description: description, priority: priority, tags: tags, due: due)
     }
 }
 
@@ -381,6 +384,7 @@ private struct EditTaskForm: View {
 /// the form above doesn't look the candidates up again.
 private struct BlockedBySection: View {
     @Environment(TasksModel.self) private var model
+    @Environment(TasksWindow.self) private var window
     let task: ListedTask
     @Binding var blockedBy: [Blocker]
     let canOpen: Bool
@@ -388,7 +392,7 @@ private struct BlockedBySection: View {
     var body: some View {
         // Open Tasks it could be Blocked by, not yet chosen here.
         let chosen = Set(blockedBy.map(\.id))
-        let candidates = model.blockerCandidates(for: task).filter { !chosen.contains($0.id) }
+        let candidates = window.blockerCandidates(for: task).filter { !chosen.contains($0.id) }
         Section("Blocked by") {
             ForEach(blockedBy, id: \.id) { blocker in
                 NavigationLink(value: blocker.id) { Text(AttributedString(title: blocker.title, links: .plain)) }

@@ -275,7 +275,7 @@ extension AppContext {
         /// Switches Context on the trackpad's swipe between pages in this view's window, by `ContextSwipe.target`,
         /// with the plain selection change, no slide. It follows the system's "Swipe between pages": two fingers
         /// scrolling across (the default) or a three-finger swipe; with it off, neither.
-        func contextTrackpadSwipe(navigation: AppNavigation, tasks: TasksModel) -> some View {
+        func contextTrackpadSwipe(navigation: AppNavigation, tasks: TasksWindow) -> some View {
             background(TrackpadSwipe(navigation: navigation, tasks: tasks))
         }
     }
@@ -283,7 +283,7 @@ extension AppContext {
     /// Watches its window's events from a monitor: SwiftUI's views pass no scroll on to a view behind them.
     private struct TrackpadSwipe: NSViewRepresentable {
         let navigation: AppNavigation
-        let tasks: TasksModel
+        let tasks: TasksWindow
 
         func makeCoordinator() -> Watcher { Watcher(navigation: navigation, tasks: tasks) }
 
@@ -299,13 +299,13 @@ extension AppContext {
 
         @MainActor final class Watcher {
             private let navigation: AppNavigation
-            private let tasks: TasksModel
+            private let tasks: TasksWindow
             private weak var view: NSView?
             private var monitor: Any?
             /// How far two fingers have scrolled in the gesture under way; `nil` while none is followed.
             private var scrolled: CGSize?
 
-            init(navigation: AppNavigation, tasks: TasksModel) {
+            init(navigation: AppNavigation, tasks: TasksWindow) {
                 self.navigation = navigation
                 self.tasks = tasks
             }

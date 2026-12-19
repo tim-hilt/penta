@@ -26,13 +26,14 @@ import Testing
                 coversFolder: root.appending(path: "Covers"),
                 defaults: UserDefaults(suiteName: root.lastPathComponent)!)
             let tasks = TasksModel(store: try TaskStore.withFilters(root: root.appending(path: "Tasks").path))
-            tasks.list = .filter(tasks.filters[0].id)
+            let window = TasksWindow(over: tasks)
+            window.list = .filter(tasks.filters[0].id)
             let bookmarks = BookmarksModel(
                 store: try BookmarkStore.open(root: root.appending(path: "Bookmarks").path),
                 download: { _ in throw URLError(.notConnectedToInternet) })
             let notes = NotesModel(store: try NoteStore.open(root: root.appending(path: "Notes").path))
             links = AppLinks(
-                navigation: AppNavigation(remembering: nil), gallery: gallery, library: library, tasks: tasks,
+                navigation: AppNavigation(remembering: nil), gallery: gallery, library: library, tasks: window,
                 notes: notes, bookmarks: bookmarks)
             let box = Box()
             settingsOpened = box
@@ -61,7 +62,7 @@ import Testing
     @Test func aFilterCommandShowsTheFilterInTasks() throws {
         let window = try Window()
         window.links.navigation.selected = .notes
-        let id = try #require(window.links.tasks.filters.last).id
+        let id = try #require(window.links.tasks.model.filters.last).id
 
         window.runner.run(.filter(id: id), field: window.typed(""))
 

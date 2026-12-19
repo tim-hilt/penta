@@ -7,20 +7,21 @@ import SwiftUI
 /// among its siblings. Ends with an "Add Subtask" row. Starts unfolded; the fold is not saved.
 struct SubtasksSection: View {
     @Environment(TasksModel.self) private var model
+    @Environment(TasksWindow.self) private var window
     let task: ListedTask
     let canOpen: Bool
     @State private var isFolded = false
 
     var body: some View {
         // The counts as last saved: the Subtasks' own edits change them, not this form's.
-        let saved = model.task(id: task.id) ?? task
-        let subtasks = model.subtasks(of: task.id)
+        let saved = window.task(id: task.id) ?? task
+        let subtasks = window.subtasks(of: task.id)
         Section {
             if !isFolded {
                 ForEach(subtasks) { subtask in
                     TaskRow(task: subtask, showsParent: false, onCircle: { model.close(subtask, as: .done) })
                         .contentShape(Rectangle())
-                        .onTapGesture { if canOpen { model.open(id: subtask.id) } }
+                        .onTapGesture { if canOpen { window.open(id: subtask.id) } }
                         .taskQuickActions(subtask)
                 }
                 .onMove { model.moveSubtask(of: task.id, from: $0, to: $1) }
@@ -51,6 +52,7 @@ struct SubtasksSection: View {
 /// focused for the next one; Return on an empty field, or losing focus, turns it back into the row.
 private struct AddSubtaskRow: View {
     @Environment(TasksModel.self) private var model
+    @Environment(TasksWindow.self) private var window
     let parent: ListedTask
     @State private var quickAdd: TaskQuickAdd?
     /// Quick Add's Title, kept up to date by the field.
@@ -67,7 +69,7 @@ private struct AddSubtaskRow: View {
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("subtask-title")
         } else {
-            Button("Add Subtask", systemImage: "plus") { quickAdd = model.newQuickAdd() }
+            Button("Add Subtask", systemImage: "plus") { quickAdd = window.newQuickAdd() }
                 .accessibilityIdentifier("add-subtask")
         }
     }
@@ -79,7 +81,7 @@ private struct AddSubtaskRow: View {
                 title: title, priority: quickAdd.priority() ?? 4, tags: quickAdd.tags(),
                 due: quickAdd.due(), under: parent)
         else { return }
-        self.quickAdd = model.newQuickAdd()
+        self.quickAdd = window.newQuickAdd()
         revision += 1
     }
 

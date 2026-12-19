@@ -8,7 +8,7 @@ struct AppLinks {
     let navigation: AppNavigation
     let gallery: Gallery
     let library: LibraryModel
-    let tasks: TasksModel
+    let tasks: TasksWindow
     let notes: NotesModel
     let bookmarks: BookmarksModel
 

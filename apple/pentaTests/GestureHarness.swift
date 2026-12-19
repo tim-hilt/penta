@@ -25,6 +25,7 @@
         let tabs: ContextTabController
         let navigation: AppNavigation
         let tasks: TasksModel
+        let tasksWindow: TasksWindow
         let notes: NotesModel
         let gallery: Gallery
         let library: LibraryModel
@@ -43,12 +44,13 @@
             let bookmarkStore = try BookmarkStore.open(root: root.appending(path: "Bookmarks").path)
             Self.seed(tasks: taskStore, notes: noteStore, bookmarks: bookmarkStore)
             tasks = TasksModel(store: taskStore)
+            tasksWindow = TasksWindow(over: tasks)
             notes = NotesModel(store: noteStore)
             let bookmarks = BookmarksModel(store: bookmarkStore)
             library = LibraryModel(
                 core: try Library.open(root: root.appending(path: "Books").path),
                 coversFolder: root.appending(path: "Covers"), defaults: defaults)
-            tasks.list = opensFilter ? .filter(tasks.filters[0].id) : .filters
+            tasksWindow.list = opensFilter ? .filter(tasks.filters[0].id) : .filters
             if opensNote { notes.openID = notes.notes.first?.id }
 
             let store = DrawingStore.appDrawings(temporary: true)
@@ -63,7 +65,7 @@
             window.frame = scene?.screen.bounds ?? CGRect(x: 0, y: 0, width: 393, height: 852)
             // As `PentaApp` builds it.
             window.rootViewController = UIHostingController(
-                rootView: ContentView(gallery: gallery, navigation: navigation).environment(
+                rootView: ContentView(tasksWindow: tasksWindow, gallery: gallery, navigation: navigation).environment(
                     CloudBackingModel(credentials: .forLaunch())
                 )
                 .environment(ReaderSettings(defaults: defaults)).environment(library)

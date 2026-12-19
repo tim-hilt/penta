@@ -6,7 +6,7 @@ import SwiftUI
 struct ContextRoot: View {
     let context: AppContext
     let gallery: Gallery
-    @Environment(TasksModel.self) private var tasks
+    @Environment(TasksWindow.self) private var tasks
     @Environment(NotesModel.self) private var notes
     @Environment(BookmarksModel.self) private var bookmarks
     @Environment(\.horizontalSizeClass) private var sizeClass
@@ -27,7 +27,7 @@ struct ContextRoot: View {
 extension AppContext {
     /// What is pushed over the Context's first screen, as its model keeps it: a Filter over Tasks' Filters
     /// list, a Note over Notes', a Bookmark's Reader over Bookmarks'; Drawings and Books push nothing.
-    @MainActor func pushedPath(tasks: TasksModel, notes: NotesModel, bookmarks: BookmarksModel) -> Binding<[String]> {
+    @MainActor func pushedPath(tasks: TasksWindow, notes: NotesModel, bookmarks: BookmarksModel) -> Binding<[String]> {
         switch self {
         case .tasks: Binding(get: { tasks.openFilterPath }, set: { tasks.openFilterPath = $0 })
         case .notes: Binding(get: { notes.pushedPath }, set: { notes.pushedPath = $0 })

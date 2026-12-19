@@ -19,7 +19,7 @@ enum TabDestination: Hashable {
 
     /// Makes the app show this tab: a Tasks list's tab selects Tasks and the list, a Context's
     /// leaves the Tasks list as it is.
-    @MainActor func select(in navigation: AppNavigation, tasks: TasksModel) {
+    @MainActor func select(in navigation: AppNavigation, tasks: TasksWindow) {
         switch self {
         case .context(let context): navigation.selected = context
         case .filters: show(.filters, in: navigation, tasks: tasks)
@@ -27,7 +27,7 @@ enum TabDestination: Hashable {
         }
     }
 
-    @MainActor private func show(_ list: TasksList, in navigation: AppNavigation, tasks: TasksModel) {
+    @MainActor private func show(_ list: TasksList, in navigation: AppNavigation, tasks: TasksWindow) {
         navigation.selected = .tasks
         tasks.list = list
     }

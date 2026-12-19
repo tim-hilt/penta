@@ -1,15 +1,15 @@
 import SwiftUI
 
-/// File › New Filter (⇧⌘N), after New; disabled unless the focused Window shows Tasks.
+/// File › New Filter (⇧⌘N), after New; asks the focused Window's Tasks, and is disabled unless it shows Tasks.
 struct FilterCommands: Commands {
     @FocusedValue(\.navigation) private var navigation
-    let tasks: TasksModel
+    @FocusedValue(\.tasksWindow) private var tasks
 
     var body: some Commands {
         CommandGroup(after: .newItem) {
-            Button("New Filter", action: tasks.newFilter)
+            Button("New Filter") { tasks?.newFilter() }
                 .keyboardShortcut("n", modifiers: [.shift, .command])
-                .disabled(navigation?.canCreateFilter != true)
+                .disabled(tasks == nil || navigation?.canCreateFilter != true)
         }
     }
 }

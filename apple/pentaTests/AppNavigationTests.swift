@@ -128,7 +128,7 @@ import Testing
 extension AppNavigationTests {
     /// A window's link handling over a temporary Drawings folder and Library.
     private func makeLinks() throws -> (
-        links: AppLinks, gallery: Gallery, library: LibraryModel, tasks: TasksModel, bookmarks: BookmarksModel
+        links: AppLinks, gallery: Gallery, library: LibraryModel, tasks: TasksWindow, bookmarks: BookmarksModel
     ) {
         let root = FileManager.default.temporaryDirectory
             .appending(path: "AppNavigationTests-\(UUID().uuidString)", directoryHint: .isDirectory)
@@ -142,13 +142,14 @@ extension AppNavigationTests {
             coversFolder: root.appending(path: "Covers"),
             defaults: UserDefaults(suiteName: root.lastPathComponent)!)
         let tasks = TasksModel(store: try TaskStore.withFilters(root: root.appending(path: "Tasks").path))
-        tasks.list = .filter(tasks.filters[0].id)
+        let window = TasksWindow(over: tasks)
+        window.list = .filter(tasks.filters[0].id)
         let bookmarks = BookmarksModel(store: try BookmarkStore.open(root: root.appending(path: "Bookmarks").path))
         let notes = NotesModel(store: try NoteStore.open(root: root.appending(path: "Notes").path))
         let links = AppLinks(
-            navigation: AppNavigation(remembering: device()), gallery: gallery, library: library, tasks: tasks,
+            navigation: AppNavigation(remembering: device()), gallery: gallery, library: library, tasks: window,
             notes: notes, bookmarks: bookmarks)
-        return (links, gallery, library, tasks, bookmarks)
+        return (links, gallery, library, window, bookmarks)
     }
 
     @Test func aDrawingLinkOpensTheDrawingAndAnUnknownOneShowsTheGallery() throws {
@@ -199,24 +200,25 @@ extension AppNavigationTests {
 
     @Test func aTaskLinkOpensTheTaskOverTheShownFilterIfItShowsItElseTheFirstFilterThatDoes() throws {
         let (links, _, _, tasks, _) = try makeLinks()  // Filters: All Tasks, Active, Backlog
-        let all = tasks.filters[0].id
-        tasks.add(title: "Later", tags: ["backlog"])
+        let filters = tasks.model.filters
+        let all = filters[0].id
+        tasks.model.add(title: "Later", tags: ["backlog"])
         let id = try #require(tasks.tasks.first?.id)
 
         // The shown Filter shows the Task.
-        tasks.list = .filter(tasks.filters[2].id)
+        tasks.list = .filter(filters[2].id)
         links.follow(URL(string: "penta://tasks/\(id)")!)
         #expect(links.navigation.selected == .tasks)
-        #expect(tasks.list == .filter(tasks.filters[2].id))
+        #expect(tasks.list == .filter(filters[2].id))
         #expect(tasks.editing == [id])
 
         // It doesn't: the first Filter in order that does.
-        tasks.list = .filter(tasks.filters[1].id)
+        tasks.list = .filter(filters[1].id)
         links.follow(URL(string: "penta://tasks/\(id)")!)
         #expect(tasks.list == .filter(all))
         #expect(tasks.editing == [id])
 
-        tasks.list = .filter(tasks.filters[1].id)
+        tasks.list = .filter(filters[1].id)
         links.follow(URL(string: "penta://tasks/unknown")!)
         #expect(tasks.list == .filters)
         #expect(tasks.editing.isEmpty)
@@ -224,7 +226,7 @@ extension AppNavigationTests {
 
     @Test func aContextLinkToTasksClosesAnOpenTask() throws {
         let (links, _, _, tasks, _) = try makeLinks()
-        tasks.add(title: "Now")
+        tasks.model.add(title: "Now")
         links.follow(URL(string: "penta://tasks/\(tasks.tasks[0].id)")!)
         links.follow(URL(string: "penta://tasks")!)
         #expect(tasks.editing.isEmpty)
@@ -232,11 +234,11 @@ extension AppNavigationTests {
 
     @Test func aLinkToAClosedSubtaskOpensNoSheet() throws {
         let (links, _, _, tasks, _) = try makeLinks()
-        tasks.add(title: "Parent")
-        _ = tasks.addSubtask(title: "Sub", under: tasks.tasks[0])
+        tasks.model.add(title: "Parent")
+        _ = tasks.model.addSubtask(title: "Sub", under: tasks.tasks[0])
         let sub = tasks.tasks[1]
-        tasks.close(sub, as: .done)
-        tasks.commit()
+        tasks.model.close(sub, as: .done)
+        tasks.model.commit()
 
         links.follow(URL(string: "penta://tasks/\(sub.id)")!)
         #expect(tasks.editing.isEmpty)
@@ -269,11 +271,12 @@ extension AppNavigationTests {
 
     @Test func pickingARowShowsItsListInTasksAndAContextLeavesTheListAlone() throws {
         let navigation = AppNavigation(remembering: nil)
-        let tasks = TasksModel(
+        let model = TasksModel(
             store: try TaskStore.withFilters(
                 root: FileManager.default.temporaryDirectory
                     .appending(path: "tab-\(UUID().uuidString)").path))
-        let filter = tasks.filters[1].id
+        let tasks = TasksWindow(over: model)
+        let filter = model.filters[1].id
         navigation.selected = .notes
         TabDestination.filter(filter).select(in: navigation, tasks: tasks)
         #expect(navigation.selected == .tasks && tasks.list == .filter(filter))

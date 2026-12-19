@@ -303,6 +303,7 @@ private struct CommandMenuLayer: ViewModifier {
     @Environment(Gallery.self) private var gallery
     @Environment(LibraryModel.self) private var library
     @Environment(TasksModel.self) private var tasks
+    @Environment(TasksWindow.self) private var tasksWindow
     @Environment(NotesModel.self) private var notes
     @Environment(BookmarksModel.self) private var bookmarks
     @Environment(ThemeStore.self) private var themes
@@ -315,7 +316,7 @@ private struct CommandMenuLayer: ViewModifier {
     private var runner: CommandRunner {
         CommandRunner(
             links: AppLinks(
-                navigation: navigation, gallery: gallery, library: library, tasks: tasks, notes: notes,
+                navigation: navigation, gallery: gallery, library: library, tasks: tasksWindow, notes: notes,
                 bookmarks: bookmarks),
             openSettings: {
                 #if os(macOS)

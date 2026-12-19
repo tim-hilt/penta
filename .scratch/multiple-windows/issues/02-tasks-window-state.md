@@ -7,10 +7,10 @@ Spec: .scratch/multiple-windows/spec.md
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** in-review
 
-- [ ] Unit test: two Window states over one Tasks model keep their own list or Filter and Task sheet.
-- [ ] Unit test: a Task added through one Window state shows in the other's list.
-- [ ] The Filter menu and the Command Menu act on the focused Window's Tasks list.
-- [ ] Due-notification taps and Done still work in the one window.
-- [ ] `TasksModelTests` is moved to whichever side owns each behaviour and passes; Tasks UI tests pass; `make check` passes.
+- [x] Unit test: two Window states over one Tasks model keep their own list or Filter and Task sheet.
+- [x] Unit test: a Task added through one Window state shows in the other's list.
+- [x] The Filter menu and the Command Menu act on the focused Window's Tasks list.
+- [x] Due-notification taps and Done still work in the one window.
+- [x] `TasksModelTests` is moved to whichever side owns each behaviour and passes; Tasks UI tests pass; `make check` passes.

@@ -47,7 +47,7 @@
 
     /// "Tasks", with a "+" for a new Filter on hover or while Tasks is selected.
     private struct TasksHeader: View {
-        @Environment(TasksModel.self) private var tasks
+        @Environment(TasksWindow.self) private var tasks
         let isTasksSelected: Bool
         @State private var isHovered = false
 
