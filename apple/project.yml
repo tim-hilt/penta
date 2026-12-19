@@ -118,6 +118,7 @@ targets:
       - Generated/pentaCore.swift
       - penta/Localizable.xcstrings
       - penta/Bookmarks/BookmarksModel.swift
+      - penta/Bookmarks/BookmarksWindow.swift
       - penta/Bookmarks/PageDownloader.swift
       - penta/Bookmarks/SaveSheet.swift
       - penta/Bookmarks/SaveStage.swift

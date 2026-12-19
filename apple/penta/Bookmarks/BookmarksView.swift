@@ -6,6 +6,7 @@ import SwiftUI
 /// Details), swipe left or the context menu Delete it, after asking. "+" opens the Save sheet.
 /// ⌘F opens the Command Menu, which finds Bookmarks by Title, Site, Address and Article.
 struct BookmarksView: View {
+    @Environment(BookmarksWindow.self) private var window
     @Environment(BookmarksModel.self) private var model
     @Environment(\.openURL) private var openURL
     @State private var isSaving = false
@@ -14,8 +15,8 @@ struct BookmarksView: View {
     @State private var deleting: Bookmark?
 
     var body: some View {
-        @Bindable var model = model
-        List(model.shown, id: \.id) { bookmark in
+        @Bindable var window = window
+        List(window.shown, id: \.id) { bookmark in
             Button {
                 open(bookmark)
             } label: {
@@ -25,13 +26,13 @@ struct BookmarksView: View {
             .themedRows()
             .confirmationAnchor(deleting?.id == bookmark.id)
             .swipeActions(edge: .leading) {
-                SwipeAction("Edit", systemImage: "pencil") { model.detailsID = bookmark.id }
+                SwipeAction("Edit", systemImage: "pencil") { window.detailsID = bookmark.id }
             }
             .swipeActions(edge: .trailing) {
                 SwipeAction("Delete", systemImage: "trash", role: .destructive) { deleting = bookmark }
             }
             .contextMenu {
-                Button("Edit", systemImage: "pencil") { model.detailsID = bookmark.id }
+                Button("Edit", systemImage: "pencil") { window.detailsID = bookmark.id }
                 Button("Delete", systemImage: "trash", role: .destructive) { deleting = bookmark }
             }
         }
@@ -52,7 +53,7 @@ struct BookmarksView: View {
             if !model.tagsInUse.isEmpty {
                 ToolbarItem {
                     Menu("Tag", systemImage: "line.3.horizontal.decrease") {
-                        Picker("Tag", selection: $model.tagFilter) {
+                        Picker("Tag", selection: $window.tagFilter) {
                             Text("All Bookmarks").tag(String?.none)
                             ForEach(model.tagsInUse, id: \.self) { Text($0).tag(Optional($0)) }
                         }
@@ -62,23 +63,23 @@ struct BookmarksView: View {
             }
         }
         .addButton(
-            "Add Bookmark", identifier: "add-bookmark", isCovered: isSaving || model.detailsID != nil
+            "Add Bookmark", identifier: "add-bookmark", isCovered: isSaving || window.detailsID != nil
         ) { isSaving = true }
         .sheet(isPresented: $isSaving, onDismiss: showExisting) { AppSaveSheet { existing = $0.id }.themed() }
-        .bookmarkDetailsSheet(isInFront: model.openID == nil)
+        .bookmarkDetailsSheet(isInFront: window.openID == nil)
         .navigationDestination(for: String.self) { ArticleReader(id: $0).themed() }
         .accessibilityIdentifier("bookmarks-list")
     }
 
     private func showExisting() {
-        model.detailsID = existing
+        window.detailsID = existing
         existing = nil
     }
 
     /// Opens the Bookmark: its Article in the Reader, or else its page through `WebLinks`.
     private func open(_ bookmark: Bookmark) {
         if bookmark.hasArticle {
-            model.openID = bookmark.id
+            window.openID = bookmark.id
         } else if let url = URL(string: bookmark.address) {
             openURL(url)
         }

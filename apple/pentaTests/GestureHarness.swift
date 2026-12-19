@@ -68,7 +68,9 @@
             // As `PentaApp` builds it.
             window.rootViewController = UIHostingController(
                 rootView: ContentView(
-                    tasksWindow: tasksWindow, notesWindow: notesWindow, gallery: gallery, navigation: navigation
+                    tasksWindow: tasksWindow, notesWindow: notesWindow,
+                    bookmarksWindow: BookmarksWindow(over: bookmarks),
+                    gallery: gallery, navigation: navigation
                 ).environment(
                     CloudBackingModel(credentials: .forLaunch())
                 )

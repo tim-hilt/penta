@@ -7,8 +7,8 @@ Spec: .scratch/multiple-windows/spec.md
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** in-review
 
-- [ ] Unit test: two Window states over one Bookmarks model keep their own Tag filter, open Bookmark and details.
-- [ ] Unit test: a Bookmark Saved through one Window state shows in the other's list.
-- [ ] `BookmarksModelTests` is moved to whichever side owns each behaviour and passes; Bookmarks UI tests pass; `make check` passes.
+- [x] Unit test: two Window states over one Bookmarks model keep their own Tag filter, open Bookmark and details.
+- [x] Unit test: a Bookmark Saved through one Window state shows in the other's list.
+- [x] `BookmarksModelTests` is moved to whichever side owns each behaviour and passes; Bookmarks UI tests pass; `make check` passes.

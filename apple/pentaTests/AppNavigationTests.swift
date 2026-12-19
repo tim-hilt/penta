@@ -128,7 +128,7 @@ import Testing
 extension AppNavigationTests {
     /// A window's link handling over a temporary Drawings folder and Library.
     private func makeLinks() throws -> (
-        links: AppLinks, gallery: Gallery, library: LibraryModel, tasks: TasksWindow, bookmarks: BookmarksModel
+        links: AppLinks, gallery: Gallery, library: LibraryModel, tasks: TasksWindow, bookmarks: BookmarksWindow
     ) {
         let root = FileManager.default.temporaryDirectory
             .appending(path: "AppNavigationTests-\(UUID().uuidString)", directoryHint: .isDirectory)
@@ -144,7 +144,8 @@ extension AppNavigationTests {
         let tasks = TasksModel(store: try TaskStore.withFilters(root: root.appending(path: "Tasks").path))
         let window = TasksWindow(over: tasks)
         window.list = .filter(tasks.filters[0].id)
-        let bookmarks = BookmarksModel(store: try BookmarkStore.open(root: root.appending(path: "Bookmarks").path))
+        let bookmarks = BookmarksWindow(
+            over: BookmarksModel(store: try BookmarkStore.open(root: root.appending(path: "Bookmarks").path)))
         let notes = NotesModel(store: try NoteStore.open(root: root.appending(path: "Notes").path))
         let links = AppLinks(
             navigation: AppNavigation(remembering: device()), gallery: gallery, library: library, tasks: window,
@@ -251,7 +252,7 @@ extension AppNavigationTests {
             details: Details(
                 title: "A", site: "", cover: nil, excerpt: "", author: "", published: ""), images: [:],
             article: Article(markdown: "", readsLikeArticle: false, images: []), failure: nil)
-        let id = try #require(bookmarks.save(draft, title: "", keepsArticle: false)).id
+        let id = try #require(bookmarks.model.save(draft, title: "", keepsArticle: false)).id
 
         links.follow(URL(string: "penta://bookmarks/\(id)")!)
         #expect(links.navigation.selected == .bookmarks)

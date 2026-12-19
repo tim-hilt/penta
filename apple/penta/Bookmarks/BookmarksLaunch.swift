@@ -6,9 +6,8 @@ extension BookmarksModel {
     static let documentsFolder = URL.documentsDirectory.appending(path: "Bookmarks", directoryHint: .isDirectory)
 
     /// The Bookmarks for this launch: the Bookmarks folder. For UI tests and screenshots (`-UITesting…`)
-    /// it is temporary, with sample Bookmarks when launched with `-UITestingOpenBookmarks`, and the
-    /// first one's Article open in the Reader with `-UITestingOpenArticle`, or its Details with
-    /// `-UITestingOpenBookmarkDetails`. `-UITestingFindInArticle` searches the open Article for "the".
+    /// it is temporary, with sample Bookmarks (and Markup on the first Article) when launched with
+    /// `-UITestingOpenBookmarks`, `-UITestingOpenArticle`, `-UITestingFindInArticle` or `-UITestingOpenBookmarkDetails`.
     @MainActor
     static func forLaunch() -> BookmarksModel {
         let arguments = ProcessInfo.processInfo.arguments
@@ -42,9 +41,6 @@ extension BookmarksModel {
         }
         let model = BookmarksModel(store: store)
         if opensArticle, let sample = model.bookmarks.first(where: { $0.hasArticle }) { markUp(sample, in: model) }
-        if opensArticle { model.openID = model.bookmarks.first { $0.hasArticle }?.id }
-        if arguments.contains("-UITestingFindInArticle") { model.launchFind = "the" }
-        if opensDetails { model.detailsID = model.bookmarks.first { $0.hasArticle }?.id }
         return model
     }
 

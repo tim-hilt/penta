@@ -9,6 +9,7 @@ import SwiftUI
 /// Article Search: the text view's own find bar, which finds, counts, marks and scrolls to matches.
 /// The text view scrolls itself, so only the text on screen and near it is laid out and drawn.
 struct ArticleReader: View {
+    @Environment(BookmarksWindow.self) private var window
     @Environment(BookmarksModel.self) private var model
     @Environment(LibraryModel.self) private var library
     @Environment(\.openURL) private var openURL
@@ -49,8 +50,8 @@ struct ArticleReader: View {
             // Reading Progress is stored as an Article offset.
             layout.open(
                 at: bookmark?.progress.flatMap { p in text.map { Int($0.textOffset(articleOffset: p.offset)) } })
-            if let launched = model.launchFind {
-                model.launchFind = nil
+            if let launched = window.launchFind {
+                window.launchFind = nil
                 layout.presentFind(prefilling: launched)
             }
         }
@@ -66,7 +67,7 @@ struct ArticleReader: View {
                     .keyboardShortcut("f")
                 #endif
                 .accessibilityIdentifier("article-find")
-            Button("Details", systemImage: "info.circle") { model.detailsID = id }
+            Button("Details", systemImage: "info.circle") { window.detailsID = id }
                 .accessibilityIdentifier("bookmark-details")
         }
         #if os(iOS)

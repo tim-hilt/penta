@@ -280,14 +280,15 @@ extension TasksFolder {
             address: "https://example.com/a", details: details, title: "", tags: ["wrok", "home"], article: nil,
             images: [:])
         notesWindow.tagFilter = "wrok"
-        bookmarks.tagFilter = "wrok"
+        let bookmarksWindow = BookmarksWindow(over: bookmarks)
+        bookmarksWindow.tagFilter = "wrok"
 
         #expect(model.renameTag("wrok", to: "work", notes: notes, bookmarks: bookmarks))
 
         #expect(window.tasks[0].tags.map(\.name) == ["work"])
         #expect(notes.note(id: note)?.tags == ["home", "work"] && notesWindow.tagFilter == "work")
         #expect(bookmarks.bookmarks.first { $0.id == saved.bookmark.id }?.tags == ["work", "home"])
-        #expect(bookmarks.tagFilter == "work" && bookmarks.shown.count == 1)
+        #expect(bookmarksWindow.tagFilter == "work" && bookmarksWindow.shown.count == 1)
     }
 
     @Test func renamingATagMovesItOnEveryTaskAndKeepsItsColorAndRelevance() throws {

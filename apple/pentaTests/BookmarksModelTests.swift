@@ -156,7 +156,6 @@ import Testing
         model.saveProgress(id: saved.id, offset: textOffset, of: text)
 
         #expect(model.bookmarks.map(\.id) == [saved.id])
-        #expect(model.shown.first?.progress?.offset == UInt64(articleOffset))
         #expect(model.bookmarks.first?.progress?.offset == UInt64(articleOffset))
     }
 
@@ -218,16 +217,6 @@ import Testing
         let with = try #require(model.save(short, title: "", keepsArticle: true))
         #expect(!without.hasArticle && model.article(of: without) == nil)
         #expect(with.hasArticle)
-    }
-
-    @Test func deletingTheBookmarkClosesItsReader() async throws {
-        let model = try model(serving(["https://example.com/long": Self.longPage]))
-        guard case .draft(let draft) = await model.prepare("https://example.com/long") else { return }
-        let saved = try #require(model.save(draft, title: "", keepsArticle: true))
-        model.openID = saved.id
-        #expect(model.pushedPath == [saved.id])
-        model.delete(id: saved.id)
-        #expect(model.pushedPath.isEmpty)
     }
 
     private static let pictures = Download(
@@ -294,19 +283,6 @@ import Testing
         #expect(model.bookmarks[0].tags == ["home", "new"])
     }
 
-    @Test func theListIsNarrowedToATagAndBackAndADeletedTagLeavesTheNarrowing() async throws {
-        let model = try await saved(["https://example.com/a", "https://example.com/b"])
-        let (a, b) = (model.bookmarks[0].id, model.bookmarks[1].id)
-        model.setTags(["work"], of: a)
-        model.setTags(["home"], of: b)
-        #expect(model.tagsInUse == ["home", "work"])
-        model.tagFilter = "work"
-        #expect(model.shown.map(\.id) == [a])
-        model.removeTagEverywhere("work")
-        #expect(model.tagFilter == nil && model.shown.count == 2 && model.bookmarks.allSatisfy { $0.tags != ["work"] })
-        #expect(model.tagsInUse == ["home"])
-    }
-
     @Test func theSaveSheetsTagsAreKept() async throws {
         let model = try model(serving(["https://example.com/a": Self.page]))
         guard case .draft(let draft) = await model.prepare("https://example.com/a") else { return }
@@ -330,16 +306,6 @@ import Testing
         let offline = try self.model(serving([:]))
         #expect(await offline.addArticle(to: offline.bookmarks[0]) == false)
         #expect(!offline.bookmarks[0].hasArticle)
-    }
-
-    @Test func aLinkShowsTheDetailsOfABookmarkAndAMissingOneShowsNone() async throws {
-        let model = try await saved(["https://example.com/a"])
-        let id = model.bookmarks[0].id
-        model.openID = id
-        model.openLinked(id: id)
-        #expect(model.detailsID == id && model.openID == nil)
-        model.openLinked(id: "missing")
-        #expect(model.detailsID == nil && model.openID == nil)
     }
 
     @Test func markupIsPutOnAnArticleRecoloredCommentedAndRemoved() async throws {

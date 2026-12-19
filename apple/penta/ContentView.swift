@@ -16,6 +16,8 @@ struct ContentView: View {
     @State private var tasksWindow: TasksWindow
     /// What this Window shows of Notes, over the shared model.
     @State private var notesWindow: NotesWindow
+    /// What this Window shows of Bookmarks, over the shared model.
+    @State private var bookmarksWindow: BookmarksWindow
     @Environment(LibraryModel.self) private var library
     @Environment(CloudBackingModel.self) private var cloud
     @Environment(TasksModel.self) private var tasks
@@ -32,11 +34,13 @@ struct ContentView: View {
     #endif
 
     init(
-        tasksWindow: TasksWindow, notesWindow: NotesWindow, gallery: Gallery = .forLaunch(),
+        tasksWindow: TasksWindow, notesWindow: NotesWindow, bookmarksWindow: BookmarksWindow,
+        gallery: Gallery = .forLaunch(),
         navigation: AppNavigation = .forLaunch()
     ) {
         _tasksWindow = State(initialValue: tasksWindow)
         _notesWindow = State(initialValue: notesWindow)
+        _bookmarksWindow = State(initialValue: bookmarksWindow)
         _gallery = State(initialValue: gallery)
         _navigation = State(initialValue: navigation)
     }
@@ -106,7 +110,7 @@ struct ContentView: View {
             }
         #endif
         // Outermost, so that the whole Window's tree reads it from the environment.
-        .environment(navigation).environment(tasksWindow).environment(notesWindow)
+        .environment(navigation).environment(tasksWindow).environment(notesWindow).environment(bookmarksWindow)
         .focusedSceneValue(\.navigation, navigation).focusedSceneValue(\.tasksWindow, tasksWindow)
     }
 }
@@ -117,7 +121,7 @@ extension ContentView {
     private var links: AppLinks {
         AppLinks(
             navigation: navigation, gallery: gallery, library: library, tasks: tasksWindow, notes: notesWindow,
-            bookmarks: bookmarks)
+            bookmarks: bookmarksWindow)
     }
 
     /// Takes in what the Share extension Saved or handed over and opens it: a Bookmark, or a Book once
@@ -157,7 +161,7 @@ extension ContentView {
         return switch navigation.selected {
         case .tasks: tasksWindow.editing.last.map { (.tasks, $0) }
         case .notes: notesWindow.openID.map { (.notes, $0) }
-        case .bookmarks: (bookmarks.openID ?? bookmarks.detailsID).map { (.bookmarks, $0) }
+        case .bookmarks: (bookmarksWindow.openID ?? bookmarksWindow.detailsID).map { (.bookmarks, $0) }
         default: nil
         }
     }
@@ -215,7 +219,10 @@ extension ContentView {
                     AnyView(
                         ContextRoot(context: context, gallery: gallery)
                             .environment(navigation).environment(library).environment(cloud).environment(tasks)
-                            .environment(tasksWindow).environment(notesWindow).environment(notes).environment(bookmarks)
+                            .environment(tasksWindow).environment(notesWindow).environment(bookmarksWindow).environment(
+                                notes
+                            )
+                            .environment(bookmarks)
                             .environment(themes)
                             .environment(readerSettings).environment(gallery).environment(addButtons)
                             .environment(\.palette, palette)

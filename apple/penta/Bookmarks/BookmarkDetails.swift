@@ -1,7 +1,7 @@
 import SwiftUI
 
 extension View {
-    /// Bookmark Details of `BookmarksModel.detailsID` as a sheet over this view while it `isInFront`:
+    /// Bookmark Details of `BookmarksWindow.detailsID` as a sheet over this view while it `isInFront`:
     /// on the Mac a sheet of a view under a pushed one waits until it shows again.
     func bookmarkDetailsSheet(isInFront: Bool) -> some View {
         modifier(BookmarkDetailsSheet(isInFront: isInFront))
@@ -9,14 +9,15 @@ extension View {
 }
 
 private struct BookmarkDetailsSheet: ViewModifier {
+    @Environment(BookmarksWindow.self) private var window
     @Environment(BookmarksModel.self) private var model
     let isInFront: Bool
 
     func body(content: Content) -> some View {
         content.sheet(
             item: Binding(
-                get: { isInFront ? model.bookmarks.first { $0.id == model.detailsID } : nil },
-                set: { model.detailsID = $0?.id })
+                get: { isInFront ? model.bookmarks.first { $0.id == window.detailsID } : nil },
+                set: { window.detailsID = $0?.id })
         ) { BookmarkDetails(id: $0.id) }
     }
 }
@@ -26,6 +27,7 @@ private struct BookmarkDetailsSheet: ViewModifier {
 /// the Bookmark: Read, Open Page, Add or Drop Article, Delete. Dropping and Deleting always ask.
 /// A sheet over the list; the Title is saved when it is left.
 struct BookmarkDetails: View {
+    @Environment(BookmarksWindow.self) private var window
     @Environment(BookmarksModel.self) private var model
     @Environment(TasksModel.self) private var tasks
     @Environment(\.dismiss) private var dismiss
@@ -119,7 +121,7 @@ struct BookmarkDetails: View {
                 if bookmark.hasArticle {
                     Button("Read", systemImage: "book") {
                         dismiss()
-                        model.openID = id
+                        window.openID = id
                     }
                 }
                 if let url = URL(string: bookmark.address) {

@@ -28,9 +28,10 @@ import Testing
             let tasks = TasksModel(store: try TaskStore.withFilters(root: root.appending(path: "Tasks").path))
             let window = TasksWindow(over: tasks)
             window.list = .filter(tasks.filters[0].id)
-            let bookmarks = BookmarksModel(
-                store: try BookmarkStore.open(root: root.appending(path: "Bookmarks").path),
-                download: { _ in throw URLError(.notConnectedToInternet) })
+            let bookmarks = BookmarksWindow(
+                over: BookmarksModel(
+                    store: try BookmarkStore.open(root: root.appending(path: "Bookmarks").path),
+                    download: { _ in throw URLError(.notConnectedToInternet) }))
             let notes = NotesModel(store: try NoteStore.open(root: root.appending(path: "Notes").path))
             links = AppLinks(
                 navigation: AppNavigation(remembering: nil), gallery: gallery, library: library, tasks: window,
@@ -162,13 +163,13 @@ import Testing
     @Test func saveBookmarkSavesTheAddressAndOpensOneSavedAlready() async throws {
         let window = try Window()
         await window.runner.saveBookmark("https://penta.app/x")
-        let saved = try #require(window.links.bookmarks.bookmarks.first)
+        let saved = try #require(window.links.bookmarks.model.bookmarks.first)
         #expect(saved.address == "https://penta.app/x")
         #expect(window.links.navigation.selected == .tasks, "Saving leaves the Context alone")
         #expect(window.links.navigation.confirmation != nil)
 
         await window.runner.saveBookmark("https://penta.app/x")
-        #expect(window.links.bookmarks.bookmarks.count == 1)
+        #expect(window.links.bookmarks.model.bookmarks.count == 1)
         #expect(window.links.navigation.selected == .bookmarks)
         #expect(window.links.bookmarks.detailsID == saved.id)
     }

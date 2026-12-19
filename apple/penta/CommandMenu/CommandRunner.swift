@@ -82,7 +82,7 @@ struct CommandRunner {
     /// Saves the page at `address`, with its Article if it reads like one, and confirms; an
     /// Address Saved already opens its Bookmark instead.
     func saveBookmark(_ address: String) async {
-        let bookmarks = links.bookmarks
+        let bookmarks = links.bookmarks.model
         switch await bookmarks.prepare(address) {
         case .invalid:
             break

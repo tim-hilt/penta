@@ -25,8 +25,9 @@ enum Prepared: Equatable {
     case draft(SaveDraft)
 }
 
-/// The Bookmarks Context's state: the list, newest Saved first, narrowed to a Tag if one is chosen, from the core's store. It downloads,
-/// since only a client can, and otherwise forwards to the store; every Bookmarks rule lives in the core.
+/// The Bookmarks: their store, downloads and Markup, from the core's store. What a Window shows of them (the Tag
+/// filter, the open Bookmark, the Details) is in its `BookmarksWindow`. It downloads, since only a client can, and
+/// otherwise forwards to the store; every Bookmarks rule lives in the core.
 @MainActor @Observable
 final class BookmarksModel {
     let store: BookmarkStore
@@ -44,47 +45,25 @@ final class BookmarksModel {
     /// Every Bookmark, newest Saved first.
     private(set) var bookmarks: [Bookmark] = []
 
-    /// The Tag the list is narrowed to, if any.
-    var tagFilter: String? {
-        didSet { reload() }
-    }
-
-    /// The Bookmarks the list shows: those carrying `tagFilter`, or all.
-    private(set) var shown: [Bookmark] = []
-
-    /// The Tags some Bookmark carries, by Relevance: what the list can be narrowed to.
+    /// The Tags some Bookmark carries, by Relevance: what a list can be narrowed to.
     private(set) var tagsInUse: [String] = []
 
-    /// The Bookmark whose Article the Reader shows, if any.
-    var openID: String?
+    /// The Bookmarks by the Tag they are narrowed to, read since the Bookmarks last changed.
+    @ObservationIgnored private var tagged: [String: [Bookmark]] = [:]
 
-    /// Article Search's query to open the Reader with, for UI tests and screenshots.
-    @ObservationIgnored var launchFind: String?
+    @ObservationIgnored private let windows = NSHashTable<BookmarksWindow>.weakObjects()
 
-    /// The Bookmark whose Details are shown, if any.
-    var detailsID: String?
+    /// Tells `window` of every change to the Bookmarks that concerns what it shows.
+    func register(_ window: BookmarksWindow) { windows.add(window) }
 
-    /// A Link to a Bookmark: its Details over the list, with no Reader open. One that is gone leaves
-    /// just the list; `nil` does the same.
-    func openLinked(id: String?) {
-        openID = nil
-        detailsID = id.flatMap { id in bookmarks.contains { $0.id == id } ? id : nil }
-    }
-
-    /// Opens the Bookmark: its Article in the Reader, else its Details.
-    func show(_ bookmark: Bookmark) {
-        if bookmark.hasArticle {
-            detailsID = nil
-            openID = bookmark.id
-        } else {
-            openLinked(id: bookmark.id)
-        }
-    }
-
-    /// What is pushed over the list: the Reader of `openID`.
-    var pushedPath: [String] {
-        get { openID.map { [$0] } ?? [] }
-        set { openID = newValue.last }
+    /// The Bookmarks a list shows: those carrying `tag`, or all.
+    func bookmarks(tagged tag: String?) -> [Bookmark] {
+        guard let tag else { return bookmarks }
+        _ = bookmarks  // A cached list is stale once the Bookmarks change: views asking must hear of it.
+        if let cached = tagged[tag] { return cached }
+        let found = (try? store.bookmarksTagged(tag: tag)) ?? []
+        tagged[tag] = found
+        return found
     }
 
     /// Covers decoded lately, by Bookmark; the system evicts them as memory gets tight.
@@ -232,13 +211,14 @@ final class BookmarksModel {
     /// Takes `tag` off every Bookmark, as part of Delete a Tag.
     func removeTagEverywhere(_ tag: String) {
         try? store.removeTagEverywhere(tag: tag)
-        if tagFilter == tag { tagFilter = nil }
+        for window in windows.allObjects where window.tagFilter == tag { window.tagFilter = nil }
         reload()
     }
 
-    /// A Tag was renamed on the Bookmarks' files: the list follows it if it was narrowed to it.
+    /// A Tag was renamed on the Bookmarks' files: the Windows follow it if they were narrowed to it.
     func tagRenamed(from old: String, to new: String) {
-        if tagFilter == old { tagFilter = new } else { reload() }
+        for window in windows.allObjects where window.tagFilter == old { window.tagFilter = new }
+        reload()
     }
 
     /// Adds the Article of the page as it is now (or the given `html` of it, see `prepare`) to a
@@ -262,7 +242,7 @@ final class BookmarksModel {
 
     /// Takes the Article, with its images, off the Bookmark, which closes its Reader.
     func dropArticle(id: String) {
-        if openID == id { openID = nil }
+        for window in windows.allObjects where window.openID == id { window.openID = nil }
         _ = try? store.dropArticle(id: id)
         reload()
     }
@@ -290,7 +270,7 @@ final class BookmarksModel {
         guard let saved = try? store.saveProgress(id: id, offset: offset) else { return }
         func updated(_ bookmark: Bookmark) -> Bookmark { bookmark.id == id ? saved : bookmark }
         bookmarks = bookmarks.map(updated)
-        shown = shown.map(updated)
+        tagged = tagged.mapValues { $0.map(updated) }
     }
 
     /// The Markup of the Bookmark's Article, in offsets of the Article Text `text`; empty if it has none.
@@ -353,14 +333,12 @@ final class BookmarksModel {
     func syncDidChange() {
         covers.removeAllObjects()
         reload()
-        if let openID, !bookmarks.contains(where: { $0.id == openID && $0.hasArticle }) { self.openID = nil }
-        if let detailsID, !bookmarks.contains(where: { $0.id == detailsID }) { self.detailsID = nil }
+        for window in windows.allObjects { window.closeIfGone() }
     }
 
     /// Deletes the Bookmark with its Cover, Article and images.
     func delete(id: String) {
-        if openID == id { openID = nil }
-        if detailsID == id { detailsID = nil }
+        for window in windows.allObjects { window.close(id: id) }
         try? store.delete(id: id)
         covers.removeObject(forKey: id as NSString)
         reload()
@@ -394,7 +372,7 @@ final class BookmarksModel {
     private func reload() {
         bookmarks = (try? store.bookmarks()) ?? []
         tagsInUse = (try? store.tagsInUse()) ?? []
-        shown = tagFilter.flatMap { try? store.bookmarksTagged(tag: $0) } ?? bookmarks
+        tagged = [:]
     }
 }
 
