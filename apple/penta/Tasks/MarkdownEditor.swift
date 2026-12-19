@@ -294,7 +294,7 @@ private let copyImageTitle = String(localized: "Copy Image to Clipboard")
 
         /// Selects `range`, with the focus, and scrolls it to about a third of the way down the view.
         func reveal(_ range: NSRange) {
-            becomeFirstResponder()
+            _ = becomeFirstResponder()
             selectedRange = range
             guard let scroll = enclosingScrollView,
                 let start = position(from: beginningOfDocument, offset: range.location),

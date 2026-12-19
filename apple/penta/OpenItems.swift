@@ -5,6 +5,7 @@ import SwiftUI
 /// without being told.
 @MainActor
 final class OpenItems {
+    static let shared = OpenItems()
     /// An Item, by its Context and ID.
     struct Item: Hashable {
         let context: AppContext
@@ -58,7 +59,7 @@ final class OpenItems {
 
 extension EnvironmentValues {
     /// The app's one record, set at the scenes.
-    @Entry var openItems = MainActor.assumeIsolated { OpenItems() }
+    @Entry var openItems = MainActor.assumeIsolated { OpenItems.shared }
 }
 
 extension EnvironmentValues {
