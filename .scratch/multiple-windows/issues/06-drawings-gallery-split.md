@@ -7,10 +7,10 @@ Spec: .scratch/multiple-windows/spec.md
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** in-review
 
-- [ ] Unit test: two Window states over the same Drawings each keep their own open Drawing.
-- [ ] Unit test: a Drawing added or renamed through one Window state shows in the other's Gallery.
-- [ ] The Drawings folder is watched, and its thumbnails made, once for the app, however many Window states exist.
-- [ ] The Canvas and Drawing File menus act on the focused Window.
-- [ ] `GalleryTests` is moved to whichever side owns each behaviour and passes; `GalleryFlowUITests` passes; `make check` passes.
+- [x] Unit test: two Window states over the same Drawings each keep their own open Drawing.
+- [x] Unit test: a Drawing added or renamed through one Window state shows in the other's Gallery.
+- [x] The Drawings folder is watched, and its thumbnails made, once for the app, however many Window states exist.
+- [x] The Canvas and Drawing File menus act on the focused Window.
+- [x] `GalleryTests` is moved to whichever side owns each behaviour and passes; `GalleryFlowUITests` passes; `make check` passes.

@@ -20,7 +20,9 @@ import Testing
                 .appending(path: "CommandRunnerTests-\(UUID().uuidString)", directoryHint: .isDirectory)
             let drawings = root.appending(path: "Drawings", directoryHint: .isDirectory)
             try FileManager.default.createDirectory(at: drawings, withIntermediateDirectories: true)
-            let gallery = Gallery(store: DrawingStore(directory: drawings, cacheDirectory: root.appending(path: "C")))
+            let drawingsWindow = DrawingsWindow(
+                over: DrawingsModel(store: DrawingStore(directory: drawings, cacheDirectory: root.appending(path: "C")))
+            )
             let library = LibraryModel(
                 core: try Library.open(root: root.appending(path: "Books").path),
                 coversFolder: root.appending(path: "Covers"),
@@ -34,7 +36,8 @@ import Testing
                     download: { _ in throw URLError(.notConnectedToInternet) }))
             let notes = NotesModel(store: try NoteStore.open(root: root.appending(path: "Notes").path))
             links = AppLinks(
-                navigation: AppNavigation(remembering: nil), gallery: gallery, books: LibraryWindow(over: library),
+                navigation: AppNavigation(remembering: nil), drawings: drawingsWindow,
+                books: LibraryWindow(over: library),
                 tasks: window,
                 notes: NotesWindow(over: notes), bookmarks: bookmarks)
             let box = Box()
@@ -113,11 +116,11 @@ import Testing
         let window = try Window()
         window.runner.run(.newDrawing(name: "Floor plan"), field: window.typed("Floor plan"))
         #expect(window.links.navigation.selected == .drawings)
-        #expect(window.links.gallery.open?.name == "Floor plan")
+        #expect(window.links.drawings.open?.name == "Floor plan")
 
-        window.links.gallery.close()
+        window.links.drawings.close()
         window.runner.run(.newDrawing(name: ""), field: window.typed(""))
-        #expect(window.links.gallery.open?.name.hasPrefix("Untitled") == true)
+        #expect(window.links.drawings.open?.name.hasPrefix("Untitled") == true)
     }
 
     @Test func importBookShowsTheGalleryAndTheFilePicker() throws {
@@ -133,23 +136,23 @@ import Testing
 
         window.runner.run(.openFile, field: window.typed(""))
         #expect(window.links.navigation.selected == .drawings)
-        #expect(window.links.gallery.picking == .open)
+        #expect(window.links.drawings.picking == .open)
 
         window.runner.run(.importFile, field: window.typed(""))
-        #expect(window.links.gallery.picking == .importCopy)
+        #expect(window.links.drawings.picking == .importCopy)
     }
 
     @Test func saveAsAndSaveACopyAskForTheOpenDrawingsFilePickerAndNothingWithoutOne() throws {
         let window = try Window()
         window.runner.run(.saveAs, field: window.typed(""))
         window.runner.run(.saveACopy, field: window.typed(""))
-        #expect(window.links.gallery.picking == nil)
+        #expect(window.links.drawings.picking == nil)
 
         window.runner.run(.newDrawing(name: "Plan"), field: window.typed(""))
         window.runner.run(.saveAs, field: window.typed(""))
-        #expect(window.links.gallery.picking == .saveAs)
+        #expect(window.links.drawings.picking == .saveAs)
         window.runner.run(.saveACopy, field: window.typed(""))
-        #expect(window.links.gallery.picking == .saveACopy)
+        #expect(window.links.drawings.picking == .saveACopy)
     }
 
     @Test func goToSwitchesContextAndSettingsOpensSettings() throws {

@@ -8,7 +8,8 @@ import UniformTypeIdentifiers
 /// A card's context menu (right click, long press) renames, duplicates, exports (via the
 /// share sheet) and deletes the Drawing; deleting asks first.
 struct GalleryView: View {
-    let gallery: Gallery
+    @Environment(DrawingsModel.self) private var model
+    @Environment(DrawingsWindow.self) private var window
 
     /// The Drawing being renamed and the name typed so far.
     @State private var renaming: DrawingStore.Entry?
@@ -25,12 +26,12 @@ struct GalleryView: View {
     var body: some View {
         ScrollView {
             LazyVGrid(columns: columns, spacing: 16) {
-                ForEach(gallery.drawings) { drawing in
+                ForEach(model.drawings) { drawing in
                     Button {
-                        gallery.openDrawing(itemID: drawing.id)
+                        window.openDrawing(itemID: drawing.id)
                     } label: {
                         Card(
-                            drawing: drawing, thumbnails: gallery.thumbnails, hasDiskFile: gallery.hasDiskFile(drawing))
+                            drawing: drawing, thumbnails: model.thumbnails, hasDiskFile: model.hasDiskFile(drawing))
                     }
                     .buttonStyle(.plain)
                     .buttonPointer()
@@ -40,7 +41,7 @@ struct GalleryView: View {
                     .contextMenu { actions(for: drawing) }
                     // On the card, so that the dialog's popover points at it.
                     .confirmationDialog("Delete", isPresented: isDeleting(drawing)) {
-                        Button("Delete", role: .destructive) { gallery.deleteDrawing(named: drawing.name) }
+                        Button("Delete", role: .destructive) { window.deleteDrawing(named: drawing.name) }
                             .accessibilityIdentifier("delete-confirm")
                     }
                 }
@@ -50,22 +51,22 @@ struct GalleryView: View {
         .pullDownOpensCommandMenu()
         .toolbar {
             ToolbarItem(placement: .status) {
-                if let text = gallery.syncText {
+                if let text = model.syncText {
                     Text(text).font(.footnote).foregroundStyle(.secondary)
                         .accessibilityIdentifier("sync-progress")
                 }
             }
             ToolbarItem {
                 Menu("Open or Import", systemImage: "folder") {
-                    Button("Open…", systemImage: "folder") { gallery.picking = .open }
+                    Button("Open…", systemImage: "folder") { window.picking = .open }
                         .accessibilityIdentifier("open-file")
-                    Button("Import…", systemImage: "square.and.arrow.down") { gallery.picking = .importCopy }
+                    Button("Import…", systemImage: "square.and.arrow.down") { window.picking = .importCopy }
                         .accessibilityIdentifier("import-file")
                 }
                 .accessibilityIdentifier("open-menu")
             }
             ToolbarItem {
-                if gallery.showsSyncWarning {
+                if model.showsSyncWarning {
                     Button("Cloud Backing needs attention", systemImage: "exclamationmark.triangle.fill") {
                         #if os(iOS)
                             navigation.isShowingSettings = true
@@ -80,40 +81,39 @@ struct GalleryView: View {
         }
         .fileImporter(
             isPresented: Binding(
-                get: { gallery.picking == .open || gallery.picking == .importCopy },
-                set: { if !$0 { gallery.picking = nil } }),
+                get: { window.picking == .open || window.picking == .importCopy },
+                set: { if !$0 { window.picking = nil } }),
             allowedContentTypes: [.excalidraw, .png]
         ) { result in
-            if case .success(let url) = result { gallery.picked(url) }
+            if case .success(let url) = result { window.picked(url) }
         }
-        .focusedSceneValue(\.pickDrawingFile, Binding(get: { gallery.picking }, set: { gallery.picking = $0 }))
-        .addButton("New Drawing", identifier: "new-drawing") { gallery.createDrawing() }
+        .focusedSceneValue(\.pickDrawingFile, Binding(get: { window.picking }, set: { window.picking = $0 }))
+        .addButton("New Drawing", identifier: "new-drawing") { window.createDrawing() }
         .overlay {
-            if gallery.drawings.isEmpty {
+            if model.drawings.isEmpty {
                 ContentUnavailableView(
                     "No Drawings", systemImage: "scribble", description: Text("Tap + to start sketching."))
             }
         }
         .alert(
-            gallery.failure ?? "",
-            isPresented: Binding(get: { gallery.failure != nil }, set: { if !$0 { gallery.dismissFailure() } })
+            window.failure ?? "",
+            isPresented: Binding(get: { window.failure != nil }, set: { if !$0 { window.dismissFailure() } })
         ) {}
         .alert(
-            gallery.notice ?? "",
-            isPresented: Binding(get: { gallery.notice != nil }, set: { if !$0 { gallery.dismissNotice() } })
+            window.notice ?? "",
+            isPresented: Binding(get: { window.notice != nil }, set: { if !$0 { window.dismissNotice() } })
         ) {}
         .alert("Rename Drawing", isPresented: isRenaming) {
             TextField("Name", text: $newName)
                 .accessibilityIdentifier("rename-field")
             Button("Rename") {
-                if let drawing = renaming { gallery.renameDrawing(named: drawing.name, to: newName) }
+                if let drawing = renaming { window.renameDrawing(named: drawing.name, to: newName) }
             }
             .accessibilityIdentifier("rename-confirm")
             Button("Cancel", role: .cancel) {}
         }
-        // Files and Finder change the folder while the app is away or the
-        // Gallery is not shown; while it is shown, the list follows them.
-        .task { await gallery.followChangesFromOutside() }
+        // Files and Finder change the folder while the app is away; from here on the list follows them.
+        .task { model.startWatching() }
     }
 
     @ViewBuilder
@@ -123,9 +123,9 @@ struct GalleryView: View {
             renaming = drawing
         }
         .accessibilityIdentifier("rename")
-        Button("Duplicate", systemImage: "plus.square.on.square") { gallery.duplicateDrawing(named: drawing.name) }
+        Button("Duplicate", systemImage: "plus.square.on.square") { window.duplicateDrawing(named: drawing.name) }
             .accessibilityIdentifier("duplicate")
-        ShareLink(item: DrawingCopy(name: drawing.name, gallery: gallery), preview: SharePreview(drawing.name)) {
+        ShareLink(item: DrawingCopy(name: drawing.name, window: window), preview: SharePreview(drawing.name)) {
             Label("Export", systemImage: "square.and.arrow.up")
         }
         Button("Delete", systemImage: "trash", role: .destructive) { deleting = drawing }

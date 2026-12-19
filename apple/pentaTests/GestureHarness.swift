@@ -28,7 +28,8 @@
         let tasksWindow: TasksWindow
         let notes: NotesModel
         let notesWindow: NotesWindow
-        let gallery: Gallery
+        let drawings: DrawingsModel
+        let drawingsWindow: DrawingsWindow
         let library: LibraryModel
         let libraryWindow: LibraryWindow
         private let finger: TouchSynthesizer
@@ -59,7 +60,8 @@
 
             let store = DrawingStore.appDrawings(temporary: true)
             _ = try store.add(Data(contentsOf: SampleDrawing.url), named: "sample")
-            gallery = Gallery(store: store)
+            drawings = DrawingsModel(store: store)
+            drawingsWindow = DrawingsWindow(over: drawings)
 
             let themes = ThemeStore(directory: root.appending(path: "Themes"))
             let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
@@ -72,11 +74,11 @@
                 rootView: ContentView(
                     tasksWindow: tasksWindow, notesWindow: notesWindow,
                     bookmarksWindow: BookmarksWindow(over: bookmarks), libraryWindow: libraryWindow,
-                    gallery: gallery, navigation: navigation
+                    drawingsWindow: drawingsWindow, navigation: navigation
                 ).environment(
                     CloudBackingModel(credentials: .forLaunch())
                 )
-                .environment(ReaderSettings(defaults: defaults)).environment(library)
+                .environment(ReaderSettings(defaults: defaults)).environment(library).environment(drawings)
                 .environment(tasks).environment(notes).environment(bookmarks).appliesAppearance()
                 .appliesTheme().environment(themes))
             window.makeKeyAndVisible()
@@ -104,7 +106,7 @@
 
         /// Opens the seeded Drawing over the Contexts.
         func openDrawing() async throws {
-            gallery.openDrawing(itemID: try #require(gallery.drawings.first).id)
+            drawingsWindow.openDrawing(itemID: try #require(drawings.drawings.first).id)
             try await settle()
         }
 

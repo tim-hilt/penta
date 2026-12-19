@@ -27,19 +27,30 @@ extension DrawingStore {
     }
 }
 
-extension Gallery {
-    /// The Gallery for this launch. `-UITestingOpenSampleDrawing` (used by
-    /// `make screenshot`) starts in an empty temporary store with the sample
-    /// Drawing already open, so agents can see the Canvas without tapping.
+extension DrawingsModel {
+    /// The Drawings for this launch. `-UITestingOpenSampleDrawing` (used by `make screenshot`) starts in
+    /// an empty temporary store holding the sample Drawing, so agents can see the Canvas without tapping.
     @MainActor
-    static func forLaunch() -> Gallery {
+    static func forLaunch() -> DrawingsModel {
         let arguments = ProcessInfo.processInfo.arguments
-        if AppNavigation.opensSettingsAtLaunch { return Gallery(store: .appDrawings(temporary: true)) }
-        guard arguments.contains("-UITestingOpenSampleDrawing") else { return Gallery(store: .appDrawings) }
+        if AppNavigation.opensSettingsAtLaunch { return DrawingsModel(store: .appDrawings(temporary: true)) }
+        guard arguments.contains("-UITestingOpenSampleDrawing") else { return DrawingsModel(store: .appDrawings) }
         let store = DrawingStore.appDrawings(temporary: true)
-        let name = try? store.add(Data(contentsOf: SampleDrawing.url), named: "sample")
-        let gallery = Gallery(store: store)
-        if let sample = gallery.drawings.first(where: { $0.name == name }) { gallery.openDrawing(itemID: sample.id) }
-        return gallery
+        _ = try? store.add(Data(contentsOf: SampleDrawing.url), named: "sample")
+        return DrawingsModel(store: store)
+    }
+}
+
+extension DrawingsWindow {
+    /// The Window's Drawings for this launch: with `-UITestingOpenSampleDrawing` the sample is open.
+    @MainActor
+    static func forLaunch(over model: DrawingsModel) -> DrawingsWindow {
+        let window = DrawingsWindow(over: model)
+        if ProcessInfo.processInfo.arguments.contains("-UITestingOpenSampleDrawing"),
+            let sample = model.drawings.first(where: { $0.name == "sample" })
+        {
+            window.openDrawing(itemID: sample.id)
+        }
+        return window
     }
 }

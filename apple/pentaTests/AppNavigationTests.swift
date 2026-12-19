@@ -128,7 +128,7 @@ import Testing
 extension AppNavigationTests {
     /// A window's link handling over a temporary Drawings folder and Library.
     private func makeLinks() throws -> (
-        links: AppLinks, gallery: Gallery, library: LibraryWindow, tasks: TasksWindow, bookmarks: BookmarksWindow
+        links: AppLinks, gallery: DrawingsWindow, library: LibraryWindow, tasks: TasksWindow, bookmarks: BookmarksWindow
     ) {
         let root = FileManager.default.temporaryDirectory
             .appending(path: "AppNavigationTests-\(UUID().uuidString)", directoryHint: .isDirectory)
@@ -136,7 +136,7 @@ extension AppNavigationTests {
         try FileManager.default.createDirectory(at: drawings, withIntermediateDirectories: true)
         let store = DrawingStore(directory: drawings, cacheDirectory: root.appending(path: "Caches"))
         try store.save(Editor().save(), as: "sample")
-        let gallery = Gallery(store: store)
+        let gallery = DrawingsWindow(over: DrawingsModel(store: store))
         let library = LibraryModel(
             core: try Library.open(root: root.appending(path: "Books").path),
             coversFolder: root.appending(path: "Covers"),
@@ -149,14 +149,14 @@ extension AppNavigationTests {
         let notes = NotesModel(store: try NoteStore.open(root: root.appending(path: "Notes").path))
         let books = LibraryWindow(over: library)
         let links = AppLinks(
-            navigation: AppNavigation(remembering: device()), gallery: gallery, books: books, tasks: window,
+            navigation: AppNavigation(remembering: device()), drawings: gallery, books: books, tasks: window,
             notes: NotesWindow(over: notes), bookmarks: bookmarks)
         return (links, gallery, books, window, bookmarks)
     }
 
     @Test func aDrawingLinkOpensTheDrawingAndAnUnknownOneShowsTheGallery() throws {
         let (links, gallery, _, _, _) = try makeLinks()
-        let id = try #require(gallery.drawings.first?.id)
+        let id = try #require(gallery.model.drawings.first?.id)
 
         links.follow(URL(string: "penta://drawings/\(id)")!)
         #expect(links.navigation.selected == .drawings)

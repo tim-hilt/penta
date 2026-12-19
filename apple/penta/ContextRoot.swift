@@ -5,7 +5,6 @@ import SwiftUI
 /// Context's (`AddButtons`).
 struct ContextRoot: View {
     let context: AppContext
-    let gallery: Gallery
     @Environment(TasksWindow.self) private var tasks
     @Environment(NotesWindow.self) private var notes
     @Environment(BookmarksWindow.self) private var bookmarks
@@ -13,7 +12,7 @@ struct ContextRoot: View {
 
     var body: some View {
         // On the stack, not the first screen: the pushed screens report their "+" for this Context too.
-        NavigationStack(path: path) { ContextFirstScreen(context: context, gallery: gallery) }
+        NavigationStack(path: path) { ContextFirstScreen(context: context) }
             .environment(\.addButtonContext, context)
     }
 
@@ -42,7 +41,6 @@ extension AppContext {
 /// (the Mac's Filters list).
 struct ContextFirstScreen: View {
     let context: AppContext
-    let gallery: Gallery
 
     var body: some View {
         screen.firstScreenTitle().themed()
@@ -50,7 +48,7 @@ struct ContextFirstScreen: View {
 
     @ViewBuilder private var screen: some View {
         switch context {
-        case .drawings: GalleryView(gallery: gallery).navigationTitle(Text(context.title))
+        case .drawings: GalleryView().navigationTitle(Text(context.title))
         case .tasks: TasksView()
         case .books: BooksView().navigationTitle(Text(context.title))
         case .notes: NotesView().navigationTitle(Text(context.title))

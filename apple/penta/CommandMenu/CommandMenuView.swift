@@ -300,7 +300,8 @@ private struct CommandItemRow: View {
 private struct CommandMenuLayer: ViewModifier {
     let isCovered: Bool
     @Environment(AppNavigation.self) private var navigation
-    @Environment(Gallery.self) private var gallery
+    @Environment(DrawingsModel.self) private var drawings
+    @Environment(DrawingsWindow.self) private var drawingsWindow
     @Environment(LibraryModel.self) private var library
     @Environment(TasksModel.self) private var tasks
     @Environment(TasksWindow.self) private var tasksWindow
@@ -319,7 +320,8 @@ private struct CommandMenuLayer: ViewModifier {
     private var runner: CommandRunner {
         CommandRunner(
             links: AppLinks(
-                navigation: navigation, gallery: gallery, books: libraryWindow, tasks: tasksWindow, notes: notesWindow,
+                navigation: navigation, drawings: drawingsWindow, books: libraryWindow, tasks: tasksWindow,
+                notes: notesWindow,
                 bookmarks: bookmarksWindow),
             openSettings: {
                 #if os(macOS)
@@ -337,11 +339,11 @@ private struct CommandMenuLayer: ViewModifier {
                     CommandMenuView(
                         makeModel: CommandMenuModel(
                             tasks: tasks.store, notes: notes.store, bookmarks: bookmarks.store,
-                            drawings: gallery.commandDrawings, books: library.commandBooks,
+                            drawings: drawings.commandDrawings, books: library.commandBooks,
                             from: navigation.selected, clipboard: Clipboard.address,
                             themes: themes.all, theme: themes.find(theme)?.id ?? Theme.penta.id,
                             appearance: appearance, recent: RecentItems().items,
-                            drawingOpen: gallery.open != nil),
+                            drawingOpen: drawingsWindow.open != nil),
                         onRun: { row, field in
                             navigation.isShowingCommandMenu = false
                             switch row {

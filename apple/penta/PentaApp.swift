@@ -27,20 +27,21 @@ struct PentaApp: App {
     @State private var cloud = CloudBackingModel()
     @State private var readerSettings = ReaderSettings.forLaunch()
     @State private var library = LibraryModel.forLaunch()
+    @State private var drawings = DrawingsModel.forLaunch()
     @State private var tasks = TasksModel.forLaunch()
     @State private var notes = NotesModel.forLaunch()
     @State private var bookmarks = BookmarksModel.forLaunch()
     @State private var themes = ThemeStore.forLaunch()
 
     var body: some Scene {
-        // One window (spec: Gallery → Canvas → back). A second window would
-        // have its own Gallery, so the same Drawing could be open twice and
-        // the two autosaves would overwrite each other's changes. iOS and
-        // iPadOS get one window as the app does not declare multiple scenes.
+        // One window for now: a second would let the same Drawing be open twice, and the two autosaves
+        // would overwrite each other's changes. iOS and iPadOS get one window as the app does not
+        // declare multiple scenes.
         #if os(macOS)
             Window(Text(verbatim: "Penta"), id: "main") {
                 AppWindow().firstLaunchWindowSize().environment(cloud)
-                    .environment(readerSettings).environment(library).environment(tasks).environment(notes)
+                    .environment(readerSettings).environment(library).environment(drawings).environment(tasks)
+                    .environment(notes)
                     .environment(bookmarks).appliesAppearance().appliesTheme().environment(themes)
             }
             .commands {
@@ -61,7 +62,9 @@ struct PentaApp: App {
         #else
             WindowGroup {
                 AppWindow().environment(cloud).environment(readerSettings)
-                    .environment(library).environment(tasks).environment(notes).environment(bookmarks)
+                    .environment(library).environment(drawings).environment(tasks).environment(notes).environment(
+                        bookmarks
+                    )
                     .appliesAppearance().appliesTheme().environment(themes)
             }
             .commands {
@@ -82,6 +85,7 @@ private struct AppWindow: View {
     @Environment(NotesModel.self) private var notes
     @Environment(BookmarksModel.self) private var bookmarks
     @Environment(LibraryModel.self) private var library
+    @Environment(DrawingsModel.self) private var drawings
     @State private var made = Made()
 
     /// Keeps the `ContentView` first made; not observed, so keeping it redraws nothing.
@@ -101,7 +105,7 @@ private struct AppWindow: View {
             ContentView(
                 tasksWindow: .forLaunch(over: tasks), notesWindow: .forLaunch(over: notes),
                 bookmarksWindow: .forLaunch(over: bookmarks), libraryWindow: .forLaunch(over: library),
-                gallery: .forLaunch(), navigation: .forLaunch())
+                drawingsWindow: .forLaunch(over: drawings), navigation: .forLaunch())
         }
     }
 }

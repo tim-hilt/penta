@@ -3,12 +3,13 @@ import Foundation
 import Observation
 import UniformTypeIdentifiers
 
-/// The Gallery: the Drawings of a `DrawingStore` and which of them is open.
-/// Opening one shows it in the Canvas; going back saves it and lists it again.
+/// What one Window shows of Drawings: the open Drawing, the file picker and what went wrong. Each
+/// Window creates its own over the shared `DrawingsModel`, which keeps the Drawings for all of them.
+/// Opening a Drawing shows it in the Canvas; going back saves it and lists it again.
 @MainActor @Observable
-final class Gallery {
-    /// The Drawings, last modified first.
-    private(set) var drawings: [DrawingStore.Entry] = []
+final class DrawingsWindow {
+    let model: DrawingsModel
+
     /// The Drawing shown in the Canvas, or `nil` while the Gallery is shown.
     private(set) var open: OpenDrawing?
     /// What went wrong with the last attempt to change a Drawing, to
@@ -28,88 +29,11 @@ final class Gallery {
 
     enum FilePick { case open, importCopy, saveAs, saveACopy }
 
-    /// What Cloud Backing is doing, as it tells (`ContentView` passes it on).
-    var syncProgress: SyncProgress?
-    var syncStatus: SyncStatus?
-
-    /// "Syncing 3 of 40 Items" while Items of any Context transfer.
-    var syncText: String? {
-        syncProgress.map { String(localized: "Syncing \($0.done) of \($0.total) Items") }
-    }
-
-    /// Whether the Gallery shows its warning icon: Sync is blocked because
-    /// access was lost or the cloud is full.
-    var showsSyncWarning: Bool { syncStatus == .accessLost || syncStatus == .full }
-
-    /// The pictures of the Drawings for their cards.
-    @ObservationIgnored let thumbnails: Thumbnails
-
-    @ObservationIgnored private let store: DrawingStore
-
-    /// Called when a Drawing changed on this Device (made, saved, renamed,
-    /// deleted here or outside the app), so that Cloud Backing can Sync.
-    @ObservationIgnored var onLocalChange: (() -> Void)?
-
-    /// Also clears out the caches of Drawings deleted in Files or Finder
-    /// since the last launch.
-    init(store: DrawingStore) {
-        self.store = store
-        thumbnails = Thumbnails(store: store)
-        store.removeOrphanedCaches()
-        store.dropTiesOfDeletedDrawings()
-        reload()
-    }
-
-    /// Where Sync remembers what it Synced: in Application Support, not in the
-    /// Drawings folder. Nil for the temporary stores of tests, which never Sync.
-    var syncStateDirectory: URL? {
-        store.directory == DrawingStore.documentsFolder
-            ? .applicationSupportDirectory.appending(path: "Sync", directoryHint: .isDirectory) : nil
-    }
-
-    /// Whether the Drawing has a Disk File on this Device (its card shows a badge).
-    /// One stat; the Disk File itself is not read.
-    func hasDiskFile(_ entry: DrawingStore.Entry) -> Bool {
-        entry.itemID.map(store.diskFiles.isTied) ?? false
-    }
-
-    func reload() {
-        let listed = (try? store.list()) ?? []
-        if listed != drawings {
-            drawings = listed
-            onLocalChange?()
-        }
-    }
-
-    /// Sync wrote or deleted the files of these Drawings: lists again (the
-    /// thumbnails of changed ones follow their new modification dates) and
-    /// clears the caches of Drawings that are gone.
-    func syncDidChange(_ names: [String]) {
-        open?.syncDidChange(names)
-        store.removeOrphanedCaches()
-        store.dropTiesOfDeletedDrawings()
-        reload()
-    }
-
-    /// Lists the Drawings now and again whenever they are added, removed or
-    /// renamed outside the app (Files, Finder), until the calling task is
-    /// cancelled. Meant for as long as the Gallery is shown: the folder is the
-    /// single source of truth.
-    func followChangesFromOutside() async {
-        let changes = store.changes()
-        reload()  // after the watching starts, so that no change falls in between
-        for await _ in changes { reload() }
-    }
+    init(over model: DrawingsModel) { self.model = model }
 
     /// Makes a new empty Drawing, named `name` unless that is blank or cannot be a name, and opens it.
     func createDrawing(named name: String = "") {
-        attempt("Could not create a Drawing.") {
-            let contents = Editor().save()
-            let named = name.isEmpty ? nil : try? store.add(contents, named: name)
-            let name = try named ?? store.create(contents: contents)
-            onLocalChange?()
-            show(try OpenDrawing(name: name, store: store))
-        }
+        attempt("Could not create a Drawing.") { show(try model.create(named: name)) }
     }
 
     /// Makes the `.excalidraw` file or Image File at `url` a Drawing named after it. Open…
@@ -117,9 +41,8 @@ final class Gallery {
     /// Import… only lists a copy.
     func addFile(at url: URL, tied: Bool) {
         attempt("Could not open “\(url.lastPathComponent)”.") {
-            let name = try store.addFile(at: url, tied: tied)
-            reload()
-            if tied { show(try OpenDrawing(name: name, store: store)) }
+            let name = try model.addFile(at: url, tied: tied)
+            if tied { show(try model.open(name: name)) }
         }
     }
 
@@ -130,10 +53,11 @@ final class Gallery {
     /// a notice: tied, it would race Cloud Backing.
     func openFile(at url: URL, cloudFolder: URL? = nil) {
         close()
+        model.reload()  // the file may have arrived just now
         notice = nil
-        if url.isDirectChild(of: store.directory) {
+        if url.isDirectChild(of: model.directory) {
             let name = url.deletingPathExtension().lastPathComponent
-            attempt("Could not open “\(url.lastPathComponent)”.") { show(try OpenDrawing(name: name, store: store)) }
+            attempt("Could not open “\(url.lastPathComponent)”.") { show(try model.open(name: name)) }
         } else if let cloud = cloudFolder, url.isInside(cloud) {
             addFile(at: url, tied: false)
             if failure == nil {
@@ -163,16 +87,14 @@ final class Gallery {
         guard let open else { return }
         attempt("Could not save “\(open.name)” as “\(url.lastPathComponent)”.") {
             try open.saveAs(to: url)
-            reload()
+            model.reload()
         }
     }
 
-    /// The Image File of the whole Drawing, for share and Save a Copy…, made
-    /// without opening it. The open Drawing is saved first. Tells the user and
+    /// The Image File of the whole Drawing (see `DrawingsModel.imageFile`). Tells the user and
     /// returns `nil` if it cannot be made.
     func imageFile(named name: String) async -> Data? {
-        if open?.name == name { open?.saveNow() }
-        guard let data = await store.imageFile(for: name) else {
+        guard let data = await model.imageFile(named: name) else {
             failure = String(localized: "Could not export “\(name)”.")
             return nil
         }
@@ -182,57 +104,46 @@ final class Gallery {
     /// Gives a Drawing another name; tells the user if that name is taken or
     /// cannot be used.
     func renameDrawing(named name: String, to newName: String) {
-        attempt("Could not rename “\(name)”.") {
-            _ = try store.rename(name, to: newName)
-            reload()
-        }
+        attempt("Could not rename “\(name)”.") { try model.rename(name, to: newName) }
     }
 
     func duplicateDrawing(named name: String) {
-        attempt("Could not duplicate “\(name)”.") {
-            _ = try store.duplicate(name)
-            reload()
-        }
+        attempt("Could not duplicate “\(name)”.") { try model.duplicate(name) }
     }
 
     /// Deletes a Drawing for good; the caller confirms with the user first.
     func deleteDrawing(named name: String) {
-        attempt("Could not delete “\(name)”.") {
-            try store.delete(name)
-            reload()
-        }
+        attempt("Could not delete “\(name)”.") { try model.delete(name) }
     }
 
     /// Opens the Drawing with the Item ID `id` (an `Entry.id`).
     func openDrawing(itemID id: String) {
         attempt("Could not open the Drawing.") {
-            guard let name = try store.name(forItemID: id) else { throw CocoaError(.fileNoSuchFile) }
-            show(try OpenDrawing(name: name, store: store))
+            guard let name = model.name(forItemID: id) else { throw CocoaError(.fileNoSuchFile) }
+            show(try model.open(name: name))
         }
     }
 
     /// Opens the Drawing a link names; an unknown Item ID leaves the Gallery shown.
     func openDrawing(linkedItemID id: String) {
-        guard (try? store.name(forItemID: id)) != nil else { return }
+        guard model.name(forItemID: id) != nil else { return }
         openDrawing(itemID: id)
     }
 
     private func show(_ drawing: OpenDrawing) {
         // Deleted outside the app: back to the Gallery, without saving.
-        drawing.onSaved = { [weak self] in self?.onLocalChange?() }
         drawing.onDeleted = { [weak self, weak drawing] in
             guard let self, open === drawing else { return }
             open = nil
-            reload()
+            model.reload()
         }
         open = drawing
     }
 
     /// Saves the open Drawing and returns to the Gallery.
     func close() {
-        open?.close()
+        if let open { model.close(open) }
         open = nil
-        reload()
     }
 
     func dismissFailure() { failure = nil }
@@ -257,14 +168,14 @@ final class Gallery {
 /// A Drawing handed on (Save a Copy…, a Gallery card's share) as its Image File, made when it is written.
 struct DrawingCopy: Transferable {
     let name: String
-    let gallery: Gallery
+    let window: DrawingsWindow
 
     /// `<Drawing>.excalidraw.png`
     var fileName: String { name + ImageFiles.suffix }
 
     static var transferRepresentation: some TransferRepresentation {
         DataRepresentation(exportedContentType: .png) { copy in
-            guard let file = await copy.gallery.imageFile(named: copy.name) else {
+            guard let file = await copy.window.imageFile(named: copy.name) else {
                 throw CocoaError(.fileNoSuchFile)
             }
             return file

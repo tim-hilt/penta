@@ -9,7 +9,7 @@ import Testing
     private let root: URL
     private let outside: URL
     private let store: DrawingStore
-    private let gallery: Gallery
+    private let gallery: DrawingsWindow
 
     init() throws {
         root = FileManager.default.temporaryDirectory
@@ -21,7 +21,7 @@ import Testing
         store = DrawingStore(
             directory: documents, cacheDirectory: root.appending(path: "Caches"),
             diskFiles: DiskFileTies(directory: root.appending(path: "DiskFiles"), painter: { _ in Self.picture }))
-        gallery = Gallery(store: store)
+        gallery = DrawingsWindow(over: DrawingsModel(store: store))
     }
 
     private func mouse(_ phase: PointerPhase, _ x: Double, _ y: Double) -> PointerEvent {
@@ -74,7 +74,7 @@ import Testing
     @Test func aFileOutsideIsOpenedTied() throws {
         gallery.openFile(at: try diskFile("arch"))
 
-        let id = try #require(gallery.drawings.first?.itemID)
+        let id = try #require(gallery.model.drawings.first?.itemID)
         #expect(gallery.open?.name == "arch")
         #expect(store.diskFiles.isTied(id))
     }
@@ -85,7 +85,7 @@ import Testing
         gallery.openFile(at: store.directory.appending(path: "\(name).excalidraw"))
 
         #expect(gallery.open?.name == "mine")
-        #expect(gallery.drawings.count == 1)
+        #expect(gallery.model.drawings.count == 1)
         #expect(gallery.failure == nil)
     }
 
@@ -97,7 +97,7 @@ import Testing
 
         gallery.openFile(at: url, cloudFolder: cloud)
 
-        let id = try #require(gallery.drawings.first?.itemID)
+        let id = try #require(gallery.model.drawings.first?.itemID)
         #expect(gallery.open == nil)
         #expect(!store.diskFiles.isTied(id))
         #expect(gallery.notice != nil)
@@ -111,7 +111,7 @@ import Testing
         gallery.openFile(at: url)
 
         #expect(gallery.open?.name == "arch")
-        #expect(gallery.drawings.count == 1)
+        #expect(gallery.model.drawings.count == 1)
     }
 
     // MARK: Image Files
@@ -119,7 +119,7 @@ import Testing
     @Test func anImageFileOpensAsADrawingNamedWithoutTheSuffixAndIsTied() throws {
         gallery.addFile(at: try imageFile("arch.excalidraw.png", rectangles: 2), tied: true)
 
-        let id = try #require(gallery.drawings.first?.itemID)
+        let id = try #require(gallery.model.drawings.first?.itemID)
         #expect(gallery.failure == nil)
         #expect(gallery.open?.name == "arch")
         #expect(gallery.open?.editor.elementCount() == 2)
@@ -129,7 +129,7 @@ import Testing
     @Test func aPlainPNGWithADrawingIsImportedWithoutItsSuffix() throws {
         gallery.addFile(at: try imageFile("scene.png"), tied: false)
 
-        #expect(gallery.drawings.map(\.name) == ["scene"])
+        #expect(gallery.model.drawings.map(\.name) == ["scene"])
     }
 
     @Test func aTakenNameGetsTheNextFreeOneForAnImageFile() throws {
@@ -137,7 +137,7 @@ import Testing
 
         gallery.addFile(at: try imageFile(), tied: false)
 
-        #expect(Set(gallery.drawings.map(\.name)) == ["arch", "arch 2"])
+        #expect(Set(gallery.model.drawings.map(\.name)) == ["arch", "arch 2"])
     }
 
     @Test func aPNGWithNoDrawingIsRefused() throws {
@@ -147,7 +147,7 @@ import Testing
         gallery.addFile(at: url, tied: true)
 
         #expect(gallery.failure == String(localized: "“photo.png” has no Drawing in it"))
-        #expect(gallery.drawings.isEmpty)
+        #expect(gallery.model.drawings.isEmpty)
     }
 
     @Test func anImageFileThatIsADrawingsDiskFileOpensThatDrawing() throws {
@@ -158,7 +158,7 @@ import Testing
         gallery.openFile(at: url)
 
         #expect(gallery.open?.name == "arch")
-        #expect(gallery.drawings.map(\.name) == ["arch"])
+        #expect(gallery.model.drawings.map(\.name) == ["arch"])
     }
 
     /// Writes `count` rectangles more into the Drawing `name`, as the Image File's new content.
@@ -295,7 +295,7 @@ import Testing
         #expect(gallery.failure == nil)
         #expect(gallery.open?.name == "arch")
         #expect(gallery.open?.editor.elementCount() == 2)
-        #expect(gallery.drawings.map(\.name) == ["arch"])
+        #expect(gallery.model.drawings.map(\.name) == ["arch"])
     }
 
     @Test func aTakenNameGetsTheNextFreeOne() throws {
@@ -314,7 +314,7 @@ import Testing
 
         #expect(gallery.failure != nil)
         #expect(gallery.open == nil)
-        #expect(gallery.drawings.isEmpty)
+        #expect(gallery.model.drawings.isEmpty)
         #expect(try Data(contentsOf: url) == Data("hello".utf8), "never overwritten")
     }
 
@@ -322,7 +322,7 @@ import Testing
         let url = try diskFile()
 
         gallery.addFile(at: url, tied: false)
-        let drawing = try #require(gallery.drawings.first)
+        let drawing = try #require(gallery.model.drawings.first)
         let id = try #require(drawing.itemID)
 
         #expect(gallery.open == nil)
@@ -335,7 +335,7 @@ import Testing
 
         gallery.addFile(at: url, tied: true)
 
-        let id = try #require(gallery.drawings.first?.itemID)
+        let id = try #require(gallery.model.drawings.first?.itemID)
         #expect(drawingItemId(bytes: try Data(contentsOf: url)) == id)
         #expect(store.diskFiles.isTied(id))
     }
@@ -365,7 +365,7 @@ import Testing
         gallery.open?.saveNow()
         gallery.open?.appBecameActive()
         gallery.close()
-        gallery.openDrawing(itemID: try #require(gallery.drawings.first?.id))
+        gallery.openDrawing(itemID: try #require(gallery.model.drawings.first?.id))
 
         #expect(try Data(contentsOf: url) == written)
         #expect(try url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate == before)
@@ -377,7 +377,7 @@ import Testing
         let url = try diskFile(rectangles: 1)
         gallery.addFile(at: url, tied: true)
         gallery.close()
-        let id = try #require(gallery.drawings.first?.id)
+        let id = try #require(gallery.model.drawings.first?.id)
 
         let editor = Editor()
         try editor.load(bytes: Data(contentsOf: url))
@@ -413,8 +413,8 @@ import Testing
         let editor = Editor()
         drawRectangles(1, in: editor)
         let name = try store.add(editor.save(), named: "sketch")
-        gallery.reload()
-        gallery.openDrawing(itemID: try #require(gallery.drawings.first { $0.name == name }?.id))
+        gallery.model.reload()
+        gallery.openDrawing(itemID: try #require(gallery.model.drawings.first { $0.name == name }?.id))
         return try #require(gallery.open)
     }
 
@@ -429,7 +429,7 @@ import Testing
         #expect(gallery.failure == nil)
         #expect(try elementCount(of: url) == 1)
         #expect(drawing.name == "arch")
-        #expect(gallery.drawings.map(\.name) == ["arch"])
+        #expect(gallery.model.drawings.map(\.name) == ["arch"])
         drawRectangles(1, in: drawing.editor)
         drawing.editorDidChange()
         drawing.saveNow()
@@ -463,7 +463,7 @@ import Testing
         gallery.picking = .importCopy
         gallery.picking = nil
         gallery.picked(url)
-        #expect(gallery.drawings.map(\.name) == ["arch"])
+        #expect(gallery.model.drawings.map(\.name) == ["arch"])
         #expect(gallery.open == nil)
 
         _ = try openSketch()
@@ -494,7 +494,7 @@ import Testing
         let file = try #require(await gallery.imageFile(named: drawing.name))
 
         #expect(try elementCount(#require(ImageFiles.readDrawing(file))) == 1)
-        #expect(DrawingCopy(name: "sketch", gallery: gallery).fileName == "sketch.excalidraw.png")
+        #expect(DrawingCopy(name: "sketch", window: gallery).fileName == "sketch.excalidraw.png")
     }
 
     @Test func aCardSharesTheImageFileOfADrawingThatIsNotOpen() async throws {
@@ -538,7 +538,7 @@ import Testing
         gallery.close()
 
         gallery.renameDrawing(named: "arch", to: "design")
-        gallery.openDrawing(itemID: try #require(gallery.drawings.first?.id))
+        gallery.openDrawing(itemID: try #require(gallery.model.drawings.first?.id))
         let reopened = try #require(gallery.open)
         drawRectangles(1, in: reopened.editor)
         reopened.saveNow()
@@ -570,13 +570,13 @@ import Testing
         gallery.addFile(at: url, tied: true)
 
         #expect(gallery.open?.name == "arch")
-        #expect(gallery.drawings.map(\.name) == ["arch"])
+        #expect(gallery.model.drawings.map(\.name) == ["arch"])
     }
 
     @Test func saveAsOntoAnotherDrawingsDiskFileReplacesItAndEndsThatTie() throws {
         let url = try diskFile("arch", rectangles: 3)
         gallery.addFile(at: url, tied: true)
-        let otherID = try #require(gallery.drawings.first?.id)
+        let otherID = try #require(gallery.model.drawings.first?.id)
         gallery.close()
         let drawing = try openSketch()
 
@@ -618,7 +618,7 @@ import Testing
     @Test func deletingTheDrawingLeavesTheFileAndEndsTheTie() throws {
         let url = try diskFile()
         gallery.addFile(at: url, tied: true)
-        let id = try #require(gallery.drawings.first?.id)
+        let id = try #require(gallery.model.drawings.first?.id)
         gallery.close()
 
         gallery.deleteDrawing(named: "arch")
@@ -631,7 +631,7 @@ import Testing
         let url = try diskFile()
         gallery.addFile(at: url, tied: true)
         let drawing = try #require(gallery.open)
-        let id = try #require(gallery.drawings.first?.id)
+        let id = try #require(gallery.model.drawings.first?.id)
         try FileManager.default.removeItem(at: url)
 
         drawing.appBecameActive()
@@ -647,7 +647,7 @@ import Testing
         gallery.close()
         gallery.addFile(at: try diskFile("copy"), tied: false)
 
-        let tied = gallery.drawings.filter(gallery.hasDiskFile).map(\.name)
+        let tied = gallery.model.drawings.filter(gallery.model.hasDiskFile).map(\.name)
 
         #expect(tied == ["arch"])
     }
@@ -675,7 +675,7 @@ import Testing
         #expect(try elementCount(of: url) == 1, "the file is as it was")
         #expect(try elementCount(store.open("arch")) == 2, "the Drawing is kept and saved")
         gallery.close()
-        #expect(!gallery.drawings.contains(where: gallery.hasDiskFile))
+        #expect(!gallery.model.drawings.contains(where: gallery.model.hasDiskFile))
     }
 
     @Test func aDiskFileGoneTellsTheUser() throws {
@@ -698,7 +698,7 @@ import Testing
         gallery.close()
         try FileManager.default.removeItem(at: url)
 
-        gallery.openDrawing(itemID: try #require(gallery.drawings.first?.id))
+        gallery.openDrawing(itemID: try #require(gallery.model.drawings.first?.id))
 
         #expect(gallery.open?.notice?.contains("arch.excalidraw") == true)
         #expect(gallery.open?.diskFileName == nil)
@@ -707,7 +707,7 @@ import Testing
     @Test func aBookmarkThatNoLongerResolvesEndsTheTie() throws {
         gallery.addFile(at: try diskFile(), tied: true)
         let drawing = try #require(gallery.open)
-        let id = try #require(gallery.drawings.first?.id)
+        let id = try #require(gallery.model.drawings.first?.id)
         let bookmark = store.diskFiles.directory.appending(path: "\(id)/bookmark")
         try Data("garbage".utf8).write(to: bookmark)
 
@@ -720,11 +720,11 @@ import Testing
     @Test func aDrawingDeletedOutsideTheAppDropsItsTie() throws {
         let url = try diskFile()
         gallery.addFile(at: url, tied: true)
-        let id = try #require(gallery.drawings.first?.id)
+        let id = try #require(gallery.model.drawings.first?.id)
         gallery.close()
 
         try FileManager.default.removeItem(at: store.directory.appending(path: "arch.excalidraw"))
-        gallery.syncDidChange(["arch"])
+        gallery.model.syncDidChange(["arch"])
 
         #expect(!store.diskFiles.isTied(id))
         #expect(FileManager.default.fileExists(atPath: url.path))

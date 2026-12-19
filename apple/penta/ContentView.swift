@@ -6,7 +6,8 @@ import SwiftUI
 /// Swipe shows: `ItemCover`). On
 /// iPhone and iPad Settings is a sheet over the tabs.
 struct ContentView: View {
-    @State private var gallery: Gallery
+    /// What this Window shows of Drawings, over the shared model.
+    @State private var drawingsWindow: DrawingsWindow
     #if os(iOS)
         @State private var addButtons = AddButtons()
         @State private var gallerySwipe = GallerySwipe()
@@ -21,6 +22,7 @@ struct ContentView: View {
     /// What this Window shows of Books, over the shared model.
     @State private var libraryWindow: LibraryWindow
     @Environment(LibraryModel.self) private var library
+    @Environment(DrawingsModel.self) private var drawings
     @Environment(CloudBackingModel.self) private var cloud
     @Environment(TasksModel.self) private var tasks
     @Environment(NotesModel.self) private var notes
@@ -37,13 +39,13 @@ struct ContentView: View {
 
     init(
         tasksWindow: TasksWindow, notesWindow: NotesWindow, bookmarksWindow: BookmarksWindow,
-        libraryWindow: LibraryWindow, gallery: Gallery, navigation: AppNavigation
+        libraryWindow: LibraryWindow, drawingsWindow: DrawingsWindow, navigation: AppNavigation
     ) {
         _tasksWindow = State(initialValue: tasksWindow)
         _notesWindow = State(initialValue: notesWindow)
         _bookmarksWindow = State(initialValue: bookmarksWindow)
         _libraryWindow = State(initialValue: libraryWindow)
-        _gallery = State(initialValue: gallery)
+        _drawingsWindow = State(initialValue: drawingsWindow)
         _navigation = State(initialValue: navigation)
     }
 
@@ -61,7 +63,6 @@ struct ContentView: View {
         }
         // A Task sheet shows the menu itself, over it.
         .commandMenuLayer(isCovered: navigation.selected == .tasks && tasksWindow.isShowingSheet)
-        .environment(gallery)
         .opensWebLinks()
         #if os(iOS)
             .sheet(isPresented: Bindable(navigation).isShowingSettings) { SettingsView().themed() }
@@ -83,8 +84,8 @@ struct ContentView: View {
         .onChange(of: openedItem?.id) {
             if let item = openedItem { RecentItems().record(item.context, id: item.id) }
         }
-        .onChange(of: cloud.progress, initial: true) { gallery.syncProgress = cloud.progress }
-        .onChange(of: cloud.status, initial: true) { gallery.syncStatus = cloud.status }
+        .onChange(of: cloud.progress, initial: true) { drawings.syncProgress = cloud.progress }
+        .onChange(of: cloud.status, initial: true) { drawings.syncStatus = cloud.status }
         .onChange(of: scenePhase, initial: true) { exchangeWithShareExtension() }
         // A Filter on dates shows other Tasks once the day, or the zone, has changed.
         .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in tasks.syncDidChange() }
@@ -113,17 +114,18 @@ struct ContentView: View {
         #endif
         // Outermost, so that the whole Window's tree reads it from the environment.
         .environment(navigation).environment(tasksWindow).environment(notesWindow).environment(bookmarksWindow)
-        .environment(libraryWindow)
+        .environment(libraryWindow).environment(drawingsWindow)
         .focusedSceneValue(\.navigation, navigation).focusedSceneValue(\.tasksWindow, tasksWindow)
     }
 }
 
 extension ContentView {
-    private var isShowingItem: Bool { gallery.open != nil || libraryWindow.open != nil }
+    private var isShowingItem: Bool { drawingsWindow.open != nil || libraryWindow.open != nil }
 
     private var links: AppLinks {
         AppLinks(
-            navigation: navigation, gallery: gallery, books: libraryWindow, tasks: tasksWindow, notes: notesWindow,
+            navigation: navigation, drawings: drawingsWindow, books: libraryWindow, tasks: tasksWindow,
+            notes: notesWindow,
             bookmarks: bookmarksWindow)
     }
 
@@ -136,9 +138,9 @@ extension ContentView {
 
     /// The open Drawing or Book, which `goToGallery` leaves.
     @ViewBuilder private func openItem(goToGallery: @escaping () -> Void) -> some View {
-        if let drawing = gallery.open {
+        if let drawing = drawingsWindow.open {
             DrawingView(
-                drawing: drawing, export: DrawingCopy(name: drawing.name, gallery: gallery),
+                drawing: drawing, export: DrawingCopy(name: drawing.name, window: drawingsWindow),
                 onBack: goToGallery
             )
             // A fresh view per Drawing: its geometry is requested once.
@@ -151,13 +153,13 @@ extension ContentView {
 
     /// Closes the open Drawing or Book at once.
     private func closeItem() {
-        if gallery.open != nil { gallery.close() } else { libraryWindow.closeBook() }
+        if drawingsWindow.open != nil { drawingsWindow.close() } else { libraryWindow.closeBook() }
     }
 
     /// The Item shown in front, whichever Context and however it was opened, if any; what the
     /// Command Menu lists as recent.
     private var openedItem: (context: AppContext, id: String)? {
-        if let name = gallery.open?.name, let id = gallery.drawings.first(where: { $0.name == name })?.itemID {
+        if let name = drawingsWindow.open?.name, let id = drawings.drawings.first(where: { $0.name == name })?.itemID {
             return (.drawings, id)
         }
         if let id = libraryWindow.open?.id { return (.books, id) }
@@ -195,18 +197,18 @@ extension ContentView {
             switch destination {
             case .filters:
                 NavigationStack(path: Binding(get: { [] }, set: { $0.last.map { tasksWindow.list = .filter($0) } })) {
-                    ContextFirstScreen(context: .tasks, gallery: gallery)
+                    ContextFirstScreen(context: .tasks)
                 }
             case .filter(let id):
                 NavigationStack { FilterView(id: id) }.id(id)
             case .context(let context):
-                ContextRoot(context: context, gallery: gallery).id(context)
+                ContextRoot(context: context).id(context)
             }
         }
     #else
         /// Tasks' first screen, the Filters list, with the Filter shown pushed on it.
         private var tasksStack: some View {
-            ContextRoot(context: .tasks, gallery: gallery)
+            ContextRoot(context: .tasks)
         }
 
         @ViewBuilder private var tabs: some View {
@@ -220,12 +222,12 @@ extension ContentView {
                 navigation: navigation, addButtons: addButtons, gallerySwipe: gallerySwipe,
                 makeRoot: { context in
                     AnyView(
-                        ContextRoot(context: context, gallery: gallery)
+                        ContextRoot(context: context)
                             .environment(navigation).environment(library).environment(cloud).environment(tasks)
                             .environment(notes).environment(bookmarks).environment(themes)
                             .environment(tasksWindow).environment(notesWindow).environment(bookmarksWindow)
-                            .environment(libraryWindow)
-                            .environment(readerSettings).environment(gallery).environment(addButtons)
+                            .environment(libraryWindow).environment(drawings).environment(drawingsWindow)
+                            .environment(readerSettings).environment(addButtons)
                             .environment(\.palette, palette)
                             .addButtonPlacement(from: addButtons))
                 }
@@ -281,7 +283,7 @@ extension ContentView {
                 }
                 ForEach(AppContext.allCases.filter { $0 != .tasks }) { context in
                     Tab(value: TabDestination.context(context)) {
-                        ContextRoot(context: context, gallery: gallery)
+                        ContextRoot(context: context)
                     } label: {
                         tabLabel(context)
                     }
@@ -306,15 +308,15 @@ extension ContentView {
         }
     #endif
 
-    /// Lets Cloud Backing Sync the Gallery's Drawings, and the Gallery tell it
+    /// Lets Cloud Backing Sync the Drawings, and the Drawings tell it
     /// of changes. Not for the temporary stores of UI tests and screenshots.
     private func attachCloudBacking() {
-        guard let stateDirectory = gallery.syncStateDirectory else { return }
-        gallery.onLocalChange = { [cloud] in cloud.drawingsChanged() }
+        guard let stateDirectory = drawings.syncStateDirectory else { return }
+        drawings.onLocalChange = { [cloud] in cloud.drawingsChanged() }
         cloud.startSyncing(root: .documentsDirectory, stateDirectory: stateDirectory) {
-            [gallery, library, bookmarks, tasks, notes, themes] context, names in
+            [drawings, library, bookmarks, tasks, notes, themes] context, names in
             switch context {
-            case .drawings: gallery.syncDidChange(names)
+            case .drawings: drawings.syncDidChange(names)
             case .books: library.syncDidChange()
             case .bookmarks: bookmarks.syncDidChange()
             case .tasks: tasks.syncDidChange()

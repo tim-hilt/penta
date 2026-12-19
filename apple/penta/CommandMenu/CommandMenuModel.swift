@@ -206,7 +206,7 @@ extension CommandItem {
     }
 }
 
-extension Gallery {
+extension DrawingsModel {
     /// The Drawings by name, for the Command Menu; one that is not a Drawing cannot be opened and is left out.
     var commandDrawings: [CommandDrawing] {
         drawings.compactMap { entry in

@@ -23,7 +23,7 @@ struct CommandRunner {
             if !title.isEmpty, let id = links.notes.openID { links.notes.model.save(id: id, title: title, body: "") }
         case .newDrawing(let name):
             go(to: .drawings)
-            links.gallery.createDrawing(named: name)
+            links.drawings.createDrawing(named: name)
         case .saveBookmark(let address):
             Task { await saveBookmark(address) }
         case .importBook:
@@ -31,14 +31,14 @@ struct CommandRunner {
             links.books.isChoosingFiles = true
         case .openFile:
             go(to: .drawings)
-            links.gallery.picking = .open
+            links.drawings.picking = .open
         case .importFile:
             go(to: .drawings)
-            links.gallery.picking = .importCopy
+            links.drawings.picking = .importCopy
         case .saveAs:
-            if links.gallery.open != nil { links.gallery.picking = .saveAs }
+            if links.drawings.open != nil { links.drawings.picking = .saveAs }
         case .saveACopy:
-            if links.gallery.open != nil { links.gallery.picking = .saveACopy }
+            if links.drawings.open != nil { links.drawings.picking = .saveACopy }
         case .goTo(let context):
             go(to: context.appContext)
         case .settings:

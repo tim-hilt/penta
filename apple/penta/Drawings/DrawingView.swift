@@ -23,7 +23,7 @@ struct DrawingView: View {
     @State private var actionRowTop: CGFloat = 0
     /// The chrome's layout, which the navigation bar follows too.
     @State private var layout = DrawingLayout.desktop
-    @Environment(Gallery.self) private var gallery
+    @Environment(DrawingsWindow.self) private var window
     /// The image Export shows while it is open.
     @State private var exported: ExportedImage?
     @Environment(\.scenePhase) private var scenePhase
@@ -31,8 +31,8 @@ struct DrawingView: View {
     private var file: DrawingFile {
         DrawingFile(
             savedTo: drawing.diskFileName, stopSaving: drawing.stopSavingToFile,
-            saveCopy: { gallery.picking = .saveACopy },
-            saveAs: { gallery.picking = .saveAs },
+            saveCopy: { window.picking = .saveACopy },
+            saveAs: { window.picking = .saveAs },
             export: { exported = ExportedImage(drawing.editor, name: drawing.name) })
     }
 
@@ -83,11 +83,11 @@ struct DrawingView: View {
         }
         .fileExporter(
             isPresented: Binding(
-                get: { gallery.picking == .saveAs || gallery.picking == .saveACopy },
-                set: { if !$0 { gallery.picking = nil } }),
+                get: { window.picking == .saveAs || window.picking == .saveACopy },
+                set: { if !$0 { window.picking = nil } }),
             item: export, contentTypes: [.png], defaultFilename: export.fileName
         ) { result in
-            if case .success(let url) = result { gallery.picked(url) }
+            if case .success(let url) = result { window.picked(url) }
         }
         .sheet(item: $exported) { ExportSheet(exported: $0) }
         #if os(iOS)
