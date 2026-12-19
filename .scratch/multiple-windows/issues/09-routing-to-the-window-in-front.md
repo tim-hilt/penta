@@ -13,9 +13,9 @@ Each follows the one-Window-per-Item rule: if the Item is open in another Window
 
 **Blocked by:** 08
 
-**Status:** ready-for-agent
+**Status:** in-review
 
-- [ ] Unit test: a link with several Window states acts in the one in front only.
-- [ ] Unit test: a link or notification tap to an Item open in another Window brings that Window forward and leaves the front one unchanged.
-- [ ] A Share handoff and an opened file show in the Window in front, once.
-- [ ] Existing link, Share and file-opening tests pass; `make check` passes.
+- [x] Unit test: a link with several Window states acts in the one in front only.
+- [x] Unit test: a link or notification tap to an Item open in another Window brings that Window forward and leaves the front one unchanged.
+- [x] A Share handoff and an opened file show in the Window in front, once.
+- [x] Existing link, Share and file-opening tests pass; `make check` passes.

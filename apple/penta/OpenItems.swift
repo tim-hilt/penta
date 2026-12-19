@@ -13,17 +13,38 @@ final class OpenItems {
     private struct Seat {
         let current: () -> Item?
         let bringToFront: () -> Void
+        let receive: (AppLinks.Incoming) -> Void
     }
 
     private var seats: [ObjectIdentifier: Seat] = [:]
+    /// The Window in front: the key one on a Mac, the foreground-active one on an iPad.
+    private var front: ObjectIdentifier?
 
-    /// Makes `window` known, with how to read its open Item and bring it to the front.
-    func register(_ window: AnyObject, current: @escaping () -> Item?, bringToFront: @escaping () -> Void) {
-        seats[ObjectIdentifier(window)] = Seat(current: current, bringToFront: bringToFront)
+    /// Makes `window` known, with how to read its open Item, bring it to the front and have it handle
+    /// what arrives from outside.
+    func register(
+        _ window: AnyObject, current: @escaping () -> Item?, bringToFront: @escaping () -> Void,
+        receive: @escaping (AppLinks.Incoming) -> Void
+    ) {
+        seats[ObjectIdentifier(window)] = Seat(current: current, bringToFront: bringToFront, receive: receive)
     }
 
-    /// `window` closed: its Item is free.
-    func unregister(_ window: AnyObject) { seats[ObjectIdentifier(window)] = nil }
+    /// `window` closed: its Item is free, and it is no longer in front.
+    func unregister(_ window: AnyObject) {
+        let id = ObjectIdentifier(window)
+        seats[id] = nil
+        if front == id { front = nil }
+    }
+
+    /// `window` came to the front.
+    func becameFront(_ window: AnyObject) { front = ObjectIdentifier(window) }
+
+    /// Hands `incoming` to the Window in front if that isn't `window`. False if `window` is to handle it itself.
+    func hand(_ incoming: AppLinks.Incoming, from window: AnyObject) -> Bool {
+        guard let front, front != ObjectIdentifier(window), let seat = seats[front] else { return false }
+        seat.receive(incoming)
+        return true
+    }
 
     /// Brings the Window other than `window` that has `item` open to the front. False if there is none.
     func bringToFront(_ item: Item, besides window: AnyObject) -> Bool {

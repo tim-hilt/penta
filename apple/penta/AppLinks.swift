@@ -7,7 +7,7 @@ import Foundation
     }
 }
 
-/// What a `penta://` link, or a file handed over by the system, does to the window: leaves what is open, switches to the
+/// What a `penta://` link, or a file handed over by the system, does to the window (`arrive` picks the Window in front): leaves what is open, switches to the
 /// Context and opens the Item it names. A link to an Item that isn't there
 /// leaves its Context's Gallery shown, or for Tasks the list a Device opens on, or for Notes the list.
 /// An Item open in another Window isn't opened again: that Window comes to the front (ADR-0046).
@@ -42,9 +42,33 @@ struct AppLinks {
         return id.map { .init(context: navigation.selected, id: $0) }
     }
 
-    /// Makes this Window known to `openItems`, which brings it to the front by `bringToFront`.
+    /// What reaches the app from outside: a `penta://` link or a file (also a tapped notification, or Books the
+    /// Share extension handed over), or a Bookmark the Share extension Saved.
+    enum Incoming {
+        case link(URL, cloudFolder: URL? = nil)
+        case bookmark(Bookmark)
+    }
+
+    /// Makes this Window known to `openItems`, which brings it to the front by `bringToFront` and has it
+    /// handle what arrives from outside.
     func register(bringToFront: @escaping () -> Void) {
-        openItems.register(navigation, current: { current }, bringToFront: bringToFront)
+        openItems.register(
+            navigation, current: { current }, bringToFront: bringToFront, receive: { handle($0) })
+    }
+
+    /// This Window came to the front.
+    func becameFront() { openItems.becameFront(navigation) }
+
+    /// Handles what reaches the app from outside, in the Window in front, whichever Window it reached.
+    func arrive(_ incoming: Incoming) {
+        if !openItems.hand(incoming, from: navigation) { handle(incoming) }
+    }
+
+    private func handle(_ incoming: Incoming) {
+        switch incoming {
+        case .link(let url, let cloudFolder): follow(url, cloudFolder: cloudFolder)
+        case .bookmark(let bookmark): show(bookmark)
+        }
     }
 
     /// This Window closed: its Item is free for the others.

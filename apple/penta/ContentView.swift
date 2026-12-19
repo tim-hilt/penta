@@ -76,18 +76,23 @@ struct ContentView: View {
         .onOpenURL {
             // The Share extension opens the app with `penta://share` (on a Mac, the app may be in front already).
             if $0 == AppLinks.share { return exchangeWithShareExtension() }
-            links.follow($0, cloudFolder: cloud.drawingsFolder)
+            links.arrive(.link($0, cloudFolder: cloud.drawingsFolder))
         }
         .task { attachCloudBacking() }
         .task { await tasks.followChangesFromOutside() }
         // A tapped Due notification opens its Task's sheet.
         .onChange(of: tasks.notifier?.tappedTask, initial: true) {
             guard let id = tasks.notifier?.tappedTask, let link = URL(string: "penta://tasks/\(id)") else { return }
-            links.follow(link)
+            links.arrive(.link(link))
             tasks.notifier?.handledTap()
         }
         // A new Window opens on the Context of the one in front.
-        .onChange(of: appearsActive, initial: true) { if appearsActive { navigation.rememberSelected() } }
+        .onChange(of: appearsActive, initial: true) {
+            if appearsActive {
+                navigation.rememberSelected()
+                links.becameFront()
+            }
+        }
         .onChange(of: isShowingItem, initial: true) { navigation.isItemOpen = isShowingItem }
         .onChange(of: links.current?.id) {
             if let item = links.current { RecentItems().record(item.context, id: item.id) }
@@ -147,8 +152,10 @@ extension ContentView {
     /// Takes in what the Share extension Saved or handed over and opens it: a Bookmark, or a Book once
     /// the Gallery has Imported it. Tells the extension what is Saved.
     private func exchangeWithShareExtension() {
-        if let arrived = bookmarks.exchangeWithShareExtension(tags: tasks.allTags.map(\.name)) { links.show(arrived) }
-        if library.takeSharedBooks() { links.follow(URL(string: "penta://\(AppContext.books.rawValue)")!) }
+        if let arrived = bookmarks.exchangeWithShareExtension(tags: tasks.allTags.map(\.name)) {
+            links.arrive(.bookmark(arrived))
+        }
+        if library.takeSharedBooks() { links.arrive(.link(URL(string: "penta://\(AppContext.books.rawValue)")!)) }
     }
 
     /// The open Drawing or Book, which `goToGallery` leaves.

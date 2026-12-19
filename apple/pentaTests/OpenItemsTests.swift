@@ -19,6 +19,11 @@ import Testing
             links.follow(URL(string: "penta://\(context.rawValue)/\(id)")!)
         }
 
+        /// What reaches the app from outside, which reached this Window.
+        func arrive(_ context: AppContext, _ id: String) {
+            links.arrive(.link(URL(string: "penta://\(context.rawValue)/\(id)")!))
+        }
+
         /// Leaves the Item to the Context's list; a Note is closed by its view, not by a link.
         func showList(of context: AppContext) {
             links.follow(URL(string: "penta://\(context.rawValue)")!)
@@ -131,5 +136,54 @@ import Testing
         setup.a.follow(.tasks, id)
         setup.a.follow(.tasks, id)
         #expect(setup.a.isOpen(.tasks, id) && setup.a.fronted == 0)
+    }
+
+    @Test(arguments: AppContext.allCases)
+    func aLinkActsInTheWindowInFrontOnly(context: AppContext) async throws {
+        let setup = try await Setup()
+        let id = try #require(setup.ids[context])
+        setup.a.links.becameFront()
+        setup.b.links.becameFront()
+
+        setup.a.arrive(context, id)
+
+        #expect(setup.b.isOpen(context, id))
+        #expect(setup.a.links.current == nil && setup.a.fronted == 0 && setup.b.fronted == 0)
+    }
+
+    @Test func aLinkToAnItemOpenInAnotherWindowBringsThatForwardAndLeavesTheFrontOneAsItWas() async throws {
+        let setup = try await Setup()
+        let id = try #require(setup.ids[.notes])
+        setup.a.follow(.notes, id)
+        setup.b.links.becameFront()
+        setup.b.links.navigation.selected = .tasks
+
+        setup.b.arrive(.notes, id)
+
+        #expect(setup.a.isOpen(.notes, id) && setup.a.fronted == 1)
+        #expect(setup.b.links.current == nil && setup.b.links.navigation.selected == .tasks)
+    }
+
+    @Test func aBookmarkFromTheShareExtensionShowsInTheWindowInFrontOnce() async throws {
+        let setup = try await Setup()
+        let id = try #require(setup.ids[.bookmarks])
+        let bookmark = try #require(setup.a.links.bookmarks.model.bookmarks(tagged: nil).first { $0.id == id })
+        setup.b.links.becameFront()
+
+        setup.a.links.arrive(.bookmark(bookmark))
+
+        #expect(setup.b.isOpen(.bookmarks, id))
+        #expect(setup.a.links.current == nil && setup.a.links.navigation.selected != .bookmarks)
+    }
+
+    @Test func aWindowThatClosedIsNoLongerInFront() async throws {
+        let setup = try await Setup()
+        let id = try #require(setup.ids[.notes])
+        setup.b.links.becameFront()
+        setup.b.links.unregister()
+
+        setup.a.arrive(.notes, id)
+
+        #expect(setup.a.isOpen(.notes, id))
     }
 }
