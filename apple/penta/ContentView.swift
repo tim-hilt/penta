@@ -73,6 +73,9 @@ struct ContentView: View {
         #if os(iOS)
             .sheet(isPresented: Bindable(navigation).isShowingSettings) { SettingsView().themed() }
         #endif
+        // Links and files reach an open Window (which hands them to the one in front: `AppLinks.arrive`);
+        // without this, a window group opens a new Window for each.
+        .handlesExternalEvents(preferring: ["*"], allowing: ["*"])
         .onOpenURL {
             // The Share extension opens the app with `penta://share` (on a Mac, the app may be in front already).
             if $0 == AppLinks.share { return exchangeWithShareExtension() }
@@ -139,7 +142,18 @@ extension ContentView {
 
     /// The Mac Window's title: the open Item's, else the Context's.
     private var title: String {
-        drawingsWindow.open?.name ?? libraryWindow.open?.title ?? String(localized: navigation.selected.title)
+        if let name = drawingsWindow.open?.name { return name }
+        let itemTitle: String? = links.current.flatMap { item in
+            switch item.context {
+            case .books: libraryWindow.open?.title
+            case .tasks: tasksWindow.task(id: item.id)?.title
+            case .notes: notesWindow.notes.first { $0.id == item.id }?.title
+            case .bookmarks: bookmarks.bookmarks.first { $0.id == item.id }?.title
+            case .drawings: nil
+            }
+        }
+        // A new Note or Task has no Title yet.
+        return itemTitle.flatMap { $0.isEmpty ? nil : $0 } ?? String(localized: navigation.selected.title)
     }
 
     private var links: AppLinks {

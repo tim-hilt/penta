@@ -64,6 +64,8 @@ import Testing
         let a: Window
         let b: Window
         let ids: [AppContext: String]
+        /// A second Task, to push on a sheet's stack.
+        let later: String
 
         init() async throws {
             let root = FileManager.default.temporaryDirectory
@@ -92,6 +94,8 @@ import Testing
             ids[.books] = book.id
             tasks.add(title: "Now")
             ids[.tasks] = try #require(tasks.openTasks().first).id
+            tasks.add(title: "Later")
+            later = try #require(tasks.openTasks().first { $0.title == "Later" }).id
             let draft = SaveDraft(
                 address: "https://example.com/a",
                 details: Details(title: "A", site: "", cover: nil, excerpt: "", author: "", published: ""),
@@ -145,6 +149,28 @@ import Testing
         setup.b.follow(context, id)
 
         #expect(setup.b.isOpen(context, id) && setup.a.fronted == 0)
+    }
+
+    @Test func aNoteLeftOpenBehindAnotherContextStaysInItsWindow() async throws {
+        let setup = try await Setup()
+        let id = try #require(setup.ids[.notes])
+        setup.a.follow(.notes, id)
+        setup.a.links.navigation.selected = .tasks
+
+        setup.b.follow(.notes, id)
+
+        #expect(setup.a.fronted == 1 && setup.b.links.notes.openID == nil)
+    }
+
+    @Test func aTaskBelowTheTopOfItsSheetStaysInItsWindow() async throws {
+        let setup = try await Setup()
+        let id = try #require(setup.ids[.tasks])
+        setup.a.follow(.tasks, id)
+        #expect(setup.a.links.tasks.open(id: setup.later))
+
+        setup.b.follow(.tasks, id)
+
+        #expect(setup.a.fronted == 1 && setup.b.links.tasks.editing.isEmpty)
     }
 
     @Test func anItemOfAClosedWindowOpensInTheOther() async throws {

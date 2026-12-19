@@ -10,7 +10,7 @@ import XCTest
         app.launchArguments = ["-UITestingOpenSampleDrawing"]
         app.launch()
         try XCTSkipUnless(app.buttons["Hand"].waitForExistence(timeout: 10))
-        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone, "the phone toolbar only")
+        try XCTSkipUnless(isPhone, "the phone toolbar only")
     }
 
     private func openShapePicker() {

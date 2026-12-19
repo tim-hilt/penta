@@ -4,7 +4,7 @@ import XCTest
 /// navigation bar once covered them and took the taps itself.
 @MainActor final class ToolBarUITests: XCTestCase {
     func testTheToolbarAndPanelTakeTaps() throws {
-        try XCTSkipIf(UIDevice.current.userInterfaceIdiom == .phone, "the large layout only")
+        try XCTSkipIf(isPhone, "the large layout only")
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = ["-UITestingOpenSampleDrawing"]

@@ -7,7 +7,7 @@ Spec: .scratch/multiple-windows/spec.md
 
 **Blocked by:** 08
 
-**Status:** in-review
+**Status:** done
 
 - [x] Unit test: Deleting an Item through Window state A closes it in Window state B, which shows the list.
 - [x] Unit test: the open-Items record no longer holds the Deleted Item.

@@ -1,7 +1,8 @@
 import SwiftUI
 
 /// Which Window has which Item open (ADR-0046), app-wide. An Item is open in at most one Window. Each Window
-/// registers what it has open, asked when needed, so that closing an Item frees it without being told.
+/// registers how to tell whether it has an Item open, asked when needed, so that closing an Item frees it
+/// without being told.
 @MainActor
 final class OpenItems {
     /// An Item, by its Context and ID.
@@ -11,7 +12,7 @@ final class OpenItems {
     }
 
     private struct Seat {
-        let current: () -> Item?
+        let holds: (Item) -> Bool
         let bringToFront: () -> Void
         let receive: (AppLinks.Incoming) -> Void
     }
@@ -20,13 +21,13 @@ final class OpenItems {
     /// The Window in front: the key one on a Mac, the foreground-active one on an iPad.
     private var front: ObjectIdentifier?
 
-    /// Makes `window` known, with how to read its open Item, bring it to the front and have it handle
+    /// Makes `window` known, with how to tell whether it has an Item open, bring it to the front and have it handle
     /// what arrives from outside.
     func register(
-        _ window: AnyObject, current: @escaping () -> Item?, bringToFront: @escaping () -> Void,
+        _ window: AnyObject, holds: @escaping (Item) -> Bool, bringToFront: @escaping () -> Void,
         receive: @escaping (AppLinks.Incoming) -> Void
     ) {
-        seats[ObjectIdentifier(window)] = Seat(current: current, bringToFront: bringToFront, receive: receive)
+        seats[ObjectIdentifier(window)] = Seat(holds: holds, bringToFront: bringToFront, receive: receive)
     }
 
     /// `window` closed: its Item is free, and it is no longer in front.
@@ -49,7 +50,7 @@ final class OpenItems {
     /// Brings the Window other than `window` that has `item` open to the front. False if there is none.
     func bringToFront(_ item: Item, besides window: AnyObject) -> Bool {
         let own = ObjectIdentifier(window)
-        guard let holder = seats.first(where: { $0.key != own && $0.value.current() == item }) else { return false }
+        guard let holder = seats.first(where: { $0.key != own && $0.value.holds(item) }) else { return false }
         holder.value.bringToFront()
         return true
     }

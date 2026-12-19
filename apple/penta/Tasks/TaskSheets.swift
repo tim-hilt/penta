@@ -145,14 +145,16 @@ private struct EditTaskSheet: View {
     @Environment(TasksWindow.self) private var window
     /// Dismisses the sheet, not a pushed form; its binding then empties the model's stack.
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.links) private var links
 
-    /// The pushed Tasks; popping (Back, edge swipe) goes through the model.
+    /// The pushed Tasks; popping (Back, edge swipe) goes through the model, and so does pushing one that no
+    /// other Window has open.
     private var pushed: Binding<[String]> {
         Binding(
             get: { Array(window.editing.dropFirst()) },
             set: { path in
                 if path.count > window.editing.count - 1, let id = path.last {
-                    window.open(id: id)
+                    links.open(.tasks, id: id) { window.open(id: id) }
                 } else {
                     while window.editing.count > path.count + 1, window.back() {}
                 }

@@ -9,6 +9,7 @@ struct ContextRoot: View {
     @Environment(NotesWindow.self) private var notes
     @Environment(BookmarksWindow.self) private var bookmarks
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.links) private var links
 
     var body: some View {
         // On the stack, not the first screen: the pushed screens report their "+" for this Context too.
@@ -17,9 +18,20 @@ struct ContextRoot: View {
     }
 
     /// What is pushed over the Context's first screen; nothing for Notes where the editor fits beside the list.
+    /// An Item another Window has open isn't pushed: that Window comes to the front (Tasks push a Filter, no Item).
     private var path: Binding<[String]> {
-        context == .notes && !NotesLayout.pushes(sizeClass)
-            ? .constant([]) : context.pushedPath(tasks: tasks, notes: notes, bookmarks: bookmarks)
+        if context == .notes && !NotesLayout.pushes(sizeClass) { return .constant([]) }
+        let path = context.pushedPath(tasks: tasks, notes: notes, bookmarks: bookmarks)
+        guard context != .tasks else { return path }
+        return Binding(
+            get: { path.wrappedValue },
+            set: { new in
+                guard let id = new.last, !path.wrappedValue.contains(id) else {
+                    path.wrappedValue = new
+                    return
+                }
+                links.open(context, id: id) { path.wrappedValue = new }
+            })
     }
 }
 

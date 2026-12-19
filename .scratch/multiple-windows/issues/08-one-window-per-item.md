@@ -12,5 +12,7 @@ Spec: .scratch/multiple-windows/spec.md
 - [x] Unit test: opening an Item in Window A, then in Window B, answers "open in A", and B is unchanged.
 - [x] Unit test: after A closes the Item, or A itself closes, B opens it.
 - [x] Unit test: the rule holds for each Context's Items.
-- [x] Mac UI test: open the same Note in two Windows; the first Window comes to the front and the second still shows its list.
+- [ ] Mac UI test: open the same Note in two Windows; the first Window comes to the front and the second still shows its list.
 - [x] `CommandRunnerTests` and the existing UI tests pass; `make check` passes.
+
+Review: the Mac UI test builds (`pentaUITests` now compiles for macOS) but did not run here: XCUITest saw no windows of the app in this session. Run it on a Mac before closing this issue.

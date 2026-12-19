@@ -7,7 +7,7 @@ Spec: .scratch/multiple-windows/spec.md
 
 **Blocked by:** 01
 
-**Status:** in-review
+**Status:** done
 
 - [x] Unit test: two Window states over the same Drawings each keep their own open Drawing.
 - [x] Unit test: a Drawing added or renamed through one Window state shows in the other's Gallery.

@@ -121,7 +121,7 @@ import XCTest
 
     /// Where the sidebar is shown, a Filter is a row of it, and picking it shows its Tasks.
     func testPickingAFilterInTheSidebarShowsItsTasks() throws {
-        try XCTSkipIf(app.windows.firstMatch.horizontalSizeClass == .compact, "a phone has no sidebar")
+        try XCTSkipIf(isCompact(app), "a phone has no sidebar")
         let backlog = app.staticTexts["Backlog"]
         try XCTSkipUnless(backlog.waitForExistence(timeout: 5), "the sidebar is folded")
         backlog.tap()
@@ -139,7 +139,7 @@ import XCTest
 
     /// A folded sidebar gives the stack of a phone: the Filter shown leads back to the Filters list.
     func testAFilterLeadsBackToTheFiltersListWithTheSidebarFolded() throws {
-        try XCTSkipIf(app.windows.firstMatch.horizontalSizeClass == .compact, "a phone has no sidebar")
+        try XCTSkipIf(isCompact(app), "a phone has no sidebar")
         let toggle = app.buttons["ToggleSidebar"]
         try XCTSkipUnless(toggle.waitForExistence(timeout: 5), "no sidebar to fold")
         toggle.tap()
@@ -378,24 +378,26 @@ import XCTest
         XCTAssertTrue(row("Book the dentist").staticTexts["errand"].waitForExistence(timeout: 5))
     }
 
-    func testAnImageIsCopiedFromItsMenu() {
-        app.staticTexts["Buy milk"].firstMatch.tap()
-        XCTAssertTrue(showsForm(of: "Buy milk"))
-        let description = app.textViews["Description"]
-        XCTAssertTrue(description.waitForExistence(timeout: 5))
-        for _ in 0..<4 where description.frame.maxY > app.frame.maxY * 0.8 {
-            app.collectionViews.firstMatch.swipeUp()
-        }
-        UIPasteboard.general.items = []
+    #if os(iOS)  // UIPasteboard
+        func testAnImageIsCopiedFromItsMenu() {
+            app.staticTexts["Buy milk"].firstMatch.tap()
+            XCTAssertTrue(showsForm(of: "Buy milk"))
+            let description = app.textViews["Description"]
+            XCTAssertTrue(description.waitForExistence(timeout: 5))
+            for _ in 0..<4 where description.frame.maxY > app.frame.maxY * 0.8 {
+                app.collectionViews.firstMatch.swipeUp()
+            }
+            UIPasteboard.general.items = []
 
-        // The sample's Image sits just above its last line.
-        description.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 1))
-            .withOffset(CGVector(dx: 0, dy: -60)).press(forDuration: 1)
-        let copy = app.buttons["Copy Image to Clipboard"]
-        XCTAssertTrue(copy.waitForExistence(timeout: 5))
-        copy.tap()
-        XCTAssertTrue(UIPasteboard.general.hasImages)
-    }
+            // The sample's Image sits just above its last line.
+            description.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 1))
+                .withOffset(CGVector(dx: 0, dy: -60)).press(forDuration: 1)
+            let copy = app.buttons["Copy Image to Clipboard"]
+            XCTAssertTrue(copy.waitForExistence(timeout: 5))
+            copy.tap()
+            XCTAssertTrue(UIPasteboard.general.hasImages)
+        }
+    #endif
 
     func testTheSheetsCircleClosesTheTaskAndTheToastRevertsIt() {
         app.staticTexts["Book the dentist"].tap()

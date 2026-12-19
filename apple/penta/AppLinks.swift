@@ -26,7 +26,7 @@ struct AppLinks {
     static let share = URL(string: "penta://share")!
 
     /// The Item in front, whichever Context and however it was opened, if any; what the Command Menu lists as
-    /// recent, and what other Windows can't open.
+    /// recent.
     var current: OpenItems.Item? {
         if let name = drawings.open?.name, let id = drawings.model.drawings.first(where: { $0.name == name })?.itemID {
             return .init(context: .drawings, id: id)
@@ -42,6 +42,19 @@ struct AppLinks {
         return id.map { .init(context: navigation.selected, id: $0) }
     }
 
+    /// Whether this Window has `item` open, in front or not: a Note left open behind another Context or a Book,
+    /// or a Task anywhere on the sheet's stack. What other Windows can't open.
+    func holds(_ item: OpenItems.Item) -> Bool {
+        switch item.context {
+        // By `Entry.id`, as the Gallery opens it.
+        case .drawings: drawings.model.drawings.contains { $0.id == item.id && $0.name == drawings.open?.name }
+        case .books: books.open?.id == item.id
+        case .tasks: tasks.editing.contains(item.id)
+        case .notes: notes.openID == item.id
+        case .bookmarks: bookmarks.openID == item.id || bookmarks.detailsID == item.id
+        }
+    }
+
     /// What reaches the app from outside: a `penta://` link or a file (also a tapped notification, or Books the
     /// Share extension handed over), or a Bookmark the Share extension Saved.
     enum Incoming {
@@ -53,7 +66,7 @@ struct AppLinks {
     /// handle what arrives from outside.
     func register(bringToFront: @escaping () -> Void) {
         openItems.register(
-            navigation, current: { current }, bringToFront: bringToFront, receive: { handle($0) })
+            navigation, holds: { holds($0) }, bringToFront: bringToFront, receive: { handle($0) })
     }
 
     /// This Window came to the front.

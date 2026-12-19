@@ -27,13 +27,13 @@ struct BookmarksView: View {
             .themedRows()
             .confirmationAnchor(deleting?.id == bookmark.id)
             .swipeActions(edge: .leading) {
-                SwipeAction("Edit", systemImage: "pencil") { window.detailsID = bookmark.id }
+                SwipeAction("Edit", systemImage: "pencil") { showDetails(bookmark.id) }
             }
             .swipeActions(edge: .trailing) {
                 SwipeAction("Delete", systemImage: "trash", role: .destructive) { deleting = bookmark }
             }
             .contextMenu {
-                Button("Edit", systemImage: "pencil") { window.detailsID = bookmark.id }
+                Button("Edit", systemImage: "pencil") { showDetails(bookmark.id) }
                 Button("Delete", systemImage: "trash", role: .destructive) { deleting = bookmark }
             }
         }
@@ -73,8 +73,13 @@ struct BookmarksView: View {
     }
 
     private func showExisting() {
-        window.detailsID = existing
+        if let existing { showDetails(existing) }
         existing = nil
+    }
+
+    /// Shows the Details of Bookmark `id`, unless another Window has that Bookmark open.
+    private func showDetails(_ id: String) {
+        links.open(.bookmarks, id: id) { window.detailsID = id }
     }
 
     /// Opens the Bookmark: its Article in the Reader, or else its page through `WebLinks`.

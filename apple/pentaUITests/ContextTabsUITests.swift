@@ -12,7 +12,7 @@ import XCTest
         app.launchArguments = ["-UITestingOpenNotes"]
         app.launch()
         try XCTSkipUnless(app.staticTexts["Reading list"].waitForExistence(timeout: 10))
-        try XCTSkipUnless(app.windows.firstMatch.horizontalSizeClass == .compact, "a phone pushes the editor")
+        try XCTSkipUnless(isCompact(app), "a phone pushes the editor")
         app.staticTexts["Reading list"].tap()
         XCTAssertTrue(noteBody.waitForExistence(timeout: 5))
     }
@@ -63,7 +63,7 @@ import XCTest
         app.launchArguments = arguments
         app.launch()
         XCTAssertTrue(element(app).waitForExistence(timeout: 10))
-        try XCTSkipUnless(app.windows.firstMatch.horizontalSizeClass == .compact, "the swipe is a phone's")
+        try XCTSkipUnless(isCompact(app), "the swipe is a phone's")
     }
 
     /// Drags across `element` from `start` to `end`, fractions of its width, at its height `y`.

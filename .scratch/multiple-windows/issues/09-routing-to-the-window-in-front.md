@@ -13,7 +13,7 @@ Each follows the one-Window-per-Item rule: if the Item is open in another Window
 
 **Blocked by:** 08
 
-**Status:** in-review
+**Status:** done
 
 - [x] Unit test: a link with several Window states acts in the one in front only.
 - [x] Unit test: a link or notification tap to an Item open in another Window brings that Window forward and leaves the front one unchanged.

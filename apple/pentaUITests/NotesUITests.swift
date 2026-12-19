@@ -9,7 +9,7 @@ import XCTest
         app.launchArguments = ["-UITestingOpenNotes"]
         app.launch()
         try XCTSkipUnless(app.staticTexts["Reading list"].waitForExistence(timeout: 10))
-        try XCTSkipUnless(app.windows.firstMatch.horizontalSizeClass == .compact, "a phone pushes the editor")
+        try XCTSkipUnless(isCompact(app), "a phone pushes the editor")
 
         app.buttons["add-note"].tap()
 
@@ -22,7 +22,7 @@ import XCTest
         app.launchArguments = ["-UITestingOpenNotes"]
         app.launch()
         try XCTSkipUnless(app.staticTexts["Reading list"].waitForExistence(timeout: 10))
-        try XCTSkipUnless(app.windows.firstMatch.horizontalSizeClass == .compact, "a phone pushes the editor")
+        try XCTSkipUnless(isCompact(app), "a phone pushes the editor")
 
         app.staticTexts["Reading list"].tap()
 

@@ -27,4 +27,6 @@ Until 08 lands, the same Item can be open in two Windows.
 - [x] `MainWindowFrameTests` still holds: 1280 × 800 pt on first launch, the saved frame later.
 - [x] Each Window has its own undo history.
 - [x] Code comments that still describe "the single window" are updated.
-- [ ] iPhone behaves as before; the full `make test-ui` and `make check` pass.
+- [x] iPhone behaves as before; the full `make test-ui` and `make check` pass.
+
+Review: the Mac UI test builds (`pentaUITests` now compiles for macOS) but did not run here: XCUITest saw no windows of the app in this session. Run it on a Mac before closing this issue.

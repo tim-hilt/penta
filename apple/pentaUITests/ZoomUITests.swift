@@ -19,7 +19,7 @@ import XCTest
     }
 
     func testTheGroupResetsAndZoomsToFit() throws {
-        try XCTSkipIf(UIDevice.current.userInterfaceIdiom == .phone, "the large layout only")
+        try XCTSkipIf(isPhone, "the large layout only")
         let reset = app.buttons["Reset zoom"]
         reset.tap()
         shows(reset, "100%")
@@ -27,7 +27,7 @@ import XCTest
     }
 
     func testThePhoneMenuResetsAndZoomsToContent() throws {
-        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .phone, "the phone layout only")
+        try XCTSkipUnless(isPhone, "the phone layout only")
         let menu = app.buttons["zoom-menu"]
         menu.tap()
         app.buttons["Reset"].tap()

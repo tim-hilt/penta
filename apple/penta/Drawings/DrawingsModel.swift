@@ -122,8 +122,10 @@ final class DrawingsModel {
         return name
     }
 
+    /// Renames a Drawing; a Window that has it open follows at once, before it saves under the old name.
     func rename(_ name: String, to newName: String) throws {
         _ = try store.rename(name, to: newName)
+        for drawing in openDrawings where drawing.name == name { drawing.syncWithFile() }
         reload()
     }
 

@@ -8,6 +8,7 @@ import SwiftUI
 struct SubtasksSection: View {
     @Environment(TasksModel.self) private var model
     @Environment(TasksWindow.self) private var window
+    @Environment(\.links) private var links
     let task: ListedTask
     let canOpen: Bool
     @State private var isFolded = false
@@ -21,7 +22,9 @@ struct SubtasksSection: View {
                 ForEach(subtasks) { subtask in
                     TaskRow(task: subtask, showsParent: false, onCircle: { model.close(subtask, as: .done) })
                         .contentShape(Rectangle())
-                        .onTapGesture { if canOpen { window.open(id: subtask.id) } }
+                        .onTapGesture {
+                            if canOpen { links.open(.tasks, id: subtask.id) { window.open(id: subtask.id) } }
+                        }
                         .taskQuickActions(subtask)
                 }
                 .onMove { model.moveSubtask(of: task.id, from: $0, to: $1) }

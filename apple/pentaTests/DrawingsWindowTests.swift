@@ -195,6 +195,17 @@ import Testing
         #expect(!second.model.drawings.map(\.name).contains("plan"))
     }
 
+    @Test func aDrawingRenamedThroughOneWindowIsFollowedAtOnceWhereItIsOpen() throws {
+        try store.save(Data(contentsOf: SampleDrawing.url), as: "plan")
+        let model = DrawingsModel(store: store)
+        let (first, second) = (DrawingsWindow(over: model), DrawingsWindow(over: model))
+        second.openDrawing(itemID: model.drawings[0].id)
+
+        first.renameDrawing(named: "plan", to: "floor")
+
+        #expect(second.open?.name == "floor")
+    }
+
     // MARK: Share
 
     @Test func sharingAMissingDrawingTellsTheUser() async {
