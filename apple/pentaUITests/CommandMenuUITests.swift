@@ -20,18 +20,17 @@ import XCTest
         return field
     }
 
-    /// Types on the keyboard's keys: the field takes the focus as the menu opens, but its accessibility
-    /// representation hides that from `typeText`. The first letter is capital.
+    /// Types with key events, once the field has the focus: its accessibility representation hides that from
+    /// `typeText`, and before each tap on a key XCUITest spends seconds on the modal menu, which it takes for an alert.
     private func type(_ text: String, in app: XCUIApplication) {
-        XCTAssertTrue(app.keys[String(text.prefix(1)).uppercased()].waitForExistence(timeout: 5))
-        for (index, letter) in text.enumerated() {
-            let key = letter == " " ? "space" : index == 0 ? String(letter).uppercased() : String(letter)
-            // The keys change from capitals to small letters after the first. Not `isHittable`: XCUITest
-            // takes the modal panel for an alert, and no key is ever hittable under it.
-            let button = app.keys[key]
-            _ = button.waitForExistence(timeout: 3)
-            button.tap()
-        }
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        for letter in text { app.typeKey(String(letter), modifierFlags: []) }
+    }
+
+    /// Taps the keyboard's Return: XCUITest's Return key event does not reach the field.
+    private func tapReturn(in app: XCUIApplication) {
+        // The Return key is "Return" on an iPhone and "Go" on an iPad.
+        app.keyboards.buttons.matching(NSPredicate(format: "identifier IN {'Return', 'Go'}")).firstMatch.tap()
     }
 
     func testCommandKTypeReturnOpensANote() throws {
@@ -41,8 +40,7 @@ import XCTest
         let field = openMenu(app)
         XCTAssertTrue(field.exists)
         type("reading", in: app)
-        // The Return key is "Return" on an iPhone and "Go" on an iPad.
-        app.keyboards.buttons.matching(NSPredicate(format: "identifier IN {'Return', 'Go'}")).firstMatch.tap()
+        tapReturn(in: app)
 
         XCTAssertTrue(app.descendants(matching: .any)["note-body"].waitForExistence(timeout: 5))
         XCTAssertFalse(field.exists, "opening an Item closes the menu")
@@ -78,9 +76,8 @@ import XCTest
 
         let field = openMenu(app)
         XCTAssertTrue(field.exists)
-        type("buy milk", in: app)
-        // The Return key is "Return" on an iPhone and "Go" on an iPad.
-        app.keyboards.buttons.matching(NSPredicate(format: "identifier IN {'Return', 'Go'}")).firstMatch.tap()
+        type("Buy milk", in: app)
+        tapReturn(in: app)
 
         XCTAssertTrue(field.waitForNonExistence(timeout: 5), "adding a Task closes the menu")
         XCTAssertTrue(app.staticTexts["Reading list"].exists, "the Context stays")
@@ -98,8 +95,7 @@ import XCTest
         let field = openMenu(app, key: "f")
         XCTAssertTrue(field.exists)
         type("oat", in: app)
-        // The Return key is "Return" on an iPhone and "Go" on an iPad.
-        app.keyboards.buttons.matching(NSPredicate(format: "identifier IN {'Return', 'Go'}")).firstMatch.tap()
+        tapReturn(in: app)
 
         XCTAssertTrue(app.descendants(matching: .any)["note-body"].waitForExistence(timeout: 5))
         XCTAssertFalse(field.exists)
