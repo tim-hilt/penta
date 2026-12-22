@@ -590,7 +590,8 @@ import XCTest
     func testChangeColorOpensThePicker() {
         tag.tap()
         app.buttons["Change Color…"].tap()
-        XCTAssertTrue(app.navigationBars["backlog"].firstMatch.waitForExistence(timeout: 5))
+        // The picker's content comes from another process, whose first start on a fresh simulator can take over 5 s.
+        XCTAssertTrue(app.navigationBars["backlog"].firstMatch.waitForExistence(timeout: 20))
     }
 }
 

@@ -66,10 +66,11 @@ import XCTest
         try XCTSkipUnless(isCompact(app), "the swipe is a phone's")
     }
 
-    /// Drags across `element` from `start` to `end`, fractions of its width, at its height `y`.
+    /// Drags across `element` from `start` to `end`, fractions of its width, at its height `y`. Slowly, as all
+    /// swipes here: a fast drag is over in about 0.2 s, and an app that stalls that long under load misses it.
     private func swipe(on element: XCUIElement, y: Double = 0.5, from start: Double, to end: Double) {
         let point = { (x: Double) in element.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y)) }
-        point(start).press(forDuration: 0.05, thenDragTo: point(end), withVelocity: .fast, thenHoldForDuration: 0)
+        point(start).press(forDuration: 0.05, thenDragTo: point(end), withVelocity: .slow, thenHoldForDuration: 0)
     }
 
     func testSwipingOffTheRowsSwitchesBothWays() throws {
@@ -169,7 +170,7 @@ import XCTest
         let origin = app.windows.firstMatch.coordinate(withNormalizedOffset: .zero)
         let point = { (x: CGFloat) in origin.withOffset(CGVector(dx: x, dy: row.frame.midY)) }
         let (start, end) = right ? (width - 3, width * (1 - reach)) : (3, width * reach)
-        point(start).press(forDuration: 0.05, thenDragTo: point(end), withVelocity: .fast, thenHoldForDuration: 0)
+        point(start).press(forDuration: 0.05, thenDragTo: point(end), withVelocity: .slow, thenHoldForDuration: 0)
     }
 
     func testSwipingFromTheRightEdgeOnARowSwitchesToTheNextContext() throws {
@@ -235,7 +236,7 @@ import XCTest
         let start = window.coordinate(withNormalizedOffset: .zero)
             .withOffset(CGVector(dx: book.frame.midX, dy: book.frame.midY))
         start.press(
-            forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 250, dy: 0)), withVelocity: .fast,
+            forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 250, dy: 0)), withVelocity: .slow,
             thenHoldForDuration: 0)
         XCTAssertTrue(
             app.descendants(matching: .any)["bookmarks-list"].waitForExistence(timeout: 5), "back to Bookmarks")
