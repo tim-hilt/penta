@@ -1,6 +1,6 @@
 import Foundation
 
-/// The Items opened last, newest first, kept per Device in its defaults like the chosen Theme.
+/// The Items opened last, newest first, kept per Device in its defaults like the Appearance.
 /// What the Command Menu lists for an empty field; Items that are gone are left out by the core.
 struct RecentItems {
     /// Where the list is kept.

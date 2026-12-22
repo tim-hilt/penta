@@ -3,15 +3,15 @@ import type { CloudBacking } from "../cloud/CloudBacking";
 import { statusText } from "../cloud/CloudBacking";
 import type { Navigation, SettingsPage } from "../navigation/Navigation";
 import type { TasksModel } from "../tasks/TasksModel";
+import type { AccentColor } from "./AccentColor";
+import { accentColorPicker } from "./AccentColorPicker";
 import { type Appearance, appearanceChoices, appearanceTitle } from "./Appearance";
 import { CloudBackingSection } from "./CloudBackingSection";
 import { ManageTagsPage } from "./ManageTagsPage";
-import { ThemeCards } from "./ThemeCards";
-import type { ThemeSetting } from "./ThemeSetting";
 
 /**
  * Settings as pages in the content area, structured like the native root:
- * Appearance inline (System, Light, Dark), the Theme to choose, then the links to Tags and to Cloud
+ * Appearance inline (System, Light, Dark), the Accent Color, then the links to Tags and to Cloud
  * Backing, which shows its status. Which page is shown is the `Navigation`'s:
  * call `update` after it changed. A port of the Swift `SettingsView`.
  */
@@ -23,7 +23,7 @@ export class SettingsView {
   constructor(
     private readonly navigation: Navigation,
     private readonly appearance: Appearance,
-    themeSetting: ThemeSetting,
+    accent: AccentColor,
     cloud: CloudBacking,
     tasks: TasksModel,
   ) {
@@ -44,7 +44,7 @@ export class SettingsView {
     const main = make("div", "settings-main", [
       make("h2", "", ["Settings"]),
       this.appearanceChoices(),
-      new ThemeCards(appearance, themeSetting).element,
+      accentColorPicker(accent),
       make("div", "settings-links", [
         this.link("tags", "Tags"),
         this.link("cloud-backing", "Cloud Backing", cloudStatus),

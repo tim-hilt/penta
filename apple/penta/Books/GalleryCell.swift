@@ -41,7 +41,7 @@ private struct ReadingProgressBar: View {
         Rectangle().fill(.ultraThinMaterial)
             .overlay(alignment: .leading) {
                 GeometryReader { bar in
-                    Rectangle().fill(Color.accentColor).frame(width: bar.size.width * Double(percent) / 100)
+                    Rectangle().fill(.tint).frame(width: bar.size.width * Double(percent) / 100)
                 }
             }
             .frame(height: 3)
@@ -57,7 +57,7 @@ extension View {
         overlay {
             if isOn {
                 RoundedRectangle(cornerRadius: 8)
-                    .strokeBorder(Color.accentColor, lineWidth: 3)
+                    .strokeBorder(.tint, lineWidth: 3)
                     .padding(-6)
                     .allowsHitTesting(false)
             }

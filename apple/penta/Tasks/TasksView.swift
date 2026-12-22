@@ -43,7 +43,6 @@ struct FilterView: View {
                 .navigationBarTitleDisplayMode(.inline)
             #endif
             .taskSheets(isInFront: true)
-            .themed()
     }
 }
 
@@ -247,14 +246,14 @@ private struct DropMark: View {
         case .after: line.frame(maxHeight: .infinity, alignment: .bottom)
         case .onto:
             RoundedRectangle(cornerRadius: 8)
-                .strokeBorder(Color.accentColor, lineWidth: 2)
-                .background(Color.accentColor.opacity(0.1), in: .rect(cornerRadius: 8))
+                .strokeBorder(.tint, lineWidth: 2)
+                .background(.tint.opacity(0.1), in: .rect(cornerRadius: 8))
                 .padding(.horizontal, 4)
         case nil: EmptyView()
         }
     }
 
-    private var line: some View { Color.accentColor.frame(height: 2) }
+    private var line: some View { Rectangle().fill(.tint).frame(height: 2) }
 }
 
 /// Takes the dragged row's drops on one row (`row`, `height` high) or, `row` nil, on the space

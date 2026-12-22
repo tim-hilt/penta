@@ -17,7 +17,7 @@ struct PageStylePicker: View {
                         .frame(width: 36, height: 36)
                         .padding(4)
                         .overlay {
-                            if style == selection { Circle().strokeBorder(Color.accentColor, lineWidth: 3) }
+                            if style == selection { Circle().strokeBorder(.tint, lineWidth: 3) }
                         }
                 }
                 .buttonStyle(.plain)

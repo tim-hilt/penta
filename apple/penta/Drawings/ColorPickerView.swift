@@ -197,7 +197,7 @@ private struct Selection: View {
 
     var body: some View {
         RoundedRectangle(cornerRadius: size * 0.2 + 2)
-            .strokeBorder(Color.accentColor, lineWidth: 2)
+            .strokeBorder(.tint, lineWidth: 2)
             .padding(-2)
     }
 }

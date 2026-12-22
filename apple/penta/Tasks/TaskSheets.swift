@@ -15,12 +15,12 @@ private struct TaskSheets: ViewModifier {
     func body(content: Content) -> some View {
         content
             .sheet(isPresented: Binding(get: { isInFront && window.isAddingTask }, set: { window.isAddingTask = $0 })) {
-                NewTaskSheet(window: window).themed().commandMenuLayer()
+                NewTaskSheet(window: window).commandMenuLayer()
             }
             .sheet(
                 isPresented: Binding(
                     get: { isInFront && !window.editing.isEmpty }, set: { if !$0 { window.closeEditing() } })
-            ) { EditTaskSheet().themed().commandMenuLayer() }
+            ) { EditTaskSheet().commandMenuLayer() }
     }
 }
 
@@ -61,9 +61,7 @@ private struct NewTaskSheet: View {
                     onShortcutsChange: readShortcuts, onSubmit: add
                 )
                 .accessibilityIdentifier("task-title")
-                .themedRows()
                 MarkdownEditor(text: $description, placeholder: "Description", attachments: window.attachments)
-                    .themedRows()
                     .accessibilityIdentifier("task-description")
             }
             .formStyle(.grouped)
@@ -291,7 +289,6 @@ private struct EditTaskForm: View {
                     .disabled(!hasTitle)
                     .accessibilityIdentifier("task-parent")
                 }
-                .themedRows()
             }
             SubtasksSection(task: task, canOpen: hasTitle)
             BlockedBySection(task: task, blockedBy: $blockedBy, canOpen: hasTitle)
@@ -421,7 +418,6 @@ private struct BlockedBySection: View {
                 .accessibilityIdentifier("task-add-blocker")
             }
         }
-        .themedRows()
     }
 
     private func save() {

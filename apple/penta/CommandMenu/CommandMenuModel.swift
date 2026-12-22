@@ -24,11 +24,11 @@ final class CommandMenuModel {
     /// The row Return runs: an index into `rows`.
     private(set) var selection = 0
 
-    /// The Theme or Appearance to show without keeping it: the one the selected row is, while the
-    /// menu is open. Moving to another row, or closing, brings the kept look back.
-    var previewed: Look? {
+    /// The Appearance to show without keeping it: the one the selected row is, while the menu is
+    /// open. Moving to another row, or closing, brings the kept one back.
+    var previewed: Appearance? {
         guard isOpen, case .command(let action, _, _)? = selectedRow else { return nil }
-        return action.look
+        return action.keptAppearance
     }
 
     /// Whether texts are still being scanned for what is typed.
@@ -52,14 +52,14 @@ final class CommandMenuModel {
     }
 
     /// The menu over the stores, opened from `context`; `drawings` and `books` are named by the
-    /// Gallery and the Library, `clipboard` is the text on the clipboard, `themes` are the Themes
-    /// to choose from with the kept `theme` (id) and `appearance`; `recent` are the Items opened
+    /// Gallery and the Library, `clipboard` is the text on the clipboard, `appearance` is
+    /// the kept one; `recent` are the Items opened
     /// last, listed for an empty field; `drawingOpen` is whether a Drawing is open, which Save As…
     /// and Save a Copy… act on.
     convenience init(
         tasks: TaskStore, notes: NoteStore, bookmarks: BookmarkStore, drawings: [CommandDrawing],
         books: [CommandBook] = [], from context: AppContext, clipboard: String = "",
-        themes: [Theme] = [], theme: String = "", appearance: Appearance = .system,
+        appearance: Appearance = .system,
         recent: [CommandRecent] = [], drawingOpen: Bool = false
     ) {
         self.init { field in
@@ -67,7 +67,6 @@ final class CommandMenuModel {
                 tasks: tasks, notes: notes, bookmarks: bookmarks,
                 opened: CommandOpened(
                     drawings: drawings, books: books, from: context.commandContext, clipboard: clipboard,
-                    themes: themes.map { CommandTheme(id: $0.id, name: $0.name) }, theme: theme,
                     appearance: appearance.commandAppearance,
                     recent: recent, drawingOpen: drawingOpen),
                 field: field)
@@ -102,11 +101,11 @@ final class CommandMenuModel {
         if rows.indices.contains(index) { selection = index }
     }
 
-    /// The row at `index` was tapped: returns it to run, except that a Theme or Appearance not yet
+    /// The row at `index` was tapped: returns it to run, except that an Appearance not yet
     /// selected is only selected, so that the first tap previews it and a second keeps it.
     func tap(_ index: Int) -> CommandRow? {
         guard rows.indices.contains(index) else { return nil }
-        if case .command(let action, _, _) = rows[index], action.look != nil, index != selection {
+        if case .command(let action, _, _) = rows[index], action.keptAppearance != nil, index != selection {
             selection = index
             return nil
         }
@@ -229,20 +228,10 @@ extension LibraryModel {
     }
 }
 
-/// A Theme or an Appearance, as a Command row keeps it and the selection previews it.
-enum Look: Equatable {
-    case theme(String)
-    case appearance(Appearance)
-}
-
 extension CommandAction {
-    /// The look the Command keeps, if it is one.
-    var look: Look? {
-        switch self {
-        case .theme(let id): .theme(id)
-        case .appearance(let appearance): .appearance(appearance.appearance)
-        default: nil
-        }
+    /// The Appearance the Command keeps, if it keeps one.
+    var keptAppearance: Appearance? {
+        if case .appearance(let appearance) = self { appearance.appearance } else { nil }
     }
 }
 

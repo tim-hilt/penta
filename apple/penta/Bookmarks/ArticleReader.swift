@@ -14,7 +14,6 @@ struct ArticleReader: View {
     @Environment(LibraryModel.self) private var library
     @Environment(\.openURL) private var openURL
     @Environment(\.scenePhase) private var scenePhase
-    @Environment(\.palette) private var palette
     let id: String
 
     @State private var layout = ArticleLayout()
@@ -35,8 +34,7 @@ struct ArticleReader: View {
                     markup: markup,
                     actions: MarkupActions(
                         highlight: highlight, comment: comment, tap: tapped, rest: saveProgress,
-                        open: { openURL($0) }),
-                    colors: palette.textColors
+                        open: { openURL($0) })
                 )
                 .ignoresSafeArea(.container, edges: .vertical)
                 .popover(item: $editing, attachmentAnchor: .rect(.rect(editing?.rect ?? .zero))) { edit in
@@ -453,8 +451,6 @@ final class ArticleLayout {
     let images: AttachmentSource
     let markup: ArticleMarkup
     let actions: MarkupActions
-    /// What the text is styled with; the Theme's.
-    var colors = TextColors.system
 
     /// What the text view's delegate and the drawn images need to outlive an update.
     @MainActor final class Coordinator: NSObject {
@@ -465,8 +461,6 @@ final class ArticleLayout {
         var shown: String?
         /// The Markup that is drawn.
         var painted: ArticleMarkup?
-        /// The colours the text is styled with.
-        var styled: TextColors?
         init(_ images: AttachmentSource, _ actions: MarkupActions) {
             pictures = ImageAttachments(images)
             self.actions = actions
@@ -488,12 +482,9 @@ final class ArticleLayout {
         if textChanged {
             setText(text.text())
             coordinator.shown = id
-        }
-        if textChanged || coordinator.styled != colors {
-            MarkdownStyler.style(storage, caret: nil, images: coordinator.pictures, colors: colors)
+            MarkdownStyler.style(storage, caret: nil, images: coordinator.pictures)
             link(storage)
-            coordinator.styled = colors
-            coordinator.painted = nil  // restyled text has no Markup drawn
+            coordinator.painted = nil  // new text has no Markup drawn
         }
         if coordinator.painted != markup, let manager {
             paint(in: manager, length: storage.length)
@@ -536,7 +527,7 @@ final class ArticleLayout {
             apply(
                 [
                     .underlineStyle: NSUnderlineStyle.patternDot.union(.single).rawValue,
-                    .underlineColor: colors.text,
+                    .underlineColor: PlatformColor.label,
                 ], to: range)
         }
     }

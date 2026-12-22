@@ -24,7 +24,6 @@ struct BookmarksView: View {
                 BookmarkRow(bookmark: bookmark)
             }
             .buttonStyle(.plain)
-            .themedRows()
             .confirmationAnchor(deleting?.id == bookmark.id)
             .swipeActions(edge: .leading) {
                 SwipeAction("Edit", systemImage: "pencil") { showDetails(bookmark.id) }
@@ -66,9 +65,9 @@ struct BookmarksView: View {
         .addButton(
             "Add Bookmark", identifier: "add-bookmark", isCovered: isSaving || window.detailsID != nil
         ) { isSaving = true }
-        .sheet(isPresented: $isSaving, onDismiss: showExisting) { AppSaveSheet { existing = $0.id }.themed() }
+        .sheet(isPresented: $isSaving, onDismiss: showExisting) { AppSaveSheet { existing = $0.id } }
         .bookmarkDetailsSheet(isInFront: window.openID == nil)
-        .navigationDestination(for: String.self) { ArticleReader(id: $0).themed() }
+        .navigationDestination(for: String.self) { ArticleReader(id: $0) }
         .accessibilityIdentifier("bookmarks-list")
     }
 

@@ -18,7 +18,7 @@ struct ManageTagsView: View {
         List {
             if !tasks.allTags.isEmpty {
                 Section {
-                    ForEach(tasks.allTags, id: \.name) { tag in row(tag).themedRows().swipeActionRow() }
+                    ForEach(tasks.allTags, id: \.name) { tag in row(tag).swipeActionRow() }
                 } header: {
                     LabeledContent("Tag", value: "Relevance").font(.subheadline)
                 }

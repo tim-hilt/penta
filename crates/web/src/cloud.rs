@@ -240,7 +240,7 @@ impl SyncFolder {
     }
 
     /// The Contexts that hear about its changes: `drawings`, `books`,
-    /// `bookmarks`, `tasks`, `notes` or `themes`.
+    /// `bookmarks`, `tasks` or `notes`.
     #[wasm_bindgen(getter)]
     pub fn tells(&self) -> Vec<String> {
         self.tells
@@ -270,7 +270,6 @@ fn context_name(context: penta_cloud::folders::Context) -> &'static str {
         C::Bookmarks => "bookmarks",
         C::Tasks => "tasks",
         C::Notes => "notes",
-        C::Themes => "themes",
     }
 }
 

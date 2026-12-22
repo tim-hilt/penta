@@ -86,7 +86,6 @@ struct BookmarkDetails: View {
                 .accessibilityIdentifier("bookmark-details-title")
             TagsRow(tags: bookmark.tags) { isPickingTags = true }
         }
-        .themedRows()
     }
 
     /// What was found on the page and when it was Saved; an empty one is left out.
@@ -100,7 +99,6 @@ struct BookmarkDetails: View {
             if let progress = bookmark.progress { row("Reading Progress", "\(Int(progress.percent)) %") }
             row("Excerpt", bookmark.excerpt)
         }
-        .themedRows()
     }
 
     @ViewBuilder
@@ -153,7 +151,6 @@ struct BookmarkDetails: View {
                         Button("Delete", role: .destructive) { model.delete(id: id) }
                     }
             }
-            .themedRows()
         } footer: {
             if addingFailed { Text("The page has no text to keep, or couldn't be downloaded.") }
         }

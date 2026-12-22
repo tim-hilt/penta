@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// A Context's whole tab content, for any host: its stack of pushed screens on the Context's path,
-/// the first screen with its title and the Theme. It reports its "+" as the
+/// the first screen with its title. It reports its "+" as the
 /// Context's (`AddButtons`).
 struct ContextRoot: View {
     let context: AppContext
@@ -49,13 +49,13 @@ extension AppContext {
     }
 }
 
-/// A Context's first screen, themed. On its own it is the root of a stack that is not the Context's own
+/// A Context's first screen. On its own it is the root of a stack that is not the Context's own
 /// (the Mac's Filters list).
 struct ContextFirstScreen: View {
     let context: AppContext
 
     var body: some View {
-        screen.firstScreenTitle().themed()
+        screen.firstScreenTitle()
     }
 
     @ViewBuilder private var screen: some View {

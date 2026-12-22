@@ -19,8 +19,6 @@
         private var animationsWereEnabled = true
         private let addButtons: AddButtons
         private var hosts: [UIHostingController<AnyView>] = []
-        /// The Theme's text colour the tab items show while unselected; none without a Theme.
-        private var itemColor: UIColor?
 
         init(navigation: AppNavigation, addButtons: AddButtons, gallerySwipe: GallerySwipe) {
             self.navigation = navigation
@@ -28,7 +26,7 @@
             super.init(nibName: nil, bundle: nil)
             hosts = AppContext.allCases.map { context in
                 let host = UIHostingController(rootView: AnyView(EmptyView()))
-                host.tabBarItem = context.tabBarItem(unselected: nil)
+                host.tabBarItem = context.tabBarItem
                 return host
             }
             setViewControllers(hosts, animated: false)
@@ -73,22 +71,9 @@
             isOnScreen = false
         }
 
-        /// Gives every tab the root `makeRoot` builds for its Context, and the tab bar the Theme's
-        /// look: unselected labels and symbols in its text colour, its accent as the tint. Called again
-        /// when any of it changes.
-        func update(makeRoot: (AppContext) -> AnyView, palette: Palette, style: UIUserInterfaceStyle) {
-            let color =
-                palette.isThemed
-                ? palette.textColors.text.resolvedColor(with: UITraitCollection(userInterfaceStyle: style)) : nil
+        /// Gives every tab the root `makeRoot` builds for its Context. Called again when any of it changes.
+        func update(makeRoot: (AppContext) -> AnyView) {
             for (context, host) in zip(AppContext.allCases, hosts) { host.rootView = makeRoot(context) }
-            // New items only for a new colour: each update would otherwise redraw the tab bar.
-            if color != itemColor {
-                itemColor = color
-                for (context, host) in zip(AppContext.allCases, hosts) {
-                    host.tabBarItem = context.tabBarItem(unselected: color)
-                }
-            }
-            tabBar.tintColor = palette.isThemed ? UIColor(palette.accent) : nil
         }
 
         /// Whether the selected Context shows its first screen, the only one a Context Swipe starts on.
@@ -222,14 +207,10 @@
     }
 
     extension AppContext {
-        /// The Context's tab: its title and symbol, the symbol in `unselected`, if any, while the tab is
-        /// not selected, as the tab bar of iOS 26 draws it in its own colour otherwise.
-        @MainActor fileprivate func tabBarItem(unselected color: UIColor?) -> UITabBarItem {
-            let symbolImage = UIImage(systemName: symbol)
+        /// The Context's tab: its title and symbol.
+        @MainActor fileprivate var tabBarItem: UITabBarItem {
             let item = UITabBarItem(
-                title: String(localized: title), image: color.flatMap(tabIcon) ?? symbolImage,
-                selectedImage: color == nil ? nil : UIImage(systemName: "\(symbol).fill") ?? symbolImage)
-            item.setTitleTextAttributes(color.map { [.foregroundColor: $0] }, for: .normal)
+                title: String(localized: title), image: UIImage(systemName: symbol), selectedImage: nil)
             item.accessibilityIdentifier = rawValue
             return item
         }
@@ -277,8 +258,6 @@
         @Environment(TasksWindow.self) private var tasks
         @Environment(NotesWindow.self) private var notes
         @Environment(BookmarksWindow.self) private var bookmarks
-        @Environment(\.palette) private var palette
-        @Environment(\.colorScheme) private var colorScheme
 
         func makeUIViewController(context: Context) -> ContextTabController {
             ContextTabController(navigation: navigation, addButtons: addButtons, gallerySwipe: gallerySwipe)
@@ -288,7 +267,7 @@
             controller.pushedPath = { [tasks, notes, bookmarks] in
                 $0.pushedPath(tasks: tasks, notes: notes, bookmarks: bookmarks)
             }
-            controller.update(makeRoot: makeRoot, palette: palette, style: colorScheme == .dark ? .dark : .light)
+            controller.update(makeRoot: makeRoot)
         }
     }
 

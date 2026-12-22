@@ -28,7 +28,7 @@ pub enum ConnectError {
 
 /// Connects to the WebDAV server at `url` as `username` with `password`, which
 /// checks the server and creates the `penta` folder under `url`, and the
-/// folders of Drawings, Books, Bookmarks, Tasks, Notes, Tags, Colors, Filters and Themes in it, if they are missing. Blocks while it talks to the
+/// folders of Drawings, Books, Bookmarks, Tasks, Notes, Tags, Colors and Filters in it, if they are missing. Blocks while it talks to the
 /// server, so call it off the main thread. Keeps nothing: the client keeps the credentials.
 #[uniffi::export]
 pub fn connect_webdav(url: String, username: String, password: String) -> Result<(), ConnectError> {
@@ -233,8 +233,8 @@ fn icloud_storage(
 #[uniffi::export(with_foreign)]
 pub trait SyncObserver: Send + Sync {
     /// Sync wrote or deleted files that `context` shows: its list should read
-    /// again. `names` are the Items' (without extension for Drawings, Tasks,
-    /// Notes and Themes; with it for Books and Bookmarks, except the
+    /// again. `names` are the Items' (without extension for Drawings, Tasks
+    /// and Notes; with it for Books and Bookmarks, except the
     /// Bookmarks' ids, which stand for the Bookmark itself; a rename is the old
     /// name and the new one). A change can tell several Contexts. Called on a
     /// thread of the Sync loop, not the main thread.
@@ -256,7 +256,6 @@ pub enum SyncContext {
     Bookmarks,
     Tasks,
     Notes,
-    Themes,
 }
 
 impl From<folders::Context> for SyncContext {
@@ -268,7 +267,6 @@ impl From<folders::Context> for SyncContext {
             C::Bookmarks => Self::Bookmarks,
             C::Tasks => Self::Tasks,
             C::Notes => Self::Notes,
-            C::Themes => Self::Themes,
         }
     }
 }

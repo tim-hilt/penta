@@ -98,7 +98,7 @@ export class CommandMenuView {
     });
     // Escape closes the dialog itself; the model follows.
     dialog.addEventListener("close", () => model.close());
-    // Touch previews a Theme or Appearance at the first tap and keeps it at the second.
+    // Touch previews an Appearance at the first tap and keeps it at the second.
     let touched = false;
     list.addEventListener("pointerdown", (event) => (touched = event.pointerType === "touch"));
     list.addEventListener("click", (event) => {

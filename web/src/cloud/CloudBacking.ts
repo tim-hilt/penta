@@ -68,7 +68,7 @@ export function statusText({ status, progress }: SyncReport, provider: string): 
 }
 
 const isStored = (context: string): context is StoredContext =>
-  context === "tasks" || context === "notes" || context === "bookmarks" || context === "themes";
+  context === "tasks" || context === "notes" || context === "bookmarks";
 
 /** What is kept in the site's storage: all of it needed to resume. */
 interface Credentials {
@@ -102,7 +102,6 @@ export class CloudBacking {
     tasks: new Set(),
     notes: new Set(),
     bookmarks: new Set(),
-    themes: new Set(),
   };
   /** What Sync reads and writes of a Sync folder's files, by local path; the Drawings folder's are the Drawing store. */
   private readonly files = new Map<string, SyncFolderFiles>();
@@ -311,16 +310,6 @@ export class CloudBacking {
   /** This tab saved Bookmark files: Sync follows, and the other tabs, whose stores don't hold them yet, read them again. */
   bookmarksSaved(): void {
     this.filesSaved("bookmarks");
-  }
-
-  /** Calls `listener` whenever a step or another tab changed Custom Theme files here. Returns a function that stops it. */
-  onThemesChanged(listener: () => void): () => void {
-    return this.listen("themes", listener);
-  }
-
-  /** This tab saved Custom Theme files: Sync follows, and the other tabs read them again. */
-  themesSaved(): void {
-    this.filesSaved("themes");
   }
 
   private listen(context: StoredContext, listener: () => void): () => void {

@@ -7,7 +7,7 @@ import SwiftUI
 /// whatever is selected. It only draws and forwards; `CommandMenuModel`, `CommandRunner` and the core hold the rules.
 struct CommandMenuView: View {
     @State private var model: CommandMenuModel
-    @Environment(ThemeStore.self) private var themes
+    @Environment(AppearancePreview.self) private var preview
     @Environment(\.palette) private var palette
     @Environment(\.horizontalSizeClass) private var sizeClass
     /// Runs a row, given the field it was picked from; the menu is closed afterwards.
@@ -83,11 +83,11 @@ struct CommandMenuView: View {
             // An empty field already offers the creation Command of the Context.
             model.fieldChanged()
         }
-        // A Theme or Appearance row shows its look while selected; closing brings the kept one back.
-        .onChange(of: model.previewed, initial: true) { themes.previewedLook = model.previewed }
+        // An Appearance row shows its look while selected; closing brings the kept one back.
+        .onChange(of: model.previewed, initial: true) { preview.appearance = model.previewed }
         .onDisappear {
             model.cancel()
-            themes.previewedLook = nil
+            preview.appearance = nil
         }
         .onChange(of: model.isSearching) {
             if !model.isSearching { announceCount() }
@@ -184,7 +184,7 @@ struct CommandMenuView: View {
         return .handled
     }
 
-    /// A click runs the row; a touch on a Theme or Appearance first previews it, a second keeps it.
+    /// A click runs the row; a touch on an Appearance first previews it, a second keeps it.
     private func tap(_ index: Int, _ row: CommandRow) {
         #if os(iOS)
             if let row = model.tap(index) { onRun(row, model.field) }
@@ -250,7 +250,6 @@ extension CommandAction {
         case .goTo: "arrow.right"
         case .settings: "gearshape"
         case .filter: "line.3.horizontal.decrease"
-        case .theme: "paintpalette"
         case .appearance: "circle.lefthalf.filled"
         }
     }
@@ -310,9 +309,7 @@ private struct CommandMenuLayer: ViewModifier {
     @Environment(LibraryWindow.self) private var libraryWindow
     @Environment(BookmarksWindow.self) private var bookmarksWindow
     @Environment(BookmarksModel.self) private var bookmarks
-    @Environment(ThemeStore.self) private var themes
     @Environment(\.openItems) private var openItems
-    @AppStorage(Theme.key, store: .look) private var theme = ""
     @AppStorage(Appearance.key, store: .look) private var appearance = Appearance.system
     #if os(macOS)
         @Environment(\.openSettings) private var openSettings
@@ -342,7 +339,6 @@ private struct CommandMenuLayer: ViewModifier {
                             tasks: tasks.store, notes: notes.store, bookmarks: bookmarks.store,
                             drawings: drawings.commandDrawings, books: library.commandBooks,
                             from: navigation.selected, clipboard: Clipboard.address,
-                            themes: themes.all, theme: themes.find(theme)?.id ?? Theme.penta.id,
                             appearance: appearance, recent: RecentItems().items,
                             drawingOpen: drawingsWindow.open != nil),
                         onRun: { row, field in

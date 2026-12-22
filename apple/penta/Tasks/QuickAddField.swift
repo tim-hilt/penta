@@ -6,6 +6,7 @@ import SwiftUI
 /// the cursor, Return, picks and Ignores; every rule lives in the core's `TaskQuickAdd`.
 struct QuickAddField: View {
     @Environment(TasksModel.self) private var model
+    @Environment(\.palette) private var palette
     let quickAdd: TaskQuickAdd
     /// Quick Add's Title (the text without Shortcuts), kept up to date.
     @Binding var title: String
@@ -83,7 +84,7 @@ struct QuickAddField: View {
                             .padding(.horizontal, 8)
                             .padding(.vertical, 6)
                             .background(
-                                index == selected ? Color.accentColor.opacity(0.2) : .clear, in: .rect(cornerRadius: 10)
+                                index == selected ? palette.accent.opacity(0.2) : .clear, in: .rect(cornerRadius: 10)
                             )
                             .padding(.horizontal, -8)  // the highlight's margin, without moving the label
                     }
@@ -299,8 +300,8 @@ struct QuickAddField: View {
 
     /// A Tag Shortcut in its Tag's color; the accent color for Default, Priorities and Due dates.
     private func color(of shortcut: QuickShortcut) -> Color {
-        guard case .tag(let tag) = shortcut.meaning else { return .accentColor }
-        return model.tagEntry(tag).color.flatMap(Color.init(tagColor:)) ?? .accentColor
+        guard case .tag(let tag) = shortcut.meaning else { return palette.accent }
+        return model.tagEntry(tag).color.flatMap(Color.init(tagColor:)) ?? palette.accent
     }
 
     /// The UTF-16 range of `old` that `new` replaced, and what replaced it: all but their common

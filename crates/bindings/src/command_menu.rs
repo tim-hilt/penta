@@ -5,8 +5,7 @@ use crate::bookmarks::BookmarkStore;
 use crate::notes::NoteStore;
 use crate::tasks::{TaskQuickAdd, TaskStore};
 use penta_command_menu::{
-    Appearance, Book, Command, CommandMenu, Context, DiskFiles, Drawing, Entry, Look, Row, Search,
-    Theme,
+    Appearance, Book, Command, CommandMenu, Context, DiskFiles, Drawing, Entry, Row, Search,
 };
 use std::sync::{Arc, Mutex, PoisonError};
 
@@ -107,13 +106,6 @@ impl From<CommandAppearance> for Appearance {
     }
 }
 
-/// A Theme as the client knows it: Themes are named, not read here.
-#[derive(uniffi::Record)]
-pub struct CommandTheme {
-    pub id: String,
-    pub name: String,
-}
-
 /// An Item the user opened lately, named by its Context and ID.
 #[derive(uniffi::Record)]
 pub struct CommandRecent {
@@ -158,10 +150,6 @@ pub enum CommandAction {
     Filter {
         id: String,
     },
-    /// Keeps the Theme with this id; previewed while selected.
-    Theme {
-        id: String,
-    },
     /// Keeps the Appearance; previewed while selected.
     Appearance {
         appearance: CommandAppearance,
@@ -174,7 +162,7 @@ pub enum CommandRow {
     Command {
         action: CommandAction,
         label: String,
-        /// A Theme or Appearance in effect.
+        /// The Appearance in effect.
         current: bool,
     },
     Item {
@@ -238,10 +226,6 @@ pub struct CommandOpened {
     pub from: CommandContext,
     /// The text on the clipboard, empty if none.
     pub clipboard: String,
-    /// The Themes to choose from, Custom ones included.
-    pub themes: Vec<CommandTheme>,
-    /// The id of the kept Theme.
-    pub theme: String,
     /// The kept Appearance.
     pub appearance: CommandAppearance,
     /// The Items opened last on this Device, newest first: listed for an empty field.
@@ -256,8 +240,6 @@ struct Inputs {
     books: Vec<Book>,
     context: Context,
     clipboard: String,
-    themes: Vec<Theme>,
-    theme: String,
     appearance: Appearance,
     recent: Vec<(Context, String)>,
     drawing_open: bool,
@@ -293,13 +275,6 @@ impl CommandSearch {
                 .collect(),
             context: opened.from.into(),
             clipboard: opened.clipboard,
-            themes: (opened.themes.into_iter())
-                .map(|t| Theme {
-                    id: t.id,
-                    name: t.name,
-                })
-                .collect(),
-            theme: opened.theme,
             appearance: opened.appearance.into(),
             recent: (opened.recent.into_iter())
                 .map(|r| (r.context.into(), r.id))
@@ -371,7 +346,6 @@ fn action(command: Command) -> CommandAction {
         },
         Command::Settings => CommandAction::Settings,
         Command::Filter(id) => CommandAction::Filter { id },
-        Command::Theme(id) => CommandAction::Theme { id },
         Command::Appearance(appearance) => CommandAction::Appearance {
             appearance: appearance.into(),
         },
@@ -393,11 +367,7 @@ fn menu<'a>(
         books: Some(&inputs.books),
         context: inputs.context,
         clipboard: &inputs.clipboard,
-        look: Look {
-            themes: &inputs.themes,
-            theme: &inputs.theme,
-            appearance: inputs.appearance,
-        },
+        appearance: inputs.appearance,
         recent: &inputs.recent,
         // Every Apple platform can keep a Drawing in step with a file.
         disk_files: DiskFiles {
@@ -451,11 +421,6 @@ mod tests {
             books,
             from: CommandContext::Tasks,
             clipboard: clipboard.into(),
-            themes: vec![CommandTheme {
-                id: "dark-sky".into(),
-                name: "Dark sky".into(),
-            }],
-            theme: "dark-sky".into(),
             appearance: CommandAppearance::Dark,
             recent,
             drawing_open: false,
@@ -484,8 +449,6 @@ mod tests {
             books: vec![],
             from: CommandContext::Notes,
             clipboard: String::new(),
-            themes: vec![],
-            theme: String::new(),
             appearance: CommandAppearance::System,
             recent: vec![],
             drawing_open: false,
@@ -538,8 +501,6 @@ mod tests {
                 books: vec![],
                 from: CommandContext::Drawings,
                 clipboard: String::new(),
-                themes: vec![],
-                theme: String::new(),
                 appearance: CommandAppearance::System,
                 recent: vec![],
                 drawing_open,
@@ -598,7 +559,7 @@ mod tests {
     }
 
     #[test]
-    fn filters_themes_and_appearances_are_given_with_the_current_ones_marked() {
+    fn filters_and_appearances_are_given_with_the_current_one_marked() {
         let rows = |text: &str| -> Vec<(CommandAction, bool)> {
             (start(stores("looks"), vec![], "", text, vec![])
                 .rows()
@@ -611,15 +572,6 @@ mod tests {
             })
             .collect()
         };
-        assert_eq!(
-            rows("sky"),
-            [(
-                CommandAction::Theme {
-                    id: "dark-sky".into()
-                },
-                true
-            )]
-        );
         assert_eq!(
             rows("appearance: li")[..1],
             [(

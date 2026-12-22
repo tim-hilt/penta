@@ -26,7 +26,7 @@ struct ContentView: View {
     @Environment(CloudBackingModel.self) private var cloud
     @Environment(TasksModel.self) private var tasks
     @Environment(NotesModel.self) private var notes
-    @Environment(ThemeStore.self) private var themes
+    @Environment(AppearancePreview.self) private var appearancePreview
     @Environment(ReaderSettings.self) private var readerSettings
     @Environment(BookmarksModel.self) private var bookmarks
     @Environment(\.horizontalSizeClass) private var sizeClass
@@ -35,7 +35,6 @@ struct ContentView: View {
     @Environment(\.openItems) private var openItems
     @State private var windowHandle = WindowHandle()
     @Environment(\.appearsActive) private var appearsActive
-    @Environment(\.colorScheme) private var colorScheme
     #if os(macOS)
         @Environment(\.openSettings) private var openSettings
     #endif
@@ -71,7 +70,7 @@ struct ContentView: View {
         .onAppear { links.register(bringToFront: windowHandle.bringToFront) }
         .onDisappear { links.unregister() }
         #if os(iOS)
-            .sheet(isPresented: Bindable(navigation).isShowingSettings) { SettingsView().themed() }
+            .sheet(isPresented: Bindable(navigation).isShowingSettings) { SettingsView() }
         #endif
         // Links and files reach an open Window (which hands them to the one in front: `AppLinks.arrive`);
         // without this, a window group opens a new Window for each.
@@ -245,11 +244,11 @@ extension ContentView {
                     AnyView(
                         ContextRoot(context: context)
                             .environment(navigation).environment(library).environment(cloud).environment(tasks)
-                            .environment(notes).environment(bookmarks).environment(themes)
+                            .environment(notes).environment(bookmarks).environment(appearancePreview)
                             .environment(tasksWindow).environment(notesWindow).environment(bookmarksWindow)
                             .environment(libraryWindow).environment(drawings).environment(drawingsWindow)
                             .environment(readerSettings).environment(addButtons).environment(\.links, links)
-                            .environment(\.palette, palette)
+                            .palette(palette)
                             .addButtonPlacement(from: addButtons))
                 }
             )
@@ -266,7 +265,7 @@ extension ContentView {
                 Tab(value: TabDestination.context(.tasks)) {
                     tasksStack
                 } label: {
-                    tabLabel(.tasks)
+                    AppContext.tasks.label
                 }
                 .defaultVisibility(.hidden, for: .sidebar)
                 // Not in a stack: the tab bar of a phone would show them (`defaultVisibility` doesn't hide them there).
@@ -306,7 +305,7 @@ extension ContentView {
                     Tab(value: TabDestination.context(context)) {
                         ContextRoot(context: context)
                     } label: {
-                        tabLabel(context)
+                        context.label
                     }
                 }
             }
@@ -319,14 +318,6 @@ extension ContentView {
             // Nor their keyboard shortcuts under an open Drawing or Book.
             .disabled(isShowingItem)
         }
-
-        /// The Context's tab label; unselected under a Theme, its symbol in the Theme's text colour.
-        private func tabLabel(_ context: AppContext) -> some View {
-            let isSelected = navigation.selected == context
-            let style = UITraitCollection(userInterfaceStyle: colorScheme == .dark ? .dark : .light)
-            return context.label(
-                color: palette.isThemed && !isSelected ? palette.textColors.text.resolvedColor(with: style) : nil)
-        }
     #endif
 
     /// Lets Cloud Backing Sync the Drawings, and the Drawings tell it
@@ -335,14 +326,13 @@ extension ContentView {
         guard let stateDirectory = drawings.syncStateDirectory else { return }
         drawings.onLocalChange = { [cloud] in cloud.drawingsChanged() }
         cloud.startSyncing(root: .documentsDirectory, stateDirectory: stateDirectory) {
-            [drawings, library, bookmarks, tasks, notes, themes] context, names in
+            [drawings, library, bookmarks, tasks, notes] context, names in
             switch context {
             case .drawings: drawings.syncDidChange(names)
             case .books: library.syncDidChange()
             case .bookmarks: bookmarks.syncDidChange()
             case .tasks: tasks.syncDidChange()
             case .notes: notes.syncDidChange()
-            case .themes: themes.reload()
             }
         }
     }

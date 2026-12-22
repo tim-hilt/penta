@@ -19,22 +19,20 @@ struct SwipeAction: View {
     var body: some View {
         let destructive = role == .destructive
         Button(role: role, action: action) {
-            // The colour on the symbol alone: on the whole button it would paint the title, which
-            // sits on the page, in the page's colour too.
             Label {
                 Text(title)
             } icon: {
-                glyph(!destructive && palette.isThemed ? palette.page : .white)
+                glyph
             }
         }
         .tint(destructive ? .red : palette.accent)
         .accessibilityLabel(Text(title))  // outside a `List`, not taken from the Label
     }
 
-    /// A `List` draws a plain symbol white whatever its style; one drawn in its colour keeps it.
-    private func glyph(_ color: Color) -> Image {
+    /// White, also outside a `List`, which draws a plain symbol white itself.
+    private var glyph: Image {
         #if canImport(UIKit)
-            let image = UIImage(systemName: systemImage)?.withTintColor(UIColor(color), renderingMode: .alwaysOriginal)
+            let image = UIImage(systemName: systemImage)?.withTintColor(.white, renderingMode: .alwaysOriginal)
             return image.map(Image.init(uiImage:)) ?? Image(systemName: systemImage)
         #else
             return Image(systemName: systemImage)

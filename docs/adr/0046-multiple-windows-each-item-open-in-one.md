@@ -1,6 +1,6 @@
 # Multiple Windows, each Item open in one
 
-On Mac and iPad the app has any number of Windows. Each one is a complete app: its own Context, open Item, Tasks list, Tag filters, sheets, Command Menu and undo history. Data, Settings, Themes and Cloud Backing are shared by all. An Item is open in at most one Window: opening it anywhere else brings that Window to the front.
+On Mac and iPad the app has any number of Windows. Each one is a complete app: its own Context, open Item, Tasks list, Tag filters, sheets, Command Menu and undo history. Data, Settings and Cloud Backing are shared by all. An Item is open in at most one Window: opening it anywhere else brings that Window to the front.
 
 This replaces the single window, which was chosen because two Galleries could open the same Drawing and their autosaves overwrite each other. Allowing each Item in one Window only removes that risk without merging edits between Windows.
 

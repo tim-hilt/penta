@@ -20,7 +20,6 @@ struct FiltersList: View {
             List {
                 ForEach(model.filters) { filter in
                     NavigationLink(value: filter.id) { FilterRow(filter: filter) }
-                        .themedRows()
                         .swipeActions(edge: .trailing) {
                             SwipeAction("Delete", systemImage: "trash", role: .destructive) {
                                 window.confirmDeleting(filter)
@@ -77,10 +76,7 @@ private struct FilterRequests: ViewModifier {
     func body(content: Content) -> some View {
         content
             .sheet(item: sheet) { request in
-                Group {
-                    if case .edit(let filter) = request { FilterSheet(editing: filter) } else { FilterSheet() }
-                }
-                .themed()
+                if case .edit(let filter) = request { FilterSheet(editing: filter) } else { FilterSheet() }
             }
             .confirmationDialog(
                 "Delete “\(deleting?.title ?? "")”?",
@@ -155,7 +151,6 @@ struct FilterSheet: View {
             Form {
                 TextField("Title", text: $title)
                     .accessibilityIdentifier("filter-title")
-                    .themedRows()
                 Section {
                     TextField("Query", text: $query, prompt: Text(verbatim: "@work & !@in-review"))
                         .autocorrectionDisabled()
@@ -179,26 +174,22 @@ struct FilterSheet: View {
                 } footer: {
                     queryNotes
                 }
-                .themedRows()
                 Section {
-                    Group {
-                        TextField("Group by", text: $groupBy, prompt: Text(verbatim: "@work @private"))
-                            .autocorrectionDisabled()
-                            #if os(iOS)
-                                .textInputAutocapitalization(.never)
-                            #endif
-                            .onSubmit(save)
-                            .accessibilityIdentifier("filter-group-by")
-                        ForEach(model.suggestGroupByTags(groupBy), id: \.self) { tag in
-                            Button {
-                                groupBy = TasksModel.completingQuery(groupBy, with: tag)
-                            } label: {
-                                Label(tag, systemImage: "tag")
-                                    .foregroundStyle(model.tagEntry(tag).style(default: .primary))
-                            }
+                    TextField("Group by", text: $groupBy, prompt: Text(verbatim: "@work @private"))
+                        .autocorrectionDisabled()
+                        #if os(iOS)
+                            .textInputAutocapitalization(.never)
+                        #endif
+                        .onSubmit(save)
+                        .accessibilityIdentifier("filter-group-by")
+                    ForEach(model.suggestGroupByTags(groupBy), id: \.self) { tag in
+                        Button {
+                            groupBy = TasksModel.completingQuery(groupBy, with: tag)
+                        } label: {
+                            Label(tag, systemImage: "tag")
+                                .foregroundStyle(model.tagEntry(tag).style(default: .primary))
                         }
                     }
-                    .themedRows()
                 } footer: {
                     if let problem = groupByProblem {
                         Text(problem)

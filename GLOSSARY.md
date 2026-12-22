@@ -85,7 +85,7 @@ The one field, reachable from anywhere, that finds Items by their names and text
 _Avoid_: Command palette, CMD-K menu, Spotlight, Quick Open, search bar, Search, Library Search
 
 **Command**:
-An action the Command Menu offers by name, like New Task, Save Bookmark or a Theme.
+An action the Command Menu offers by name, like New Task, Save Bookmark or an Appearance.
 _Avoid_: Action, shortcut (that is Quick Add's)
 
 ### Reading
@@ -128,13 +128,9 @@ _Avoid_: Theme, dark theme, night mode
 The user's setting for Dark mode: System (follow the system's appearance, the default), Light or Dark. Picked in Settings and in the Mac's View menu; it applies to the whole app at once and is kept per Device.
 _Avoid_: Theme, colour scheme
 
-**Theme**:
-A named look of the app's chrome and of the text in Tasks, Notes and Articles: a background and a text colour for Light and for Dark mode, everything else derived from them. The default is Penta; the provided Themes cannot be changed or removed, a **Custom Theme** is made, edited and removed by the user. The chosen Theme is kept per Device; Custom Themes are shared by Cloud Backing. Never changes a Drawing, an export or a Book's pages.
-_Avoid_: Skin, colour scheme, palette
-
-**Preview card**:
-The small card in Settings that shows a Theme (its background, its name in its text colour) in the variant now in effect; choosing it applies the Theme.
-_Avoid_: Swatch, thumbnail
+**Accent Color**:
+The one color the user picks for the app's controls; forest green unless they do. Shown darker in Light or lighter in Dark mode where it would not read well. Kept per Device; never changes an item, an export or a Book's pages.
+_Avoid_: Theme, tint, primary color
 
 ### Cloud
 
@@ -147,7 +143,7 @@ The `penta` command for a terminal, made for people and agents alike; it comes w
 _Avoid_: Command (that is the Command Menu's), shell client, terminal app
 
 **Cloud Backing**:
-Keeping the items of every Context, and the Custom Themes, in the user's cloud storage as well, so that all their Devices share them.
+Keeping the items of every Context in the user's cloud storage as well, so that all their Devices share them.
 _Avoid_: Cloud sync, backup
 
 **Cloud Provider**:

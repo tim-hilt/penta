@@ -12,7 +12,7 @@ struct NotesView: View {
         if NotesLayout.pushes(sizeClass) {
             NotesBrowser(pushes: true)
                 .addNoteButton()
-                .navigationDestination(for: String.self) { NoteEditor(id: $0).id($0).themed() }
+                .navigationDestination(for: String.self) { NoteEditor(id: $0).id($0) }
         } else {
             HStack(spacing: 0) {
                 NotesBrowser(pushes: false).frame(width: 300)
@@ -66,7 +66,6 @@ private struct NotesBrowser: View {
         List(selection: pushes ? nil : selection) {
             ForEach(window.notes, id: \.id) { note in
                 row(id: note.id) { NoteRow(row: note) }
-                    .themedRows()
                     // On the row, so the dialog's popover anchors there.
                     .confirmationDialog(
                         "Delete this Note?",

@@ -64,7 +64,6 @@
             drawings = DrawingsModel(store: store)
             drawingsWindow = DrawingsWindow(over: drawings)
 
-            let themes = ThemeStore(directory: root.appending(path: "Themes"))
             let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first
             // A keyboard or find bar an earlier test left up would take the touches near the bottom.
             for other in scene?.windows ?? [] { other.endEditing(true) }
@@ -81,7 +80,7 @@
                 )
                 .environment(ReaderSettings(defaults: defaults)).environment(library).environment(drawings)
                 .environment(tasks).environment(notes).environment(bookmarks).appliesAppearance()
-                .appliesTheme().environment(themes))
+                .appliesAccentColor().environment(AppearancePreview()))
             window.makeKeyAndVisible()
             TestWindows.keep(window)
             window.layoutIfNeeded()

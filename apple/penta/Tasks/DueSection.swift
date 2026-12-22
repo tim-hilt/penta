@@ -101,7 +101,6 @@ struct DueSection: View {
                     .accessibilityIdentifier("task-due-time")
             }
         }
-        .themedRows()
     }
 
     /// A switch with an icon, the title and, if on, the value; switching it on shows its picker.

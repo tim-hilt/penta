@@ -45,14 +45,7 @@ beforeEach(async () => {
       stores: () => ({ tasks: tasks.store, notes: notes.store, bookmarks: bookmarks.store }),
       drawings: () => [{ id: "drawingidaaa", name: "Tea sketch", changed: "2024-01-01T00:00:00Z" }],
       context: () => "notes",
-      look: () => ({
-        themes: [
-          { id: "penta", name: "Penta" },
-          { id: "midnight", name: "Midnight" },
-        ],
-        theme: "penta",
-        appearance: "system",
-      }),
+      appearance: () => "system",
       clipboard: () => Promise.resolve(clipboard),
       recent: () => recent,
       diskFiles: () => diskFiles,
@@ -77,8 +70,8 @@ beforeEach(async () => {
       goTo: (context) => done.push(["goTo", context]),
       openSettings: () => done.push(["openSettings"]),
       openFilter: (id) => done.push(["openFilter", id]),
-      previewLook: (look) => done.push(["previewLook", look]),
-      keepLook: (look) => done.push(["keepLook", look]),
+      previewAppearance: (choice) => done.push(["previewAppearance", choice]),
+      keepAppearance: (choice) => done.push(["keepAppearance", choice]),
       confirm: (message) => done.push(["confirm", message]),
     } satisfies Host,
     () => new Promise((resolve) => pauses.push(resolve)),
@@ -346,9 +339,7 @@ describe("the Command Menu", () => {
     });
   });
 
-  describe("Filters, Themes and Appearances", () => {
-    const midnight = { kind: "theme", id: "midnight" };
-
+  describe("Filters and Appearances", () => {
     it("run a Filter Command by its Title", () => {
       const filter = tasks.store.createFilter("Weekly review", "@work", "", 0, 0);
       menu.open();
@@ -359,79 +350,66 @@ describe("the Command Menu", () => {
       expect(menu.isOpen).toBe(false);
     });
 
-    it("mark the current Theme and Appearance", () => {
+    it("mark the current Appearance", () => {
       menu.open();
-      type("pent");
-      expect(menu.rows[0]).toMatchObject({ label: "Penta", current: true });
-      type("midn");
-      expect(menu.rows[0]).toMatchObject({ label: "Midnight", current: false });
       type("appearance");
       expect(menu.rows.map((r) => r.kind === "command" && r.current)).toEqual([true, false, false]);
     });
 
-    it("preview a Theme while its row is selected, and never keep it by that", () => {
-      menu.open();
-      type("midnight");
-      expect(done).toEqual([["previewLook", midnight]]);
-      expect(done.some(([name]) => name === "keepLook")).toBe(false);
-    });
-
-    it("preview an Appearance as it is selected, and revert moving away", () => {
+    it("preview an Appearance as it is selected, never keeping it, and revert moving away", () => {
       menu.open();
       type("appearance: d");
-      expect(done.at(-1)).toEqual(["previewLook", { kind: "appearance", choice: "dark" }]);
+      expect(done).toEqual([["previewAppearance", "dark"]]);
       type("settings");
-      expect(done.at(-1)).toEqual(["previewLook", undefined]);
+      expect(done.at(-1)).toEqual(["previewAppearance", undefined]);
     });
 
-    it("keep the previewed look when run, without a revert", () => {
+    it("keep the previewed Appearance when run, without a revert", () => {
       menu.open();
-      type("midnight");
+      type("appearance: d");
       done.length = 0;
       menu.run();
-      expect(done).toEqual([["keepLook", midnight]]);
+      expect(done).toEqual([["keepAppearance", "dark"]]);
       expect(menu.isOpen).toBe(false);
     });
 
     it("revert the preview when closed", () => {
       menu.open();
-      type("midnight");
+      type("appearance: d");
       menu.close();
-      expect(done.at(-1)).toEqual(["previewLook", undefined]);
-      expect(done.some(([name]) => name === "keepLook")).toBe(false);
+      expect(done).toEqual([
+        ["previewAppearance", "dark"],
+        ["previewAppearance", undefined],
+      ]);
     });
 
     it("revert the preview when the arrow keys move the selection off it", () => {
+      const note = addNote("Dark", "");
       menu.open();
-      type("m");
-      const index = menu.rows.findIndex((r) => r.kind === "command" && r.label === "Midnight");
-      expect(index).toBe(2);
-      menu.move(2);
-      expect(done.at(-1)).toEqual(["previewLook", midnight]);
-      menu.move(-2);
-      expect(done.at(-1)).toEqual(["previewLook", undefined]);
+      type("dark");
+      expect(shown()).toEqual(["Appearance: Dark", note]);
+      expect(done.at(-1)).toEqual(["previewAppearance", "dark"]);
+      menu.move(1);
+      expect(done.at(-1)).toEqual(["previewAppearance", undefined]);
     });
 
     it("on touch preview at the first tap and keep at the second on the same row", () => {
       menu.open();
-      type("m");
-      const index = menu.rows.findIndex((r) => r.kind === "command" && r.label === "Midnight");
-      expect(index).toBe(2);
-      menu.tap(index);
-      expect(done.at(-1)).toEqual(["previewLook", midnight]);
+      type("appearance");
+      menu.tap(2);
+      expect(done.at(-1)).toEqual(["previewAppearance", "dark"]);
       expect(menu.isOpen).toBe(true);
-      menu.tap(index);
-      expect(done.at(-1)).toEqual(["keepLook", midnight]);
+      menu.tap(2);
+      expect(done.at(-1)).toEqual(["keepAppearance", "dark"]);
       expect(menu.isOpen).toBe(false);
     });
 
     it("on touch revert when closed after the first tap only", () => {
       menu.open();
-      type("m");
+      type("appearance");
       menu.tap(2);
-      expect(done.at(-1)).toEqual(["previewLook", midnight]);
       menu.close();
-      expect(done.at(-1)).toEqual(["previewLook", undefined]);
+      expect(done.at(-1)).toEqual(["previewAppearance", undefined]);
     });
 
     it("on touch run other rows at the first tap", () => {

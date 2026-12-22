@@ -46,7 +46,6 @@ struct SubtasksSection: View {
                 .buttonStyle(.plain)
             }
         }
-        .themedRows()
     }
 }
 

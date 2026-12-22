@@ -10,7 +10,7 @@ import Testing
         let links: AppLinks
         let runner: CommandRunner
         let settingsOpened: Box
-        /// Where the kept Theme and Appearance go.
+        /// Where the kept Appearance goes.
         let settings = UserDefaults(suiteName: UUID().uuidString)!
 
         final class Box { var count = 0 }
@@ -75,13 +75,11 @@ import Testing
         #expect(window.links.tasks.list == .filter(id))
     }
 
-    @Test func aThemeOrAppearanceCommandKeepsItForTheDevice() throws {
+    @Test func anAppearanceCommandKeepsItForTheDevice() throws {
         let window = try Window()
 
-        window.runner.run(.theme(id: "sky"), field: window.typed(""))
         window.runner.run(.appearance(appearance: .dark), field: window.typed(""))
 
-        #expect(window.settings.string(forKey: Theme.key) == "sky")
         #expect(Appearance.stored(in: window.settings) == .dark)
     }
 

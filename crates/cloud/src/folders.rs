@@ -4,7 +4,7 @@
 
 use crate::merge::{
     BookStates, BookmarkStates, Bookmarks, Books, ColorsFile, Drawings, Filters, Merge, Notes,
-    TagsFile, Tasks, Themes,
+    TagsFile, Tasks,
 };
 use crate::storage::Storage;
 use std::sync::Arc;
@@ -17,7 +17,6 @@ pub enum Context {
     Bookmarks,
     Tasks,
     Notes,
-    Themes,
 }
 
 /// One folder Sync keeps equal on this Device and in the cloud.
@@ -37,7 +36,7 @@ pub struct Folder {
 
 /// Every Sync folder, in the order a step Syncs them: the files before their
 /// state, so that a state seldom arrives before its Item.
-pub const FOLDERS: [Folder; 11] = [
+pub const FOLDERS: [Folder; 10] = [
     Folder {
         cloud: Drawings::FOLDER,
         local: "Drawings",
@@ -110,13 +109,6 @@ pub const FOLDERS: [Folder; 11] = [
         merge: || Arc::new(Filters),
         tells: &[Context::Tasks],
     },
-    Folder {
-        cloud: Themes::FOLDER,
-        local: "Themes",
-        state: Themes::FOLDER,
-        merge: || Arc::new(Themes),
-        tells: &[Context::Themes],
-    },
 ];
 
 /// Every cloud folder once, in order: what Connect makes sure exists.
@@ -175,7 +167,6 @@ mod tests {
                 ("Tags", "Tags"),
                 ("Colors", "Colors"),
                 ("Filters", "Filters"),
-                ("Themes", "Themes"),
             ]
         );
     }
@@ -197,7 +188,7 @@ mod tests {
     #[test]
     fn connect_covers_every_cloud_folder_once() {
         let connected: Vec<_> = cloud_folders().collect();
-        assert_eq!(connected.len(), 9);
+        assert_eq!(connected.len(), 8);
         assert!(FOLDERS.iter().all(|f| connected.contains(&f.cloud)));
     }
 

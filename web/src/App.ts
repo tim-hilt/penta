@@ -1,8 +1,7 @@
 import { showCanvas } from "./drawings/CanvasView";
 import { CloudBacking } from "./cloud/CloudBacking";
 import { Appearance } from "./settings/Appearance";
-import { ThemeSetting } from "./settings/ThemeSetting";
-import { ThemeStore } from "./settings/ThemeStore";
+import { AccentColor } from "./settings/AccentColor";
 import { applyChromeColors } from "./drawings/chrome/ChromeColors";
 import { SettingsView } from "./settings/SettingsView";
 import { DrawingSettings } from "./drawings/chrome/DrawingSettings";
@@ -77,14 +76,14 @@ export async function startApp(
   });
   const gallery = await Gallery.start(store, core, thumbnails, { diskFiles });
   const cloud = await startCloudBacking(core, storage, store, gallery);
-  const look = await startLook(storage, cloud);
+  const look = startLook();
 
   const navigation = new Navigation(browserHistory(window), localStorage);
   const taskFiles = await TaskFiles.open(storage);
   const tasks = new TasksModel(taskFiles);
   const shell = new Shell(
     navigation,
-    new SettingsView(navigation, look.appearance, look.themeSetting, cloud, tasks),
+    new SettingsView(navigation, look.appearance, look.accent, cloud, tasks),
   );
   root.replaceChildren(shell.element);
   const recent = new RecentItems(localStorage);
@@ -177,28 +176,23 @@ async function startCloudBacking(
   return cloud;
 }
 
-/** What the user chose to see: Drawing settings, light/dark, and the Themes (the Custom ones Sync). */
+/** What the user chose to see: Drawing settings, light/dark, and the Accent Color. */
 interface Look {
   settings: DrawingSettings;
   appearance: Appearance;
-  themes: ThemeStore;
-  themeSetting: ThemeSetting;
+  accent: AccentColor;
   showChromeColors: () => void;
 }
 
-async function startLook(storage: FileStorage, cloud: CloudBacking): Promise<Look> {
+function startLook(): Look {
   const settings = new DrawingSettings(localStorage);
   const appearance = new Appearance(localStorage, matchMedia("(prefers-color-scheme: dark)"));
-  // The Custom Themes Sync; which Theme is chosen stays on this Device.
-  const themes = await ThemeStore.open(storage);
-  themes.onSaved = () => cloud.themesSaved();
-  cloud.onThemesChanged(() => void themes.reload());
-  const themeSetting = new ThemeSetting(localStorage, themes);
+  const accent = new AccentColor(localStorage);
   const showChromeColors = () =>
-    applyChromeColors(document.documentElement, appearance.isDark, themeSetting.theme);
-  themeSetting.subscribe(showChromeColors);
+    applyChromeColors(document.documentElement, appearance.isDark, accent.color);
+  accent.subscribe(showChromeColors);
   showChromeColors();
-  return { settings, appearance, themes, themeSetting, showChromeColors };
+  return { settings, appearance, accent, showChromeColors };
 }
 
 function startTasks(shell: Shell, navigation: Navigation, tasks: TasksModel, cloud: CloudBacking) {
@@ -299,7 +293,7 @@ interface CommandMenuParts {
 /** ⌘K / Ctrl-K: find any Item and run any Command; opening an Item goes the way a link to it does. */
 function startCommandMenu(p: CommandMenuParts): void {
   const { navigation, gallery, look, tasks, notes, bookmarks } = p;
-  const { themes, themeSetting, appearance } = look;
+  const { appearance } = look;
   const confirmation = new Confirmation();
   const commandMenu = new CommandMenuModel(
     {
@@ -311,11 +305,7 @@ function startCommandMenu(p: CommandMenuParts): void {
           changed: new Date(d.modified).toISOString(),
         })),
       context: () => (navigation.selected === "books" ? "tasks" : navigation.selected),
-      look: () => ({
-        themes: themes.all.map(({ id, name }) => ({ id, name })),
-        theme: themeSetting.chosen.id,
-        appearance: appearance.choice,
-      }),
+      appearance: () => appearance.choice,
       clipboard: readClipboardIfAllowed,
       recent: () => p.recent.items(),
       diskFiles: () => ({
@@ -363,18 +353,10 @@ function startCommandMenu(p: CommandMenuParts): void {
       goTo: (context) => navigation.select(context),
       openSettings: () => navigation.openSettings(),
       openFilter: (id) => navigation.selectList({ kind: "filter", id }),
-      previewLook: (preview) => {
-        themeSetting.preview(preview?.kind === "theme" ? (themes.find(preview.id) ?? null) : null);
-        appearance.preview(preview?.kind === "appearance" ? preview.choice : null);
-      },
-      keepLook: (kept) => {
-        themeSetting.preview(null);
+      previewAppearance: (choice) => appearance.preview(choice ?? null),
+      keepAppearance: (choice) => {
         appearance.preview(null);
-        if (kept.kind === "appearance") appearance.choice = kept.choice;
-        else {
-          const theme = themes.find(kept.id);
-          if (theme) themeSetting.theme = theme;
-        }
+        appearance.choice = choice;
       },
       confirm: (message) => confirmation.show(message),
     },

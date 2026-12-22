@@ -1,7 +1,7 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// The Settings, grouped: Appearance, then Tags and Cloud Backing, then a row
+/// The Settings, grouped: Appearance and Accent Color, then Tags and Cloud Backing, then a row
 /// per Context with settings of its own (today only Books). A window on the Mac
 /// (⌘,), a sheet with its own stack and a close button on iPhone and iPad.
 struct SettingsView: View {
@@ -29,9 +29,9 @@ struct SettingsView: View {
     private var form: some View {
         Form {
             Section("Appearance") {
-                AppearancePicker().pickerStyle(.segmented).labelsHidden().themedRows()
+                AppearancePicker().pickerStyle(.segmented).labelsHidden()
+                AccentColorPicker()
             }
-            Section("Theme") { ThemeCards().themedRows() }
             Section {
                 NavigationLink("Tags") { ManageTagsView() }
                     .accessibilityIdentifier("manage-tags")
@@ -42,16 +42,14 @@ struct SettingsView: View {
                 }
                 .accessibilityIdentifier("cloud-backing")
             }
-            .themedRows()
             if tasks.notifier?.isDenied == true {
                 Section {
                     Text("Due date notifications are off. Turn them on in System Settings.")
                         .accessibilityIdentifier("notifications-denied")
                 }
-                .themedRows()
             }
             #if os(macOS)
-                Section { CommandLineToolRow() }.themedRows()
+                Section { CommandLineToolRow() }
             #endif
             Section("Contexts") {
                 NavigationLink("Books") {
@@ -59,7 +57,6 @@ struct SettingsView: View {
                 }
                 .accessibilityIdentifier("books-settings")
             }
-            .themedRows()
         }
         .formStyle(.grouped)
         .task { await tasks.notifier?.refreshStatus() }

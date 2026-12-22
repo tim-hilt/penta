@@ -13,7 +13,7 @@ const key = "recentItems";
 /** How many Items are kept: a list to glance at, not to scroll. */
 const MAX = 8;
 
-/** The Items opened last, newest first, kept per Device in the browser's local storage like the chosen Theme. */
+/** The Items opened last, newest first, kept per Device in the browser's local storage like the Appearance. */
 export class RecentItems {
   constructor(private readonly storage: SettingsStorage) {}
 

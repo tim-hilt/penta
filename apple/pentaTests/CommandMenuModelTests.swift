@@ -11,7 +11,7 @@ import Testing
     /// `gate` can hold back for a query.
     func openModel(
         drawings: [CommandDrawing] = [], books: [CommandBook] = [], from context: AppContext = .notes,
-        clipboard: String = "", themes: [Theme] = [], theme: String = "", appearance: Appearance = .system,
+        clipboard: String = "", appearance: Appearance = .system,
         recent: [CommandRecent] = [], holding held: String? = nil,
         until gate: DispatchSemaphore = DispatchSemaphore(value: 0)
     ) throws -> CommandMenuModel {
@@ -25,7 +25,7 @@ import Testing
         }
         let menu = CommandMenuModel(
             tasks: tasks, notes: notes, bookmarks: bookmarks, drawings: drawings, books: books, from: context,
-            clipboard: clipboard, themes: themes, theme: theme, appearance: appearance,
+            clipboard: clipboard, appearance: appearance,
             recent: recent)
         guard let held else { return menu }
         return CommandMenuModel { field in
@@ -33,7 +33,7 @@ import Testing
             return try CommandSearch.start(
                 tasks: tasks, notes: notes, bookmarks: bookmarks,
                 opened: CommandOpened(
-                    drawings: drawings, books: [], from: .notes, clipboard: "", themes: [], theme: "",
+                    drawings: drawings, books: [], from: .notes, clipboard: "",
                     appearance: .system, recent: [], drawingOpen: false), field: field)
         }
     }
@@ -185,21 +185,13 @@ import Testing
         #expect(try await commands("save", drawingOpen: true) == ["Save As…", "Save a Copy…"])
     }
 
-    /// A menu with the Theme Sky kept in Dark mode.
-    func lookModel() throws -> CommandMenuModel {
-        try openModel(themes: Theme.provided, theme: "sky", appearance: .dark)
+    /// A menu with Dark as the kept Appearance.
+    func darkModel() throws -> CommandMenuModel {
+        try openModel(appearance: .dark)
     }
 
-    @Test func themesAndAppearancesAreFoundWithTheKeptOnesMarked() async throws {
-        let model = try lookModel()
-        model.type("sky")
-        await model.settle()
-        guard case .command(.theme(let id), _, let current) = try #require(model.rows.first) else {
-            Issue.record("a Theme")
-            return
-        }
-        #expect((id, current) == ("sky", true))
-
+    @Test func appearancesAreFoundWithTheKeptOneMarked() async throws {
+        let model = try darkModel()
         model.type("appearance")
         await model.settle()
         let marked = model.rows.compactMap { row -> String? in
@@ -208,14 +200,14 @@ import Testing
         #expect(marked == ["Appearance: Dark"])
     }
 
-    @Test func selectingAThemeOrAppearancePreviewsItAndMovingAwayOrClosingRevertsIt() async throws {
-        let model = try lookModel()
+    @Test func selectingAnAppearancePreviewsItAndMovingAwayOrClosingRevertsIt() async throws {
+        let model = try darkModel()
         model.type("appearance")
         await model.settle()
-        #expect(model.previewed == .appearance(.system))
+        #expect(model.previewed == .system)
 
         model.moveSelection(by: 1)
-        #expect(model.previewed == .appearance(.light))
+        #expect(model.previewed == .light)
 
         model.type("zzz")  // only the creation Commands: nothing to preview
         await model.settle()
@@ -228,24 +220,24 @@ import Testing
     }
 
     @Test func aTapPreviewsAnAppearanceFirstAndKeepsItOnTheSecond() async throws {
-        let model = try lookModel()
+        let model = try darkModel()
         model.type("appearance")
         await model.settle()
-        let theme = 1  // the first row is selected already
-        let first = model.tap(theme)
+        let light = 1  // the first row is selected already
+        let first = model.tap(light)
         #expect(first == nil)
         #expect(model.previewed != nil)
-        #expect(model.selection == theme)
+        #expect(model.selection == light)
 
-        guard case .command(let action, _, _)? = model.tap(theme) else {
+        guard case .command(let action, _, _)? = model.tap(light) else {
             Issue.record("a second tap runs the row")
             return
         }
-        #expect(action.look == model.previewed)
+        #expect(action.keptAppearance == model.previewed)
     }
 
     @Test func aTapRunsAnyOtherRowAtOnce() async throws {
-        let model = try lookModel()
+        let model = try darkModel()
         model.type("new")
         await model.settle()
         #expect(model.tap(1) != nil)

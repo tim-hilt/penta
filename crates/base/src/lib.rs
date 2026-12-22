@@ -1,6 +1,7 @@
 //! Basics shared by every Context and the cloud crate, written out because
 //! the project keeps its dependencies at nothing (ADR-0009, ADR-0017).
 
+pub mod accent;
 pub mod attachments;
 pub mod base64;
 pub mod clock;
@@ -18,4 +19,3 @@ pub mod sha256;
 pub mod tag;
 pub mod tag_store;
 pub mod tags;
-pub mod themes;

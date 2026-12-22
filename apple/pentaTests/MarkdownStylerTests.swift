@@ -18,18 +18,16 @@ import Testing
         return paragraph
     }
 
-    @Test func textTakesTheColoursItIsStyledWith() {
-        let colors = TextColors(
-            text: .red, secondary: .green, fence: .blue, theme: .named("butter"))
+    @Test func markersAndQuotesAreSecondary() {
         let text = NSMutableAttributedString(string: "plain\n> quote\n- item")
-        MarkdownStyler.style(text, caret: nil, colors: colors)
+        MarkdownStyler.style(text, caret: nil)
         func color(at offset: Int) -> PlatformColor? {
             text.attribute(.foregroundColor, at: offset, effectiveRange: nil) as? PlatformColor
         }
-        #expect(color(at: 0) == .red)
-        #expect(color(at: 8) == .green)  // quote
-        #expect(color(at: 14) == .green)  // bullet marker
-        #expect(MarkdownStyler.baseAttributes(colors)[.foregroundColor] as? PlatformColor == .red)
+        #expect(color(at: 0) == .label)
+        #expect(color(at: 8) == .secondaryLabel)  // quote
+        #expect(color(at: 14) == .secondaryLabel)  // bullet marker
+        #expect(MarkdownStyler.baseAttributes[.foregroundColor] as? PlatformColor == .label)
     }
 
     /// A rendered link is the text's own colour and underlined, an Item Link just the same; raw, it is plain.
@@ -39,16 +37,13 @@ import Testing
         let word = (source as NSString).range(of: "here")
         func attributes(caret: Int?) -> [NSAttributedString.Key: Any] {
             let text = NSMutableAttributedString(string: source)
-            MarkdownStyler.style(
-                text, caret: caret,
-                colors: TextColors(
-                    text: .red, secondary: .green, fence: .blue, theme: .named("butter")))
+            MarkdownStyler.style(text, caret: caret)
             return text.attributes(at: word.location, effectiveRange: nil)
         }
         let rendered = attributes(caret: nil)
         #expect((rendered[.link] as? URL)?.absoluteString == address)
         #expect(rendered[.underlineStyle] as? Int == NSUnderlineStyle.single.rawValue)
-        #expect(rendered[.foregroundColor] as? PlatformColor == .red)
+        #expect(rendered[.foregroundColor] as? PlatformColor == .label)
         let raw = attributes(caret: 0)
         #expect(raw[.link] == nil && raw[.underlineStyle] == nil)
     }

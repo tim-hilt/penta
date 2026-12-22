@@ -31,7 +31,7 @@ struct PentaApp: App {
     @State private var tasks = TasksModel.forLaunch()
     @State private var notes = NotesModel.forLaunch()
     @State private var bookmarks = BookmarksModel.forLaunch()
-    @State private var themes = ThemeStore.forLaunch()
+    @State private var appearancePreview = AppearancePreview()
     /// Which Window has which Item open, for all Windows.
     @State private var openItems = OpenItems()
 
@@ -44,7 +44,7 @@ struct PentaApp: App {
                 AppWindow().firstLaunchWindowSize().environment(\.openItems, openItems).environment(cloud)
                     .environment(readerSettings).environment(library).environment(drawings).environment(tasks)
                     .environment(notes)
-                    .environment(bookmarks).appliesAppearance().appliesTheme().environment(themes)
+                    .environment(bookmarks).appliesAppearance().appliesAccentColor().environment(appearancePreview)
             }
             .restorationBehavior(.disabled)
             .commands {
@@ -60,7 +60,7 @@ struct PentaApp: App {
             // ⌘, opens it.
             Settings {
                 SettingsView().environment(cloud).environment(readerSettings).environment(library).environment(tasks)
-                    .environment(notes).environment(bookmarks).appliesTheme().environment(themes)
+                    .environment(notes).environment(bookmarks).appliesAccentColor()
             }
         #else
             WindowGroup {
@@ -68,7 +68,7 @@ struct PentaApp: App {
                     .environment(library).environment(drawings).environment(tasks).environment(notes).environment(
                         bookmarks
                     )
-                    .appliesAppearance().appliesTheme().environment(themes)
+                    .appliesAppearance().appliesAccentColor().environment(appearancePreview)
             }
             .commands {
                 GoCommands()

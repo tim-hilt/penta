@@ -145,7 +145,6 @@ extension View {
                         }
                         .buttonStyle(.glassProminent)
                         .buttonBorderShape(.circle)
-                        .tint(.accentColor)
                         .keyboardShortcut("n", modifiers: [])
                         .padding(AddButtonMetrics.margin)
                         .accessibilityLabel(button.title)

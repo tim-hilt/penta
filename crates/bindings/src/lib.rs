@@ -3,6 +3,7 @@
 //! `penta-*` crates. This root holds what the modules share: errors, the text
 //! measurer port and Item IDs.
 
+mod accent;
 mod bookmarks;
 mod books;
 mod cli;

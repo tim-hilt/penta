@@ -64,7 +64,7 @@ struct IconButton: View {
             icon.view
                 .frame(width: 32, height: 32)
                 .background(
-                    isSelected ? palette.optionSelected : Color.primary.opacity(0.05),
+                    isSelected ? palette.checkedFill : Color.primary.opacity(0.05),
                     in: RoundedRectangle(cornerRadius: 8)
                 )
                 .contentShape(Rectangle().inset(by: -6))

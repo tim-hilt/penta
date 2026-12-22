@@ -91,6 +91,7 @@ pub fn claim_item_ids(oldest_first: Vec<String>) -> Vec<String> {
 }
 
 // Declared after `mirror_enum!`: a `macro_rules!` is only in scope below it.
+mod accent;
 mod bookmarks;
 mod cloud;
 mod command_menu;

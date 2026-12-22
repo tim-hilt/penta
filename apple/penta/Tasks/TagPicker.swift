@@ -70,7 +70,6 @@ struct TagPicker: View {
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
-        .themedRows()
     }
 
     /// Done hands back the checked Tags; in single-toggle mode only Cancel leaves.
@@ -117,7 +116,6 @@ struct TagPicker: View {
             }
             .toolbar { leaveButton }
         }
-        .themed()
         #if os(macOS)
             // A Mac sheet sizes to its content, and a List has no height of its own.
             .frame(minWidth: 320, idealWidth: 360, minHeight: 400, idealHeight: 520)

@@ -91,10 +91,6 @@ fn a_full_query_over_4500_items() {
     let tasks = Tasks::open(root.join(Tasks::FOLDER)).unwrap();
     let notes = Notes::open(root.join(Notes::FOLDER)).unwrap();
     let bookmarks = Bookmarks::open(root.join(Bookmarks::FOLDER)).unwrap();
-    let themes = [Theme {
-        id: "penta".into(),
-        name: "penta".into(),
-    }];
     let menu = CommandMenu {
         tasks: &tasks,
         notes: &notes,
@@ -103,11 +99,7 @@ fn a_full_query_over_4500_items() {
         books: None,
         context: Context::Notes,
         clipboard: "",
-        look: Look {
-            themes: &themes,
-            theme: "penta",
-            appearance: Appearance::System,
-        },
+        appearance: Appearance::System,
         recent: &[],
         disk_files: DiskFiles::default(),
     };

@@ -399,7 +399,6 @@ private let copyImageTitle = String(localized: "Copy Image to Clipboard")
         func makeUIView(context: Context) -> UITextView {
             let view = MarkdownTextView(usingTextLayoutManager: true)
             let coordinator = context.coordinator
-            coordinator.colors = context.environment.palette.textColors
             view.delegate = coordinator
             view.linkTextAttributes = MarkdownStyler.linkAppearance
             view.attachments = attachments
@@ -419,7 +418,7 @@ private let copyImageTitle = String(localized: "Copy Image to Clipboard")
             view.textContainer.lineFragmentPadding = 0
             view.smartDashesType = .no
             view.smartQuotesType = .no
-            view.typingAttributes = MarkdownStyler.baseAttributes(coordinator.colors)
+            view.typingAttributes = MarkdownStyler.baseAttributes
             let tap = UITapGestureRecognizer(target: coordinator, action: #selector(Coordinator.tapped))
             tap.delegate = coordinator
             tap.cancelsTouchesInView = false
@@ -430,11 +429,6 @@ private let copyImageTitle = String(localized: "Copy Image to Clipboard")
         func updateUIView(_ view: UITextView, context: Context) {
             context.coordinator.parent = self
             context.coordinator.openURL = context.environment.openURL
-            let colors = context.environment.palette.textColors
-            if colors != context.coordinator.colors {
-                context.coordinator.colors = colors
-                context.coordinator.restyle(view)
-            }
             if view.text != text {
                 context.coordinator.isUpdating = true
                 view.text = text
@@ -468,8 +462,6 @@ private let copyImageTitle = String(localized: "Copy Image to Clipboard")
             }
 
             private var preview = LivePreview()
-            /// What the text is styled with; the Theme's, set by the view's updates.
-            var colors = TextColors.system
             /// Opens a tapped link; the environment's.
             var openURL = OpenURLAction { _ in .systemAction }
             /// The Video under the touch that is going on, with the selection and focus it found.
@@ -546,8 +538,8 @@ private let copyImageTitle = String(localized: "Copy Image to Clipboard")
                 isStyling = true
                 preview.style(
                     view.textStorage, caret: view.isFirstResponder ? view.selectedRange.location : nil,
-                    images: pictures, colors: colors)
-                view.typingAttributes = MarkdownStyler.baseAttributes(colors)
+                    images: pictures)
+                view.typingAttributes = MarkdownStyler.baseAttributes
                 isStyling = false
             }
 
@@ -784,7 +776,6 @@ private let copyImageTitle = String(localized: "Copy Image to Clipboard")
         func makeNSView(context: Context) -> NSTextView {
             let view = MarkdownTextView(usingTextLayoutManager: true)
             let coordinator = context.coordinator
-            coordinator.colors = context.environment.palette.textColors
             view.delegate = coordinator
             view.linkTextAttributes = MarkdownStyler.linkAppearance
             view.onOpen = { [unowned coordinator] in coordinator.openURL($0) }
@@ -813,18 +804,13 @@ private let copyImageTitle = String(localized: "Copy Image to Clipboard")
             view.isAutomaticDashSubstitutionEnabled = false
             view.isAutomaticTextReplacementEnabled = false
             view.importsGraphics = false
-            view.typingAttributes = MarkdownStyler.baseAttributes(coordinator.colors)
+            view.typingAttributes = MarkdownStyler.baseAttributes
             return view
         }
 
         func updateNSView(_ view: NSTextView, context: Context) {
             context.coordinator.parent = self
             context.coordinator.openURL = context.environment.openURL
-            let colors = context.environment.palette.textColors
-            if colors != context.coordinator.colors {
-                context.coordinator.colors = colors
-                context.coordinator.restyle(view)
-            }
             if view.string != text {
                 context.coordinator.isUpdating = true
                 view.string = text
@@ -860,8 +846,6 @@ private let copyImageTitle = String(localized: "Copy Image to Clipboard")
             }
 
             private var preview = LivePreview()
-            /// What the text is styled with; the Theme's, set by the view's updates.
-            var colors = TextColors.system
             /// Opens a clicked link; the environment's.
             var openURL = OpenURLAction { _ in .systemAction }
             private var isEditing = false
@@ -881,9 +865,8 @@ private let copyImageTitle = String(localized: "Copy Image to Clipboard")
                 guard !isStyling, !isUpdating, !view.hasMarkedText(), let storage = view.textStorage else { return }
                 isStyling = true
                 preview.style(
-                    storage, caret: isEditing ? view.selectedRange().location : nil, images: pictures,
-                    colors: colors)
-                view.typingAttributes = MarkdownStyler.baseAttributes(colors)
+                    storage, caret: isEditing ? view.selectedRange().location : nil, images: pictures)
+                view.typingAttributes = MarkdownStyler.baseAttributes
                 isStyling = false
             }
 

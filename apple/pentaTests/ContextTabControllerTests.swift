@@ -12,7 +12,7 @@
             let buttons = AddButtons()
             let controller = ContextTabController(
                 navigation: navigation, addButtons: buttons, gallerySwipe: GallerySwipe())
-            controller.update(makeRoot: { _ in AnyView(EmptyView()) }, palette: Palette(.penta), style: .light)
+            controller.update(makeRoot: { _ in AnyView(EmptyView()) })
             return (controller, navigation, buttons)
         }
 

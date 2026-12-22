@@ -20,18 +20,17 @@ extension NSAttributedString.Key {
 enum MarkdownStyler {
     static var baseFont: PlatformFont { .preferredFont(forTextStyle: .body) }
 
-    static func baseAttributes(_ colors: TextColors = .system) -> [NSAttributedString.Key: Any] {
-        [.font: baseFont, .foregroundColor: colors.text]
+    static var baseAttributes: [NSAttributedString.Key: Any] {
+        [.font: baseFont, .foregroundColor: PlatformColor.label]
     }
 
     /// Replaces the attributes of `text` with its styling for a caret at `caret` (UTF-16); without
     /// one, as while the text isn't being edited, every line is rendered. An Image shows, once
-    /// rendered, as what `images` draws for it. Colours come from `colors`.
+    /// rendered, as what `images` draws for it.
     static func style(
-        _ text: NSMutableAttributedString, caret: Int?, images: ImageAttachments? = nil,
-        colors: TextColors = .system
+        _ text: NSMutableAttributedString, caret: Int?, images: ImageAttachments? = nil
     ) {
-        style(text, raw: raw(of: text.string, caret: caret), images: images, colors: colors)
+        style(text, raw: raw(of: text.string, caret: caret), images: images)
     }
 
     /// The range of `text` that shows raw for a caret at `caret` (UTF-16); none without one.
@@ -41,13 +40,13 @@ enum MarkdownStyler {
 
     /// Styles `text` with the range `raw` raw, see `style(_:caret:images:)`.
     static func style(
-        _ text: NSMutableAttributedString, raw: NSRange?, images: ImageAttachments?, colors: TextColors = .system
+        _ text: NSMutableAttributedString, raw: NSRange?, images: ImageAttachments?
     ) {
         let source = text.string
         let all = NSRange(location: 0, length: text.length)
         text.beginEditing()
         defer { text.endEditing() }
-        text.setAttributes(baseAttributes(colors), range: all)
+        text.setAttributes(baseAttributes, range: all)
         let caretLine = raw ?? NSRange(location: NSNotFound, length: 0)
         let description = parseDescription(text: source)
 
@@ -60,7 +59,7 @@ enum MarkdownStyler {
                 text.addAttributes(
                     [.font: PlatformFont.systemFont(ofSize: 0.01), .foregroundColor: PlatformColor.clear], range: range)
             } else {
-                text.addAttribute(.foregroundColor, value: colors.secondary, range: range)
+                text.addAttribute(.foregroundColor, value: PlatformColor.secondaryLabel, range: range)
             }
         }
 
@@ -97,10 +96,10 @@ enum MarkdownStyler {
                 style.firstLineHeadIndent = 12
                 style.headIndent = 12
                 text.addAttributes(
-                    [.paragraphStyle: style, .foregroundColor: colors.secondary], range: line)
+                    [.paragraphStyle: style, .foregroundColor: PlatformColor.secondaryLabel], range: line)
                 fade(marker, hidden: hidden)
             case .bullet, .numbered:
-                text.addAttribute(.foregroundColor, value: colors.secondary, range: marker)
+                text.addAttribute(.foregroundColor, value: PlatformColor.secondaryLabel, range: marker)
                 // Only the marker's own characters, not the space after it.
                 let characters = NSRange(marker.location, marker.upperBound - 1)
                 let symbol = block.kind == .bullet ? "•" : "\(block.number)."
@@ -119,7 +118,7 @@ enum MarkdownStyler {
             case .codeFence:
                 text.addAttributes(
                     [
-                        .font: monospaced(baseFont), .backgroundColor: colors.fence,
+                        .font: monospaced(baseFont), .backgroundColor: PlatformColor.fenceTint,
                     ], range: line)
                 // Each fence line's marker holds its line break, so hiding it hides the line.
                 fade(marker, hidden: hidden)
@@ -134,7 +133,7 @@ enum MarkdownStyler {
             case .strong: transformFont(of: text, in: range) { $0.adding(.bold) }
             case .code:
                 transformFont(of: text, in: range) { monospaced($0) }
-                text.addAttribute(.backgroundColor, value: colors.fence, range: range)
+                text.addAttribute(.backgroundColor, value: PlatformColor.fenceTint, range: range)
             }
             let markers = [
                 NSRange(location: range.location, length: Int(span.markerLen)),
@@ -203,18 +202,18 @@ enum MarkdownStyler {
 /// caret changed since it last did, so that a caret moving within its line, or an edit reported
 /// twice (as a change and as a selection), costs no styling of the whole text.
 struct LivePreview {
-    private var styled: (text: String, raw: NSRange?, colors: TextColors)?
+    private var styled: (text: String, raw: NSRange?)?
 
     /// Styles `text` as `MarkdownStyler.style` does, unless it is styled so already. Returns whether it styled.
     @discardableResult
     mutating func style(
-        _ text: NSMutableAttributedString, caret: Int?, images: ImageAttachments?, colors: TextColors = .system
+        _ text: NSMutableAttributedString, caret: Int?, images: ImageAttachments?
     ) -> Bool {
         let source = text.string
         let raw = MarkdownStyler.raw(of: source, caret: caret)
-        if let styled, styled.raw == raw, styled.text == source, styled.colors == colors { return false }
-        MarkdownStyler.style(text, raw: raw, images: images, colors: colors)
-        styled = (source, raw, colors)
+        if let styled, styled.raw == raw, styled.text == source { return false }
+        MarkdownStyler.style(text, raw: raw, images: images)
+        styled = (source, raw)
         return true
     }
 }

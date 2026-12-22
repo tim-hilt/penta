@@ -40,7 +40,7 @@ mod fake_onedrive;
 pub use gdrive::GoogleDriveStorage;
 pub use merge::{
     BookStates, BookmarkStates, Bookmarks, Books, ColorsFile, Drawings, Filters, Merge, Notes,
-    TagsFile, Tasks, Themes,
+    TagsFile, Tasks,
 };
 #[cfg(feature = "native")]
 pub use onedrive::OneDriveStorage;

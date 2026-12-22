@@ -68,22 +68,6 @@ impl Appearance {
     }
 }
 
-/// A Theme as the client knows it: provided and Custom ones are not read here, only named.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Theme {
-    pub id: String,
-    pub name: String,
-}
-
-/// The look in effect on this Device, and the Themes to choose from.
-#[derive(Debug, Clone, Copy)]
-pub struct Look<'a> {
-    pub themes: &'a [Theme],
-    /// The id of the current Theme.
-    pub theme: &'a str,
-    pub appearance: Appearance,
-}
-
 /// What the client can do with Disk Files and Drawings right now: decides which of their
 /// Commands are offered.
 #[derive(Debug, Clone, Copy, Default)]
@@ -126,7 +110,8 @@ pub struct CommandMenu<'a> {
     pub context: Context,
     /// What the clipboard holds as text; empty if nothing.
     pub clipboard: &'a str,
-    pub look: Look<'a>,
+    /// The kept Appearance.
+    pub appearance: Appearance,
     pub disk_files: DiskFiles,
     /// The Items opened last, newest first, as `(Context, Item ID)`: what an
     /// empty field shows. One that is gone is left out.
@@ -159,16 +144,14 @@ pub enum Command {
     Settings,
     /// Switches to Tasks and shows the Filter with this id.
     Filter(String),
-    /// Keeps the Theme with this id. Moving onto the row previews it, until the client reverts.
-    Theme(String),
-    /// Keeps the Appearance. Previewed like a Theme.
+    /// Keeps the Appearance. Moving onto the row previews it, until the client reverts.
     Appearance(Appearance),
 }
 
 /// One row of the list: a Command to run or an Item to open.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Entry {
-    /// `current`: a Theme or Appearance that is in effect.
+    /// `current`: the Appearance that is in effect.
     Command {
         command: Command,
         label: String,
@@ -263,7 +246,6 @@ impl CommandMenu<'_> {
             return Ok(creation.into_iter().map(entry).collect());
         }
         let typed = address_of(title).map(save);
-        let look = self.look;
         let library = (self.books.is_some()).then(|| {
             [
                 named(Command::ImportBook, "Import Book"),
@@ -285,22 +267,14 @@ impl CommandMenu<'_> {
         .chain(self.disk_files.commands().map(|(c, name)| named(c, name)));
         let filters = (self.tasks.filter_titles()?.into_iter())
             .map(|(id, title)| (Command::Filter(id), title, false));
-        let themes = (look.themes.iter()).map(|t| {
-            (
-                Command::Theme(t.id.clone()),
-                t.name.clone(),
-                t.id == look.theme,
-            )
-        });
         let appearances = Appearance::ALL.map(|a| {
             let name = format!("Appearance: {}", a.name());
-            (Command::Appearance(a), name, a == look.appearance)
+            (Command::Appearance(a), name, a == self.appearance)
         });
         let needle = Needle::new(title);
         let matching = (clipboard.filter(|_| typed.is_none()).into_iter())
             .chain(fixed)
             .chain(filters)
-            .chain(themes)
             .chain(appearances)
             .filter(|(_, name, _)| needle.as_ref().is_some_and(|n| n.find(name).is_some()));
         Ok((typed.into_iter().chain(matching).take(MAX_COMMANDS))
@@ -626,7 +600,6 @@ mod tests {
         books: Option<Vec<Book>>,
         context: Context,
         clipboard: &'static str,
-        themes: Vec<Theme>,
         appearance: Appearance,
         recent: Vec<(Context, String)>,
         disk_files: DiskFiles,
@@ -651,12 +624,6 @@ mod tests {
                 books: None,
                 context: Context::Tasks,
                 clipboard: "",
-                themes: ["penta", "dark-sky", "mono"]
-                    .map(|id| Theme {
-                        id: id.into(),
-                        name: id.replace('-', " "),
-                    })
-                    .into(),
                 appearance: Appearance::System,
                 recent: Vec::new(),
                 disk_files: DiskFiles::default(),
@@ -716,11 +683,7 @@ mod tests {
                 books: self.books.as_deref(),
                 context: self.context,
                 clipboard: self.clipboard,
-                look: Look {
-                    themes: &self.themes,
-                    theme: "penta",
-                    appearance: self.appearance,
-                },
+                appearance: self.appearance,
                 recent: &self.recent,
                 disk_files: self.disk_files,
             }
@@ -1137,17 +1100,6 @@ mod tests {
             commands_of(&f, "REVIEW"),
             [(Command::Filter(work.id), "Weekly review".to_owned())]
         );
-    }
-
-    #[test]
-    fn a_theme_is_found_by_its_name_and_the_current_one_is_marked() {
-        let f = Fixture::new();
-        assert_eq!(
-            commands_of(&f, "dark sky"),
-            [(Command::Theme("dark-sky".into()), "dark sky".to_owned())]
-        );
-        assert_eq!(marked(&f, "dark sky"), [("dark sky".to_owned(), false)]);
-        assert_eq!(marked(&f, "pent"), [("penta".to_owned(), true)]);
     }
 
     #[test]

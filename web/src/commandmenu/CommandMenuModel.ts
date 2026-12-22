@@ -36,11 +36,7 @@ export type CommandKind =
   | "go-to"
   | "settings"
   | "filter"
-  | "theme"
   | "appearance";
-
-/** A Theme or Appearance, to preview or keep. */
-export type Look = { kind: "theme"; id: string } | { kind: "appearance"; choice: AppearanceChoice };
 
 /** A Command, as a plain copy of the core's row. */
 export interface CommandRow {
@@ -48,11 +44,11 @@ export interface CommandRow {
   command: CommandKind;
   /** Its name, e.g. "Go to Notes" or "New Task 'Buy milk'". */
   label: string;
-  /** The Title or name of a new Task, Note or Drawing (blank for none), the Address for Save Bookmark, the id of a Filter or Theme, the choice of an Appearance; empty otherwise. */
+  /** The Title or name of a new Task, Note or Drawing (blank for none), the Address for Save Bookmark, the id of a Filter, the choice of an Appearance; empty otherwise. */
   argument: string;
   /** The Context `go-to` goes to. */
   context: ItemContext | undefined;
-  /** A Theme or Appearance that is in effect. */
+  /** The Appearance that is in effect. */
   current: boolean;
 }
 
@@ -86,10 +82,10 @@ export interface Host {
   openSettings(): void;
   /** Switches to Tasks and shows the Filter. */
   openFilter(id: string): void;
-  /** Shows the Theme or Appearance without keeping it; `undefined` brings the kept ones back. */
-  previewLook(look: Look | undefined): void;
-  /** Keeps the Theme or Appearance, as the setting Settings shows. */
-  keepLook(look: Look): void;
+  /** Shows the Appearance without keeping it; `undefined` brings the kept one back. */
+  previewAppearance(choice: AppearanceChoice | undefined): void;
+  /** Keeps the Appearance, as the setting Settings shows. */
+  keepAppearance(choice: AppearanceChoice): void;
   /** Tells the user briefly that something was done. */
   confirm(message: string): void;
 }
@@ -102,8 +98,8 @@ export interface Sources {
   drawings(): { id: string; name: string; changed: string }[];
   /** Where the Command Menu is opened from. */
   context(): ItemContext;
-  /** The Themes (Custom ones too) and the kept Theme and Appearance; never a previewed one. */
-  look(): { themes: { id: string; name: string }[]; theme: string; appearance: AppearanceChoice };
+  /** The kept Appearance; never a previewed one. */
+  appearance(): AppearanceChoice;
   /** The text on the clipboard, empty if there is none or it may not be read. */
   clipboard(): Promise<string>;
   /** The Items opened last on this Device, newest first. */
@@ -121,17 +117,11 @@ const BUDGET = 8;
 /** Lets input be handled before the next slice. */
 const yieldToInput = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
-/** The Theme or Appearance a Command row is, if it is one. */
-function lookOf(row: Row | undefined): Look | undefined {
-  if (row?.kind !== "command") return undefined;
-  if (row.command === "theme") return { kind: "theme", id: row.argument };
-  if (row.command === "appearance")
-    return { kind: "appearance", choice: row.argument as AppearanceChoice };
-  return undefined;
-}
-
-const sameLook = (a: Look | undefined, b: Look | undefined): boolean =>
-  JSON.stringify(a) === JSON.stringify(b);
+/** The Appearance a Command row is, if it is one. */
+const appearanceOf = (row: Row | undefined): AppearanceChoice | undefined =>
+  row?.kind === "command" && row.command === "appearance"
+    ? (row.argument as AppearanceChoice)
+    : undefined;
 
 const sameRow = (a: Row, b: Row): boolean =>
   a.kind === "item"
@@ -146,8 +136,8 @@ const sameRow = (a: Row, b: Row): boolean =>
  * text matches are added slice by slice, so typing never waits on the scan. A
  * newer query ends the scan of the older one, whose rows are never shown.
  * An empty field lists the recently opened Items.
- * A Theme or Appearance row previews while it is selected; only running it keeps it, and
- * moving away or closing brings the kept ones back.
+ * An Appearance row previews while it is selected; only running it keeps it, and
+ * moving away or closing brings the kept one back.
  */
 export class CommandMenuModel {
   isOpen = false;
@@ -162,8 +152,8 @@ export class CommandMenuModel {
   private generation = 0;
   private search: CommandSearch | undefined;
   private clipboard = "";
-  /** The Theme or Appearance shown without being kept. */
-  private previewed: Look | undefined;
+  /** The Appearance shown without being kept. */
+  private previewed: AppearanceChoice | undefined;
 
   constructor(
     private readonly sources: Sources,
@@ -211,7 +201,6 @@ export class CommandMenuModel {
     this.drop();
     try {
       const { tasks, notes, bookmarks } = this.sources.stores();
-      const look = this.sources.look();
       const { canKeep, drawingOpen } = this.sources.diskFiles();
       const drawings = this.sources
         .drawings()
@@ -220,9 +209,7 @@ export class CommandMenuModel {
         this.sources.context(),
         drawings,
         this.clipboard,
-        look.themes.flatMap((theme) => [theme.id, theme.name]),
-        look.theme,
-        look.appearance,
+        this.sources.appearance(),
         this.sources.recent().flatMap((item) => [item.context, item.id]),
       );
       inputs.setDiskFiles(canKeep, drawingOpen);
@@ -247,11 +234,11 @@ export class CommandMenuModel {
   }
 
   /**
-   * A tap on the row `index`: on touch, the first tap on a Theme or Appearance only previews it
+   * A tap on the row `index`: on touch, the first tap on an Appearance only previews it
    * and a second one on the same row keeps it; any other row runs at once.
    */
   tap(index: number): void {
-    if (lookOf(this.rows[index]) && index !== this.selected) {
+    if (appearanceOf(this.rows[index]) && index !== this.selected) {
       this.selected = index;
       this.syncPreview();
       this.onChange();
@@ -277,12 +264,11 @@ export class CommandMenuModel {
       case "filter":
         this.close();
         return host.openFilter(row.argument);
-      case "theme":
       case "appearance": {
-        const look = lookOf(row)!;
+        const choice = appearanceOf(row)!;
         this.previewed = undefined;
         this.close();
-        return host.keepLook(look);
+        return host.keepAppearance(choice);
       }
       case "new-task":
         return this.addTask(row.argument);
@@ -389,12 +375,12 @@ export class CommandMenuModel {
     this.onChange();
   }
 
-  /** Shows what the selected row previews, or the kept look if it previews none. */
+  /** Shows what the selected row previews, or the kept Appearance if it previews none. */
   private syncPreview(): void {
-    const look = this.isOpen ? lookOf(this.rows[this.selected]) : undefined;
-    if (sameLook(look, this.previewed)) return;
-    this.previewed = look;
-    this.host.previewLook(look);
+    const choice = this.isOpen ? appearanceOf(this.rows[this.selected]) : undefined;
+    if (choice === this.previewed) return;
+    this.previewed = choice;
+    this.host.previewAppearance(choice);
   }
 
   private drop(): void {

@@ -52,17 +52,23 @@ enum Appearance: String, CaseIterable {
     #endif
 }
 
+/// The Appearance the Command Menu shows without keeping it, in place of the stored one; none while
+/// no Appearance is selected there.
+@MainActor @Observable final class AppearancePreview {
+    var appearance: Appearance?
+}
+
 extension UserDefaults {
-    /// Where this Device's look, its Appearance and its Theme, is kept: the standard defaults, or a
+    /// Where this Device's look, its Appearance and its Accent Color, is kept: the standard defaults, or a
     /// temporary suite for UI tests and screenshots (`-UITesting…`), so that they neither see nor
-    /// change the user's. There `-UITestingTheme=<id>` and `-UITestingAppearance=<light|dark>` (used
-    /// by `make screenshot`) preset them; not `-theme <id>`: on the Mac a value argument keeps the
+    /// change the user's. There `-UITestingAccent=<#rrggbb>` and `-UITestingAppearance=<light|dark>` (used
+    /// by `make screenshot`) preset them; not `-accent <#rrggbb>`: on the Mac a value argument keeps the
     /// window from appearing.
     nonisolated(unsafe) static let look: UserDefaults = {
         let arguments = ProcessInfo.processInfo.arguments
         guard arguments.contains(where: { $0.hasPrefix("-UITesting") }) else { return .standard }
         let look = UserDefaults(suiteName: UUID().uuidString)!
-        for (flag, key) in [("-UITestingTheme=", Theme.key), ("-UITestingAppearance=", Appearance.key)] {
+        for (flag, key) in [("-UITestingAccent=", AccentColor.key), ("-UITestingAppearance=", Appearance.key)] {
             if let argument = arguments.first(where: { $0.hasPrefix(flag) }) {
                 look.set(String(argument.dropFirst(flag.count)), forKey: key)
             }
@@ -102,23 +108,27 @@ extension View {
 
 private struct AppliesAppearance: ViewModifier {
     @AppStorage(Appearance.key, store: .look) private var kept = Appearance.system
-    @Environment(ThemeStore.self) private var themes
+    @Environment(AppearancePreview.self) private var preview
 
     func body(content: Content) -> some View {
-        let appearance = themes.applied(kept)
+        let appearance = preview.appearance ?? kept
         #if os(macOS)
             // The app's appearance reaches every window, Settings included.
             content.onChange(of: appearance, initial: true) { NSApp.appearance = appearance.nsAppearance }
         #else
-            content.background(WindowStyle(style: appearance.userInterfaceStyle))
+            content.styledWindow { $0.overrideUserInterfaceStyle = appearance.userInterfaceStyle }
         #endif
     }
 }
 
 #if !os(macOS)
-    /// Sets the style of the window it is in, as soon as it is in one.
+    extension View {
+        /// Runs `style` on the window the view is in, as soon as it is in one and at each update.
+        func styledWindow(_ style: @escaping (UIWindow) -> Void) -> some View { background(WindowStyle(style: style)) }
+    }
+
     private struct WindowStyle: UIViewRepresentable {
-        let style: UIUserInterfaceStyle
+        let style: (UIWindow) -> Void
 
         func makeUIView(context: Context) -> StyledView {
             let view = StyledView()
@@ -130,13 +140,13 @@ private struct AppliesAppearance: ViewModifier {
         func updateUIView(_ view: StyledView, context: Context) { view.style = style }
 
         final class StyledView: UIView {
-            var style = UIUserInterfaceStyle.unspecified {
-                didSet { window?.overrideUserInterfaceStyle = style }
+            var style: (UIWindow) -> Void = { _ in } {
+                didSet { window.map(style) }
             }
 
             override func didMoveToWindow() {
                 super.didMoveToWindow()
-                window?.overrideUserInterfaceStyle = style
+                window.map(style)
             }
         }
     }

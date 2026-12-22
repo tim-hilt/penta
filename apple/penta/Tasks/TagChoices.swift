@@ -66,7 +66,7 @@ struct TagChoiceBar: View {
                                 .padding(.vertical, 6)
                                 .background(
                                     index == choices.selected
-                                        ? Color.accentColor.opacity(0.25) : Color.secondary.opacity(0.15),
+                                        ? AnyShapeStyle(.tint.opacity(0.25)) : AnyShapeStyle(.secondary.opacity(0.15)),
                                     in: .capsule)
                         }
                         .buttonStyle(.plain)
