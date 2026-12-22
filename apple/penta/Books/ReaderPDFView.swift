@@ -728,15 +728,17 @@ final class ReaderPDFView: PDFView, ReaderBookView {
         /// Until a page is drawn, PDFKit shows a backdrop: white, with a light preview
         /// of the page. On Dark Pages that flashes, so there the backdrop is hidden
         /// and the page shows plain paper until drawn. Run whenever PDFKit may have
-        /// added pages.
+        /// added pages. Only PDFKit's own views are pages: UIKit adds those of the text
+        /// selection beside them, which would cover the pages if painted.
         private func styleBackdrops() {
             guard let documentView else { return }
             let paper: UIColor? =
                 if case .dark(let colors) = pageAppearance {
                     UIColor(red: colors.paper.r, green: colors.paper.g, blue: colors.paper.b, alpha: 1)
                 } else { nil }
+            let pdfKit = Bundle(for: PDFView.self)
             for pageView in documentView.subviews
-            where !(pageView is CommentIconsView) && pageView.backgroundColor != paper {
+            where pageView.backgroundColor != paper && Bundle(for: type(of: pageView)) == pdfKit {
                 pageView.backgroundColor = paper
                 // The backdrop: the opaque layer right under the page's own layer.
                 for pageLayer in pageView.layer.sublayers ?? [] {

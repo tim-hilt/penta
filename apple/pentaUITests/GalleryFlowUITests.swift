@@ -87,32 +87,7 @@ import XCTest
     /// Whether the top of the card, inside the thumbnail's frame, has more than one shade:
     /// the empty frame is a single fill.
     private func showsAThumbnail(_ card: XCUIElement) -> Bool {
-        #if os(macOS)
-            let image = card.screenshot().image.cgImage(forProposedRect: nil, context: nil, hints: nil)
-        #else
-            let image = card.screenshot().image.cgImage
-        #endif
-        guard let image else { return false }
-        let width = image.width
-        let height = image.height
-        var pixels = [UInt8](repeating: 0, count: width * height * 4)
-        let drawn = pixels.withUnsafeMutableBytes { buffer in
-            CGContext(
-                data: buffer.baseAddress, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
-                space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-            )
-            .map { $0.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height)) } != nil
-        }
-        guard drawn else { return false }
-        var shades: (min: Int, max: Int) = (255, 0)
-        for y in height / 10..<height / 2 {
-            for x in width / 10..<width * 9 / 10 {
-                let i = (y * width + x) * 4
-                let shade = (Int(pixels[i]) + Int(pixels[i + 1]) + Int(pixels[i + 2])) / 3
-                shades = (min(shades.min, shade), max(shades.max, shade))
-            }
-        }
-        return shades.max - shades.min > 60
+        card.showsShades(in: CGRect(x: 0.1, y: 0.1, width: 0.8, height: 0.4))
     }
 
     /// The confirmation is a lone Delete button next to the card, like Photos'.

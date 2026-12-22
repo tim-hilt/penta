@@ -122,4 +122,37 @@ import XCTest
         XCTAssertTrue(app.textViews.firstMatch.waitForExistence(timeout: 5))
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "the keyboard is up")
     }
+
+    /// On Dark Pages the text stays readable while a selection shows, also after an earlier one and a scroll.
+    func testDarkPagesStayReadableWhileSelectingAgain() throws {
+        app.terminate()
+        app.launchArguments = ["-UITestingOpenReader"]
+        app.launch()
+        let title = app.staticTexts["Zettelkasten in Practice"].firstMatch
+        XCTAssertTrue(title.waitForExistence(timeout: 10))
+        app.buttons["Page Style"].firstMatch.tap()
+        app.buttons["Dark Pages"].firstMatch.tap()
+        let window = app.windows.firstMatch
+        window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.9)).tap()  // closes the popover
+
+        let highlight = app.descendants(matching: .any)["Highlight"].firstMatch
+        func select() {
+            for _ in 0..<3 where !highlight.exists {
+                title.press(forDuration: 1)
+                _ = highlight.waitForExistence(timeout: 3)
+            }
+            XCTAssertTrue(highlight.exists, "the title is selected")
+        }
+        select()
+        highlight.tap()
+        XCTAssertTrue(highlight.waitForNonExistence(timeout: 5))
+        let start = window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6))
+        start.press(
+            forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -40)), withVelocity: .slow,
+            thenHoldForDuration: 0.3)
+        select()
+
+        // The next page's title, clear of the edit menu.
+        XCTAssertTrue(window.showsShades(in: CGRect(x: 0, y: 0.6, width: 1, height: 0.35)), "the text shows")
+    }
 }
