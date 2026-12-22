@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// A Window: the five Contexts as tabs (a tab bar on an iPhone, a sidebar on an iPad),
+/// A Window: the five Contexts as tabs (a tab bar on an iPhone and iPad, which unfolds into a sidebar there),
 /// or in a Mac's sidebar, whose Tasks section lists the Filters; each with its own stack of
 /// pushed screens; while a Drawing or a Book is open, that alone (over the tabs, which a Gallery
 /// Swipe shows: `ItemCover`). On
@@ -256,7 +256,7 @@ extension ContentView {
             .filterRequests()
         }
 
-        /// The tabs of an iPad: a tab bar or a sidebar.
+        /// The tabs of an iPad: a tab bar, as at launch, or a sidebar.
         private var adaptiveTabs: some View {
             let isStacked = sizeClass == .compact
             let selection = destination
@@ -309,7 +309,6 @@ extension ContentView {
                     }
                 }
             }
-            .defaultAdaptableTabBarPlacement(.sidebar)
             .tabViewStyle(.sidebarAdaptable)
             .tabViewSidebarHeader { CommandMenuField() }
             .filterRequests()

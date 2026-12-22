@@ -119,11 +119,12 @@ import XCTest
         XCTAssertFalse(row("Reply to Anna's email").staticTexts["Book the dentist"].exists)
     }
 
-    /// Where the sidebar is shown, a Filter is a row of it, and picking it shows its Tasks.
+    /// In the sidebar, a Filter is a row of it, and picking it shows its Tasks.
     func testPickingAFilterInTheSidebarShowsItsTasks() throws {
         try XCTSkipIf(isCompact(app), "a phone has no sidebar")
+        try showSidebar(app)
         let backlog = app.staticTexts["Backlog"]
-        try XCTSkipUnless(backlog.waitForExistence(timeout: 5), "the sidebar is folded")
+        XCTAssertTrue(backlog.waitForExistence(timeout: 5))
         backlog.tap()
         XCTAssertTrue(app.staticTexts["Learn Rust"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.staticTexts["Book the dentist"].exists)
@@ -137,12 +138,10 @@ import XCTest
         XCTAssertTrue(app.staticTexts["@backlog"].waitForExistence(timeout: 5))
     }
 
-    /// A folded sidebar gives the stack of a phone: the Filter shown leads back to the Filters list.
+    /// The sidebar starts folded, which gives the stack of a phone: the Filter shown leads back to the
+    /// Filters list.
     func testAFilterLeadsBackToTheFiltersListWithTheSidebarFolded() throws {
         try XCTSkipIf(isCompact(app), "a phone has no sidebar")
-        let toggle = app.buttons["ToggleSidebar"]
-        try XCTSkipUnless(toggle.waitForExistence(timeout: 5), "no sidebar to fold")
-        toggle.tap()
         let back = app.navigationBars["All Tasks"].buttons["Filters"]
         XCTAssertTrue(back.waitForExistence(timeout: 5))
         back.tap()

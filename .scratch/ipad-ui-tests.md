@@ -11,3 +11,4 @@ Status: needs-triage
 ## Comments
 
 - Seen during context-swipe-transition/03: the full `make test-ui` on the iPad Pro (12.9-inch) 4th gen has 31 failures, mostly `TasksUITests` sheets, the same on the base commit.
+- Seen fixing the iPad's folded sidebar at launch: `testAttachOpensThePhotosPicker` fails too, with and without that change. Without it, the three chip tests failed on an assertion instead of on "more".

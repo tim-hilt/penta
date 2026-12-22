@@ -105,7 +105,8 @@ import XCTest
         continueAfterFailure = false
         let app = try launchNotes()
         let sidebarField = app.descendants(matching: .any)["command-menu-open"].firstMatch
-        try XCTSkipUnless(sidebarField.waitForExistence(timeout: 3), "no sidebar on an iPhone")
+        if !sidebarField.waitForExistence(timeout: 3) { try showSidebar(app) }
+        XCTAssertTrue(sidebarField.waitForExistence(timeout: 5))
 
         sidebarField.tap()
 
