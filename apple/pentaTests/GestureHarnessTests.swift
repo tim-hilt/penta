@@ -88,6 +88,13 @@
             }
         }
 
+        @Test(arguments: [(0.3, AppContext.drawings), (0.9, .notes)])
+        func anEdgeSwipeDuringAHitchCountsFromWhereTheFingerWentDown(end: CGFloat, target: AppContext) async throws {
+            let harness = try GestureHarness(showing: .notes)
+            try await harness.swipeFromRightEdgeDuringAHitch(to: harness.point(x: end, y: 0.2))
+            #expect(harness.outcome == .init(context: target, isFirstScreen: true, revealedAction: nil))
+        }
+
         @Test func anEdgeSwipeAwayFromItsEdgeDoesNothing() async throws {
             let harness = try GestureHarness(showing: .notes)
             let y = harness.point(x: 0, y: 0.75).y

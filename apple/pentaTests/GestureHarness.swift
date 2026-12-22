@@ -2,6 +2,7 @@
     import SwiftUI
     import Testing
     import UIKit
+    import UIKit.UIGestureRecognizerSubclass
 
     @testable import penta
 
@@ -175,9 +176,30 @@
         /// Puts the finger down once the tabs are on screen, as a person's can't come sooner: before, a
         /// Context Swipe doesn't start.
         private func touchDown(at point: CGPoint) async throws {
+            try await waitForTabs()
+            finger.down(at: point)
+        }
+
+        private func waitForTabs() async throws {
             for _ in 0..<100 where !tabs.isOnScreen { try await Task.sleep(for: .milliseconds(20)) }
             try #require(tabs.isOnScreen)
-            finger.down(at: point)
+        }
+
+        /// Swipes in from the right edge to `end` as UIKit reports it when the app stalls meanwhile: the pan
+        /// begins only where the finger already is, its translation counted from there. Synthesized touches
+        /// always begin on time, so this hands the Context Swipe a pan that says so.
+        func swipeFromRightEdgeDuringAHitch(to end: CGPoint) async throws {
+            try await waitForTabs()
+            let gesture = try #require(
+                tabs.view.gestureRecognizers?.lazy.compactMap { $0.delegate as? ContextSwipeGesture }.first)
+            let pan = LatePan(at: end)
+            let start = CGPoint(x: window.bounds.width - 3, y: end.y)
+            #expect(gesture.gestureRecognizer(pan, shouldReceive: StubTouch(at: start)))
+            for state in [UIGestureRecognizer.State.began, .ended] {
+                pan.reported = state
+                gesture.handle(pan)
+            }
+            try await settle()
         }
 
         /// Lifts the finger a `drag` left down, and waits for what it set off to settle.
@@ -234,6 +256,38 @@
                     address: address, details: details, title: "", tags: [], article: nil, images: [:])
             }
         }
+    }
+
+    /// A pan from the right edge that began only at `point`, moving left slower than a flick.
+    private final class LatePan: UIScreenEdgePanGestureRecognizer {
+        private let point: CGPoint
+        var reported = State.possible
+
+        init(at point: CGPoint) {
+            self.point = point
+            super.init(target: nil, action: nil)
+            edges = .right
+        }
+
+        override var state: State {
+            get { reported }
+            set {}
+        }
+        override var numberOfTouches: Int { 1 }
+        override func location(in _: UIView?) -> CGPoint { point }
+        override func translation(in _: UIView?) -> CGPoint { .zero }
+        override func velocity(in _: UIView?) -> CGPoint { CGPoint(x: -500, y: 0) }
+    }
+
+    private final class StubTouch: UITouch {
+        private let point: CGPoint
+
+        init(at point: CGPoint) {
+            self.point = point
+            super.init()
+        }
+
+        override func location(in _: UIView?) -> CGPoint { point }
     }
 
     extension UIView {

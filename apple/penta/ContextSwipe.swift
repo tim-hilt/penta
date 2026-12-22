@@ -105,6 +105,27 @@ extension AppContext {
 #if os(iOS)
     import UIKit
 
+    /// How far a finger has dragged sideways from where it went down. A pan's own translation counts from where
+    /// the pan begins: when the app stalls meanwhile, that is where the finger already is, and the drag is lost.
+    struct SidewaysDrag {
+        private var touchDown: CGFloat = 0
+        /// What the pan's translation leaves out.
+        private var missed: CGFloat = 0
+
+        /// Called when the pan's delegate is asked about a touch at `x`, in the view `distance` is asked in.
+        mutating func touchedDown(at x: CGFloat) { touchDown = x }
+
+        /// How far `pan` has gone, in `view`; asked at every state it reports, `began` first.
+        @MainActor mutating func distance(of pan: UIPanGestureRecognizer, in view: UIView?) -> CGFloat {
+            let translation = pan.translation(in: view).x
+            if pan.state == .began {
+                // The location of several fingers is their middle, which says nothing about where one went down.
+                missed = pan.numberOfTouches > 1 ? 0 : pan.location(in: view).x - touchDown - translation
+            }
+            return translation + missed
+        }
+    }
+
     /// The pans on the tab bar controller's view that drive a Context Swipe, one mid-screen and one per screen
     /// edge: each starts a `ContextSlide` to the neighbour (or catches one still settling), follows the finger,
     /// and lets go at its speed. Where there is no neighbour the shown Context resists and springs back. It holds
@@ -119,6 +140,7 @@ extension AppContext {
 
         private unowned let tabs: ContextTabController
         private var drag: Drag?
+        private var sideways = SidewaysDrag()
         /// What letting go would do at the last move, to tick when it changes.
         private var wouldComplete = false
         private let tick = UIImpactFeedbackGenerator(style: .light)
@@ -143,8 +165,8 @@ extension AppContext {
             return edgePan.edges == .right ? 1 : -1
         }
 
-        @objc private func handle(_ pan: UIPanGestureRecognizer) {
-            let translation = pan.translation(in: tabs.view).x
+        @objc func handle(_ pan: UIPanGestureRecognizer) {
+            let translation = sideways.distance(of: pan, in: tabs.view)
             let velocity = pan.velocity(in: tabs.view).x
             switch pan.state {
             case .began: begin(step: edgeStep(pan) ?? (velocity < 0 ? 1 : -1))
@@ -209,8 +231,9 @@ extension AppContext {
         // MARK: Rules
 
         func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+            sideways.touchedDown(at: touch.location(in: tabs.view).x)
             // No Item open; the tab bar's own touches are not swipes.
-            tabs.navigation.canSwitchContext && !(touch.view?.isDescendant(of: tabs.tabBar) ?? false)
+            return tabs.navigation.canSwitchContext && !(touch.view?.isDescendant(of: tabs.tabBar) ?? false)
                 && ContextSwipe.starts(
                     from: start(of: recognizer), in: tabs.navigation.selected, isPushed: !tabs.showsFirstScreen,
                     isOnRow: Self.isOnRow(touch.view), isRowOpen: Self.isInListWithOpenRow(touch.view))

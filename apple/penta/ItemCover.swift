@@ -158,6 +158,7 @@
             var close: () -> Void = {}
             /// What letting go would do at the last move, to tick when it changes.
             private var wouldComplete = false
+            private var sideways = SidewaysDrag()
             private let tick = UIImpactFeedbackGenerator(style: .light)
 
             init(swipe: GallerySwipe) {
@@ -170,7 +171,7 @@
             }
 
             @objc private func handle(_ pan: UIScreenEdgePanGestureRecognizer) {
-                let translation = pan.translation(in: pan.view).x
+                let translation = sideways.distance(of: pan, in: pan.view)
                 let velocity = pan.velocity(in: pan.view).x
                 switch pan.state {
                 case .began:
@@ -193,8 +194,9 @@
                 }
             }
 
-            func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldReceive _: UITouch) -> Bool {
-                !swipe.isBlocked && recognizer.view?.window?.rootViewController?.presentedViewController == nil
+            func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldReceive touch: UITouch) -> Bool {
+                sideways.touchedDown(at: touch.location(in: recognizer.view).x)
+                return !swipe.isBlocked && recognizer.view?.window?.rootViewController?.presentedViewController == nil
             }
 
             func gestureRecognizer(
