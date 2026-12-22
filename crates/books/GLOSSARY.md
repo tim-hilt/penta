@@ -81,7 +81,7 @@ The thumb on the Reader's trailing edge that stands for how far through the Book
 _Avoid_: Scroll bar, scroll indicator, slider
 
 **Scrub**:
-Moving quickly through a Book by dragging the Scrubber or tapping its track. One Scrub is one Jump.
+Moving quickly through a Book by dragging the Scrubber. One Scrub is one Jump.
 _Avoid_: Seek, fast scroll
 
 **Back**:

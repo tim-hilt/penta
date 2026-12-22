@@ -53,7 +53,8 @@ import XCTest
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "the keyboard is up")
     }
 
-    /// Dragging the Scrubber's thumb, faded or not, Scrubs through the Book as one Jump.
+    /// Dragging the Scrubber's thumb, faded or not, Scrubs through the Book as one Jump;
+    /// clicking its track does nothing.
     func testDraggingTheScrubberScrubsAsOneJump() throws {
         app.terminate()
         app.launchArguments = ["-UITestingOpenReader"]
@@ -66,9 +67,16 @@ import XCTest
         thumb.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
             .press(forDuration: 0.1, thenDragTo: bottom)
 
+        // At once: the track only took clicks while the Scrubber showed.
+        let released = thumb.frame
+        thumb.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+            .withOffset(CGVector(dx: 0, dy: -released.midY / 2))
+            .tap()
+
         let back = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Back to'")).firstMatch
         XCTAssertTrue(back.waitForExistence(timeout: 5), "the Scrub is a Jump")
-        XCTAssertGreaterThan(thumb.frame.midY, app.windows.firstMatch.frame.midY, "the thumb stays where it was let go")
+        XCTAssertGreaterThan(released.midY, app.windows.firstMatch.frame.midY, "the thumb stays where it was let go")
+        XCTAssertEqual(thumb.frame.minY, released.minY, accuracy: 0.5, "clicking the track doesn't move")
     }
 
     /// The bars coming and going (Immersive Mode) leave the Scrubber's thumb where it is,

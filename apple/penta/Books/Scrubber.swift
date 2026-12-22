@@ -76,14 +76,11 @@ final class Scrubber {
         show()
     }
 
-    /// The track was tapped at `fraction`: Scrubs there, as one Jump.
-    func jump(to fraction: Double) {
-        guard let view = handle.view else { return }
-        self.fraction = min(max(fraction, 0), 1)
-        view.beginScrub()
-        view.scrub(to: self.fraction)
-        view.endScrub()
-        show()
+    /// Moves the thumb by `distance` in one go, for accessibility: one Jump.
+    func step(by distance: Double) {
+        grab()
+        drag(by: distance)
+        release()
     }
 
     /// Shows, and hides once `linger` has passed without anything showing it.
@@ -115,8 +112,8 @@ final class Scrubber {
 
 /// A thumb on the trailing edge for Scrubbing through the Book, over the pages.
 /// It fades in while the pages move or the pointer is over it, and out after.
-/// Dragging the thumb Scrubs, naming the place in a bubble beside it; tapping
-/// the track Scrubs to there. Even faded, the thumb can be grabbed where it is.
+/// Dragging the thumb Scrubs, naming the place in a bubble beside it. Even faded,
+/// it can be grabbed where it is. The track takes no clicks, so nothing jumps.
 struct ScrubberView: View {
     let scrubber: Scrubber
 
@@ -128,17 +125,6 @@ struct ScrubberView: View {
         GeometryReader { track in
             let travel = max(track.size.height - thumbHeight, 1)
             ZStack(alignment: .topTrailing) {
-                Color.clear
-                    .contentShape(.rect)
-                    .frame(width: hitWidth)
-                    .gesture(
-                        SpatialTapGesture().onEnded { tap in
-                            scrubber.jump(to: (tap.location.y - thumbHeight / 2) / travel)
-                        }
-                    )
-                    .onHover { scrubber.hovered($0) }
-                    .allowsHitTesting(scrubber.isShowing)
-                    .frame(maxWidth: .infinity, alignment: .trailing)
                 thumb
                     .offset(y: scrubber.fraction * travel)
                     .onHover { scrubber.hovered($0) }
@@ -159,8 +145,8 @@ struct ScrubberView: View {
                     .accessibilityIdentifier("scrubber")
                     .accessibilityAdjustableAction { direction in
                         switch direction {
-                        case .increment: scrubber.jump(to: scrubber.fraction + 0.1)
-                        case .decrement: scrubber.jump(to: scrubber.fraction - 0.1)
+                        case .increment: scrubber.step(by: 0.1)
+                        case .decrement: scrubber.step(by: -0.1)
                         @unknown default: break
                         }
                     }

@@ -71,11 +71,11 @@ import Testing
         #expect(await eventually { !scrubber.isShowing })
     }
 
-    @Test func tappingTheTrackIsOneJump() {
+    @Test func anAccessibilityStepIsOneJump() {
         let scrubber = Scrubber(handle: handle)
-        scrubber.jump(to: 0.75)
+        view.scrubFraction = 0.75
+        scrubber.step(by: 0.75)
         #expect(view.calls == ["begin", "0.75", "end"])
-        #expect(scrubber.fraction == 0.75)
     }
 }
 
