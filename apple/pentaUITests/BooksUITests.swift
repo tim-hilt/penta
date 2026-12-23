@@ -26,8 +26,7 @@ import XCTest
         shot.name = "delete-confirmation"
         shot.lifetime = .keepAlways
         add(shot)
-        XCTAssertTrue(
-            (cell.frame.minX...cell.frame.maxX).contains(confirm.frame.midX), "the button is at the cell")
+        XCTAssertTrue(isDialog(confirm, at: cell), "the button is at the cell \(cell.frame), not \(confirm.frame)")
         let texts = app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] 'delete'"))
         XCTAssertEqual(texts.count, 0, "no title or message")
 
@@ -192,7 +191,10 @@ import XCTest
             thenHoldForDuration: 0.3)
         select()
 
-        // The next page's title, clear of the edit menu.
-        XCTAssertTrue(window.showsShades(in: CGRect(x: 0, y: 0.6, width: 1, height: 0.35)), "the text shows")
+        // Text of a page in view, clear of the edit menu: the next page's title on an iPhone, which shows parts
+        // of two; the one page an iPad shows has its title, right of the selected word, at the top.
+        let text =
+            isPhone ? CGRect(x: 0, y: 0.6, width: 1, height: 0.35) : CGRect(x: 0.55, y: 0.28, width: 0.35, height: 0.08)
+        XCTAssertTrue(window.showsShades(in: text), "the text shows")
     }
 }

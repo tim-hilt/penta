@@ -66,9 +66,7 @@ import XCTest
         XCTAssertTrue(dialog.waitForExistence(timeout: 5), "the dialog asks")
         sleep(1)  // the swipe settles
         XCTAssertTrue(dialog.exists, "the dialog stays")
-        let frame = row.frame
-        let gap = min(abs(dialog.frame.maxY - frame.minY), abs(dialog.frame.minY - frame.maxY))
-        XCTAssertLessThan(gap, 30, "the dialog points at the row \(frame), not \(dialog.frame)")
+        XCTAssertTrue(isDialog(dialog, at: row), "the dialog points at the row \(row.frame), not \(dialog.frame)")
         dialog.buttons["Delete"].tap()
         expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: row)
         waitForExpectations(timeout: 5)

@@ -46,3 +46,9 @@ import XCTest
     app.keys["@"].tap()
     app.keys["more"].firstMatch.tap()
 }
+
+/// Whether the Delete `dialog` is at `target`, the row or cell it asks about: it touches or overlaps it, on any
+/// side. An iPhone's sheet sits above or below the row, an iPad's popover beside it.
+@MainActor func isDialog(_ dialog: XCUIElement, at target: XCUIElement) -> Bool {
+    dialog.frame.intersects(target.frame.insetBy(dx: -30, dy: -30))
+}

@@ -269,9 +269,9 @@ import XCTest
         let attach = app.buttons["Attach"]
         XCTAssertTrue(attach.waitForExistence(timeout: 5))
         attach.tap()
-        // The picker is the system's, out of process: the sheet's own Cancel button gives way to it.
-        XCTAssertTrue(app.buttons["Cancel"].waitForExistence(timeout: 10))
-        XCTAssertTrue(app.navigationBars["New Task"].buttons["Add"].waitForNonExistence(timeout: 5))
+        // The picker is the system's, out of process, and opens over the sheet: it brings a navigation bar of its own.
+        let picker = app.navigationBars.matching(NSPredicate(format: "identifier BEGINSWITH 'PUPicker'")).firstMatch
+        XCTAssertTrue(picker.waitForExistence(timeout: 10), "the picker shows")
     }
 
     /// The sheet hides the "+" of the Filters list under the Filter too, which stays below when it closes.
@@ -597,8 +597,12 @@ import XCTest
         app.launch()
         let description = app.textViews["Description"]
         XCTAssertTrue(description.waitForExistence(timeout: 10))
-        for _ in 0..<4 where description.frame.maxY > app.frame.maxY * 0.8 {
-            app.collectionViews.firstMatch.swipeUp()
+        // Drag the sheet's own list, from its margin as the Description scrolls too: a drag or tap outside the
+        // sheet closes it, on an iPad where it floats. A drag may also lift the sheet to its full height.
+        let sheetList = app.collectionViews.containing(.textView, identifier: "Description").firstMatch
+        for _ in 0..<4 where !description.isHittable || description.frame.maxY > sheetList.frame.maxY - 60 {
+            let margin = sheetList.coordinate(withNormalizedOffset: CGVector(dx: 0.02, dy: 0.7))
+            margin.press(forDuration: 0.05, thenDragTo: margin.withOffset(CGVector(dx: 0, dy: -300)))
         }
         // The Video is the last line.
         description.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 1)).withOffset(CGVector(dx: 0, dy: -40))
