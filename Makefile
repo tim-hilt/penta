@@ -7,12 +7,14 @@ XCTEST := scripts/apple-test.sh $(foreach t,$(ONLY),-only-testing:$(t))
 # Simulators matching the project's target devices.
 SIM_IPHONE := iPhone 15 Pro
 SIM_IPAD := iPad Pro (12.9-inch) (4th generation)
+# The same iPad also exists with iOS 27, so the iPadOS 26 one has its own name.
+SIM_IPAD26 := $(SIM_IPAD) iPadOS 26
 SIM ?= $(SIM_IPHONE)
 
 CORE_XCFRAMEWORK := apple/Generated/pentaCoreFFI.xcframework
 CORE_SOURCES := Cargo.toml Cargo.lock scripts/build-core-apple.sh $(shell find crates -type f)
 
-.PHONY: web-wasm web-install web-lint web-test web-cgi-test web-test-browser web-record-references web-fmt web-dev core-apple apple-project build ipa test test-ios test-ui record-references lint fmt check release-notes sim run clean golden-fixtures bench visual-parity visual-parity-app screenshot cli cli-archives
+.PHONY: web-wasm web-install web-lint web-test web-cgi-test web-test-browser web-record-references web-fmt web-dev core-apple apple-project build ipa test test-ios test-ui test-ipad record-references lint fmt check release-notes sim run clean golden-fixtures bench visual-parity visual-parity-app screenshot cli cli-archives
 
 # The web app (web/): the core as wasm in web/generated (rebuilt only when the
 # Rust sources change), Bun for packages and the dev server.
@@ -122,6 +124,24 @@ test-ios: apple-project sim
 # macOS need the Accessibility permission. The slow drag tests run only with SLOW=1.
 test-ui: apple-project sim
 	$(if $(SLOW),TEST_RUNNER_PENTA_SLOW_UI=1) SCHEME=pentaUITests LOG=/tmp/penta-ui-test.log $(XCTEST) -destination 'platform=iOS Simulator,name=$(SIM)'
+
+# Unit and UI tests on the iPad with iPadOS 26 (the user's iPad); not part of
+# `make check`. ONLY picks tests of either suite; a suite without any is skipped.
+# Booting first absorbs a new simulator's slow first launch.
+test-ipad: apple-project
+	@runtime=$$(xcrun simctl list runtimes available | grep -o 'com.apple.CoreSimulator.SimRuntime.iOS-26-[0-9]*' | tail -1); \
+	test -n "$$runtime" || { echo 'error: no iOS 26 simulator runtime installed' >&2; exit 1; }; \
+	id=$$(xcrun simctl list devices available | grep -F '    $(SIM_IPAD26) (' | grep -oE '[0-9A-F]{8}(-[0-9A-F]{4}){3}-[0-9A-F]{12}'); \
+	test -n "$$id" || id=$$(xcrun simctl create '$(SIM_IPAD26)' '$(SIM_IPAD)' "$$runtime") || exit 1; \
+	xcrun simctl bootstatus "$$id" -b >/dev/null || exit 1; \
+	dest="platform=iOS Simulator,id=$$id"; \
+	unit='$(filter pentaTests%,$(ONLY))'; ui='$(filter pentaUITests%,$(ONLY))'; \
+	status=0; \
+	if test -z '$(ONLY)' -o -n "$$unit"; then \
+		scripts/apple-test.sh -destination "$$dest" $(foreach t,$(filter pentaTests%,$(ONLY)),-only-testing:$(t)) || status=1; fi; \
+	if test -z '$(ONLY)' -o -n "$$ui"; then \
+		SCHEME=pentaUITests LOG=/tmp/penta-ui-test.log scripts/apple-test.sh -destination "$$dest" $(foreach t,$(filter pentaUITests%,$(ONLY)),-only-testing:$(t)) || status=1; fi; \
+	exit $$status
 
 # Re-records the renderer reference images that no longer match (and creates
 # missing ones) on macOS; review the diff of apple/pentaTests/References

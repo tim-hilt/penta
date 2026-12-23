@@ -25,14 +25,21 @@ import XCTest
     /// Types with key events, once the field has the focus: its accessibility representation hides that from
     /// `typeText`, and before each tap on a key XCUITest spends seconds on the modal menu, which it takes for an alert.
     private func type(_ text: String, in app: XCUIApplication) {
-        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        // A hardware key event (⌘K) can keep an iPad's software keyboard away; the focus follows the menu either way.
+        _ = app.keyboards.firstMatch.waitForExistence(timeout: 3)
         for letter in text { app.typeKey(String(letter), modifierFlags: []) }
     }
 
-    /// Taps the keyboard's Return: XCUITest's Return key event does not reach the field.
+    /// Taps the keyboard's Return, which XCUITest's Return key event does not reach the field for, unless the
+    /// keyboard is away (see `type`).
     private func tapReturn(in app: XCUIApplication) {
         // The Return key is "Return" on an iPhone and "Go" on an iPad.
-        app.keyboards.buttons.matching(NSPredicate(format: "identifier IN {'Return', 'Go'}")).firstMatch.tap()
+        let key = app.keyboards.buttons.matching(NSPredicate(format: "identifier IN {'Return', 'Go'}")).firstMatch
+        if key.exists {
+            key.tap()
+        } else {  // no Return to tap: the first row, which is the one Return runs
+            app.descendants(matching: .any)["command-menu-results"].firstMatch.buttons.firstMatch.tap()
+        }
     }
 
     func testCommandKTypeReturnOpensANote() throws {

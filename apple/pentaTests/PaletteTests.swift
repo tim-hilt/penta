@@ -27,7 +27,7 @@ import Testing
 
     @Test(arguments: [false, true]) func theDefaultAccentIsTheAssetCatalogs(dark: Bool) {
         #expect(rgb(green.accent, dark: dark) == (dark ? [0x74, 0xC6, 0x9D] : [0x2D, 0x6A, 0x4F]))
-        #expect(rgb(Color.accentColor, dark: dark) == rgb(green.accent, dark: dark))
+        #expect(rgb(catalogAccent, dark: dark) == rgb(green.accent, dark: dark))
     }
 
     @Test func aPickedAccentIsAdjustedOnlyInTheModeItWouldNotReadWellIn() {
@@ -37,6 +37,15 @@ import Testing
         let navy = Palette(AccentColor(rgb: 0x1B2A6B))
         #expect(rgb(navy.accent, dark: false) == [0x1B, 0x2A, 0x6B])
         #expect(rgb(navy.accent, dark: true) != [0x1B, 0x2A, 0x6B])
+    }
+
+    /// The asset catalog's `AccentColor`; `Color.accentColor` resolves to the system blue outside a view on iOS 26.
+    private var catalogAccent: Color {
+        #if canImport(UIKit)
+            Color(uiColor: UIColor(named: "AccentColor")!)
+        #else
+            Color.accentColor
+        #endif
     }
 
     /// `color` as the given appearance resolves it, as RGB bytes.

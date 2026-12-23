@@ -7,12 +7,12 @@ Spec: .scratch/reliable-tests/spec.md
 
 **Blocked by:** 01, 08, 09
 
-**Status:** ready-for-agent
+**Status:** in-review
 
-- [ ] `make test-ipad` creates the simulator if needed and names its OS, as the same iPad also exists with iOS 27. It takes `ONLY` for unit and UI tests alike.
-- [ ] It stays out of `make check`.
-- [ ] `testATypedTaskIsAddedWithoutSwitchingContext`, which failed in its only run on iPadOS 26.4 while waiting for the keyboard, passes; the app is fixed if it is at fault.
-- [ ] Every other failure on iPadOS 26 is fixed. One too large for this ticket gets its own, which then blocks 12.
-- [ ] A new simulator's slow first launch doesn't fail the first test.
-- [ ] `AGENTS.md` names the command in one line.
-- [ ] `make check` passes.
+- [x] `make test-ipad` creates the simulator if needed and names its OS, as the same iPad also exists with iOS 27. It takes `ONLY` for unit and UI tests alike.
+- [x] It stays out of `make check`.
+- [x] `testATypedTaskIsAddedWithoutSwitchingContext`, which failed in its only run on iPadOS 26.4 while waiting for the keyboard, passes; the app is fixed if it is at fault.
+- [x] Every other failure on iPadOS 26 is fixed. One too large for this ticket gets its own, which then blocks 12.
+- [x] A new simulator's slow first launch doesn't fail the first test.
+- [x] `AGENTS.md` names the command in one line.
+- [x] `make check` passes.

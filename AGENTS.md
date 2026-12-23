@@ -68,6 +68,8 @@ Run `make check` before committing.
 
 UI tests take ~25 s each. While iterating, run only the affected ones: `make test-ui ONLY=pentaUITests/TasksUITests/testX` (space-separated; `ONLY` works for `make test` and `make test-ios` too). Run the full `make test-ui` once at the end. A test that runs over a minute fails.
 
+`make test-ipad [ONLY=...]` runs the unit and UI tests on the iPad Pro simulator with iPadOS 26 (the user's iPad); it is not part of `make check`.
+
 ## Seeing the app
 
 `make screenshot DEVICE=mac|ipad|iphone [OUT=path]` builds the app, launches it with the sample Drawing open (launch argument `-UITestingOpenSampleDrawing`, temporary store) and writes a PNG (default `/tmp/wt-<device>.png`) that you can read to check layout by eye. `SCREEN=tasks` shows the sample Tasks instead, `SCREEN=task` the sheet of one with a Subtask; `NOBUILD=1` relaunches the last build.

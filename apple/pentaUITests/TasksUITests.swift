@@ -175,7 +175,7 @@ import XCTest
         for _ in 0..<4 where !addBlocker.isHittable { app.collectionViews.firstMatch.swipeUp() }
         let candidate = app.buttons["Reply to Anna's email"].firstMatch
         for _ in 0..<3 where !candidate.exists {
-            addBlocker.staticTexts.firstMatch.press(forDuration: 0.6)
+            addBlocker.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.5)).press(forDuration: 0.6)
             _ = candidate.waitForExistence(timeout: 2)
         }
         candidate.tap()
@@ -585,7 +585,8 @@ import XCTest
         tag.tap()
         app.buttons["Change Color…"].tap()
         // The picker's content comes from another process, whose first start on a fresh simulator can take over 5 s.
-        XCTAssertTrue(app.navigationBars["backlog"].firstMatch.waitForExistence(timeout: 20))
+        // Its title is a navigation bar's on an iPhone and loose text on an iPad, so its Grid, Spectrum and Sliders tabs say.
+        XCTAssertTrue(app.segmentedControls.firstMatch.waitForExistence(timeout: 20))
     }
 }
 
