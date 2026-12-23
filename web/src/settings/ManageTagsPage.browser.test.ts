@@ -64,7 +64,7 @@ describe("renaming a Tag on the Manage Tags page", () => {
     await userEvent.fill(input, "job");
     await userEvent.click(confirm);
     expect(renameTag).toHaveBeenCalledWith("work", "job");
-    expect(dialog.isConnected).toBe(false);
+    await vi.waitFor(() => expect(dialog.isConnected).toBe(false));
   });
 
   it("asks before merging onto an existing Tag and merges on Merge", async () => {
@@ -77,7 +77,7 @@ describe("renaming a Tag on the Manage Tags page", () => {
     expect(renameTag).not.toHaveBeenCalled();
     await userEvent.click(confirm);
     expect(renameTag).toHaveBeenCalledWith("work", "home");
-    expect(dialog.isConnected).toBe(false);
+    await vi.waitFor(() => expect(dialog.isConnected).toBe(false));
   });
 
   it("merges nothing on Cancel", async () => {
@@ -88,7 +88,7 @@ describe("renaming a Tag on the Manage Tags page", () => {
       [...dialog.querySelectorAll("button")].find((b) => b.textContent === "Cancel")!,
     );
     expect(renameTag).not.toHaveBeenCalled();
-    expect(dialog.isConnected).toBe(false);
+    await vi.waitFor(() => expect(dialog.isConnected).toBe(false));
   });
 
   it("changes nothing on Cancel", async () => {
@@ -98,6 +98,6 @@ describe("renaming a Tag on the Manage Tags page", () => {
       [...dialog.querySelectorAll("button")].find((b) => b.textContent === "Cancel")!,
     );
     expect(renameTag).not.toHaveBeenCalled();
-    expect(dialog.isConnected).toBe(false);
+    await vi.waitFor(() => expect(dialog.isConnected).toBe(false));
   });
 });

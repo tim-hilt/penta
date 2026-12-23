@@ -7,10 +7,10 @@ Spec: .scratch/reliable-tests/spec.md
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** in-review
 
-- [ ] The list lead test waits until the lead is measured.
-- [ ] The Tag picker and Manage Tags tests wait until the dialog is gone.
-- [ ] Each changed test still fails when the behaviour it checks is broken on purpose.
-- [ ] `make web-test-browser` passes 50 times in a row with all cores busy.
-- [ ] `make check` passes.
+- [x] The list lead test waits until the lead is measured.
+- [x] The Tag picker and Manage Tags tests wait until the dialog is gone.
+- [x] Each changed test still fails when the behaviour it checks is broken on purpose.
+- [x] `make web-test-browser` passes 50 times in a row with all cores busy.
+- [x] `make check` passes.

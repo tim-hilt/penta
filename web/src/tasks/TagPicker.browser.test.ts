@@ -1,5 +1,5 @@
 import { userEvent } from "vitest/browser";
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import { loadCore } from "../core/Core";
 import wasmUrl from "../../generated/penta_web_bg.wasm?url";
 import { pickTagsDialog } from "./TagPicker";
@@ -25,19 +25,19 @@ describe("the quick Tag picker", () => {
     expect(dialog.querySelector(".tasks-confirm")).toBeNull();
     await userEvent.click(box(dialog, "home"));
     expect(toggled).toEqual(["home"]);
-    expect(dialog.isConnected).toBe(false);
+    await vi.waitFor(() => expect(dialog.isConnected).toBe(false));
 
     dialog = open();
     await userEvent.click(box(dialog, "work"));
     expect(toggled).toEqual(["work"]);
-    expect(dialog.isConnected).toBe(false);
+    await vi.waitFor(() => expect(dialog.isConnected).toBe(false));
   });
 
   it("toggles a Tag created from search, and closes", async () => {
     const dialog = open();
     await userEvent.type(dialog.querySelector("input[type=search]")!, "fresh{Enter}");
     expect(toggled).toEqual(["fresh"]);
-    expect(dialog.isConnected).toBe(false);
+    await vi.waitFor(() => expect(dialog.isConnected).toBe(false));
   });
 
   it("changes nothing on Cancel", async () => {
@@ -46,6 +46,6 @@ describe("the quick Tag picker", () => {
       [...dialog.querySelectorAll("button")].find((b) => b.textContent === "Cancel")!,
     );
     expect(toggled).toEqual([]);
-    expect(dialog.isConnected).toBe(false);
+    await vi.waitFor(() => expect(dialog.isConnected).toBe(false));
   });
 });

@@ -198,12 +198,12 @@ describe("DescriptionField", () => {
       "  1. ",
     ]);
     expect(field.value).toBe("- a **b**\n  1. c\nd");
-    await new Promise(requestAnimationFrame);
-    const leads = [...field.element.querySelectorAll<HTMLElement>(".md-item")].map((item) =>
-      parseFloat(item.style.getPropertyValue("--lead")),
-    );
-    expect(leads[0]).toBeGreaterThan(0);
-    expect(leads[1]).toBeGreaterThan(leads[0]);
+    const leads = () =>
+      [...field.element.querySelectorAll<HTMLElement>(".md-item")].map((item) =>
+        parseFloat(item.style.getPropertyValue("--lead")),
+      );
+    await vi.waitFor(() => expect(leads().every((lead) => lead > 0)).toBe(true));
+    expect(leads()[1]).toBeGreaterThan(leads()[0]);
   });
 
   it("indents and outdents items with Tab and Shift-Tab", async () => {
