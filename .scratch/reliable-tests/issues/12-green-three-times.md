@@ -7,7 +7,7 @@ Spec: .scratch/reliable-tests/spec.md
 
 **Blocked by:** 02, 03, 04, 05, 06, 10
 
-**Status:** ready-for-agent
+**Status:** ready-for-human
 
 - [ ] `make check`, `make test`, `make test-ios`, `make test-ui SLOW=1`, `make test-ipad` and `make web-test-browser` each pass three times in a row.
 - [ ] `make bench` passes.
