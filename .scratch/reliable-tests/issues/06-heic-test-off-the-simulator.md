@@ -7,8 +7,8 @@ Spec: .scratch/reliable-tests/spec.md
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** in-review
 
-- [ ] The test is disabled on the iOS simulator, with the reason, and enabled on macOS and on devices.
-- [ ] `make test` runs it; `make test-ios` reports it as skipped.
-- [ ] `make check` passes.
+- [x] The test is disabled on the iOS simulator, with the reason, and enabled on macOS and on devices.
+- [x] `make test` runs it; `make test-ios` reports it as skipped.
+- [x] `make check` passes.

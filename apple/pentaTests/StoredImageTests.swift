@@ -47,7 +47,13 @@ import UniformTypeIdentifiers
         #expect(type(of: stored) == .png)
     }
 
-    @Test func aHEICIsStoredAsJPEG() throws {
+    // The simulator's HEIC decoder sometimes hangs for over a minute; macOS and devices are fine.
+    #if targetEnvironment(simulator)
+        @Test(.disabled("The iOS simulator's HEIC decoder hangs intermittently"))
+    #else
+        @Test
+    #endif
+    func aHEICIsStoredAsJPEG() throws {
         let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent().appending(path: "Fixtures/photo.heic")
         let heic = try Data(contentsOf: url)
         #expect(type(of: heic) == .heic)
