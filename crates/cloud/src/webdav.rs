@@ -172,9 +172,13 @@ mod tests {
     use crate::storage::contract::{Scratch, storage_contract_tests};
     use crate::webdav_protocol::{FOLDER, basic_auth};
     use std::fs;
+    use std::io::BufRead;
+    use std::io::BufReader;
     use std::net::TcpListener;
     use std::process::{Child, Command, Stdio};
-    use std::thread::sleep;
+    use std::sync::mpsc;
+    use std::thread;
+    use std::time::Instant;
 
     const USER: &str = "reader";
     const PASSWORD: &str = "s3cret";
@@ -204,11 +208,6 @@ mod tests {
                 eprintln!("skipped: rclone or openssl is not installed");
                 return None;
             }
-            let port = TcpListener::bind("127.0.0.1:0")
-                .unwrap()
-                .local_addr()
-                .unwrap()
-                .port();
             let dir = Scratch::new("webdav-served");
             let certs = Scratch::new("webdav-certs");
             let cert = certs.0.join("localhost.crt");
@@ -227,33 +226,34 @@ mod tests {
                 .status()
                 .unwrap();
             assert!(made.success(), "openssl could not make a certificate");
-            let child = Command::new("rclone")
+            let mut child = Command::new("rclone")
                 .args(["serve", protocol])
                 .arg(&dir.0)
-                .args(["--addr", &format!("127.0.0.1:{port}")])
+                .args(["--addr", "127.0.0.1:0"])
                 .args(["--user", USER, "--pass", PASSWORD])
                 .arg("--cert")
                 .arg(&cert)
                 .arg("--key")
                 .arg(&key)
                 .stdout(Stdio::null())
-                .stderr(Stdio::null())
+                .stderr(Stdio::piped())
                 .spawn()
                 .unwrap();
-            let server = Self {
+            let url = match announced_url(child.stderr.take().unwrap()) {
+                Ok(url) => url,
+                Err(printed) => {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    panic!("rclone did not start; it printed:\n{printed}");
+                }
+            };
+            Some(Self {
                 child,
-                url: format!("https://127.0.0.1:{port}"),
+                url,
                 cert: fs::read_to_string(&cert).unwrap(),
                 dir,
                 _certs: certs,
-            };
-            for _ in 0..200 {
-                if std::net::TcpStream::connect(("127.0.0.1", port)).is_ok() {
-                    return Some(server);
-                }
-                sleep(Duration::from_millis(25));
-            }
-            panic!("rclone did not start");
+            })
         }
 
         fn webdav() -> Option<Self> {
@@ -279,6 +279,35 @@ mod tests {
         fn drop(&mut self) {
             self.stop();
         }
+    }
+
+    /// The URL `rclone` serves on, read from its start message
+    /// ("... started on [https://127.0.0.1:PORT/]") on `log`, so the OS picks
+    /// the port and nobody can take it first. Err holds what it printed
+    /// when it said nothing like that within `START_TIMEOUT`. A thread keeps
+    /// draining `log` afterwards so `rclone` never blocks on a full pipe.
+    fn announced_url(log: impl Read + Send + 'static) -> Result<String, String> {
+        const START_TIMEOUT: Duration = Duration::from_secs(10);
+        let (lines, received) = mpsc::channel();
+        thread::spawn(move || {
+            for line in BufReader::new(log).lines().map_while(Result::ok) {
+                let _ = lines.send(line);
+            }
+        });
+        let deadline = Instant::now() + START_TIMEOUT;
+        let mut printed = String::new();
+        while let Ok(line) =
+            received.recv_timeout(deadline.saturating_duration_since(Instant::now()))
+        {
+            if let Some((_, rest)) = line.split_once("started on [")
+                && let Some((url, _)) = rest.split_once(']')
+            {
+                return Ok(url.trim_end_matches('/').to_string());
+            }
+            printed += &line;
+            printed.push('\n');
+        }
+        Err(printed)
     }
 
     fn trusting(cert: &str) -> ureq::tls::TlsConfig {

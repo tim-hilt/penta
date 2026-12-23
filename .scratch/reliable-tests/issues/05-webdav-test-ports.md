@@ -7,10 +7,10 @@ Spec: .scratch/reliable-tests/spec.md
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** in-review
 
-- [ ] `rclone` picks the port, and the test reads it from the start message, within a time limit.
-- [ ] If the server doesn't start, the test fails with what `rclone` printed.
-- [ ] Tests still skip without `rclone` or `openssl`.
-- [ ] The WebDAV tests pass 500 runs. If they don't, the port was not the cause: find it from `rclone`'s log.
-- [ ] `make check` passes.
+- [x] `rclone` picks the port, and the test reads it from the start message, within a time limit.
+- [x] If the server doesn't start, the test fails with what `rclone` printed.
+- [x] Tests still skip without `rclone` or `openssl`.
+- [x] The WebDAV tests pass 500 runs. If they don't, the port was not the cause: find it from `rclone`'s log.
+- [x] `make check` passes.
