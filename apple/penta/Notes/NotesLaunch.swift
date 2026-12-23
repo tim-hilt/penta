@@ -49,7 +49,8 @@ extension NotesModel {
             guard let note = try? store.create(tags: tags),
                 (try? store.edit(id: note.id, title: title, body: body)) != nil
             else { continue }
-            let file = URL(filePath: folder.path).appending(path: "\(note.id).md")
+            // The store has no way to set `updated`, so the sample rewrites it in the Note's file.
+            let file = folder.appending(path: "\(note.id).md")
             guard let text = try? String(contentsOf: file, encoding: .utf8) else { continue }
             let updated = newest.addingTimeInterval(-Double(age)).formatted(.iso8601)
             let stamped = text.split(separator: "\n", omittingEmptySubsequences: false)

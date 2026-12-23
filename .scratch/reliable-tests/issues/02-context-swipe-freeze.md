@@ -9,7 +9,7 @@ Start by giving the many sample Notes distinct times. Today they tie and are ord
 
 **Blocked by:** None (can start immediately)
 
-**Status:** in-review
+**Status:** done
 
 - [x] The many sample Notes are in the same order at every launch.
 - [x] The cause is found and written under Comments, with the log that shows it.

@@ -7,7 +7,7 @@ Spec: .scratch/reliable-tests/spec.md
 
 **Blocked by:** None (can start immediately)
 
-**Status:** in-review
+**Status:** done
 
 - [x] The Command Menu field gets what it needs as a parameter, on iPad and Mac, and reads no object from the environment.
 - [x] The other views handed to the iPad's `TabView` outside its tabs' content (section headers, section actions, a Filter's context menu) are checked, and fixed the same way where they read one.

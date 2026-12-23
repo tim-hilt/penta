@@ -172,8 +172,7 @@ mod tests {
     use crate::storage::contract::{Scratch, storage_contract_tests};
     use crate::webdav_protocol::{FOLDER, basic_auth};
     use std::fs;
-    use std::io::BufRead;
-    use std::io::BufReader;
+    use std::io::{BufRead, BufReader};
     use std::net::TcpListener;
     use std::process::{Child, Command, Stdio};
     use std::sync::mpsc;

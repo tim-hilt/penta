@@ -7,7 +7,7 @@ Spec: .scratch/reliable-tests/spec.md
 
 **Blocked by:** None (can start immediately)
 
-**Status:** in-review
+**Status:** done
 
 - [x] `rclone` picks the port, and the test reads it from the start message, within a time limit.
 - [x] If the server doesn't start, the test fails with what `rclone` printed.

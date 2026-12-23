@@ -119,10 +119,7 @@ import XCTest
     }
 
     private func scrollAndToggleBars(showingSidebar: Bool) throws {
-        app.terminate()
-        app.launchArguments = ["-UITestingOpenBooks"]
-        app.launch()
-        try XCTSkipIf(app.windows.firstMatch.frame.width < 500, "a phone has no sidebar")
+        try XCTSkipIf(isPhone, "a phone has no sidebar")
         if showingSidebar {
             try showSidebar(app)
             app.cells.staticTexts["Books"].firstMatch.tap()

@@ -7,7 +7,7 @@ Spec: .scratch/reliable-tests/spec.md
 
 **Blocked by:** None (can start immediately)
 
-**Status:** in-review
+**Status:** done
 
 - [x] The list lead test waits until the lead is measured.
 - [x] The Tag picker and Manage Tags tests wait until the dialog is gone.
