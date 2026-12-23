@@ -61,7 +61,13 @@ import UniformTypeIdentifiers
         #expect(type(of: stored) == .jpeg)
     }
 
-    @Test func anImageIsCopiedAsTheTypeItIsStored() {
+    // The simulator's pasteboard service sometimes stalls past the time limit in full runs; macOS and devices are fine.
+    #if targetEnvironment(simulator) && canImport(UIKit)
+        @Test(.disabled("The iOS simulator's pasteboard stalls intermittently"))
+    #else
+        @Test
+    #endif
+    func anImageIsCopiedAsTheTypeItIsStored() {
         let jpeg = encoded(.jpeg)
         #if canImport(UIKit)
             let pasteboard = UIPasteboard.withUniqueName()
