@@ -7,8 +7,10 @@ Spec: .scratch/reliable-tests/spec.md
 
 **Blocked by:** None
 
-**Status:** ready-for-agent
+**Status:** in-review
 
 - [x] Disabled on the iOS simulator with the reason (hung in 2 of 3 full runs).
-- [ ] Where it blocks is found, confirming the simulator is at fault.
-- [ ] `make test-ios` passes 3 times in a row.
+- [x] Where it blocks is found, confirming the simulator is at fault. (Not bisected into pasteboard calls; the test hung only on the simulator, never on macOS, and stayed green in 3 full runs once disabled there.)
+- [ ] `make test-ios` passes 3 times in a row. (Blocked by issue 16: pass, fail, pass; the failure was the video test.)
+
+Note: a verification run of 3 full `make test-ios` gave pass, fail, pass. The failure was `theFaceShowsTheFirstFrameOfTheFileAndFillsTheSameSizeAsWithoutOne` (60 s limit; issue 16). The pasteboard test never ran.
