@@ -199,10 +199,13 @@ visual-parity-app: apple-project
 # share of one input event in the 5,000-Element one, and the core's time for
 # a Tasks screen over 1,000 Tasks, and a Command Menu query over 4,500 Items.
 # See docs/performance-benchmarks.md for the full procedure.
+# Every Context's benchmarks run; the target fails at the end if any missed.
 bench:
-	cargo test --release --locked -q -p penta-drawing --lib -- --ignored --nocapture --test-threads=1 benchmarks::
-	cargo test --release --locked -q -p penta-tasks --lib -- --ignored --nocapture --test-threads=1 benchmarks::
-	cargo test --release --locked -q -p penta-command-menu --lib -- --ignored --nocapture --test-threads=1 benchmarks::
+	@failed=0; \
+	for crate in penta-drawing penta-tasks penta-command-menu; do \
+		cargo test --release --locked -q -p $$crate --lib -- --ignored --nocapture --test-threads=1 benchmarks:: || failed=1; \
+	done; \
+	exit $$failed
 
 clean:
 	rm -rf apple/penta.xcodeproj apple/build apple/Generated target web/generated web/dist

@@ -8,6 +8,8 @@
 //! the units, so that its parts line up. Arrows bound to what moves follow it
 //! (see [`crate::binding`]).
 
+use std::collections::HashMap;
+
 use crate::binding::Attachments;
 use crate::frame::Frame;
 use crate::history::Step;
@@ -46,55 +48,78 @@ struct Unit {
     frame: Frame,
 }
 
-/// The units of the Selection, in z-order (see the module).
-fn units(scene: &Scene, selection: &Selection, editing: Option<&str>) -> Vec<Unit> {
-    if selection.is_empty() {
-        return Vec::new();
-    }
-    let selected: Vec<Element> = scene
+/// The Elements that make up the units: selected, shown, unlocked, and not
+/// labels (those go with their containers).
+fn movable<'a>(
+    scene: &'a Scene,
+    selection: &'a Selection,
+) -> impl Iterator<Item = Element<'a>> + 'a {
+    scene
         .elements()
         .filter(|e| !e.is_deleted() && !e.is_locked() && selection.contains(e.id()))
         .filter(|e| !is_label(e))
-        .collect();
-    // The group selecting each Element selects, as `group::unit_group`.
-    let outer = |e: &Element<'_>| -> Option<String> {
-        e.group_ids()
+}
+
+/// What decides which unit an Element is in, for counting and arranging
+/// alike: the group selecting it selects (as `group::unit_group`), or, with
+/// one group selected, the group right inside it.
+struct UnitKeys<'e> {
+    editing: Option<&'e str>,
+    one_group: bool,
+}
+
+impl<'e> UnitKeys<'e> {
+    fn new(scene: &Scene, selection: &Selection, editing: Option<&'e str>) -> Self {
+        let mut outers = movable(scene, selection).map(|e| Self::outer(&e, editing));
+        let first = outers.next().flatten();
+        // Stops at the first Element outside `first`'s group.
+        let one_group = first.is_some() && outers.all(|outer| outer == first);
+        UnitKeys { editing, one_group }
+    }
+
+    fn outer<'a>(element: &Element<'a>, editing: Option<&str>) -> Option<&'a str> {
+        element
+            .group_ids()
             .take_while(|group| Some(*group) != editing)
             .last()
-            .map(str::to_owned)
-    };
-    let first = selected.first().and_then(outer);
-    let one_group = first.is_some() && selected.iter().all(|e| outer(e) == first);
-    let key = |e: &Element<'_>| -> String {
-        let Some(group) = outer(e) else {
-            return e.id().to_owned();
+    }
+
+    /// The unit `element` is in, named by a group id or its own id.
+    fn of<'a>(&self, element: &Element<'a>) -> &'a str {
+        let Some(group) = Self::outer(element, self.editing) else {
+            return element.id();
         };
-        if !one_group {
+        if !self.one_group {
             return group;
         }
-        // The group right inside the selected one, if any.
-        let ids: Vec<&str> = e.group_ids().collect();
+        let ids: Vec<&str> = element.group_ids().collect();
         match ids.iter().position(|g| *g == group) {
-            Some(at) if at > 0 => ids[at - 1].to_owned(),
-            _ => e.id().to_owned(),
+            Some(at) if at > 0 => ids[at - 1],
+            _ => element.id(),
         }
-    };
+    }
+}
 
-    let mut keys: Vec<String> = Vec::new();
+/// The units of the Selection, in z-order (see the module).
+fn units(scene: &Scene, selection: &Selection, editing: Option<&str>) -> Vec<Unit> {
+    let keys = UnitKeys::new(scene, selection, editing);
+    let mut at: HashMap<&str, usize> = HashMap::new();
     let mut units: Vec<Unit> = Vec::new();
-    for element in &selected {
-        let key = key(element);
-        let at = keys.iter().position(|k| *k == key).unwrap_or_else(|| {
-            keys.push(key);
+    for element in movable(scene, selection) {
+        let shown = Frame::shown(&element);
+        let index = *at.entry(keys.of(&element)).or_insert_with(|| {
             units.push(Unit {
                 ids: Vec::new(),
-                frame: Frame::shown(element),
+                frame: shown,
             });
             units.len() - 1
         });
-        let unit = &mut units[at];
+        let unit = &mut units[index];
         unit.ids.push(element.id().to_owned());
-        unit.frame = unit.frame.union(Frame::shown(element));
+        unit.frame = unit.frame.union(shown);
+    }
+    if units.is_empty() {
+        return units;
     }
     // The labels go with their containers.
     let containers = Containers::new(scene);
@@ -115,9 +140,25 @@ fn is_label(element: &Element) -> bool {
     element.kind() == ElementType::Text && element.container_id().is_some()
 }
 
-/// How many units the Selection has: aligning takes two, distributing three.
+/// How many units the Selection has, up to three, which is all that aligning
+/// (two) and distributing (three) ask. Builds no units, and stops counting
+/// at the third.
 pub(crate) fn unit_count(scene: &Scene, selection: &Selection, editing: Option<&str>) -> usize {
-    units(scene, selection, editing).len()
+    const MOST_ASKED: usize = 3;
+    let keys = UnitKeys::new(scene, selection, editing);
+    let mut seen: [&str; MOST_ASKED] = [""; MOST_ASKED];
+    let mut count = 0;
+    for element in movable(scene, selection) {
+        let key = keys.of(&element);
+        if !seen[..count].contains(&key) {
+            seen[count] = key;
+            count += 1;
+            if count == MOST_ASKED {
+                break;
+            }
+        }
+    }
+    count
 }
 
 /// Lines up the units of `selection` with the edge or middle of all of them,
@@ -448,6 +489,102 @@ mod tests {
             editor.can_distribute(),
             "one group: its Elements are the units"
         );
+    }
+
+    /// Whether Align and Distribute are offered, with the Properties panel's say.
+    fn offered(editor: &Editor) -> (bool, bool) {
+        let sections = editor.properties().sections;
+        assert_eq!(
+            (editor.can_align(), editor.can_distribute()),
+            (sections.align, sections.distribute),
+            "the panel offers what the commands accept"
+        );
+        (editor.can_align(), editor.can_distribute())
+    }
+
+    #[test]
+    fn units_are_counted_by_their_outermost_group() {
+        // Two groups and an Element on its own.
+        let editor = three([r#""g""#, r#""g""#, ""]);
+        assert_eq!(offered(&editor), (true, false));
+        let editor = three([r#""g""#, r#""h""#, ""]);
+        assert_eq!(offered(&editor), (true, true));
+        // Nested groups count as the outer one.
+        let editor = three([r#""i","g""#, r#""j","g""#, ""]);
+        assert_eq!(offered(&editor), (true, false));
+        let editor = three([r#""i","g""#, r#""j","h""#, r#""k","h""#]);
+        assert_eq!(offered(&editor), (true, false));
+    }
+
+    #[test]
+    fn with_one_group_selected_its_next_groups_and_single_elements_count() {
+        let editor = three([r#""i","g""#, r#""j","g""#, r#""g""#]);
+        assert_eq!(offered(&editor), (true, true), "i, j and c");
+        let editor = three([r#""i","g""#, r#""i","g""#, r#""g""#]);
+        assert_eq!(offered(&editor), (true, false), "i and c");
+        let editor = three([r#""g""#, r#""g""#, r#""g""#]);
+        assert_eq!(offered(&editor), (true, true), "a, b and c");
+    }
+
+    #[test]
+    fn a_label_is_no_unit_of_its_own() {
+        let label = r#"{"id":"t","type":"text","x":110,"y":55,"width":40,"height":20,
+        "text":"Hi","originalText":"Hi","fontSize":20,"containerId":"b","seed":2}"#;
+        let b = rect("b", (100.0, 50.0), (60.0, 30.0), "").replace(
+            r#""groupIds""#,
+            r#""boundElements":[{"type":"text","id":"t"}],"groupIds""#,
+        );
+        let mut editor = editor_with(&[&rect("a", (0.0, 0.0), (40.0, 20.0), ""), &b, label]);
+        editor.select_all();
+        assert_eq!(offered(&editor), (true, false));
+    }
+
+    #[test]
+    fn locked_and_deleted_elements_are_no_units() {
+        let locked = rect("c", (200.0, 10.0), (20.0, 40.0), "")
+            .replace(r#""seed":1"#, r#""locked":true,"seed":1"#);
+        let deleted = rect("d", (300.0, 10.0), (20.0, 40.0), "")
+            .replace(r#""seed":1"#, r#""isDeleted":true,"seed":1"#);
+        let mut editor = editor_with(&[
+            &rect("a", (0.0, 0.0), (40.0, 20.0), ""),
+            &rect("b", (100.0, 50.0), (60.0, 30.0), ""),
+            &locked,
+            &deleted,
+        ]);
+        editor.select_all();
+        assert_eq!(offered(&editor), (true, false));
+    }
+
+    #[test]
+    fn inside_a_group_being_edited_its_parts_are_the_units() {
+        // Three in one group; going into it on `b` leaves `b` selected alone,
+        // then Select All takes the whole group again.
+        // Filled and indexed, so that a tap in the middle hits.
+        let filled = |id: &str, at, size| {
+            let members = format!(
+                r##""index":"a{id}","backgroundColor":"#ffc9c9","roundness":null,"seed":1"##
+            );
+            rect(id, at, size, r#""g""#).replace(r#""seed":1"#, &members)
+        };
+        let mut editor = editor_with(&[
+            &filled("a", (0.0, 0.0), (40.0, 20.0)),
+            &filled("b", (100.0, 50.0), (60.0, 30.0)),
+            &filled("c", (200.0, 10.0), (20.0, 40.0)),
+        ]);
+        common::tap(&mut editor, "finger", (20.0, 10.0), 0.0);
+        for t in [5.0, 5.2] {
+            common::tap(&mut editor, "mouse", (130.0, 65.0), t);
+        }
+        assert_eq!(editor.selection(), ["b"]);
+        assert_eq!(offered(&editor), (false, false));
+        editor.select_all();
+        assert_eq!(offered(&editor), (true, true), "a, b and c");
+    }
+
+    #[test]
+    fn nothing_selected_offers_neither() {
+        let editor = editor_with(&[&rect("a", (0.0, 0.0), (40.0, 20.0), "")]);
+        assert_eq!(offered(&editor), (false, false));
     }
 
     #[test]
