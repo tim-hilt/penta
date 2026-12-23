@@ -290,7 +290,7 @@ extension ContentView {
                             }
                             // Nothing at 0.
                             .badge(Int(filter.matches))
-                            .contextMenu { FilterMenu(filter: filter) }
+                            .contextMenu { FilterMenu(filter: filter, window: tasksWindow) }
                             .defaultVisibility(.hidden, for: .tabBar)
                         }
                     } header: {
@@ -310,7 +310,7 @@ extension ContentView {
                 }
             }
             .tabViewStyle(.sidebarAdaptable)
-            .tabViewSidebarHeader { CommandMenuField() }
+            .tabViewSidebarHeader { CommandMenuField(navigation: navigation) }
             .filterRequests()
             .tabBarMinimizeBehavior(.onScrollDown)
             .addButtonAccessory(addButtons)

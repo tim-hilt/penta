@@ -7,10 +7,10 @@ Spec: .scratch/reliable-tests/spec.md
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** in-review
 
-- [ ] The Command Menu field gets what it needs as a parameter, on iPad and Mac, and reads no object from the environment.
-- [ ] The other views handed to the iPad's `TabView` outside its tabs' content (section headers, section actions, a Filter's context menu) are checked, and fixed the same way where they read one.
-- [ ] The field still opens the Command Menu from the sidebar (`testTheSidebarFieldOpensTheMenu` on the iPad).
-- [ ] New iPad UI test: open a PDF Book, scroll, toggle Immersive Mode, with the sidebar shown before and not; the app keeps running. It passes on iPadOS 26. Each case stays under the one-minute limit.
-- [ ] `make check` and `make test` pass.
+- [x] The Command Menu field gets what it needs as a parameter, on iPad and Mac, and reads no object from the environment.
+- [x] The other views handed to the iPad's `TabView` outside its tabs' content (section headers, section actions, a Filter's context menu) are checked, and fixed the same way where they read one.
+- [x] The field still opens the Command Menu from the sidebar (`testTheSidebarFieldOpensTheMenu` on the iPad).
+- [x] New iPad UI test: open a PDF Book, scroll, toggle Immersive Mode, with the sidebar shown before and not; the app keeps running. It passes on iPadOS 26. Each case stays under the one-minute limit.
+- [x] `make check` and `make test` pass.

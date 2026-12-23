@@ -5,6 +5,8 @@
     /// the foldable Filters (how many Tasks each matches), then the other Contexts.
     struct ContextsSidebar: View {
         @Environment(TasksModel.self) private var tasks
+        @Environment(TasksWindow.self) private var window
+        @Environment(AppNavigation.self) private var navigation
         @Binding var selection: TabDestination
         /// Unfolded at every launch; not stored.
         @State private var showsFilters = true
@@ -21,7 +23,7 @@
                                 // Nothing at 0.
                                 .badge(Int(filter.matches))
                                 .tag(TabDestination.filter(filter.id))
-                                .contextMenu { FilterMenu(filter: filter) }
+                                .contextMenu { FilterMenu(filter: filter, window: window) }
                         }
                     } label: {
                         Label("Filters", systemImage: "line.3.horizontal.decrease.circle")
@@ -36,7 +38,7 @@
                 }
             }
             .safeAreaInset(edge: .top) {
-                CommandMenuField().padding(.horizontal, 12).padding(.top, 4)
+                CommandMenuField(navigation: navigation).padding(.horizontal, 12).padding(.top, 4)
             }
         }
 

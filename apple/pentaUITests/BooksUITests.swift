@@ -108,6 +108,41 @@ import XCTest
         XCTAssertEqual(thumb.frame.minY, hidden.minY, accuracy: 0.5, "the thumb stays put as the bars hide")
     }
 
+    /// Scrolling a PDF and toggling Immersive Mode keeps the app running on an iPad, whose sidebar
+    /// (shown before or not) once crashed it while laying out its header.
+    func testScrollingAndTogglingImmersiveModeKeepsRunningWithTheSidebar() throws {
+        try scrollAndToggleBars(showingSidebar: true)
+    }
+
+    func testScrollingAndTogglingImmersiveModeKeepsRunningWithoutTheSidebar() throws {
+        try scrollAndToggleBars(showingSidebar: false)
+    }
+
+    private func scrollAndToggleBars(showingSidebar: Bool) throws {
+        app.terminate()
+        app.launchArguments = ["-UITestingOpenBooks"]
+        app.launch()
+        try XCTSkipIf(app.windows.firstMatch.frame.width < 500, "a phone has no sidebar")
+        if showingSidebar {
+            try showSidebar(app)
+            app.cells.staticTexts["Books"].firstMatch.tap()
+        }
+        let book = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'book-'")).firstMatch
+        XCTAssertTrue(book.waitForExistence(timeout: 10))
+        book.tap()
+        let back = app.buttons["back"].firstMatch
+        XCTAssertTrue(back.waitForExistence(timeout: 10))
+        let window = app.windows.firstMatch
+        window.swipeUp()
+        window.swipeUp()
+        let middle = window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        middle.tap()
+        middle.tap()
+        window.swipeDown()
+
+        XCTAssertEqual(app.state, .runningForeground, "the app keeps running")
+    }
+
     /// A new Comment on a Highlight opens in editing with the keyboard up.
     func testAddingAHighlightCommentOpensTheKeyboard() throws {
         app.terminate()

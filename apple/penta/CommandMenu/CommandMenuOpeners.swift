@@ -1,9 +1,10 @@
 import SwiftUI
 
 /// The "Search or run… ⌘K" field at the top of the Contexts sidebar: looks like a search field,
-/// and a click or tap opens the Command Menu, as ⌘K does.
+/// and a click or tap opens the Command Menu, as ⌘K does. Takes `navigation` as a parameter: UIKit
+/// lays out an iPad's sidebar header outside the SwiftUI environment, and a lookup there crashes.
 struct CommandMenuField: View {
-    @Environment(AppNavigation.self) private var navigation
+    let navigation: AppNavigation
 
     var body: some View {
         Button {

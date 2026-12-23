@@ -26,7 +26,7 @@ struct FiltersList: View {
                             }
                             SwipeAction("Edit", systemImage: "pencil") { window.edit(filter) }
                         }
-                        .contextMenu { FilterMenu(filter: filter) }
+                        .contextMenu { FilterMenu(filter: filter, window: window) }
                 }
                 .onMove { model.moveFilters(from: $0, to: $1) }
             }
@@ -38,8 +38,9 @@ struct FiltersList: View {
 
 /// The context menu of a Filter's row, in the sidebar and in the Filters list.
 struct FilterMenu: View {
-    @Environment(TasksWindow.self) private var window
     let filter: Filter
+    /// A parameter, not the environment: an iPad's sidebar shows this menu outside the SwiftUI environment.
+    let window: TasksWindow
 
     var body: some View {
         Button("New Filter…", systemImage: "plus", action: window.newFilter)
