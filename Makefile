@@ -135,11 +135,10 @@ test-ipad: apple-project
 	test -n "$$id" || id=$$(xcrun simctl create '$(SIM_IPAD26)' '$(SIM_IPAD)' "$$runtime") || exit 1; \
 	xcrun simctl bootstatus "$$id" -b >/dev/null || exit 1; \
 	dest="platform=iOS Simulator,id=$$id"; \
-	unit='$(filter pentaTests%,$(ONLY))'; ui='$(filter pentaUITests%,$(ONLY))'; \
 	status=0; \
-	if test -z '$(ONLY)' -o -n "$$unit"; then \
+	if test -z '$(ONLY)' -o -n '$(filter pentaTests%,$(ONLY))'; then \
 		scripts/apple-test.sh -destination "$$dest" $(foreach t,$(filter pentaTests%,$(ONLY)),-only-testing:$(t)) || status=1; fi; \
-	if test -z '$(ONLY)' -o -n "$$ui"; then \
+	if test -z '$(ONLY)' -o -n '$(filter pentaUITests%,$(ONLY))'; then \
 		SCHEME=pentaUITests LOG=/tmp/penta-ui-test.log scripts/apple-test.sh -destination "$$dest" $(foreach t,$(filter pentaUITests%,$(ONLY)),-only-testing:$(t)) || status=1; fi; \
 	exit $$status
 

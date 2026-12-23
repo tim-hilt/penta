@@ -7,7 +7,7 @@ Spec: .scratch/reliable-tests/spec.md
 
 **Blocked by:** 07
 
-**Status:** in-review
+**Status:** done
 
 - [x] The gesture harness suite is disabled on an iPad: its app-owned tabs are the iPhone's.
 - [x] One shared helper opens a tab in the iPhone's tab bar, the iPad's top tabs and the Mac's sidebar. All seven `GalleryFlowUITests` that failed pass on the iPad.

@@ -112,6 +112,7 @@ import XCTest
 
     func testTheSidebarFieldOpensTheMenu() throws {
         continueAfterFailure = false
+        try XCTSkipIf(isPhone, "a phone has no sidebar")
         let app = try launchNotes()
         let sidebarField = app.descendants(matching: .any)["command-menu-open"].firstMatch
         if !sidebarField.waitForExistence(timeout: 3) { showSidebar(app) }

@@ -7,7 +7,7 @@ Spec: .scratch/reliable-tests/spec.md
 
 **Blocked by:** 01, 08, 09
 
-**Status:** in-review
+**Status:** done
 
 - [x] `make test-ipad` creates the simulator if needed and names its OS, as the same iPad also exists with iOS 27. It takes `ONLY` for unit and UI tests alike.
 - [x] It stays out of `make check`.

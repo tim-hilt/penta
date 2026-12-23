@@ -7,6 +7,8 @@ Spec: .scratch/reliable-tests/spec.md
 
 **Blocked by:** None
 
-**Status:** in-review
+**Status:** ready-for-agent
 
-- [x] Disabled on the iOS simulator with the reason (hung in 2 of 3 full runs); `make test-ios` passes 3 times in a row.
+- [x] Disabled on the iOS simulator with the reason (hung in 2 of 3 full runs).
+- [ ] Where it blocks is found, confirming the simulator is at fault.
+- [ ] `make test-ios` passes 3 times in a row.

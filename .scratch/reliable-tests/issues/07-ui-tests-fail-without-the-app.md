@@ -7,7 +7,7 @@ Spec: .scratch/reliable-tests/spec.md
 
 **Blocked by:** None (can start immediately)
 
-**Status:** in-review
+**Status:** done
 
 - [x] A UI test skips only for the wrong device or OS version, a hardware keyboard, or a slow test without `SLOW=1`.
 - [x] Tests that wait for the app's first screen fail if it doesn't appear, including in the shared sidebar helper on an iPad.

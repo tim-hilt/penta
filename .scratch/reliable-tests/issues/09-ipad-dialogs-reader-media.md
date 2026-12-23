@@ -7,7 +7,7 @@ Spec: .scratch/reliable-tests/spec.md
 
 **Blocked by:** 07
 
-**Status:** in-review
+**Status:** done
 
 - [x] One shared check says whether a Delete dialog is at its row or cell: it touches or overlaps it, on any side. The Books delete test and `testAFullSwipeDeletesABookmarkAfterAsking` use it, and still fail for a dialog elsewhere.
 - [x] The Dark Pages test checks the text of a page in view on the device; the iPad shows one page at a time.

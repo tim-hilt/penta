@@ -100,10 +100,7 @@ import XCTest
         shot.name = "delete-confirmation"
         shot.lifetime = .keepAlways
         add(shot)
-        // Over or under the card on an iPhone, beside it in an iPad's popover.
-        let above = (card.frame.minX...card.frame.maxX).contains(confirm.frame.midX)
-        let beside = (card.frame.minY...card.frame.maxY).contains(confirm.frame.midY)
-        XCTAssertTrue(above || beside, "the button is at the card")
+        XCTAssertTrue(isDialog(confirm, at: card), "the button is at the card \(card.frame), not \(confirm.frame)")
         let texts = app.staticTexts.matching(NSPredicate(format: "label CONTAINS[c] 'delete'"))
         XCTAssertEqual(texts.count, 0, "no title or message")
 

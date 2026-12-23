@@ -62,7 +62,7 @@ import UniformTypeIdentifiers
     }
 
     // The simulator's pasteboard service sometimes stalls past the time limit in full runs; macOS and devices are fine.
-    #if targetEnvironment(simulator) && canImport(UIKit)
+    #if targetEnvironment(simulator)
         @Test(.disabled("The iOS simulator's pasteboard stalls intermittently"))
     #else
         @Test
