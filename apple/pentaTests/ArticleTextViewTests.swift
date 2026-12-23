@@ -91,15 +91,19 @@ import Testing
             return false
         }
 
+        // Every step moves the view far, or ends where only all steps before it lead: a step that
+        // is lost leaves the view one match behind and fails the check.
         layout.presentFind(prefilling: "Paragraph 399")
         #expect(try await shows(paragraph: 399))
         #if os(macOS)
-            layout.findPrevious()
-            #expect(try await shows(paragraph: 3999))
-            layout.findNext()
-            #expect(try await shows(paragraph: 399))
             layout.findNext()
             #expect(try await shows(paragraph: 3990))
+            // Through 3991 to 3999, which are on screen together, and around: only the tenth lands on 399.
+            for _ in 0..<10 { layout.findNext() }
+            #expect(try await shows(paragraph: 399))
+            // Going back around needs every match: all were passed.
+            layout.findPrevious()
+            #expect(try await shows(paragraph: 3999))
         #endif
     }
 
