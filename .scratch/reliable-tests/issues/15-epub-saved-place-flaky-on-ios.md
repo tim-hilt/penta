@@ -7,7 +7,7 @@ Spec: .scratch/reliable-tests/spec.md
 
 **Blocked by:** None
 
-**Status:** ready-for-agent
+**Status:** in-review
 
 ## Comments
 
@@ -49,10 +49,10 @@ Spec: .scratch/reliable-tests/spec.md
 - `ReaderEPUBView.topOfViewport`, `onOpen`, `onScroll`
 
 **Acceptance criteria:**
-- [ ] A test fails every time without the fix and passes with it, by simulating iOS's late move. If that can't be done, Comments say why.
-- [ ] 60 opens at a saved place, run in parallel as test arguments on the iPhone simulator, all read the right place as soon as they are open (3 of 60 failed before). Don't keep this test.
-- [ ] No wrong place is reported through `onScroll` or `topOfViewport` while opening.
-- [ ] `openingAtASavedPlaceLandsThereAndReportsIt` and `switchingThePageStyleKeepsThePlace` keep their limit of 2, without waits or retries added to them.
-- [ ] The `ReaderEPUBViewTests` suite passes on macOS and the iPhone simulator.
+- [x] A test fails every time without the fix and passes with it, by simulating iOS's late move. If that can't be done, Comments say why.
+- [x] 60 opens at a saved place, run in parallel as test arguments on the iPhone simulator, all read the right place as soon as they are open (3 of 60 failed before). Don't keep this test.
+- [x] No wrong place is reported through `onScroll` or `topOfViewport` while opening.
+- [x] `openingAtASavedPlaceLandsThereAndReportsIt` and `switchingThePageStyleKeepsThePlace` keep their limit of 2, without waits or retries added to them.
+- [x] The `ReaderEPUBViewTests` suite passes on macOS and the iPhone simulator.
 
 **Out of scope:** how chapters are loaded and released, the suite's run time.

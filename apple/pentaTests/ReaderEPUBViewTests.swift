@@ -1222,6 +1222,31 @@ extension ReaderEPUBViewTests {
         #expect(reader.topOfViewport == place)
     }
 
+    /// iOS can take long to scroll the page back to where it was before a Jump, so late that the page
+    /// has held its place for over a second. That is still not the reader's scroll.
+    @Test func aLateScrollBackToWhereTheJumpStartedIsNotTheReadersPlace() async throws {
+        let book = try await longBook()
+        let first = try paragraph(6, of: 2, in: book)
+        let place = try paragraph(6, of: 9, in: book)
+        let reader = try await openReader(book: book, place: first, onScreen: true)
+        try await expectParagraphAtTop(reader, 6, of: 2)
+        guard case .epub(let chapter, let offset) = place else { throw ImportFailed() }
+
+        _ = try await reader.callAsyncJavaScript(
+            """
+            const scrollTo = window.scrollTo.bind(window), asked = [];
+            window.scrollTo = (x, y) => { asked.push(y); scrollTo(x, y); };
+            await penta.scrollToPosition([chapter, offset]);
+            window.scrollTo = scrollTo;
+            for (const end = performance.now() + 1200; performance.now() < end; ) {}
+            scrollTo(0, asked[0]);
+            """, arguments: ["chapter": chapter, "offset": offset], contentWorld: .defaultClient)
+        try await Task.sleep(for: .milliseconds(300))
+
+        try await expectParagraphAtTop(reader, 6, of: 9)
+        #expect(reader.topOfViewport == place)
+    }
+
     @Test func resizingKeepsThePlace() async throws {
         let book = try await longBook()
         let place = try paragraph(6, of: 9, in: book)

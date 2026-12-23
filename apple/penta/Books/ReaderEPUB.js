@@ -16,7 +16,7 @@
 // improve as chapters are measured. When frames change height or a chapter reflows (late
 // images or fonts, a new width), the page scrolls so the reader's place stays put. Going
 // to a place loads its chapter first, scrolls to the exact line and pins the place there
-// until the reader moves: scrolling iOS does on its own meanwhile is ignored.
+// until the reader moves: scrolling iOS does on its own meanwhile, however late, is ignored.
 //
 // Everything the page draws over the text is page-level state, applied to a frame as it
 // loads: Highlights, page Comments, Book Search marks, the text size and the Page Style.
@@ -443,21 +443,28 @@
   // reflow, the page scrolls so the place stays put. Going to a position pins it until the
   // reader touches, scrolls, clicks or types: iOS may still scroll the page back for a moment
   // to where its own scroll view was, so a pinned place ignores scrolling and goes back to its
-  // spot. Other scrolling (a scroll bar) unpins it a second after the page last moved it.
+  // spot. Other scrolling (a scroll bar) unpins it a second after the page last moved it, unless
+  // it lands where the page itself scrolled to: that is iOS going back to an earlier offset,
+  // which it may do any time later (`ours`).
   let anchor = null, anchorY = 0, anchorDrop = 0, pinned = true, heldY = 0, heldAt = 0;
+  const ours = new Set();
+  const unpin = () => { pinned = false; ours.clear(); };
+  const isOurs = y => [...ours].some(at => Math.abs(at - y) < 1);
   const lineY = ([i, offset]) =>
     window.scrollY + frames[i].getBoundingClientRect().top + lineTop(frames[i], offset);
   const held = () => { heldY = window.scrollY; heldAt = performance.now(); };
   // How far the page can scroll towards y: not past its end, which iOS takes for a moment and
   // then scrolls back from on its own, moving the text under the reader.
   const reachable = y => Math.max(0, Math.min(y, document.documentElement.scrollHeight - window.innerHeight));
-  const scrollPage = y => window.scrollTo(0, reachable(y));
+  const moveTo = y => { ours.add(y); window.scrollTo(0, y); };
+  const scrollPage = y => moveTo(reachable(y));
   // Takes the position at the top of the viewport as the place, pinned or not.
   const anchorHere = pin => {
     const at = position();
     if (!at) return;
     anchor = at;
     pinned = pin;
+    if (!pin) ours.clear();
     anchorY = lineY(at);
     anchorDrop = anchorY - window.scrollY;
     held();
@@ -472,7 +479,7 @@
     const to = reachable(pinned ? y - anchorDrop : window.scrollY + y - anchorY);
     anchorY = y;
     if (Math.abs(to - window.scrollY) < 1) return;
-    window.scrollTo(0, to);
+    moveTo(to);
     if (pinned) held();
   };
   // Scrolls a pinned place back to its spot, if its chapter is loaded, without counting as
@@ -480,10 +487,10 @@
   const goBack = () => {
     if (!anchor || status[anchor[0]] !== 'loaded') return;
     heldY = reachable(lineY(anchor) - anchorDrop);
-    if (Math.abs(heldY - window.scrollY) >= 1) window.scrollTo(0, heldY);
+    if (Math.abs(heldY - window.scrollY) >= 1) moveTo(heldY);
   };
   const watchReader = target => ['touchstart', 'wheel', 'keydown', 'mousedown'].forEach(type =>
-    target.addEventListener(type, () => { pinned = false; }, { capture: true, passive: true }));
+    target.addEventListener(type, unpin, { capture: true, passive: true }));
 
   // Sets the heights [[index, height], ...] of frames and keeps the place.
   const setHeights = (changes, keepPlace = true) => {
@@ -736,7 +743,7 @@
     setTimeout(() => {
       queued = false;
       if (pinned && Math.abs(window.scrollY - heldY) >= 1) {
-        if (performance.now() - heldAt > 1000) pinned = false;
+        if (!isOurs(window.scrollY) && performance.now() - heldAt > 1000) unpin();
         else goBack();
       }
       if (!pinned) anchorHere(false);
@@ -796,6 +803,15 @@
     settle(i);
   }, true);
 
+  // Resolves once the page has stayed at its pinned place for a few frames with no scroll
+  // event pending, so iOS's scrolling back after a go-to is undone. Gives up after a second.
+  const settled = async () => {
+    for (let frames = 0, stable = 0; stable < 3 && frames < 60; frames++) {
+      await new Promise(resolve => setTimeout(resolve, 20));
+      stable = !queued && Math.abs(window.scrollY - heldY) < 1 ? stable + 1 : 0;
+    }
+  };
+
   // Opens the book once its frames are there: the opening chapter loads and is placed.
   document.addEventListener('DOMContentLoaded', async () => {
     frames = [...document.querySelectorAll('iframe')];
@@ -807,6 +823,7 @@
       frame.style.height = heights[i] + 'px';
     });
     if (!await scrollToPosition(config.start || [0, 0])) anchorHere(true);
+    await settled();
     ready = true;
     renderPage();
     report();
