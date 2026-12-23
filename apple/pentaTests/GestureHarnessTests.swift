@@ -6,7 +6,9 @@
 
     /// Swipes on an iPhone, played into the app's window as touches: which Context, screen and
     /// row action a gesture leaves.
-    @MainActor @Suite struct GestureHarnessTests {
+    @MainActor
+    @Suite(.enabled(if: UIDevice.current.userInterfaceIdiom == .phone, "its app-owned tabs are the iPhone's"))
+    struct GestureHarnessTests {
         @Test func aSwipeMidScreenOffTheRowsSwitchesContext() async throws {
             let harness = try GestureHarness(showing: .notes)
             try await harness.swipe(from: harness.point(x: 0.8, y: 0.75), to: harness.point(x: 0.2, y: 0.75))

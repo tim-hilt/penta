@@ -286,9 +286,7 @@ import XCTest
         app.buttons["add-task"].tap()
         XCTAssertTrue(app.keys["C"].waitForExistence(timeout: 5))
         for key in ["C", "a", "l", "l", "space"] { app.keys[key].tap() }
-        app.keys["more"].tap()
-        app.keys["@"].tap()
-        app.keys["more"].tap()
+        typeAt(in: app)
         for key in ["h", "o", "m", "e"] { app.keys[key].tap() }
         let tags = app.buttons["task-tags"]
         XCTAssertTrue(tags.waitForExistence(timeout: 5))
@@ -312,9 +310,7 @@ import XCTest
         app.buttons["add-task"].tap()
         XCTAssertTrue(app.keys["C"].waitForExistence(timeout: 5))
         for key in ["C", "a", "l", "l", "space"] { app.keys[key].tap() }
-        app.keys["more"].tap()
-        app.keys["@"].tap()
-        app.keys["more"].tap()
+        typeAt(in: app)
         app.keys["h"].tap()
         let chip = app.buttons.matching(identifier: "tag-choice").firstMatch
         XCTAssertTrue(chip.waitForExistence(timeout: 5))
@@ -332,9 +328,7 @@ import XCTest
         add.tap()
         XCTAssertTrue(app.keys["C"].waitForExistence(timeout: 5))
         for key in ["C", "a", "l", "l", "space"] { app.keys[key].tap() }
-        app.keys["more"].tap()
-        app.keys["@"].tap()
-        app.keys["more"].tap()
+        typeAt(in: app)
         app.keys["h"].tap()
         XCTAssertTrue(app.buttons.matching(identifier: "tag-choice").firstMatch.waitForExistence(timeout: 5))
     }

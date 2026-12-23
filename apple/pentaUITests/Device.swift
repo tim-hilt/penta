@@ -25,3 +25,24 @@ import XCTest
         false
     #endif
 }
+
+/// Taps the Context's tab `name`: in the tab bar of an iPhone, among the top tabs of an iPad, in the
+/// sidebar of a Mac.
+@MainActor func openContextTab(_ name: String, in app: XCUIApplication) {
+    #if os(iOS)
+        // The iPad's top tabs are plain buttons, not in `tabBars`.
+        let tab = isPhone ? app.tabBars.buttons[name] : app.buttons[name].firstMatch
+    #else
+        let tab = app.cells.staticTexts[name]
+    #endif
+    XCTAssertTrue(tab.waitForExistence(timeout: 10), name)
+    tab.tap()
+}
+
+/// Types "@" on the software keyboard, whose punctuation sits behind "more". An iPad's has one at
+/// each end of a row, so the first is tapped. Leaves the letters showing again.
+@MainActor func typeAt(in app: XCUIApplication) {
+    app.keys["more"].firstMatch.tap()
+    app.keys["@"].tap()
+    app.keys["more"].firstMatch.tap()
+}
