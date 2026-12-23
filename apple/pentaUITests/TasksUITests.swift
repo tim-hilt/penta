@@ -9,7 +9,8 @@ import XCTest
         app = XCUIApplication()
         app.launchArguments = ["-UITestingOpenTasks"]
         app.launch()
-        try XCTSkipUnless(app.staticTexts["Book the dentist"].waitForExistence(timeout: 10))
+        XCTAssertTrue(
+            app.staticTexts["Book the dentist"].waitForExistence(timeout: 10), "the first screen did not appear")
     }
 
     /// A Task file written into the Tasks folder while the app is open, as the CLI does, shows up.
@@ -122,7 +123,7 @@ import XCTest
     /// In the sidebar, a Filter is a row of it, and picking it shows its Tasks.
     func testPickingAFilterInTheSidebarShowsItsTasks() throws {
         try XCTSkipIf(isCompact(app), "a phone has no sidebar")
-        try showSidebar(app)
+        showSidebar(app)
         let backlog = app.staticTexts["Backlog"]
         XCTAssertTrue(backlog.waitForExistence(timeout: 5))
         backlog.tap()
@@ -564,7 +565,7 @@ import XCTest
         app.launchArguments = ["-UITestingOpenSettings", "-UITestingOpenTasks"]  // the latter: sample Tags
         app.launch()
         let link = app.buttons["manage-tags"]
-        try XCTSkipUnless(link.waitForExistence(timeout: 10))
+        XCTAssertTrue(link.waitForExistence(timeout: 10), "the first screen did not appear")
         link.tap()
         XCTAssertTrue(app.navigationBars["Tags"].waitForExistence(timeout: 5))
     }

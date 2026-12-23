@@ -6,7 +6,9 @@ import XCTest
         let app = XCUIApplication()
         app.launchArguments = ["-UITestingOpenNotes"] + arguments
         app.launch()
-        try XCTSkipUnless(app.descendants(matching: .any)["notes-browser"].firstMatch.waitForExistence(timeout: 10))
+        XCTAssertTrue(
+            app.descendants(matching: .any)["notes-browser"].firstMatch.waitForExistence(timeout: 10),
+            "the first screen did not appear")
         return app
     }
 
@@ -105,7 +107,7 @@ import XCTest
         continueAfterFailure = false
         let app = try launchNotes()
         let sidebarField = app.descendants(matching: .any)["command-menu-open"].firstMatch
-        if !sidebarField.waitForExistence(timeout: 3) { try showSidebar(app) }
+        if !sidebarField.waitForExistence(timeout: 3) { showSidebar(app) }
         XCTAssertTrue(sidebarField.waitForExistence(timeout: 5))
 
         sidebarField.tap()

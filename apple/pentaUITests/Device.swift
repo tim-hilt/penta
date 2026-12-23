@@ -10,10 +10,10 @@ import XCTest
 }
 
 /// Unfolds the sidebar of an iPad, which starts folded.
-@MainActor func showSidebar(_ app: XCUIApplication) throws {
+@MainActor func showSidebar(_ app: XCUIApplication) {
     // Its identifier is "ToggleSideBar" in the tab bar and "ToggleSidebar" in the sidebar.
     let toggle = app.buttons.matching(NSPredicate(format: "identifier ==[c] 'ToggleSidebar'")).firstMatch
-    try XCTSkipUnless(toggle.waitForExistence(timeout: 5), "no sidebar to unfold")
+    XCTAssertTrue(toggle.waitForExistence(timeout: 5), "no sidebar to unfold")
     toggle.tap()
 }
 

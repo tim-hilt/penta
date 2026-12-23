@@ -8,7 +8,7 @@ import XCTest
         let app = XCUIApplication()
         app.launchArguments = ["-UITestingOpenNotes"]
         app.launch()
-        try XCTSkipUnless(app.staticTexts["Reading list"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Reading list"].waitForExistence(timeout: 10), "the first screen did not appear")
         try XCTSkipUnless(isCompact(app), "a phone pushes the editor")
 
         app.buttons["add-note"].tap()
@@ -21,7 +21,7 @@ import XCTest
         let app = XCUIApplication()
         app.launchArguments = ["-UITestingOpenNotes"]
         app.launch()
-        try XCTSkipUnless(app.staticTexts["Reading list"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Reading list"].waitForExistence(timeout: 10), "the first screen did not appear")
         try XCTSkipUnless(isCompact(app), "a phone pushes the editor")
 
         app.staticTexts["Reading list"].tap()

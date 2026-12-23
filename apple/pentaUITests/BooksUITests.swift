@@ -121,7 +121,7 @@ import XCTest
     private func scrollAndToggleBars(showingSidebar: Bool) throws {
         try XCTSkipIf(isPhone, "a phone has no sidebar")
         if showingSidebar {
-            try showSidebar(app)
+            showSidebar(app)
             app.cells.staticTexts["Books"].firstMatch.tap()
         }
         let book = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'book-'")).firstMatch

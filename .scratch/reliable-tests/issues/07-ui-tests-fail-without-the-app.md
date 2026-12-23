@@ -7,9 +7,9 @@ Spec: .scratch/reliable-tests/spec.md
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** in-review
 
-- [ ] A UI test skips only for the wrong device or OS version, a hardware keyboard, or a slow test without `SLOW=1`.
-- [ ] Tests that wait for the app's first screen fail if it doesn't appear, including in the shared sidebar helper on an iPad.
-- [ ] Shown once by launching with the wrong arguments: the tests fail instead of skipping.
-- [ ] `make check` and `make test-ui` pass, with no new skips.
+- [x] A UI test skips only for the wrong device or OS version, a hardware keyboard, or a slow test without `SLOW=1`.
+- [x] Tests that wait for the app's first screen fail if it doesn't appear, including in the shared sidebar helper on an iPad.
+- [x] Shown once by launching with the wrong arguments: the tests fail instead of skipping.
+- [x] `make check` and `make test-ui` pass, with no new skips.

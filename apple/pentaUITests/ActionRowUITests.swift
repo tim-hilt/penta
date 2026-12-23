@@ -11,7 +11,7 @@
             app = XCUIApplication()
             app.launchArguments = ["-UITestingOpenSampleDrawing"]
             app.launch()
-            try XCTSkipUnless(app.buttons["Hand"].waitForExistence(timeout: 10))
+            XCTAssertTrue(app.buttons["Hand"].waitForExistence(timeout: 10), "the first screen did not appear")
             try XCTSkipUnless(isPhone, "the phone toolbar only")
         }
 
