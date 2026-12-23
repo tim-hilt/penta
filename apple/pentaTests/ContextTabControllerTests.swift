@@ -133,6 +133,44 @@
             #expect(!controller.tabBarController(controller, shouldSelect: controller.viewControllers![2]))
         }
 
+        /// Lets `slide` go and waits until it has settled.
+        private func settle(_ slide: ContextSlide, in controller: ContextTabController, completes: Bool) async {
+            for _ in 0..<100 where !slide.isStarted { try? await Task.sleep(for: .milliseconds(20)) }
+            slide.finish(completes: completes, velocity: 0)
+            for _ in 0..<100 where controller.settling != nil { try? await Task.sleep(for: .milliseconds(20)) }
+        }
+
+        @Test(arguments: [true, false]) func aLetGoSwipeSettlesAndLeavesTheTabsAndAnimationsReady(
+            completes: Bool
+        ) async throws {
+            let (controller, navigation, _) = make(selected: .notes)
+            try await show(controller)
+            UIView.setAnimationsEnabled(false)
+            defer { UIView.setAnimationsEnabled(true) }
+            let slide = try #require(controller.beginSwipe(step: 1))
+            await settle(slide, in: controller, completes: completes)
+            #expect(controller.settling == nil)
+            #expect(navigation.selected == (completes ? .drawings : .notes))
+            #expect(controller.selectedIndex == (completes ? 2 : 1), "the tab agrees")
+            #expect(!UIView.areAnimationsEnabled, "as UI tests turn them off")
+            #expect(controller.tabBarController(controller, shouldSelect: controller.viewControllers![0]), "taps work")
+        }
+
+        /// A change of selection a swipe has not caused (the stale one a finished swipe's selection leaves a
+        /// turn later, a link) must not cut the next swipe short: its transition never ends and the
+        /// screen stays between two Contexts.
+        @Test func aSelectionFromOutsideDuringASwipeShowsWhenTheSwipeIsCancelled() async throws {
+            let (controller, navigation, _) = make(selected: .notes)
+            try await show(controller)
+            let slide = try #require(controller.beginSwipe(step: 1))
+            navigation.selected = .books
+            await Task.yield()
+            #expect(controller.selectedIndex == 2, "the swipe's, not cut short")
+            await settle(slide, in: controller, completes: false)
+            #expect(controller.selectedIndex == 4, "then Books")
+            #expect(navigation.selected == .books)
+        }
+
         @Test func theAccessoryIsThereWhileTheSelectedContextHasAPlus() async {
             let (controller, _, buttons) = make()
             #expect(controller.bottomAccessory == nil)

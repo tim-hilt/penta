@@ -19,6 +19,18 @@ import Testing
         return id
     }
 
+    @Test func theSampleNotesAreInTheSameOrderEveryTime() throws {
+        let orders = try (0..<5).map { launch in
+            let folder = root.appending(path: "Launch\(launch)", directoryHint: .isDirectory)
+            let store = try NoteStore.open(root: folder.path)
+            NotesModel.addSamples(to: store, in: folder, many: true)
+            return NotesModel(store: store).notes(tagged: nil).map(\.title)
+        }
+        #expect(orders[0].prefix(3) == ["Reply to Anna", "Reading list", ""])
+        #expect(orders[0].count == 34)
+        #expect(Set(orders).count == 1)
+    }
+
     @Test func editsAreSavedAsTypedAndListed() throws {
         let model = try openModel()
         let id = try addNote(model, title: "A *title*", body: "- first line\n")

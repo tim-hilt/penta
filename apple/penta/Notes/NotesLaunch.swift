@@ -14,32 +14,48 @@ extension NotesModel {
         guard arguments.contains(where: { $0.hasPrefix("-UITesting") }) else {
             return NotesModel(store: openOrTemporary(documentsFolder))
         }
-        let store = openOrTemporary(temporaryFolder())
+        let folder = temporaryFolder()
+        let store = openOrTemporary(folder)
         if arguments.contains("-UITestingOpenNote") || arguments.contains("-UITestingOpenNotes") {
-            var samples = [
-                ("Reply to Anna", "About the trip: *train* or **plane**?\n", ["personal"]),
-                (
-                    "Reading list",
-                    """
-                    ## Next up
-                    - `Rust` in **Action**
-                    - A [book](https://example.com) on *design*
-                    1. First
-                    1. Second
-                    > Read a little every day
-                    """,
-                    ["books", "personal"]
-                ),
-                ("", "Buy oat milk\nand bread", []),
-                ("Read the [docs](https://example.com) first", "", []),
-            ]
-            if arguments.contains("-UITestingManyNotes") { samples += (1...30).map { ("Note \($0)", "", []) } }
-            for (title, body, tags) in samples.reversed() {
-                guard let note = try? store.create(tags: tags) else { continue }
-                _ = try? store.edit(id: note.id, title: title, body: body)
-            }
+            addSamples(to: store, in: folder, many: arguments.contains("-UITestingManyNotes"))
         }
         return NotesModel(store: store)
+    }
+
+    /// The sample Notes, newest first and one second apart, so that the list is in the same order at every
+    /// launch: Notes made together tie on their time and would be ordered by their random Item ID. With
+    /// `many`, enough older ones for the list to scroll. `folder` is where `store` keeps its Notes.
+    static func addSamples(to store: NoteStore, in folder: URL, many: Bool) {
+        var samples = [
+            ("Reply to Anna", "About the trip: *train* or **plane**?\n", ["personal"]),
+            (
+                "Reading list",
+                """
+                ## Next up
+                - `Rust` in **Action**
+                - A [book](https://example.com) on *design*
+                1. First
+                1. Second
+                > Read a little every day
+                """,
+                ["books", "personal"]
+            ),
+            ("", "Buy oat milk\nand bread", []),
+            ("Read the [docs](https://example.com) first", "", []),
+        ]
+        if many { samples += (1...30).map { ("Note \($0)", "", []) } }
+        let newest = Date.now
+        for (age, (title, body, tags)) in samples.enumerated() {
+            guard let note = try? store.create(tags: tags),
+                (try? store.edit(id: note.id, title: title, body: body)) != nil
+            else { continue }
+            let file = URL(filePath: folder.path).appending(path: "\(note.id).md")
+            guard let text = try? String(contentsOf: file, encoding: .utf8) else { continue }
+            let updated = newest.addingTimeInterval(-Double(age)).formatted(.iso8601)
+            let stamped = text.split(separator: "\n", omittingEmptySubsequences: false)
+                .map { $0.hasPrefix("updated: ") ? "updated: \(updated)" : String($0) }.joined(separator: "\n")
+            try? stamped.write(to: file, atomically: true, encoding: .utf8)
+        }
     }
 
     private static func temporaryFolder() -> URL {

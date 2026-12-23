@@ -146,7 +146,11 @@
         func swipeEnded(to context: AppContext, completed: Bool) {
             settling = nil
             UIView.setAnimationsEnabled(animationsWereEnabled)
-            if completed { arrive(at: context) }
+            if completed {
+                arrive(at: context)
+            } else {
+                show(navigation.selected)  // what was asked for from outside meanwhile
+            }
         }
 
         /// Ends a switch by swipe on `context`: its tab, the selection, the haptic and VoiceOver's focus.
@@ -172,10 +176,11 @@
             animationController as? ContextSlide
         }
 
-        /// Selects the tab of `context` at once, as links, the Command Menu and the restore ask.
+        /// Selects the tab of `context` at once, as links, the Command Menu and the restore ask. Not while
+        /// a swipe settles, which a change of tab would cut short: its end shows the selection.
         private func show(_ context: AppContext) {
             let target = index(of: context)
-            guard selectedIndex != target else { return }
+            guard settling == nil, selectedIndex != target else { return }
             UIView.performWithoutAnimation { selectedIndex = target }
         }
 
