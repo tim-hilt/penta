@@ -17,6 +17,8 @@ import XCTest
     func testATaskWrittenIntoTheFolderWhileTheAppIsOpenAppears() throws {
         let folder = FileManager.default.temporaryDirectory
             .appending(path: "pentaUITests-\(UUID().uuidString)/Tasks", directoryHint: .isDirectory)
+        // The app's own launches can't delete the test runner's folders.
+        addTeardownBlock { try? FileManager.default.removeItem(at: folder.deletingLastPathComponent()) }
         app.terminate()
         app.launchArguments += ["-UITestingTasksFolder", folder.path]
         app.launch()

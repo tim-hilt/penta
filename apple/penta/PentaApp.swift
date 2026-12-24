@@ -7,6 +7,7 @@ enum Launcher {
         #if os(macOS)
             if CLIMode.isCLI(CommandLine.arguments) { exit(CLIMode.run(CommandLine.arguments)) }
         #endif
+        TestLaunch.removeLeftovers()
         PentaApp.main()
     }
 }
