@@ -276,14 +276,14 @@ extension ContentView {
                         Tab(value: TabDestination.filters) {
                             if selection.wrappedValue == .filters { tasksStack }
                         } label: {
-                            Label("Filter List", systemImage: "list.bullet")
+                            Label("Filter List", systemImage: "checklist")
                         }
                         .badge(tasks.filters.count)
                         .defaultVisibility(.hidden, for: .tabBar)
                         // Not nested in a "Filters" section: the tab bar of a folded sidebar would show that.
                         ForEach(tasks.filters) { filter in
                             Tab(
-                                filter.title, systemImage: "line.3.horizontal.decrease",
+                                filter.title, systemImage: "checklist.unchecked",
                                 value: TabDestination.filter(filter.id)
                             ) {
                                 if selection.wrappedValue == .filter(filter.id) { tasksStack }

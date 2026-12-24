@@ -14,12 +14,12 @@
         var body: some View {
             List(selection: Binding(get: { selection }, set: { $0.map { selection = $0 } })) {
                 Section {
-                    Label("Filter List", systemImage: "list.bullet")
+                    Label("Filter List", systemImage: "checklist")
                         .badge(tasks.filters.count)
                         .tag(TabDestination.filters)
                     DisclosureGroup(isExpanded: $showsFilters) {
                         ForEach(tasks.filters) { filter in
-                            Label(filter.title, systemImage: "line.3.horizontal.decrease")
+                            Label(filter.title, systemImage: "checklist.unchecked")
                                 // Nothing at 0.
                                 .badge(Int(filter.matches))
                                 .tag(TabDestination.filter(filter.id))
