@@ -6,7 +6,26 @@ enum MarkupTarget: Equatable {
     case comment(String)
 }
 
+/// A Comment shown as an icon beside the text: on a Highlight's start or a Comment's spot.
+struct MarkupNote: Equatable {
+    let target: MarkupTarget
+    /// The UTF-16 offset of the line the icon is on.
+    let offset: Int
+    let color: Rgb
+}
+
 extension ArticleMarkup {
+    /// The Comments that show an icon: Highlights with a Comment, in their color, and Comments on
+    /// a spot, in yellow.
+    var notes: [MarkupNote] {
+        highlights.compactMap { h in
+            h.comment.map { _ in MarkupNote(target: .highlight(h.id), offset: Int(h.start), color: h.color) }
+        }
+            + pageComments.map {
+                MarkupNote(target: .comment($0.id), offset: Int($0.offset), color: Rgb(r: 255, g: 224, b: 61))
+            }
+    }
+
     /// The Highlight over the UTF-16 `offset`, the newest if several, else the Comment on that
     /// character of a text `length` long.
     func target(at offset: Int, length: Int) -> MarkupTarget? {

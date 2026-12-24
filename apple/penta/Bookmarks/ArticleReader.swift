@@ -119,6 +119,10 @@ struct ArticleReader: View {
     /// A tap at `point` in the text: on Markup it opens it, elsewhere it is Immersive Mode's.
     private func tapped(at point: CGPoint) {
         let length = layout.length
+        if let note = layout.note(at: point), let range = markup.range(of: note.target, length: length) {
+            open(note.target, over: range)
+            return
+        }
         let offset = layout.offset(at: point)
         if let offset, let target = markup.target(at: offset, length: length),
             let range = markup.range(of: target, length: length)
@@ -237,6 +241,7 @@ final class ArticleLayout {
     /// Reading Progress, which moves lines; the next few calls put it back.
     func didLayOut() {
         showPendingFind()
+        if let width = textView?.bounds.width, width != notesWidth { placeNotes() }
         if let offset = pending, hasText, hasSize {
             pending = nil
             scroll(toOffset: offset)
@@ -246,6 +251,26 @@ final class ArticleLayout {
             if abs(visibleTop - (y(ofOffset: offset) + origin.y)) > 1 { scroll(toOffset: offset) }
         }
     }
+
+    private let icons = NoteIcons()
+    private var notes: [MarkupNote] = []
+    /// The width of the view the Comment icons were placed for.
+    private var notesWidth: CGFloat = 0
+
+    /// Shows an icon beside the text for each of `notes`.
+    func show(notes: [MarkupNote]) {
+        self.notes = notes
+        placeNotes()
+    }
+
+    private func placeNotes() {
+        guard let textView, hasSize else { return }
+        notesWidth = textView.bounds.width
+        icons.show(notes, in: textView, textEnd: textEnd) { rect(of: NSRange(location: $0, length: 1)) }
+    }
+
+    /// The Comment whose icon is at `point` of the view's content.
+    func note(at point: CGPoint) -> MarkupNote? { icons.note(at: point) }
 
     /// Shows the system find bar over the text, with `query` filled in if given. Waits until the text
     /// is in a window if it isn't yet.
@@ -387,6 +412,8 @@ final class ArticleLayout {
             return CGPoint(x: textView.textContainerInset.left, y: textView.textContainerInset.top)
         }
         private var scrolled: CGPoint { textView?.contentOffset ?? .zero }
+        /// The content's x where the text container ends.
+        private var textEnd: CGFloat { (textView?.bounds.width ?? 0) - (textView?.textContainerInset.right ?? 0) }
         /// The content's point at the top of what is visible, below the bars.
         private var visibleTop: CGFloat {
             guard let textView else { return 0 }
@@ -421,6 +448,7 @@ final class ArticleLayout {
         }
         private var origin: CGPoint { textView?.textContainerOrigin ?? .zero }
         private var scrolled: CGPoint { scrollView?.contentView.bounds.origin ?? .zero }
+        private var textEnd: CGFloat { (textView?.bounds.width ?? 0) - origin.x }
         private var visibleTop: CGFloat {
             guard let scrollView else { return 0 }
             return scrollView.contentView.bounds.origin.y + scrollView.contentInsets.top
@@ -604,6 +632,7 @@ extension PlatformColor {
             if update(view.textStorage, view.textLayoutManager, setText: { view.text = $0 }, context.coordinator) {
                 view.setNeedsLayout()  // Reading Progress is restored once laid out
             }
+            layout.show(notes: markup.notes)
         }
     }
 
@@ -704,6 +733,7 @@ extension PlatformColor {
             if update(storage, view.textLayoutManager, setText: { view.string = $0 }, context.coordinator) {
                 scroll.needsLayout = true  // Reading Progress is restored once laid out
             }
+            layout.show(notes: markup.notes)
         }
     }
 

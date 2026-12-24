@@ -110,7 +110,7 @@ final class CommentIconsView: PlatformView {
     #endif
 
     /// Paints an icon filling `rect`: a rounded square with lines of text.
-    private static func paint(_ rect: CGRect, _ color: RGB, in context: CGContext) {
+    static func paint(_ rect: CGRect, _ color: RGB, in context: CGContext) {
         // Drawn on an 18-unit grid.
         let unit = rect.width / 18
         let shape = CGPath(roundedRect: rect, cornerWidth: 4 * unit, cornerHeight: 4 * unit, transform: nil)

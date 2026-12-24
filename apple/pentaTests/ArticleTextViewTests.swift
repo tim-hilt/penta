@@ -209,6 +209,20 @@ import Testing
         #expect(shown.appearance(at: range.location)[underline] == nil)
     }
 
+    @Test func onlyHighlightsWithACommentAndCommentsOnASpotShowAnIcon() {
+        let plain = Self.highlight(NSRange(location: 0, length: 3))
+        var commented = Self.highlight(NSRange(location: 5, length: 3))
+        commented = ArticleHighlight(
+            id: "k", start: commented.start, end: commented.end, quotedText: "", color: commented.color, created: 0,
+            comment: "why")
+        let spot = ArticleComment(id: "c", offset: 9, created: 0, text: "hm")
+
+        let notes = ArticleMarkup(highlights: [plain, commented], pageComments: [spot]).notes
+
+        #expect(notes.map(\.target) == [.highlight("k"), .comment("c")])
+        #expect(notes.map(\.offset) == [5, 9])
+    }
+
     @Test func aLinkIsUnderlinedAndACommentsDottedUnderlineWinsWhereTheyOverlap() throws {
         let article = ArticleText(article: "Go [there](https://example.com) now.\n")
         let text = article.text() as NSString
