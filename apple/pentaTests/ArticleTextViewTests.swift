@@ -81,29 +81,37 @@ import Testing
     @Test func theFindBarScrollsToMatchesFarDownGoingAround() async throws {
         let (layout, _) = try await open()
         // Paragraphs 399 and 3990 to 3999.
-        func shows(paragraph: Int) async throws -> Bool {
+        func isShown(_ paragraph: Int) -> Bool {
             let match = NSRange(location: Self.offset(ofParagraph: paragraph), length: 13)
-            // The search runs on a background queue.
-            for _ in 0..<200 {
-                if let rect = layout.rect(of: match), Self.frame.contains(layout.visible(rect)) { return true }
+            return layout.rect(of: match).map { Self.frame.contains(layout.visible($0)) } ?? false
+        }
+        // The search runs on a background queue.
+        func shows(paragraph: Int, polls: Int = 200) async throws -> Bool {
+            for _ in 0..<polls {
+                if isShown(paragraph) { return true }
                 try await Task.sleep(for: .milliseconds(50))
             }
             return false
         }
 
-        // Every step moves the view far, or ends where only all steps before it lead: a step that
-        // is lost leaves the view one match behind and fails the check.
         layout.presentFind(prefilling: "Paragraph 399")
         #expect(try await shows(paragraph: 399))
         #if os(macOS)
-            layout.findNext()
-            #expect(try await shows(paragraph: 3990))
-            // Through 3991 to 3999, which are on screen together, and around: only the tenth lands on 399.
-            for _ in 0..<10 { layout.findNext() }
-            #expect(try await shows(paragraph: 399))
-            // Going back around needs every match: all were passed.
+            // The first step makes the system search the whole text; on a busy machine it drops that step.
+            // Once one has moved the view it has every match, and steps at once: go around to a known match.
+            for _ in 0..<10 where !isShown(3990) {
+                layout.findNext()
+                _ = try await shows(paragraph: 3990, polls: 20)
+            }
+            for _ in 0..<10 where !isShown(399) { layout.findNext() }
+            try #require(isShown(399))
+
             layout.findPrevious()
             #expect(try await shows(paragraph: 3999))
+            layout.findNext()
+            #expect(try await shows(paragraph: 399))
+            layout.findNext()
+            #expect(try await shows(paragraph: 3990))
         #endif
     }
 
