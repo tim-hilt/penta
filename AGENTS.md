@@ -23,6 +23,7 @@ Personal Knowledge Management and organization application that combines the fol
 
 # Coding Guidelines
 
+- Operate under the premise that **code is cheap**. Don't prototype a feature or take the easy route. Implement it the right way!
 - Stay Lightweight! Focus especially on
     - High Performance
     - Low memory usage
