@@ -7,7 +7,7 @@ Spec: .scratch/reliable-tests/spec.md
 
 **Blocked by:** None
 
-**Status:** in-review
+**Status:** done
 
 ## Comments
 
@@ -56,3 +56,12 @@ Spec: .scratch/reliable-tests/spec.md
 - [x] The `ReaderEPUBViewTests` suite passes on macOS and the iPhone simulator.
 
 **Out of scope:** how chapters are loaded and released, the suite's run time.
+
+## Review
+
+Two gaps in the first fix, both closed:
+
+- **Opening** waited 60 ms for the page to hold still; 9 of 236 opens were still off (iPhone simulator). In all of them iOS's scroll view lagged behind the page when the Book counted as open. The app now opens the page once the two agree: 0 of 480 off, no wrong place reported.
+- **Jumps:** iOS going back late to where the reader had scrolled before a Jump was taken as the reader's scroll. `aLateScrollBackAfterAJumpIsNotTheReadersPlace` covers it and failed before.
+
+`make test` and `make test-ios` 3/3; the Books UI tests pass on the iPhone, and with `ReaderEPUBViewTests` on the iPad.

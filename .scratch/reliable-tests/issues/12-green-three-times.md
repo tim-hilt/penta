@@ -21,3 +21,4 @@ Each suite passed 3 times in a row after its last fix; `make bench` passed.
 - Fixed: `BookmarksModelTests` cover identity.
 - Filed and fixed since: 13 (find bar, macOS), 14 (pasteboard, disabled on the iOS simulator), 15 (EPUB saved place, iOS), 16 (video face, disabled on the iOS simulator).
 - Review: the two pull-down UI tests skipped on the iPad as "for touch screens", but the pull-down works there too. The Notes one dragged inside a "Find" button that shares the list's identifier on the iPad; it now targets the list. Both run on the iPad and passed 3/3 there, and on the iPhone.
+- Second review: 13 and 15 were still flaky under load and are now fixed at the cause; `make check` passed, and `make test` and `make test-ios` passed 3/3 again. 14 and 16 are the simulator's: probes show it hanging inside system calls.

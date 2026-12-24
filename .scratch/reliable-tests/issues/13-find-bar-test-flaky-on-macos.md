@@ -7,7 +7,7 @@ Spec: .scratch/reliable-tests/spec.md
 
 **Blocked by:** None
 
-**Status:** in-review
+**Status:** done
 
 Log: first failure of the run, `/tmp/g3/test.2.log` line 2781 (not kept).
 
@@ -39,6 +39,7 @@ Log: first failure of the run, `/tmp/g3/test.2.log` line 2781 (not kept).
 
 ## Implementation notes
 
-- **Cause not confirmed.** Not reproduced with 12 busy loops (5×, then 20× on the new test). Pressing Find Previous right after `presentFind`, without waiting, still worked on an idle machine, so the "lost step" is a race I couldn't trigger; the background-search theory stands unproven. The criterion "cause confirmed" is ticked as far as it can be: the test no longer depends on it.
-- **Test now** steps forward first (needs only matches ahead), then 10× Find Next from 3990, which lands on 399 only if every press registered (3991–3999 are on screen together, so single steps can't tell). Find Previous then wraps to 3999 once every match has been passed.
-- Verified: 20/20 under load, `make test` 3/3.
+- **Cause confirmed.** With 16 to 64 threads of the test process spinning at user-interactive QoS, the original steps failed in 3 of 4 runs exactly as in the full run: 3999 and 399 not shown, 3990 shown. External busy loops don't starve the search queue, so they didn't show it.
+- The first step after the find bar opens makes `NSTextFinder` search the whole text in the background (0.6 s when idle). If that is starved, the system drops the step, forward or back. Later steps are immediate; none was lost. This is the system's find bar; it doesn't report when it has all matches.
+- The first rewrite (forward steps first) still failed in 12 of 20 runs under that load.
+- **Test now** steps until the view moves, goes around to 399, then checks Previous, Next, Next one by one. 30/30 with 0 to 64 threads, `make test` 3/3.
