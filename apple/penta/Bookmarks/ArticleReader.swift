@@ -531,7 +531,7 @@ final class ArticleLayout {
                 ], to: range)
         }
         // Rendering attributes added over fragments already on screen are not drawn until they scroll in
-        manager.invalidateRenderingAttributes(for: whole)
+        manager.invalidateLayout(for: whole)
     }
 }
 
