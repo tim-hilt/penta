@@ -123,14 +123,13 @@ import XCTest
         XCTAssertTrue(app.descendants(matching: .any)["command-menu-field"].firstMatch.waitForExistence(timeout: 5))
     }
 
-    /// On an iPhone the pull down opens the menu at the top of the list; a drag that began down the list
-    /// only scrolls, even on past the top.
+    /// The pull down opens the menu at the top of the list; a drag that began down the list only
+    /// scrolls, even on past the top.
     func testPullDownOpensTheMenuOnlyAtTheTopOfTheList() throws {
         continueAfterFailure = false
         let app = try launchNotes("-UITestingManyNotes")
-        try XCTSkipUnless(
-            app.windows.firstMatch.frame.width < 500, "the pull is for touch screens; checked on an iPhone")
-        let list = app.descendants(matching: .any)["notes-browser"].firstMatch
+        // The list itself: on an iPad, its toolbar's Find button carries the identifier too.
+        let list = app.collectionViews["notes-browser"].firstMatch
         let field = app.descendants(matching: .any)["command-menu-field"].firstMatch
         let point = { (y: Double) in list.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: y)) }
 

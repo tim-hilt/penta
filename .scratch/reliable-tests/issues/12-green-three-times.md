@@ -7,7 +7,7 @@ Spec: .scratch/reliable-tests/spec.md
 
 **Blocked by:** 02, 03, 04, 05, 06, 10
 
-**Status:** in-review
+**Status:** done
 
 - [x] `make check`, `make test`, `make test-ios`, `make test-ui SLOW=1`, `make test-ipad` and `make web-test-browser` each pass three times in a row.
 - [x] `make bench` passes.
@@ -18,5 +18,6 @@ Spec: .scratch/reliable-tests/spec.md
 
 Each suite passed 3 times in a row after its last fix; `make bench` passed.
 
-- Fixed: `BookmarksModelTests` cover identity; pasteboard test disabled on the iOS simulator (14).
-- Filed, seen once, not reproduced in the final runs: 13 (find bar, macOS), 15 (EPUB saved place, iOS), 16 (video face, iOS).
+- Fixed: `BookmarksModelTests` cover identity.
+- Filed and fixed since: 13 (find bar, macOS), 14 (pasteboard, disabled on the iOS simulator), 15 (EPUB saved place, iOS), 16 (video face, disabled on the iOS simulator).
+- Review: the two pull-down UI tests skipped on the iPad as "for touch screens", but the pull-down works there too. The Notes one dragged inside a "Find" button that shares the list's identifier on the iPad; it now targets the list. Both run on the iPad and passed 3/3 there, and on the iPhone.

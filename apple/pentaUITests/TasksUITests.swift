@@ -533,15 +533,13 @@ import XCTest
     }
 }
 
-/// On an iPhone, pulling down at the top of a Filter opens the Command Menu, as on the Filters list.
+/// Pulling down at the top of a Filter opens the Command Menu, as on the Filters list.
 @MainActor final class FilterPullDownUITests: XCTestCase {
     func testPullDownOpensTheCommandMenu() throws {
         continueAfterFailure = false
         let app = XCUIApplication()
         app.launchArguments = ["-UITestingOpenTasks"]
         app.launch()
-        try XCTSkipUnless(
-            app.windows.firstMatch.frame.width < 500, "the pull is for touch screens; checked on an iPhone")
         let first = app.staticTexts["Book the dentist"]
         XCTAssertTrue(first.waitForExistence(timeout: 10))
         let window = app.windows.firstMatch
