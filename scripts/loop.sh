@@ -1,19 +1,22 @@
 #!/usr/bin/env bash
 # Usage: scripts/loop.sh <project-directory>
+#        scripts/loop.sh --tasks
 #
 # Implements the ready-for-agent tasks in <project-directory>/issues/ one pi session
 # each, in file order and after their blockers, then reviews them all against
 # <project-directory>/spec.md after every $review_every implemented tasks (unless only one task is left, which
 # joins that review) and once more before exit if tasks remain unreviewed.
+#
+# With --tasks, does the same for the Penta Tasks that matching_tasks selects, fetched
+# anew before each one, until none is left. They stay in-review for the user to close;
+# unclear ones get the Tag needs-info, which the user removes after answering.
 
 set -uo pipefail
 
 source "$(dirname "$0")/lib/loop-common.sh"
 
-directory=${1:-} # kept as given, so paths stay relative to the cwd
-init_loop "$directory"
-
 # Only one loop runs at a time: wait for /tmp/loop.lock, then hold it until exit.
+# Before anything else, or the running loop's session would look like an interrupted one.
 lock_dir=/tmp/loop.lock
 if ! mkdir "$lock_dir" 2>/dev/null; then
   status_set "Waiting for $lock_dir to be released"
@@ -22,10 +25,161 @@ if ! mkdir "$lock_dir" 2>/dev/null; then
 fi
 previous_exit_trap=$(trap -p EXIT | sed -E "s/^trap -- '(.*)' EXIT\$/\1/")
 trap 'rmdir "$lock_dir" 2>/dev/null; '"$previous_exit_trap" EXIT
+
+directory=${1:-} # kept as given, so paths stay relative to the cwd
+if [[ $directory == --tasks ]]; then
+  start_loop penta-tasks
+else
+  init_loop "$directory"
+fi
+
+review_every=5
+
+# Writes to $1 the log sections since the last review: implementations, test
+# failures and fixes, without quota noise, so a review doesn't read the whole log.
+write_review_context() {
+  awk '
+    /^[^ ]+ reviewed in [0-9]/ { kept = ""; keep = 0; next }
+    /^([^ ]+ implemented in |make test failed after |Fix attempt [0-9]+ after )/ { keep = 1 }
+    /^(Claude (weekly|5-hour) window exhausted|pi hit a Claude rate limit|Still blocked, not implemented|penta sync failed|[^ ]+ not implemented)/ { keep = 0 }
+    keep { kept = kept $0 "\n" }
+    END { printf "%s", kept }
+  ' "$log_file" >"$1"
+}
+
+# --- Penta Tasks (--tasks) -------------------------------------------------------
+
+# Syncs, so Tasks added on other Devices are seen. Fails while the app Syncs, hence the
+# retries; without a Sync the loop goes on with the Tasks on this Device.
+sync_tasks() {
+  local output try
+  for try in 1 2 3; do
+    output=$(penta sync 2>&1) && return 0
+    ((try == 3)) || sleep 10
+  done
+  log_section "penta sync failed" "$output"
+  printf 'penta sync failed; continuing with the Tasks on this Device: %s\n' "$output" >&2
+}
+
+# Prints a JSON array of the Tasks to implement, oldest first, but an interrupted one
+# before all others. Leaves out those attempted in this run and those with a Blocker
+# that isn't in-review yet.
+matching_tasks() {
+  penta tasks list --json | jq -c --arg attempted "$attempted" --arg resume "$resume_session" '
+    map(select(.tags | index("in-review")) | .id) as $in_review
+    | map(select(
+        (.tags | index("penta")) and
+        (.tags | index("in-review") or index("needs-info") or index("backlog") | not) and
+        .priority <= 3 and
+        (.["blocked-by"] - $in_review == []) and
+        (.id as $id | $attempted | split(" ") | index($id) | not)))
+    | sort_by("loop-penta-tasks-" + .id != $resume)'
+}
+
+# Whether the Task with the id $1 is tagged in-review.
+is_in_review() {
+  penta tasks show "$1" --json | jq -e '.tags | index("in-review")' >/dev/null
+}
+
+# Reviews the $batch of Tasks implemented since the commit $base. The session id holds
+# the time, as a later run must not continue a finished review.
+review_tasks() {
+  local session context_file
+  session="review-$name-$(date +%Y%m%d%H%M%S)"
+  if [[ $resume_session == "review-$name-"* ]]; then session=$resume_session; fi
+  context_file="logs/$name/$session.context.log"
+  mkdir -p "logs/$name"
+  # An interrupted review keeps its context file: the log it came from is gone.
+  [[ -f $context_file ]] || write_review_context "$context_file"
+  run_pi "Reviewing Penta Tasks" claude-opus-5-5 medium "$session" \
+    "/skill:software-design review \`git diff $base\`, which implements these Penta Tasks:
+
+$batch
+Check that each Task is fully solved, and implement whatever is missing yourself. Also consider @$context_file, the loop log since the last review, to understand how we got to the current state. Pay special attention to correctness and simplicity. Fix found issues right away.
+
+Only if a Task can't be completed without an answer from the user, append your questions to its Description, keeping the existing text, and run \`penta tasks edit <id> --remove-tag in-review --add-tag needs-info\`. If \`penta\` reports only a failed Sync, the change is kept; carry on. Never close Tasks.
+
+Commit your changes, if any, $commit_wording Don't mention Tasks, their IDs or the review."
+  log_section "$name reviewed in $status_elapsed" "$pi_output"
+  unreviewed=0
+  batch=""
+}
+
+loop_tasks() {
+  local tasks task id before
+  local commit_wording="using a short message with the prefix AGENTS.md prescribes, describing what you fixed."
+  fix_commit_instruction="$commit_wording Don't mention the Task or its ID."
+  attempted=""
+  unreviewed=0
+  batch=""
+  base=$(git rev-parse HEAD)
+  : >"$log_file" # each run logs anew; only now, as a loop waiting for the lock must not
+
+  # First, as its prompt knows only the Tasks it was started for.
+  if [[ $resume_session == "review-$name-"* ]]; then review_tasks; fi
+
+  while true; do
+    sync_tasks
+    tasks=$(matching_tasks) || { echo "Could not list the Penta Tasks." >&2; exit 1; }
+
+    if [[ $tasks == "[]" ]]; then
+      ((unreviewed > 0)) || break
+      review_tasks
+      continue # Tasks may have been added meanwhile
+    fi
+    # A single Task left joins this batch's review instead of getting its own.
+    if ((unreviewed >= review_every && $(jq length <<<"$tasks") != 1)); then
+      review_tasks
+      continue
+    fi
+
+    task=$(jq '.[0]' <<<"$tasks")
+    id=$(jq -r .id <<<"$task")
+    attempted+=" $id"
+    before=$(git rev-parse HEAD)
+    if ((unreviewed == 0)); then base=$before; fi
+
+    run_pi "Implementing $id: $(jq -r .title <<<"$task")" claude-sonnet-5-5 medium "loop-$name-$id" \
+      "/skill:tdd implement this Penta Task:
+
+$task
+
+Look at its attachments, if any. Apply software-design best practices during the implementation. The Task may be terse: explore the code to work out what is meant.
+
+When you're finished, commit using a short changelog-ready message with the prefix AGENTS.md prescribes. Describe the change itself and don't mention the Task or its ID. Then run \`penta tasks edit $id --add-tag in-review\`.
+
+If the Task is too unclear to implement, change no code. Append your questions to its Description, keeping the existing text, and run \`penta tasks edit $id --add-tag needs-info\` instead.
+
+If \`penta\` reports only a failed Sync, the change is kept; carry on. Never close Tasks or edit other ones."
+
+    if [[ $(git rev-parse HEAD) == "$before" ]] && ! is_in_review "$id"; then
+      log_section "$id not implemented" "$pi_output"
+      printf 'Not implemented: %s (see %s)\n' "$id" "$log_file" >&2
+      continue
+    fi
+    log_section "$id implemented in $status_elapsed" "$pi_output"
+    gate_on_tests "$id"
+    batch+="$task"$'\n'
+    unreviewed=$((unreviewed + 1))
+  done
+
+  [[ -n $attempted ]] || echo "No matching Penta Tasks found."
+}
+
+if [[ $directory == --tasks ]]; then
+  loop_tasks
+  if [[ -n $resume_session ]]; then
+    printf 'Interrupted session %s was not resumed. Open it with: pi --session-id %s\n' \
+      "$resume_session" "$resume_session" >&2
+  fi
+  exit 0
+fi
+
+# --- Issue files (<project-directory>) -------------------------------------------
+
 tasks_dir="$directory/issues"
 spec_file="$directory/spec.md"
 review_session="review-$name"
-review_every=5
 
 shopt -s nullglob
 tasks=("$tasks_dir"/*.md) # glob expansion is sorted
@@ -42,18 +196,6 @@ pending_blockers() {
     fi
   done
   echo "${pending% }"
-}
-
-# Writes to $1 the log sections since the last review: implementations, test
-# failures and fixes, without quota noise, so a review doesn't read the whole log.
-write_review_context() {
-  awk '
-    /^[^ ]+ reviewed in [0-9]/ { kept = ""; keep = 0; next }
-    /^([^ ]+\.md implemented in |make test failed after |Fix attempt [0-9]+ after )/ { keep = 1 }
-    /^(Claude (weekly|5-hour) window exhausted|pi hit a Claude rate limit|Still blocked, not implemented)/ { keep = 0 }
-    keep { kept = kept $0 "\n" }
-    END { printf "%s", kept }
-  ' "$log_file" >"$1"
 }
 
 # Reviews the tasks implemented since the last review. An interrupted review

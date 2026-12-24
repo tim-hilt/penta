@@ -1,9 +1,7 @@
 # Shared helpers for scripts/loop.sh and scripts/review-loop.sh; source, don't run.
 
 # Usage: init_loop <directory>
-# Checks that <directory> holds issues/ and spec.md, routes every agent commit through
-# the pre-commit guardrail (make lint + Rust tests), and sets name (the directory's
-# basename), log_file, state_file and resume_session.
+# Checks that <directory> holds issues/ and spec.md, then starts the loop named after it.
 init_loop() {
   if [[ -z ${1:-} ]]; then
     echo "Usage: $0 <directory>" >&2
@@ -17,9 +15,16 @@ init_loop() {
     fi
   done
 
+  start_loop "$(basename "$(cd "$1" && pwd)")"
+}
+
+# Usage: start_loop <name>
+# Routes every agent commit through the pre-commit guardrail (make lint + Rust tests),
+# and sets name, log_file, state_file and resume_session.
+start_loop() {
   git config core.hooksPath .githooks
 
-  name=$(basename "$(cd "$1" && pwd)")
+  name=$1
   mkdir -p logs
   log_file="logs/$name.loop.log"
   state_file="logs/$name.loop.state" # the session in flight; left behind if the run is interrupted
@@ -114,9 +119,12 @@ trap '[[ -n $spinner_pid ]] && kill "$spinner_pid" 2>/dev/null' EXIT
 # The pre-commit hook skips the Apple tests, so the loops run them after every session.
 # On a failure an agent gets the output, fixes and commits, and the tests run again,
 # until they pass or $max_fix_attempts fixes have not helped (then the loop stops).
+# $fix_commit_instruction, if set, replaces how the agent is told to word its commit.
 max_fix_attempts=${MAX_FIX_ATTEMPTS:-10}
 gate_on_tests() {
   local output attempt=0 failing
+  local commit_instruction="using the commit-message 'Fix tests after $1'."
+  if [[ -n ${fix_commit_instruction:-} ]]; then commit_instruction=$fix_commit_instruction; fi
   while :; do
     status_set "Testing after $1"
     output=$(make test 2>&1) && { status_stop; return 0; }
@@ -136,7 +144,7 @@ gate_on_tests() {
 
 $failing
 
-Run \`make test\` yourself to check the fix, then commit using the commit-message 'Fix tests after $1'."
+Run \`make test\` yourself to check the fix, then commit $commit_instruction"
     log_section "Fix attempt $attempt after $1 took $status_elapsed" "$pi_output"
   done
 }
