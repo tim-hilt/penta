@@ -21,7 +21,7 @@ import Foundation
             for icon in shown { icon.view.removeFromSuperview() }
             shown = notes.map { note in
                 let view = IconView()
-                view.color = RGB(Double(note.color.r) / 255, Double(note.color.g) / 255, Double(note.color.b) / 255)
+                view.color = note.color
                 host.addSubview(view)
                 return (note, view)
             }

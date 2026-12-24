@@ -11,18 +11,18 @@ struct MarkupNote: Equatable {
     let target: MarkupTarget
     /// The UTF-16 offset of the line the icon is on.
     let offset: Int
-    let color: Rgb
+    let color: RGB
 }
 
 extension ArticleMarkup {
     /// The Comments that show an icon: Highlights with a Comment, in their color, and Comments on
-    /// a spot, in yellow.
-    var notes: [MarkupNote] {
+    /// a spot, in `pageCommentColor`.
+    func notes(pageCommentColor: RGB) -> [MarkupNote] {
         highlights.compactMap { h in
-            h.comment.map { _ in MarkupNote(target: .highlight(h.id), offset: Int(h.start), color: h.color) }
+            h.comment.map { _ in MarkupNote(target: .highlight(h.id), offset: Int(h.start), color: RGB(h.color)) }
         }
             + pageComments.map {
-                MarkupNote(target: .comment($0.id), offset: Int($0.offset), color: Rgb(r: 255, g: 224, b: 61))
+                MarkupNote(target: .comment($0.id), offset: Int($0.offset), color: pageCommentColor)
             }
     }
 

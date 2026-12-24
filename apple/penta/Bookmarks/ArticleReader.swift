@@ -39,7 +39,7 @@ struct ArticleReader: View {
                 ArticleBody(
                     id: id, text: text, layout: layout,
                     images: AttachmentSource(add: { _ in nil }, read: { model.image($0, of: id) }),
-                    markup: markup,
+                    markup: markup, pageCommentColor: library.highlightColors[0].tint,
                     actions: MarkupActions(
                         highlight: highlight, comment: comment, tap: tapped, rest: saveProgress,
                         open: { openURL($0) }, scroll: { scrubber.viewportMoved() })
@@ -214,10 +214,6 @@ struct ArticleReader: View {
             func gestureRecognizerShouldBegin(_ gesture: UIGestureRecognizer) -> Bool {
                 (navigation?.viewControllers.count ?? 0) > 1
             }
-
-            func gestureRecognizer(_ a: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith b: UIGestureRecognizer)
-                -> Bool
-            { false }
         }
     }
 #endif
@@ -300,11 +296,11 @@ final class ArticleLayout: Scrubbable {
 
     // MARK: Scrub
 
-    /// How far the text is scrolled: estimated, as the text is laid out only where it is shown.
+    /// The share of the text above the top of the screen, counted in UTF-16 units, not points: the
+    /// text's height is known only as far as it is laid out. 1 once the end shows.
     var scrubFraction: Double? {
-        guard hasText, hasSize else { return nil }
-        let range = scrollRange
-        return range > 0 ? min(max(visibleTop / range, 0), 1) : 0
+        guard hasSize, let top = topOffset() else { return nil }
+        return showsEnd ? 1 : Double(top) / Double(length)
     }
 
     var scrubLabel: PlaceName? {
@@ -318,11 +314,17 @@ final class ArticleLayout: Scrubbable {
     func endScrub() {}
 
     func scrub(to fraction: Double) {
-        setVisibleTop(min(max(fraction, 0), 1) * max(scrollRange, 0))
+        guard hasText else { return }
+        scroll(toOffset: min(Int(min(max(fraction, 0), 1) * Double(length)), length - 1))
     }
 
-    /// How far the top of what is visible can go down.
-    private var scrollRange: CGFloat { contentHeight - visibleHeight }
+    /// Whether the last line is on screen: the line at the bottom of the text, above its margin, is the last.
+    private var showsEnd: Bool {
+        guard let manager else { return false }
+        let bottom = CGPoint(x: 0, y: visibleTop + visibleHeight - 2 * origin.y - 1)
+        guard let fragment = manager.textLayoutFragment(for: bottom) else { return false }
+        return fragment.rangeInElement.endLocation.compare(manager.documentRange.endLocation) != .orderedAscending
+    }
 
     private let icons = NoteIcons()
     private var notes: [MarkupNote] = []
@@ -331,6 +333,7 @@ final class ArticleLayout: Scrubbable {
 
     /// Shows an icon beside the text for each of `notes`.
     func show(notes: [MarkupNote]) {
+        guard notes != self.notes else { return }
         self.notes = notes
         placeNotes()
     }
@@ -448,9 +451,13 @@ final class ArticleLayout: Scrubbable {
         return NSTextRange(location: start, end: end)
     }
 
-    /// Lays out the text from its start through `location`: positions below it stay unknown.
+    /// Lays out the text from its start through the character at `location`: positions below it stay unknown.
     private func layOut(through location: NSTextLocation) {
-        guard let manager, let upTo = NSTextRange(location: manager.documentRange.location, end: location)
+        // Through, not up to: a range ending where a line starts may leave that line out, as it does the
+        // empty last one.
+        guard let manager,
+            let upTo = NSTextRange(
+                location: manager.documentRange.location, end: manager.location(location, offsetBy: 1) ?? location)
         else { return }
         manager.ensureLayout(for: upTo)
     }
@@ -495,7 +502,6 @@ final class ArticleLayout: Scrubbable {
             guard let textView else { return 0 }
             return textView.bounds.height - textView.contentInset.top - textView.contentInset.bottom
         }
-        private var contentHeight: CGFloat { textView?.contentSize.height ?? 0 }
         private func setVisibleTop(_ y: CGFloat) {
             textView?.scroll(toVisibleTop: y)
         }
@@ -530,7 +536,6 @@ final class ArticleLayout: Scrubbable {
             guard let scrollView else { return 0 }
             return scrollView.contentView.bounds.height - scrollView.contentInsets.top - scrollView.contentInsets.bottom
         }
-        private var contentHeight: CGFloat { textView?.frame.height ?? 0 }
         private func setVisibleTop(_ y: CGFloat) {
             guard let scrollView else { return }
             scrollView.contentView.scroll(to: CGPoint(x: 0, y: y - scrollView.contentInsets.top))
@@ -552,6 +557,8 @@ final class ArticleLayout: Scrubbable {
     let layout: ArticleLayout
     let images: AttachmentSource
     let markup: ArticleMarkup
+    /// The color of the icon of a Comment on a spot, as the Books draw it.
+    var pageCommentColor = RGB(1, 0.92, 0.24)
     let actions: MarkupActions
 
     /// What the text view's delegate and the drawn images need to outlive an update.
@@ -632,8 +639,9 @@ final class ArticleLayout: Scrubbable {
                     .underlineColor: PlatformColor.label,
                 ], to: range)
         }
-        // Rendering attributes added over fragments already on screen are not drawn until they scroll in
-        manager.invalidateLayout(for: whole)
+        // UIKit draws rendering attributes only as it lays text out: the text on screen is laid out again, the
+        // rest is when it scrolls in. Not all of it, which would lay out again all that is above the screen.
+        manager.invalidateLayout(for: manager.textViewportLayoutController.viewportRange ?? whole)
     }
 }
 
@@ -708,7 +716,7 @@ extension PlatformColor {
             if update(view.textStorage, view.textLayoutManager, setText: { view.text = $0 }, context.coordinator) {
                 view.setNeedsLayout()  // Reading Progress is restored once laid out
             }
-            layout.show(notes: markup.notes)
+            layout.show(notes: markup.notes(pageCommentColor: pageCommentColor))
         }
     }
 
@@ -816,7 +824,7 @@ extension PlatformColor {
             if update(storage, view.textLayoutManager, setText: { view.string = $0 }, context.coordinator) {
                 scroll.needsLayout = true  // Reading Progress is restored once laid out
             }
-            layout.show(notes: markup.notes)
+            layout.show(notes: markup.notes(pageCommentColor: pageCommentColor))
         }
     }
 

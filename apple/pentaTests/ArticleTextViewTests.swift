@@ -209,6 +209,58 @@ import Testing
         #expect(shown.appearance(at: range.location)[underline] == nil)
     }
 
+    #if canImport(UIKit)
+        /// UIKit draws rendering attributes only as it lays text out, so Markup added over text on screen must
+        /// make it redraw.
+        @Test func aHighlightAddedOverTextOnScreenIsDrawnAtOnce() async throws {
+            let shown = Shown(Self.codeArticle)
+            let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+            let window = UIWindow(windowScene: scene)
+            window.frame = Self.frame
+            window.backgroundColor = .white
+            window.overrideUserInterfaceStyle = .light
+            shown.view.frame = window.bounds
+            window.addSubview(shown.view)
+            window.makeKeyAndVisible()
+            TestWindows.keep(window)
+            func yellowPixels() async throws -> Int {
+                try await Task.sleep(for: .milliseconds(50))
+                window.layoutIfNeeded()
+                let image = UIGraphicsImageRenderer(bounds: CGRect(x: 0, y: 0, width: 400, height: 60)).image { _ in
+                    window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
+                }
+                return Self.count(in: image) { r, g, b in r > 200 && g > 200 && b < 170 }
+            }
+            #expect(try await yellowPixels() == 0)
+
+            let before = (Self.codeArticle.text() as NSString).range(of: "Before")
+            shown.show(ArticleMarkup(highlights: [Self.highlight(before)], pageComments: []))
+
+            #expect(try await yellowPixels() > 100)
+        }
+
+        /// How many pixels of `image` have a color that `matches`, in 0...255 sRGB components.
+        private static func count(in image: UIImage, _ matches: (Int, Int, Int) -> Bool) -> Int {
+            guard let cg = image.cgImage else { return 0 }
+            let (width, height) = (cg.width, cg.height)
+            var pixels = [UInt8](repeating: 0, count: width * height * 4)
+            let drawn = pixels.withUnsafeMutableBytes { bytes -> Bool in
+                guard
+                    let context = CGContext(
+                        data: bytes.baseAddress, width: width, height: height, bitsPerComponent: 8,
+                        bytesPerRow: width * 4, space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                        bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+                else { return false }
+                context.draw(cg, in: CGRect(x: 0, y: 0, width: width, height: height))
+                return true
+            }
+            guard drawn else { return 0 }
+            return stride(from: 0, to: pixels.count, by: 4).count {
+                matches(Int(pixels[$0]), Int(pixels[$0 + 1]), Int(pixels[$0 + 2]))
+            }
+        }
+    #endif
+
     @Test func onlyHighlightsWithACommentAndCommentsOnASpotShowAnIcon() {
         let plain = Self.highlight(NSRange(location: 0, length: 3))
         var commented = Self.highlight(NSRange(location: 5, length: 3))
@@ -217,10 +269,12 @@ import Testing
             comment: "why")
         let spot = ArticleComment(id: "c", offset: 9, created: 0, text: "hm")
 
-        let notes = ArticleMarkup(highlights: [plain, commented], pageComments: [spot]).notes
+        let notes = ArticleMarkup(highlights: [plain, commented], pageComments: [spot]).notes(
+            pageCommentColor: RGB(0, 1, 0))
 
         #expect(notes.map(\.target) == [.highlight("k"), .comment("c")])
         #expect(notes.map(\.offset) == [5, 9])
+        #expect(notes.map(\.color) == [RGB(commented.color), RGB(0, 1, 0)])
     }
 
     @Test func aLinkIsUnderlinedAndACommentsDottedUnderlineWinsWhereTheyOverlap() throws {
