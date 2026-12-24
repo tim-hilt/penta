@@ -81,6 +81,7 @@ struct ArticleReader: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbarVisibility(isImmersive ? .hidden : .automatic, for: .navigationBar)
             .statusBarHidden(isImmersive)
+            .background(SwipeBack())
             // Hiding system overlays also lets the home indicator fade.
             .persistentSystemOverlays(isImmersive ? .hidden : .automatic)
             .animation(.default, value: isImmersive)
@@ -186,6 +187,40 @@ struct ArticleReader: View {
         }
     }
 }
+
+#if os(iOS)
+    /// Keeps the edge swipe back working while the navigation bar is hidden, which UIKit otherwise turns off.
+    private struct SwipeBack: UIViewControllerRepresentable {
+        func makeUIViewController(context: Context) -> Controller { Controller() }
+        func updateUIViewController(_ controller: Controller, context: Context) {}
+
+        final class Controller: UIViewController, UIGestureRecognizerDelegate {
+            private weak var navigation: UINavigationController?
+            private weak var previous: UIGestureRecognizerDelegate?
+
+            override func viewDidAppear(_ animated: Bool) {
+                super.viewDidAppear(animated)
+                guard let pop = navigationController?.interactivePopGestureRecognizer else { return }
+                navigation = navigationController
+                previous = pop.delegate
+                pop.delegate = self
+            }
+
+            override func viewWillDisappear(_ animated: Bool) {
+                super.viewWillDisappear(animated)
+                navigation?.interactivePopGestureRecognizer?.delegate = previous
+            }
+
+            func gestureRecognizerShouldBegin(_ gesture: UIGestureRecognizer) -> Bool {
+                (navigation?.viewControllers.count ?? 0) > 1
+            }
+
+            func gestureRecognizer(_ a: UIGestureRecognizer, shouldRecognizeSimultaneouslyWith b: UIGestureRecognizer)
+                -> Bool
+            { false }
+        }
+    }
+#endif
 
 /// The Markup under the open popover, and where it is in the text.
 private struct MarkupEdit: Identifiable {
