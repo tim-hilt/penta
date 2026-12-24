@@ -124,35 +124,34 @@ struct ScrubberView: View {
     var body: some View {
         GeometryReader { track in
             let travel = max(track.size.height - thumbHeight, 1)
-            ZStack(alignment: .topTrailing) {
-                thumb
-                    .offset(y: scrubber.fraction * travel)
-                    .onHover { scrubber.hovered($0) }
-                    .gesture(
-                        // Global: the thumb moves under the finger.
-                        DragGesture(minimumDistance: 0, coordinateSpace: .global)
-                            .onChanged { drag in
-                                if !scrubber.isDragging { scrubber.grab() }
-                                // A press that hasn't moved yet isn't a Scrub.
-                                guard abs(drag.translation.height) >= 3 else { return }
-                                scrubber.drag(by: drag.translation.height / travel)
-                            }
-                            .onEnded { _ in scrubber.release() }
-                    )
-                    .accessibilityElement()
-                    .accessibilityLabel("Scrubber")
-                    .accessibilityValue(scrubber.fraction.formatted(.percent.precision(.fractionLength(0))))
-                    .accessibilityIdentifier("scrubber")
-                    .accessibilityAdjustableAction { direction in
-                        switch direction {
-                        case .increment: scrubber.step(by: 0.1)
-                        case .decrement: scrubber.step(by: -0.1)
-                        @unknown default: break
+            thumb
+                .offset(y: scrubber.fraction * travel)
+                .onHover { scrubber.hovered($0) }
+                .gesture(
+                    // Global: the thumb moves under the finger.
+                    DragGesture(minimumDistance: 0, coordinateSpace: .global)
+                        .onChanged { drag in
+                            if !scrubber.isDragging { scrubber.grab() }
+                            // A press that hasn't moved yet isn't a Scrub.
+                            guard abs(drag.translation.height) >= 3 else { return }
+                            scrubber.drag(by: drag.translation.height / travel)
                         }
+                        .onEnded { _ in scrubber.release() }
+                )
+                .accessibilityElement()
+                .accessibilityLabel("Scrubber")
+                .accessibilityValue(scrubber.fraction.formatted(.percent.precision(.fractionLength(0))))
+                .accessibilityIdentifier("scrubber")
+                .accessibilityAdjustableAction { direction in
+                    switch direction {
+                    case .increment: scrubber.step(by: 0.1)
+                    case .decrement: scrubber.step(by: -0.1)
+                    @unknown default: break
                     }
-            }
+                }
+                // `GeometryReader` alone would place it on the leading edge.
+                .frame(maxWidth: .infinity, alignment: .trailing)
         }
-        .frame(maxWidth: .infinity)
         .padding(.vertical, 8)
         .animation(.easeOut(duration: 0.25), value: scrubber.isShowing)
     }

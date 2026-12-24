@@ -68,6 +68,8 @@ import XCTest
 
         // At once: the track only took clicks while the Scrubber showed.
         let released = thumb.frame
+        XCTAssertEqual(
+            released.maxX, app.windows.firstMatch.frame.maxX, accuracy: 1, "the thumb is on the trailing edge")
         thumb.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
             .withOffset(CGVector(dx: 0, dy: -released.midY / 2))
             .tap()
