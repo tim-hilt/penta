@@ -187,15 +187,13 @@ impl QuickAdd {
         String::from_utf16_lossy(&self.text)
     }
 
-    /// The Shortcuts to draw highlighted: all but the one the cursor is in or
-    /// at the end of, which the user may still be typing.
-    /// `now` resolves the days they mean.
+    /// The Shortcuts to draw highlighted, as soon as a word is one, even
+    /// under the cursor. `now` resolves the days they mean.
     pub fn highlights(&self, now: Now) -> Vec<QuickShortcut> {
         let today = now.today();
         self.shortcuts()
             .into_iter()
             .map(|(_, s)| s)
-            .filter(|s| !(s.start as usize..=s.end as usize).contains(&self.cursor))
             .map(|s| QuickShortcut {
                 start: s.start,
                 end: s.end,
@@ -584,28 +582,13 @@ mod tests {
     }
 
     #[test]
-    fn the_shortcut_under_the_cursor_is_not_highlighted_but_counts() {
+    fn a_shortcut_is_highlighted_as_soon_as_it_is_typed() {
         let mut quick = typed("Fix login p1");
-        // The cursor is behind `p1`.
-        assert!(quick.highlights(NOW).is_empty());
-        assert_eq!(quick.priority(), Some(1));
-        assert_eq!(quick.title(), "Fix login");
-
-        quick.move_cursor(11); // inside the word
-        assert!(quick.highlights(NOW).is_empty());
-        quick.move_cursor(10); // just before it
-        assert!(quick.highlights(NOW).is_empty());
-
-        quick.move_cursor(9); // in the space before it
         assert_eq!(quick.highlights(NOW), [priority(10, 12, 1)]);
-    }
-
-    #[test]
-    fn typing_a_space_after_a_shortcut_highlights_it() {
-        let mut quick = typed("Fix p2");
+        quick.move_cursor(11); // inside the word
+        assert_eq!(quick.highlights(NOW), [priority(10, 12, 1)]);
+        quick.replace(12, 12, "2");
         assert!(quick.highlights(NOW).is_empty());
-        quick.replace(6, 6, " ");
-        assert_eq!(quick.highlights(NOW), [priority(4, 6, 2)]);
     }
 
     #[test]
@@ -709,9 +692,9 @@ mod tests {
     }
 
     #[test]
-    fn a_tag_under_the_cursor_is_not_highlighted_but_counts() {
+    fn a_tag_under_the_cursor_is_highlighted_and_counts() {
         let quick = typed("Fix @bug");
-        assert!(quick.highlights(NOW).is_empty());
+        assert_eq!(quick.highlights(NOW), [tag(4, 8, "bug")]);
         assert_eq!(quick.tags(), ["bug"]);
         assert_eq!(quick.title(), "Fix");
     }
