@@ -23,7 +23,7 @@ struct HighlightPopover: View {
         // A popover is as big as its content's ideal size; at no width, the grid
         // is a single column and a Comment a single line.
         .frame(minWidth: 260, idealWidth: 280)
-        .presentationDetents([.medium, .large])
+        .presentationCompactAdaptation(.popover)
     }
 }
 
@@ -43,6 +43,6 @@ struct PageCommentPopover: View {
         }
         .padding()
         .frame(minWidth: 260, idealWidth: 280)
-        .presentationDetents([.medium, .large])
+        .presentationCompactAdaptation(.popover)
     }
 }

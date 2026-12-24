@@ -264,7 +264,6 @@ struct ReaderView: View {
                     onColor: { recolor(highlight, to: $0) }, onComment: { setComment($0, of: highlight) },
                     onRemove: { remove(highlight) }
                 )
-                .presentationCompactAdaptation(.popover)
             }
         case .pageComment(let id):
             if let comment = pageComments.first(where: { $0.id == id }) {
@@ -272,7 +271,6 @@ struct ReaderView: View {
                     text: comment.text, startsEditing: open.startsEditing, onText: { setText($0, of: comment) },
                     onRemove: { remove(comment) }
                 )
-                .presentationCompactAdaptation(.popover)
             }
         }
     }

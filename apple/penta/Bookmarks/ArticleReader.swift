@@ -44,11 +44,13 @@ struct ArticleReader: View {
                         highlight: highlight, comment: comment, tap: tapped, rest: saveProgress,
                         open: { openURL($0) }, scroll: { scrubber.viewportMoved() })
                 )
-                .ignoresSafeArea(.container, edges: .vertical)
-                .overlay { ScrubberView(scrubber: scrubber) }
+                // Inside `ignoresSafeArea`, so the anchor shares the text view's frame,
+                // whose coordinates `editing.rect` is in.
                 .popover(item: $editing, attachmentAnchor: .rect(.rect(editing?.rect ?? .zero))) { edit in
                     popover(edit)
                 }
+                .ignoresSafeArea(.container, edges: .vertical)
+                .overlay { ScrubberView(scrubber: scrubber) }
             }
         }
         .onAppear {
@@ -123,21 +125,22 @@ struct ArticleReader: View {
         reloadMarkup()
         let length = layout.length
         let character = NSRange(location: max(0, min(offset, length - 1)), length: 1)
-        open(.comment(added.id), over: character, startsEditing: true)
+        open(.comment(added.id), at: layout.rect(of: character), startsEditing: true)
     }
 
     /// A tap at `point` in the text: on Markup it opens it, elsewhere it is Immersive Mode's.
     private func tapped(at point: CGPoint) {
         let length = layout.length
-        if let note = layout.note(at: point), let range = markup.range(of: note.target, length: length) {
-            open(note.target, over: range)
+        if let note = layout.note(at: point) {
+            open(note.target, at: CGRect(origin: point, size: CGSize(width: 1, height: 1)))
             return
         }
         let offset = layout.offset(at: point)
         if let offset, let target = markup.target(at: offset, length: length),
             let range = markup.range(of: target, length: length)
         {
-            open(target, over: range)
+            // At the tapped line: a Highlight may go on for more than a screen.
+            open(target, at: layout.rect(of: range, onLineOf: offset))
         } else {
             #if os(macOS)
                 // Clicks on the text are for selecting it; those beside it are Immersive Mode's.
@@ -147,9 +150,9 @@ struct ArticleReader: View {
         }
     }
 
-    private func open(_ target: MarkupTarget, over range: NSRange, startsEditing: Bool = false) {
-        editing = MarkupEdit(
-            target: target, rect: layout.rect(of: range).map(layout.visible) ?? .zero, startsEditing: startsEditing)
+    /// Opens the popover of `target` over `rect` of the text view's content.
+    private func open(_ target: MarkupTarget, at rect: CGRect?, startsEditing: Bool = false) {
+        editing = MarkupEdit(target: target, rect: rect.map(layout.visible) ?? .zero, startsEditing: startsEditing)
     }
 
     @ViewBuilder private func popover(_ edit: MarkupEdit) -> some View {
@@ -403,16 +406,20 @@ final class ArticleLayout: Scrubbable {
         return start + line.characterIndex(for: local)
     }
 
-    /// Where the first line of the UTF-16 `range` is drawn, in the view's content points.
-    func rect(of range: NSRange) -> CGRect? {
+    /// Where the first line of the UTF-16 `range` is drawn, or the one holding its character at
+    /// `offset`, in the view's content points.
+    func rect(of range: NSRange, onLineOf offset: Int? = nil) -> CGRect? {
+        let character = offset.flatMap { rect(of: NSRange(location: $0, length: 1)) }
         guard let manager, let text = textRange(of: range) else { return nil }
         layOut(through: text.endLocation)
         var found: CGRect?
         manager.enumerateTextSegments(in: text, type: .standard, options: []) { _, frame, _, _ in
+            let frame = frame.offsetBy(dx: origin.x, dy: origin.y)
+            if let character, !(frame.minY..<frame.maxY).contains(character.midY) { return true }
             found = frame
             return false
         }
-        return found?.offsetBy(dx: origin.x, dy: origin.y)
+        return found
     }
 
     /// `rect`, a rect of the view's content, as it is placed in the view's visible area, which is

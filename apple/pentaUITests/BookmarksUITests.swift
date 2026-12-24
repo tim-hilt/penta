@@ -80,4 +80,21 @@ import XCTest
         magnifier.tap()
         XCTAssertTrue(app.searchFields.firstMatch.waitForExistence(timeout: 5))
     }
+
+    /// A tapped Highlight opens its popover, on iPhone too, with its tip at the tapped line.
+    func testTappingAHighlightOpensAPopoverAtIt() throws {
+        try XCTSkipUnless(isPhone, "the spot tapped is the iPhone's")
+        launch("-UITestingOpenArticle")
+        let article = app.textViews.firstMatch
+        XCTAssertTrue(article.waitForExistence(timeout: 10))
+        // The highlighted heading "What you need".
+        let spot = app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.358))
+        spot.tap()
+
+        let remove = app.buttons["Remove Highlight"].firstMatch
+        XCTAssertTrue(remove.waitForExistence(timeout: 5))
+        // Above the line, "Remove Highlight" is the popover's last row, just over its tip.
+        let gap = spot.screenPoint.y - remove.frame.maxY
+        XCTAssertTrue((0...60).contains(gap), "\(gap) pt between the popover's last row and the tap")
+    }
 }
