@@ -1222,24 +1222,26 @@ extension ReaderEPUBViewTests {
         #expect(reader.topOfViewport == place)
     }
 
-    /// iOS can take long to scroll the page back to where it was before a Jump, so late that the page
-    /// has held its place for over a second. That is still not the reader's scroll.
-    @Test func aLateScrollBackToWhereTheJumpStartedIsNotTheReadersPlace() async throws {
+    /// iOS can take long to scroll the page back to where it was before a Jump, or to the top of the
+    /// Chapter the Jump loaded, so late that the page has held its place for over a second. That is still
+    /// not the reader's scroll.
+    @Test(arguments: ["before", "asked[0]"])
+    func aLateScrollBackAfterAJumpIsNotTheReadersPlace(to earlier: String) async throws {
         let book = try await longBook()
-        let first = try paragraph(6, of: 2, in: book)
         let place = try paragraph(6, of: 9, in: book)
-        let reader = try await openReader(book: book, place: first, onScreen: true)
-        try await expectParagraphAtTop(reader, 6, of: 2)
+        let reader = try await openReader(book: book, onScreen: true)
+        try await reader.scrollAsReader("window.scrollTo(0, 300)")
+        try await eventually { reader.topOfViewport != .epub(spineIndex: 0, offset: 0) }
         guard case .epub(let chapter, let offset) = place else { throw ImportFailed() }
 
         _ = try await reader.callAsyncJavaScript(
             """
-            const scrollTo = window.scrollTo.bind(window), asked = [];
+            const scrollTo = window.scrollTo.bind(window), before = window.scrollY, asked = [];
             window.scrollTo = (x, y) => { asked.push(y); scrollTo(x, y); };
             await penta.scrollToPosition([chapter, offset]);
             window.scrollTo = scrollTo;
             for (const end = performance.now() + 1200; performance.now() < end; ) {}
-            scrollTo(0, asked[0]);
+            scrollTo(0, \(earlier));
             """, arguments: ["chapter": chapter, "offset": offset], contentWorld: .defaultClient)
         try await Task.sleep(for: .milliseconds(300))
 

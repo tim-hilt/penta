@@ -22,8 +22,9 @@
 // loads: Highlights, page Comments, Book Search marks, the text size and the Page Style.
 // Hit-testing and selections work in loaded chapters only.
 //
-// It posts to the `reader` message handler: "opened" once the opening chapter is laid out
-// at its place (the others load on from there), "tap" for a tap on text that isn't a link,
+// It posts to the `reader` message handler: "placed" once the opening chapter is laid out
+// at its place (the others load on from there), still hidden until the app calls `penta.open`,
+// which it answers with "opened"; "tap" for a tap on text that isn't a link,
 // and `[chapter, offset, end]` for the reader's place at the top of the viewport, `end` 1 when
 // the page is scrolled to its end: once before "opened", then as the page scrolls. The top of the viewport is always in a loaded
 // chapter, and the position is only reported while it is. Tests and later features call
@@ -444,8 +445,8 @@
   // reader touches, scrolls, clicks or types: iOS may still scroll the page back for a moment
   // to where its own scroll view was, so a pinned place ignores scrolling and goes back to its
   // spot. Other scrolling (a scroll bar) unpins it a second after the page last moved it, unless
-  // it lands where the page itself scrolled to: that is iOS going back to an earlier offset,
-  // which it may do any time later (`ours`).
+  // it lands where the page itself scrolled to, or went to a place from: that is iOS going back
+  // to an earlier offset, which it may do any time later (`ours`).
   let anchor = null, anchorY = 0, anchorDrop = 0, pinned = true, heldY = 0, heldAt = 0;
   const ours = new Set();
   const unpin = () => { pinned = false; ours.clear(); };
@@ -457,7 +458,7 @@
   // then scrolls back from on its own, moving the text under the reader.
   const reachable = y => Math.max(0, Math.min(y, document.documentElement.scrollHeight - window.innerHeight));
   const moveTo = y => { ours.add(y); window.scrollTo(0, y); };
-  const scrollPage = y => moveTo(reachable(y));
+  const scrollPage = y => { ours.add(window.scrollY); moveTo(reachable(y)); };
   // Takes the position at the top of the viewport as the place, pinned or not.
   const anchorHere = pin => {
     const at = position();
@@ -675,7 +676,23 @@
     render();
   };
 
+  // Goes back to the pinned place if iOS moved the page away; returns the page's offset.
+  const returnToPlace = () => {
+    if (pinned) goBack();
+    return window.scrollY;
+  };
+
+  // Shows the book, at its place.
+  const open = () => {
+    ready = true;
+    renderPage();
+    report();
+    post('opened');
+  };
+
   window.penta = {
+    returnToPlace,
+    open,
     position,
     scrollToPosition,
     setTextSize,
@@ -803,16 +820,7 @@
     settle(i);
   }, true);
 
-  // Resolves once the page has stayed at its pinned place for a few frames with no scroll
-  // event pending, so iOS's scrolling back after a go-to is undone. Gives up after a second.
-  const settled = async () => {
-    for (let frames = 0, stable = 0; stable < 3 && frames < 60; frames++) {
-      await new Promise(resolve => setTimeout(resolve, 20));
-      stable = !queued && Math.abs(window.scrollY - heldY) < 1 ? stable + 1 : 0;
-    }
-  };
-
-  // Opens the book once its frames are there: the opening chapter loads and is placed.
+  // Places the book once its frames are there: the opening chapter loads and is scrolled to.
   document.addEventListener('DOMContentLoaded', async () => {
     frames = [...document.querySelectorAll('iframe')];
     const perUnit = rate();
@@ -823,10 +831,6 @@
       frame.style.height = heights[i] + 'px';
     });
     if (!await scrollToPosition(config.start || [0, 0])) anchorHere(true);
-    await settled();
-    ready = true;
-    renderPage();
-    report();
-    post('opened');
+    post('placed');
   });
 })();

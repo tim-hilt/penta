@@ -272,6 +272,8 @@ final class ReaderEPUBView: WKWebView, ReaderBookView {
                     }
                     view.callbacks.onScroll()
                 }
+            case "placed" as String:
+                Task { await view.openPage() }
             case "opened" as String:
                 view.isOpen = true
                 view.syncTextSize()
@@ -298,6 +300,22 @@ final class ReaderEPUBView: WKWebView, ReaderBookView {
             default: break
             }
         }
+    }
+
+    /// Has the placed page open. On iOS once the scroll view is where the page is: while it lags behind,
+    /// iOS still moves the page back to where the scroll view was.
+    private func openPage() async {
+        #if os(iOS)
+            // About a second at most: out of a window, the scroll view never follows.
+            for _ in 0..<60 {
+                // Read before asking the page, which then has handled every move iOS made until here.
+                let reached = scrollView.contentOffset.y + scrollView.contentInset.top
+                let y = try? await evaluateJavaScript("penta.returnToPlace()", in: nil, contentWorld: .defaultClient)
+                guard let y = y as? Double, abs(reached - y) >= 1 else { break }
+                try? await Task.sleep(for: .milliseconds(16))
+            }
+        #endif
+        _ = try? await evaluateJavaScript("penta.open()", in: nil, contentWorld: .defaultClient)
     }
 
     // MARK: ReaderBookView
