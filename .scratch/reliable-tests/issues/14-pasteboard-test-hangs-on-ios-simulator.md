@@ -7,7 +7,7 @@ Spec: .scratch/reliable-tests/spec.md
 
 **Blocked by:** 15, 16
 
-**Status:** in-review
+**Status:** done
 
 - [x] Disabled on the iOS simulator with the reason (hung in 2 of 3 full runs).
 - [x] Where it blocks is found, confirming the simulator is at fault.

@@ -20,8 +20,8 @@ import Testing
         return [bytes[offset], bytes[offset + 1], bytes[offset + 2]]
     }
 
-    // The simulator's AVAssetWriter sometimes never calls `finishWriting` back, on any thread (in 1 of
-    // 3 full runs); macOS and devices are fine.
+    // The simulator's AVAssetWriter sometimes never calls `finishWriting` back, on any thread (in 4 of
+    // ~20 full runs); macOS and devices are fine.
     #if targetEnvironment(simulator)
         @Test(.disabled("The iOS simulator's AVAssetWriter hangs intermittently"))
     #else

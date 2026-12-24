@@ -7,7 +7,7 @@ Spec: .scratch/reliable-tests/spec.md
 
 **Blocked by:** None
 
-**Status:** in-review
+**Status:** done
 
 ## Comments
 
@@ -45,6 +45,6 @@ VPROBE finishing   writer.status == .writing (1)
                    writer.finishWriting's completion never called; 60 s limit
 ```
 
-`VideoFirstFrame.face(of:)` is never reached. Blocking the main thread was not the cause: with the encoding moved to a background thread it still hung (2 of ~10 runs). So the simulator's AVAssetWriter is at fault. Disabled on the iOS simulator only; it runs on macOS. Probes and the experiment removed. Frame loop in `mp4` could also spin forever if the writer fails; left as is (not seen).
+`VideoFirstFrame.face(of:)` is never reached. Blocking the main thread was not the cause: with the encoding moved to a background thread it still hung (2 of ~10 runs). So the simulator's AVAssetWriter is at fault. Disabled on the iOS simulator only; it runs on macOS. Probes and the experiment removed. Review: the frame loop in `mp4` now stops when the writer fails, instead of waiting forever for it to be ready.
 
 `make test` passes. Other failure seen once: `LibraryModelTests` "No space left on device" in a single run (disk then had 26 GB free); not reproduced.

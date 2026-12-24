@@ -19,7 +19,11 @@ enum SampleVideo {
         guard writer.startWriting() else { return nil }
         writer.startSession(atSourceTime: .zero)
         for second in 0...seconds {
-            while !input.isReadyForMoreMediaData { Thread.sleep(forTimeInterval: 0.005) }
+            while !input.isReadyForMoreMediaData {
+                // A failed writer is never ready again.
+                guard writer.status == .writing else { return nil }
+                Thread.sleep(forTimeInterval: 0.005)
+            }
             var buffer: CVPixelBuffer?
             CVPixelBufferCreate(nil, size, size, kCVPixelFormatType_32BGRA, nil, &buffer)
             guard let buffer else { return nil }
