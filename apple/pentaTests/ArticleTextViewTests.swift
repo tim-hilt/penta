@@ -293,6 +293,18 @@ import Testing
         #expect(change < restyle / 10)
     }
 
+    @Test func scrubbingScrollsToAFractionOfTheArticle() async throws {
+        let (layout, window) = try await open()
+        withExtendedLifetime(window) {
+            #expect(layout.scrubFraction == 0)
+            layout.scrub(to: 0.5)
+            #expect(abs((layout.scrubFraction ?? 0) - 0.5) < 0.02)
+            #expect(layout.scrubLabel?.name == 0.5.formatted(.percent.precision(.fractionLength(0))))
+            layout.scrub(to: 1)
+            #expect(layout.scrubFraction == 1)
+        }
+    }
+
     // MARK: Hosting
 
     /// The window the text view fills.

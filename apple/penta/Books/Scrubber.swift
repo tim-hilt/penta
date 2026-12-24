@@ -1,5 +1,20 @@
 import SwiftUI
 
+/// What the Scrubber needs of the view it Scrubs: a Book view, or the Article Reader's text.
+@MainActor
+protocol Scrubbable: AnyObject {
+    /// How far down the content the viewport is, from 0 at the start to 1 at the
+    /// end; nil until known.
+    var scrubFraction: Double? { get }
+    /// What the Scrubber shows for where the viewport is; nil until known.
+    var scrubLabel: PlaceName? { get }
+    /// Scrub: moves the viewport to `fraction` of the way down. The scrubs between
+    /// `beginScrub()` and `endScrub()` are one Jump, from where the first started.
+    func beginScrub()
+    func scrub(to fraction: Double)
+    func endScrub()
+}
+
 /// The Scrubber's state: where its thumb is, whether it shows, and the place it
 /// names while dragged. It shows while the viewport moves, while hovered and while
 /// dragged, and fades `linger` after the last of these. Dragging it Scrubs the
@@ -13,7 +28,7 @@ final class Scrubber {
     private(set) var label: PlaceName?
     private(set) var isDragging = false
 
-    @ObservationIgnored private let handle: ReaderHandle
+    @ObservationIgnored private let source: () -> (any Scrubbable)?
     @ObservationIgnored private let linger: Duration
     @ObservationIgnored private var hideAt = ContinuousClock.now
     @ObservationIgnored private var hiding: Task<Void, Never>?
@@ -23,16 +38,21 @@ final class Scrubber {
     /// Whether the drag has started a Scrub yet.
     @ObservationIgnored private var hasScrubbed = false
 
-    init(handle: ReaderHandle, linger: Duration = .seconds(1.5)) {
-        self.handle = handle
+    /// Scrubs what `source` returns; nothing while it returns nil.
+    init(of source: @escaping () -> (any Scrubbable)?, linger: Duration = .seconds(1.5)) {
+        self.source = source
         self.linger = linger
+    }
+
+    convenience init(handle: ReaderHandle, linger: Duration = .seconds(1.5)) {
+        self.init(of: { [weak handle] in handle?.view }, linger: linger)
     }
 
     /// The viewport moved, by any means: the thumb follows, unless it is dragged.
     func viewportMoved() {
         if isDragging {
-            set(\.label, to: handle.view?.scrubLabel)
-        } else if let moved = handle.view?.scrubFraction {
+            set(\.label, to: source()?.scrubLabel)
+        } else if let moved = source()?.scrubFraction {
             set(\.fraction, to: moved)
         }
         show()
@@ -49,14 +69,14 @@ final class Scrubber {
         isDragging = true
         hasScrubbed = false
         grabbedAt = fraction
-        label = handle.view?.scrubLabel
+        label = source()?.scrubLabel
         show()
     }
 
     /// The grabbed thumb was dragged by `distance`, as a fraction of the track:
     /// the viewport follows.
     func drag(by distance: Double) {
-        guard isDragging, let view = handle.view else { return }
+        guard isDragging, let view = source() else { return }
         if !hasScrubbed {
             hasScrubbed = true
             view.beginScrub()
@@ -69,10 +89,10 @@ final class Scrubber {
     /// The thumb was let go.
     func release() {
         guard isDragging else { return }
-        if hasScrubbed { handle.view?.endScrub() }
+        if hasScrubbed { source()?.endScrub() }
         isDragging = false
         label = nil
-        if let settled = handle.view?.scrubFraction { set(\.fraction, to: settled) }
+        if let settled = source()?.scrubFraction { set(\.fraction, to: settled) }
         show()
     }
 

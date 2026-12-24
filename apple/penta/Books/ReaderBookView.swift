@@ -4,7 +4,7 @@ import CoreGraphics
 /// Book, whatever its Format. Back, the Table of Contents, the find
 /// bar and the popovers depend on this and on `Place`, never on a Format.
 @MainActor
-protocol ReaderBookView: AnyObject {
+protocol ReaderBookView: Scrubbable {
     /// The content at the top of the viewport; nil until there is some.
     var topOfViewport: Place? { get }
 
@@ -13,17 +13,7 @@ protocol ReaderBookView: AnyObject {
     /// Back: returns to where the latest Jump started; nothing without one.
     func goBack()
 
-    /// How far down the Book the viewport is, from 0 at the start to 1 at the
-    /// end; nil until known.
-    var scrubFraction: Double? { get }
-    /// What the Scrubber shows for where the viewport is; nil until known.
-    var scrubLabel: PlaceName? { get }
-    /// Scrub: moves the viewport to `fraction` of the way down the Book (see
-    /// `scrubFraction`). The scrubs between `beginScrub()` and `endScrub()` are one
-    /// Jump, from where the first started.
-    func beginScrub()
-    func scrub(to fraction: Double)
-    func endScrub()
+    // Scrubbing: see `Scrubbable`; the scrubs between `beginScrub()` and `endScrub()` are one Jump.
 
     /// The Back place changed in the core's JumpHistory: reports it, named for
     /// the Format.

@@ -16,11 +16,19 @@ struct ArticleReader: View {
     @Environment(\.scenePhase) private var scenePhase
     let id: String
 
-    @State private var layout = ArticleLayout()
+    @State private var layout: ArticleLayout
+    @State private var scrubber: Scrubber
     @State private var isImmersive = false
     @State private var text: ArticleText?
     @State private var markup = ArticleMarkup(highlights: [], pageComments: [])
     @State private var editing: MarkupEdit?
+
+    init(id: String) {
+        self.id = id
+        let layout = ArticleLayout()
+        _layout = State(initialValue: layout)
+        _scrubber = State(initialValue: Scrubber(of: { [weak layout] in layout }))
+    }
 
     private var bookmark: Bookmark? { model.bookmarks.first { $0.id == id } }
 
@@ -34,9 +42,10 @@ struct ArticleReader: View {
                     markup: markup,
                     actions: MarkupActions(
                         highlight: highlight, comment: comment, tap: tapped, rest: saveProgress,
-                        open: { openURL($0) })
+                        open: { openURL($0) }, scroll: { scrubber.viewportMoved() })
                 )
                 .ignoresSafeArea(.container, edges: .vertical)
+                .overlay { ScrubberView(scrubber: scrubber) }
                 .popover(item: $editing, attachmentAnchor: .rect(.rect(editing?.rect ?? .zero))) { edit in
                     popover(edit)
                 }
@@ -192,13 +201,15 @@ private struct MarkupEdit: Identifiable {
 }
 
 /// What the text view reports: a selection to Highlight, a spot to Comment on, a tap (at a point
-/// of the view), scrolling coming to rest, a link to open (the text view never opens one itself).
+/// of the view), scrolling coming to rest, a link to open (the text view never opens one itself),
+/// the text scrolling.
 struct MarkupActions {
     let highlight: (NSRange) -> Void
     let comment: (Int) -> Void
     let tap: (CGPoint) -> Void
     let rest: () -> Void
     let open: (URL) -> Void
+    var scroll: () -> Void = {}
 }
 
 /// Where the Reader is in its Article: between the text view's points and the UTF-16 offsets of
@@ -206,7 +217,7 @@ struct MarkupActions {
 /// up lays out the text only up to it, never the whole Article. Not observed: scrolling must not
 /// redraw the Reader.
 @MainActor
-final class ArticleLayout {
+final class ArticleLayout: Scrubbable {
     /// Space around the Article inside the text view.
     static let margin: CGFloat = 16
     /// The width of the text; a wider view is margin on both sides.
@@ -251,6 +262,32 @@ final class ArticleLayout {
             if abs(visibleTop - (y(ofOffset: offset) + origin.y)) > 1 { scroll(toOffset: offset) }
         }
     }
+
+    // MARK: Scrub
+
+    /// How far the text is scrolled: estimated, as the text is laid out only where it is shown.
+    var scrubFraction: Double? {
+        guard hasText, hasSize else { return nil }
+        let range = scrollRange
+        return range > 0 ? min(max(visibleTop / range, 0), 1) : 0
+    }
+
+    var scrubLabel: PlaceName? {
+        guard let fraction = scrubFraction else { return nil }
+        let percent = fraction.formatted(.percent.precision(.fractionLength(0)))
+        return PlaceName(name: percent, spokenName: percent)
+    }
+
+    // The Article has no Jump history.
+    func beginScrub() {}
+    func endScrub() {}
+
+    func scrub(to fraction: Double) {
+        setVisibleTop(min(max(fraction, 0), 1) * max(scrollRange, 0))
+    }
+
+    /// How far the top of what is visible can go down.
+    private var scrollRange: CGFloat { contentHeight - visibleHeight }
 
     private let icons = NoteIcons()
     private var notes: [MarkupNote] = []
@@ -423,6 +460,7 @@ final class ArticleLayout {
             guard let textView else { return 0 }
             return textView.bounds.height - textView.contentInset.top - textView.contentInset.bottom
         }
+        private var contentHeight: CGFloat { textView?.contentSize.height ?? 0 }
         private func setVisibleTop(_ y: CGFloat) {
             textView?.scroll(toVisibleTop: y)
         }
@@ -457,6 +495,7 @@ final class ArticleLayout {
             guard let scrollView else { return 0 }
             return scrollView.contentView.bounds.height - scrollView.contentInsets.top - scrollView.contentInsets.bottom
         }
+        private var contentHeight: CGFloat { textView?.frame.height ?? 0 }
         private func setVisibleTop(_ y: CGFloat) {
             guard let scrollView else { return }
             scrollView.contentView.scroll(to: CGPoint(x: 0, y: y - scrollView.contentInsets.top))
@@ -611,6 +650,8 @@ extension PlatformColor {
             view.linkTextAttributes = MarkdownStyler.linkAppearance
             view.isFindInteractionEnabled = true
             view.backgroundColor = .clear
+            // The Scrubber stands in for it.
+            view.showsVerticalScrollIndicator = false
             view.contentInsetAdjustmentBehavior = .never
             view.textContainer.lineFragmentPadding = 0
             let tap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.tapped))
@@ -663,6 +704,8 @@ extension PlatformColor {
             return UIAction { [weak self] _ in self?.actions.open(url) }
         }
 
+        func scrollViewDidScroll(_ scrollView: UIScrollView) { actions.scroll() }
+
         func scrollViewDidEndDecelerating(_ scrollView: UIScrollView) { actions.rest() }
 
         func scrollViewDidEndDragging(_ scrollView: UIScrollView, willDecelerate decelerate: Bool) {
@@ -713,7 +756,12 @@ extension PlatformColor {
                 NSClickGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.clicked)))
             let scroll = ArticleScrollView()
             scroll.documentView = view
-            scroll.hasVerticalScroller = true
+            // The Scrubber stands in for it.
+            scroll.hasVerticalScroller = false
+            scroll.contentView.postsBoundsChangedNotifications = true
+            NotificationCenter.default.addObserver(
+                context.coordinator, selector: #selector(Coordinator.scrolled),
+                name: NSView.boundsDidChangeNotification, object: scroll.contentView)
             scroll.drawsBackground = false
             scroll.articleLayout = layout
             NotificationCenter.default.addObserver(
@@ -775,6 +823,8 @@ extension PlatformColor {
             view.setSelectedRange(NSRange(location: range.location, length: 0))
             actions.comment(range.location)
         }
+
+        @objc func scrolled(_ note: Notification) { actions.scroll() }
 
         @objc func scrollEnded(_ note: Notification) { actions.rest() }
 
