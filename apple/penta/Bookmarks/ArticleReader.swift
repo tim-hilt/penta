@@ -530,6 +530,8 @@ final class ArticleLayout {
                     .underlineColor: PlatformColor.label,
                 ], to: range)
         }
+        // Rendering attributes added over fragments already on screen are not drawn until they scroll in
+        manager.invalidateRenderingAttributes(for: whole)
     }
 }
 
