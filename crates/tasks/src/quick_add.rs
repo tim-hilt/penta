@@ -478,13 +478,6 @@ mod tests {
         quick
     }
 
-    /// `typed` with the cursor moved away from the Shortcuts, to the start.
-    fn typed_cursor_at_start(text: &str) -> QuickAdd {
-        let mut quick = typed(text);
-        quick.move_cursor(0);
-        quick
-    }
-
     fn priority(start: u32, end: u32, p: u8) -> QuickShortcut {
         QuickShortcut {
             start,
@@ -513,7 +506,7 @@ mod tests {
 
     #[test]
     fn a_priority_shortcut_sets_the_priority_and_leaves_the_title() {
-        let quick = typed_cursor_at_start("Fix login p1");
+        let quick = typed("Fix login p1");
         assert_eq!(quick.priority(), Some(1));
         assert_eq!(quick.title(), "Fix login");
         assert_eq!(quick.highlights(NOW), [priority(10, 12, 1)]);
@@ -532,7 +525,7 @@ mod tests {
         for text in [
             "P1", "p5", "p0", "p", "top1", "p1x", "p12", "p1.", "(p1)", "p-1",
         ] {
-            let quick = typed_cursor_at_start(&format!("a {text}"));
+            let quick = typed(&format!("a {text}"));
             assert_eq!(quick.priority(), None, "{text}");
             assert!(quick.highlights(NOW).is_empty(), "{text}");
             assert_eq!(quick.title(), format!("a {text}"), "{text}");
@@ -541,13 +534,13 @@ mod tests {
 
     #[test]
     fn a_shortcut_may_come_first_or_between_words() {
-        assert_eq!(typed_cursor_at_start("p2 Fix login").title(), "Fix login");
-        assert_eq!(typed_cursor_at_start("Fix p3 login").title(), "Fix login");
+        assert_eq!(typed("p2 Fix login").title(), "Fix login");
+        assert_eq!(typed("Fix p3 login").title(), "Fix login");
     }
 
     #[test]
     fn the_last_priority_wins_and_earlier_ones_stay_in_the_title() {
-        let quick = typed_cursor_at_start("p1 Fix p2 login p3");
+        let quick = typed("p1 Fix p2 login p3");
         assert_eq!(quick.priority(), Some(3));
         assert_eq!(quick.highlights(NOW), [priority(16, 18, 3)]);
         assert_eq!(quick.title(), "p1 Fix p2 login");
@@ -556,7 +549,7 @@ mod tests {
     #[test]
     fn the_title_collapses_whitespace_and_is_trimmed() {
         assert_eq!(
-            typed_cursor_at_start("  Call   p1  about \t rent ").title(),
+            typed("  Call   p1  about \t rent ").title(),
             "Call about rent"
         );
     }
@@ -576,7 +569,7 @@ mod tests {
 
     #[test]
     fn a_line_break_ends_a_word() {
-        let quick = typed_cursor_at_start("Fix\np1");
+        let quick = typed("Fix\np1");
         assert_eq!(quick.priority(), Some(1));
         assert_eq!(quick.text(), "Fix p1");
     }
@@ -613,7 +606,7 @@ mod tests {
     #[test]
     fn positions_count_utf16_code_units() {
         // 🚀 is two code units, é one.
-        let quick = typed_cursor_at_start("🚀 é p1");
+        let quick = typed("🚀 é p1");
         assert_eq!(quick.highlights(NOW), [priority(5, 7, 1)]);
         assert_eq!(quick.title(), "🚀 é");
     }
@@ -637,7 +630,7 @@ mod tests {
 
     #[test]
     fn a_tag_shortcut_adds_the_tag_and_leaves_the_title() {
-        let quick = typed_cursor_at_start("Fix login @bug");
+        let quick = typed("Fix login @bug");
         assert_eq!(quick.tags(), ["bug"]);
         assert_eq!(quick.title(), "Fix login");
         assert_eq!(quick.highlights(NOW), [tag(10, 14, "bug")]);
@@ -645,7 +638,7 @@ mod tests {
 
     #[test]
     fn a_tag_shortcut_runs_to_the_next_whitespace() {
-        let quick = typed_cursor_at_start("@work/project-x go");
+        let quick = typed("@work/project-x go");
         assert_eq!(quick.tags(), ["work/project-x"]);
         assert_eq!(quick.title(), "go");
     }
@@ -662,7 +655,7 @@ mod tests {
             "a@b",
             "@@a",
         ] {
-            let quick = typed_cursor_at_start(&format!("x {text}"));
+            let quick = typed(&format!("x {text}"));
             assert!(quick.tags().is_empty(), "{text}");
             assert!(quick.highlights(NOW).is_empty(), "{text}");
             assert_eq!(quick.title(), format!("x {text}"), "{text}");
@@ -671,7 +664,7 @@ mod tests {
 
     #[test]
     fn several_tag_shortcuts_all_apply() {
-        let quick = typed_cursor_at_start("@a x @b p2 @c");
+        let quick = typed("@a x @b p2 @c");
         assert_eq!(quick.tags(), ["a", "b", "c"]);
         assert_eq!(quick.priority(), Some(2));
         assert_eq!(quick.title(), "x");
@@ -679,14 +672,14 @@ mod tests {
 
     #[test]
     fn a_repeated_tag_is_added_once_and_both_stay_highlighted() {
-        let quick = typed_cursor_at_start(" @a x @a");
+        let quick = typed(" @a x @a");
         assert_eq!(quick.tags(), ["a"]);
         assert_eq!(quick.highlights(NOW), [tag(1, 3, "a"), tag(6, 8, "a")]);
     }
 
     #[test]
     fn a_losing_priority_does_not_hide_tags_between() {
-        let quick = typed_cursor_at_start("p1 @a p2");
+        let quick = typed("p1 @a p2");
         assert_eq!(quick.highlights(NOW), [tag(3, 5, "a"), priority(6, 8, 2)]);
         assert_eq!(quick.title(), "p1");
     }
@@ -701,7 +694,7 @@ mod tests {
 
     #[test]
     fn tag_positions_count_utf16_code_units() {
-        let quick = typed_cursor_at_start("🚀 @a");
+        let quick = typed("🚀 @a");
         assert_eq!(quick.highlights(NOW), [tag(3, 5, "a")]);
     }
 
@@ -775,7 +768,7 @@ mod tests {
 
     #[test]
     fn an_ignored_shortcut_stays_in_the_title_and_sets_nothing() {
-        let mut quick = typed_cursor_at_start("Fix p1 @bug");
+        let mut quick = typed("Fix p1 @bug");
         quick.ignore(5);
         quick.ignore(8);
         assert_eq!(quick.priority(), None);
@@ -786,7 +779,7 @@ mod tests {
 
     #[test]
     fn ignoring_outside_a_shortcut_changes_nothing() {
-        let mut quick = typed_cursor_at_start("Fix p1");
+        let mut quick = typed("Fix p1");
         quick.ignore(1);
         quick.ignore(6); // just behind `p1`
         assert_eq!(quick.priority(), Some(1));
@@ -794,7 +787,7 @@ mod tests {
 
     #[test]
     fn an_ignored_last_priority_lets_the_one_before_win() {
-        let mut quick = typed_cursor_at_start("p1 x p2");
+        let mut quick = typed("p1 x p2");
         quick.ignore(6);
         assert_eq!(quick.priority(), Some(1));
         assert_eq!(quick.title(), "x p2");
@@ -901,7 +894,7 @@ mod tests {
 
     #[test]
     fn a_shortcut_inside_code_stays_text() {
-        let quick = typed_cursor_at_start("run `p1` and `x @work y` now");
+        let quick = typed("run `p1` and `x @work y` now");
         assert_eq!(quick.priority(), None);
         assert!(quick.tags().is_empty());
         assert!(quick.highlights(NOW).is_empty());
@@ -910,7 +903,7 @@ mod tests {
 
     #[test]
     fn a_shortcut_inside_a_links_address_stays_text() {
-        let quick = typed_cursor_at_start("see [doc](a p1 @work b) p2");
+        let quick = typed("see [doc](a p1 @work b) p2");
         assert_eq!(quick.priority(), Some(2));
         assert!(quick.tags().is_empty());
         assert_eq!(quick.title(), "see [doc](a p1 @work b)");
@@ -918,64 +911,64 @@ mod tests {
 
     #[test]
     fn a_shortcut_in_a_links_text_still_counts() {
-        let quick = typed_cursor_at_start("[go p1 now](https://x.y)");
+        let quick = typed("[go p1 now](https://x.y)");
         assert_eq!(quick.priority(), Some(1));
     }
 
     #[test]
     fn a_shortcut_next_to_code_still_counts() {
-        let quick = typed_cursor_at_start("`a` p1 `b`");
+        let quick = typed("`a` p1 `b`");
         assert_eq!(quick.priority(), Some(1));
         assert_eq!(quick.title(), "`a` `b`");
     }
 
     #[test]
     fn an_unclosed_backtick_does_not_hide_a_shortcut() {
-        assert_eq!(typed_cursor_at_start("`a p2").priority(), Some(2));
+        assert_eq!(typed("`a p2").priority(), Some(2));
     }
 
     #[test]
     fn a_shortcut_inside_emphasis_counts_and_the_title_keeps_the_markers() {
-        let quick = typed_cursor_at_start("Fix *the @work login* now");
+        let quick = typed("Fix *the @work login* now");
         assert_eq!(quick.tags(), ["work"]);
         assert_eq!(quick.title(), "Fix *the login* now");
 
-        let quick = typed_cursor_at_start("Fix *login @work* now");
+        let quick = typed("Fix *login @work* now");
         assert_eq!(quick.tags(), ["work"]);
         assert_eq!(quick.title(), "Fix *login* now");
 
-        let quick = typed_cursor_at_start("**p1 Fix** it");
+        let quick = typed("**p1 Fix** it");
         assert_eq!(quick.priority(), Some(1));
         assert_eq!(quick.title(), "**Fix** it");
     }
 
     #[test]
     fn markers_left_with_nothing_between_them_are_dropped() {
-        let quick = typed_cursor_at_start("Fix *@work* now **p2**");
+        let quick = typed("Fix *@work* now **p2**");
         assert_eq!(quick.tags(), ["work"]);
         assert_eq!(quick.priority(), Some(2));
         assert_eq!(quick.title(), "Fix now");
 
-        let quick = typed_cursor_at_start("Fix *p1 @work* now");
+        let quick = typed("Fix *p1 @work* now");
         assert_eq!(quick.tags(), ["work"]);
         assert_eq!(quick.title(), "Fix now");
     }
 
     #[test]
     fn markers_of_several_shortcuts_go_to_the_words_beside_them() {
-        let quick = typed_cursor_at_start("*p1 @work fix @home* now");
+        let quick = typed("*p1 @work fix @home* now");
         assert_eq!(quick.title(), "*fix* now");
     }
 
     #[test]
     fn a_shortcut_inside_emphasis_is_highlighted_without_its_markers() {
-        let quick = typed_cursor_at_start("a *@work* b");
+        let quick = typed("a *@work* b");
         assert_eq!(quick.highlights(NOW), [tag(3, 8, "work")]);
     }
 
     #[test]
     fn ignoring_a_shortcut_inside_emphasis_keeps_it_in_the_title() {
-        let mut quick = typed_cursor_at_start("a *@work* b");
+        let mut quick = typed("a *@work* b");
         quick.ignore(4);
         assert!(quick.tags().is_empty());
         assert_eq!(quick.title(), "a *@work* b");
@@ -990,7 +983,7 @@ mod tests {
 
     #[test]
     fn lone_asterisks_do_not_hide_shortcuts() {
-        let quick = typed_cursor_at_start("2 * 3 @math");
+        let quick = typed("2 * 3 @math");
         assert_eq!(quick.tags(), ["math"]);
         assert_eq!(quick.title(), "2 * 3");
     }
@@ -1054,7 +1047,7 @@ mod tests {
             "tues",
             "9:00",
         ] {
-            let quick = typed_cursor_at_start(&format!("a {text}"));
+            let quick = typed(&format!("a {text}"));
             assert_eq!(quick.due(NOW), None, "{text}");
             assert!(quick.highlights(NOW).is_empty(), "{text}");
             assert_eq!(quick.title(), format!("a {text}"), "{text}");
@@ -1102,7 +1095,7 @@ mod tests {
 
     #[test]
     fn ignore_clears_a_due_shortcut_and_editing_inside_it_reads_it_again() {
-        let mut quick = typed_cursor_at_start("move to tom");
+        let mut quick = typed("move to tom");
         assert_eq!(
             quick.due(NOW).map(|d| d.to_string()),
             Some("2025-06-04".into())
@@ -1120,7 +1113,7 @@ mod tests {
 
     #[test]
     fn highlights_say_the_day_and_the_time() {
-        let quick = typed_cursor_at_start("a tom 14:00");
+        let quick = typed("a tom 14:00");
         assert_eq!(
             quick.highlights(NOW),
             [
@@ -1143,7 +1136,7 @@ mod tests {
 
     #[test]
     fn positions_stay_in_utf16_after_an_emoji() {
-        let quick = typed_cursor_at_start("😀 tom");
+        let quick = typed("😀 tom");
         assert_eq!(quick.highlights(NOW)[0].start, 3);
         assert_eq!(quick.highlights(NOW)[0].end, 6);
         assert_eq!(quick.title(), "😀");
