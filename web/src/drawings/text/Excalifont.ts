@@ -104,11 +104,12 @@ export class Excalifont implements TextMeasurer {
     return {
       verbs: [move, line, line, line, move, line, line, line],
       // y points down: the box stands on the baseline.
+      // The outer rectangle, then the inner one.
       coords: [
-        ...[left, top, right, top, right, bottom, left, bottom],
-        ...[left + inset, top + inset, left + inset, bottom - inset],
-        ...[right - inset, bottom - inset, right - inset, top + inset],
-      ],
+        [left, top, right, top, right, bottom, left, bottom],
+        [left + inset, top + inset, left + inset, bottom - inset],
+        [right - inset, bottom - inset, right - inset, top + inset],
+      ].flat(),
     };
   }
 }

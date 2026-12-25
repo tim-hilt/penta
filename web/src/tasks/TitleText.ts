@@ -181,7 +181,7 @@ export function drawRanges(text: string, ranges: Range[]): (Node | string)[] {
     if (to > at) put(text.slice(at, to));
     at = Math.max(at, to);
   };
-  const sorted = [...ranges].sort((a, b) => a.start - b.start || b.end - a.end);
+  const sorted = ranges.toSorted((a, b) => a.start - b.start || b.end - a.end);
   for (const range of sorted) {
     while (open.length > 0 && open[open.length - 1].end <= range.start) {
       flush(open[open.length - 1].end);
