@@ -5,7 +5,7 @@ export class DownloadFailure extends Error {}
 const script = "/cgi-bin/fetch";
 
 /** The most a page or image may take; the script caps it too, but the answer is checked all the same. */
-const limit = 10_000_000;
+const limit = 10 * 1024 * 1024;
 
 /**
  * Downloads pages and images through the server's CGI script, as the browser can't fetch other
