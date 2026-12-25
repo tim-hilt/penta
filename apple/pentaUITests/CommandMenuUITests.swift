@@ -1,6 +1,6 @@
 import XCTest
 
-/// The Command Menu: ⌘K opens it from anywhere, typing finds Items, Return opens the first.
+/// Opening and closing the Command Menu; what it finds and runs is in `AppViewsTests`.
 @MainActor final class CommandMenuUITests: XCTestCase {
     private func launchNotes(_ arguments: String...) throws -> XCUIApplication {
         let app = XCUIApplication()
@@ -12,47 +12,14 @@ import XCTest
         return app
     }
 
-    /// ⌘K (or the `key` given), again if the first one came before the window took keys.
-    private func openMenu(_ app: XCUIApplication, key: String = "k") -> XCUIElement {
+    /// ⌘K, again if the first one came before the window took keys.
+    private func openMenu(_ app: XCUIApplication) -> XCUIElement {
         let field = app.descendants(matching: .any)["command-menu-field"].firstMatch
         for _ in 0..<3 {
-            app.typeKey(key, modifierFlags: .command)
+            app.typeKey("k", modifierFlags: .command)
             if field.waitForExistence(timeout: 3) { break }
         }
         return field
-    }
-
-    /// Types with key events, once the field has the focus: its accessibility representation hides that from
-    /// `typeText`, and before each tap on a key XCUITest spends seconds on the modal menu, which it takes for an alert.
-    private func type(_ text: String, in app: XCUIApplication) {
-        // A hardware key event (⌘K) can keep an iPad's software keyboard away; the focus follows the menu either way.
-        _ = app.keyboards.firstMatch.waitForExistence(timeout: 3)
-        for letter in text { app.typeKey(String(letter), modifierFlags: []) }
-    }
-
-    /// Taps the keyboard's Return, which XCUITest's Return key event does not reach the field for, unless the
-    /// keyboard is away (see `type`).
-    private func tapReturn(in app: XCUIApplication) {
-        // The Return key is "Return" on an iPhone and "Go" on an iPad.
-        let key = app.keyboards.buttons.matching(NSPredicate(format: "identifier IN {'Return', 'Go'}")).firstMatch
-        if key.exists {
-            key.tap()
-        } else {  // no Return to tap: the first row, which is the one Return runs
-            app.descendants(matching: .any)["command-menu-results"].firstMatch.buttons.firstMatch.tap()
-        }
-    }
-
-    func testCommandKTypeReturnOpensANote() throws {
-        continueAfterFailure = false
-        let app = try launchNotes()
-
-        let field = openMenu(app)
-        XCTAssertTrue(field.exists)
-        type("reading", in: app)
-        tapReturn(in: app)
-
-        XCTAssertTrue(app.descendants(matching: .any)["note-body"].waitForExistence(timeout: 5))
-        XCTAssertFalse(field.exists, "opening an Item closes the menu")
     }
 
     func testCommandKAgainAndAClickOutsideCloseTheMenu() throws {
@@ -73,41 +40,6 @@ import XCTest
             app.windows.firstMatch.coordinate(withNormalizedOffset: CGVector(dx: 0.01, dy: 0.5)).tap()
             XCTAssertFalse(field.exists, "a click outside closes it")
         }
-    }
-
-    /// Nothing matches "buy milk", so the first row is "New Task 'Buy milk'", which Return runs, as ⌘Return
-    /// does for any selection. XCUITest's ⌘Return does not reach the simulator's field (see ticket 08).
-    /// The Task is looked up in the menu rather than its "Task added": that shows for 2 s, which a loaded
-    /// simulator spends on the tap alone (`CommandRunnerTests` covers it).
-    func testATypedTaskIsAddedWithoutSwitchingContext() throws {
-        continueAfterFailure = false
-        let app = try launchNotes()
-
-        let field = openMenu(app)
-        XCTAssertTrue(field.exists)
-        type("Buy milk", in: app)
-        tapReturn(in: app)
-
-        XCTAssertTrue(field.waitForNonExistence(timeout: 5), "adding a Task closes the menu")
-        XCTAssertTrue(app.staticTexts["Reading list"].exists, "the Context stays")
-        XCTAssertTrue(openMenu(app).exists)
-        type("milk", in: app)
-        XCTAssertTrue(app.descendants(matching: .any)["Task, Buy milk"].firstMatch.waitForExistence(timeout: 5))
-    }
-
-    /// ⌘F in a list opens the Command Menu, which replaced its Search; typing a word of a Body finds the
-    /// Note, and Return opens it.
-    func testCommandFInTheNotesListOpensTheMenuThatFindsANoteByItsBody() throws {
-        continueAfterFailure = false
-        let app = try launchNotes()
-
-        let field = openMenu(app, key: "f")
-        XCTAssertTrue(field.exists)
-        type("oat", in: app)
-        tapReturn(in: app)
-
-        XCTAssertTrue(app.descendants(matching: .any)["note-body"].waitForExistence(timeout: 5))
-        XCTAssertFalse(field.exists)
     }
 
     func testTheSidebarFieldOpensTheMenu() throws {

@@ -17,13 +17,6 @@ import XCTest
         XCTAssertTrue(noteBody.waitForExistence(timeout: 5))
     }
 
-    func testSwitchingTabsAndBackKeepsThePushedNote() {
-        app.tabBars.buttons["Tasks"].tap()
-        XCTAssertTrue(app.buttons["add-filter"].waitForExistence(timeout: 10) || app.buttons["add-task"].exists)
-        app.tabBars.buttons["Notes"].tap()
-        XCTAssertTrue(noteBody.waitForExistence(timeout: 5), "the Note is still open")
-    }
-
     func testEachTabShowsTheAddButtonOfItsScreenInFront() {
         XCTAssertFalse(app.buttons["add-note"].exists, "a pushed Note has no \"+\"")
         app.tabBars.buttons["Drawings"].tap()
@@ -33,12 +26,6 @@ import XCTest
         app.tabBars.buttons["Notes"].tap()
         XCTAssertTrue(app.buttons["add-note"].waitForExistence(timeout: 5), "the list's \"+\"")
         XCTAssertFalse(app.buttons["new-drawing"].exists)
-    }
-
-    func testTappingTheSelectedTabAgainReturnsToTheFirstScreen() {
-        app.tabBars.buttons["Notes"].tap()
-        XCTAssertTrue(noteBody.waitForNonExistence(timeout: 5), "the Note is popped")
-        XCTAssertTrue(app.buttons["add-note"].waitForExistence(timeout: 5))
     }
 
     func testAPushedScreenHasNoGearAndSettingsClosesBackToTheList() {
@@ -71,17 +58,6 @@ import XCTest
     private func swipe(on element: XCUIElement, y: Double = 0.5, from start: Double, to end: Double) {
         let point = { (x: Double) in element.coordinate(withNormalizedOffset: CGVector(dx: x, dy: y)) }
         point(start).press(forDuration: 0.05, thenDragTo: point(end), withVelocity: .slow, thenHoldForDuration: 0)
-    }
-
-    func testSwipingOffTheRowsSwitchesBothWays() throws {
-        try launch("-UITestingOpenNotes") { $0.staticTexts["Reading list"] }
-        let window = app.windows.firstMatch
-        swipe(on: window, y: 0.75, from: 0.8, to: 0.2)
-        XCTAssertTrue(app.buttons["new-drawing"].waitForExistence(timeout: 5), "on to Drawings")
-        swipe(on: window, y: 0.75, from: 0.2, to: 0.8)
-        XCTAssertTrue(app.buttons["add-note"].waitForExistence(timeout: 5), "back to Notes")
-        swipe(on: window, y: 0.75, from: 0.2, to: 0.8)
-        XCTAssertTrue(app.buttons["add-filter"].waitForExistence(timeout: 5), "back to Tasks")
     }
 
     /// Opens Notes with enough of them to scroll and scrolls down: the titles of the top row before
@@ -138,32 +114,6 @@ import XCTest
         waitForExpectations(timeout: 5)
     }
 
-    func testAShortSlowDragStays() throws {
-        try launch("-UITestingOpenNotes") { $0.staticTexts["Reading list"] }
-        let window = app.windows.firstMatch
-        let point = { (x: Double) in window.coordinate(withNormalizedOffset: CGVector(dx: x, dy: 0.75)) }
-        point(0.5).press(forDuration: 0.05, thenDragTo: point(0.4), withVelocity: .slow, thenHoldForDuration: 0)
-        XCTAssertTrue(app.buttons["add-note"].waitForExistence(timeout: 5), "still on Notes")
-        XCTAssertFalse(app.buttons["new-drawing"].exists)
-    }
-
-    func testTwoSwipesInARowGoTwoContextsOn() throws {
-        try launch("-UITestingOpenNotes") { $0.staticTexts["Reading list"] }
-        let window = app.windows.firstMatch
-        swipe(on: window, y: 0.75, from: 0.8, to: 0.2)
-        XCTAssertTrue(app.buttons["new-drawing"].waitForExistence(timeout: 5), "on to Drawings")
-        swipe(on: window, y: 0.75, from: 0.8, to: 0.2)
-        XCTAssertTrue(
-            app.descendants(matching: .any)["bookmarks-list"].waitForExistence(timeout: 5), "and on to Bookmarks")
-    }
-
-    func testSwipingOnARowShowsItsActions() throws {
-        try launch("-UITestingOpenNotes") { $0.staticTexts["Reading list"] }
-        swipe(on: app.staticTexts["Reading list"], from: 0.9, to: -0.5)
-        XCTAssertTrue(app.buttons["Delete"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.buttons["add-note"].exists, "still on Notes")
-    }
-
     /// Drags from 3 points inside the right (or left) screen edge across `row`, `reach` of the screen wide.
     private func swipeFromEdge(right: Bool, on row: XCUIElement, reach: CGFloat = 2 / 3) {
         let width = app.windows.firstMatch.frame.width
@@ -171,24 +121,6 @@ import XCTest
         let point = { (x: CGFloat) in origin.withOffset(CGVector(dx: x, dy: row.frame.midY)) }
         let (start, end) = right ? (width - 3, width * (1 - reach)) : (3, width * reach)
         point(start).press(forDuration: 0.05, thenDragTo: point(end), withVelocity: .slow, thenHoldForDuration: 0)
-    }
-
-    func testSwipingFromTheRightEdgeOnARowSwitchesToTheNextContext() throws {
-        try launch("-UITestingOpenNotes") { $0.staticTexts["Reading list"] }
-        swipeFromEdge(right: true, on: app.staticTexts["Reading list"])
-        XCTAssertTrue(app.buttons["new-drawing"].waitForExistence(timeout: 5), "on to Drawings")
-    }
-
-    func testSwipingFromTheLeftEdgeOnARowSwitchesToThePreviousContext() throws {
-        try launch("-UITestingOpenNotes") { $0.staticTexts["Reading list"] }
-        swipeFromEdge(right: false, on: app.staticTexts["Reading list"])
-        XCTAssertTrue(app.buttons["add-filter"].waitForExistence(timeout: 5), "back to Tasks")
-    }
-
-    func testSwipingFromTheLeftEdgeOnABookmarkSwitchesToDrawings() throws {
-        try launch("-UITestingOpenBookmarks") { $0.descendants(matching: .any)["bookmarks-list"].cells.firstMatch }
-        swipeFromEdge(right: false, on: app.descendants(matching: .any)["bookmarks-list"].cells.firstMatch)
-        XCTAssertTrue(app.buttons["new-drawing"].waitForExistence(timeout: 5), "back to Drawings")
     }
 
     func testSwipingFromTheRightEdgeOnAnOpenArticleStays() throws {

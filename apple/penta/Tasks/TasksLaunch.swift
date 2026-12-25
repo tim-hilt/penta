@@ -42,7 +42,7 @@ extension TasksModel {
             return TasksModel(
                 store: openOrTemporary(documentsFolder), folder: documentsFolder, notifier: DueNotifier())
         }
-        let folder = launchFolder() ?? temporaryFolder()
+        let folder = temporaryFolder()
         let store = openOrTemporary(folder)
         let setups = arguments.compactMap { launchSetups[$0] }
         if !setups.isEmpty {
@@ -57,7 +57,8 @@ extension TasksModel {
         return TasksModel(store: store, folder: folder)
     }
 
-    private static func addSamples(to store: TaskStore, moreFilters: Bool, withVideo: Bool) {
+    /// The Filters All Tasks, Active and Backlog, and Tasks that show every part of a row.
+    static func addSamples(to store: TaskStore, moreFilters: Bool = false, withVideo: Bool = false) {
         for (title, query) in [("All Tasks", "*"), ("Active", "!@backlog"), ("Backlog", "@backlog")] {
             _ = try? store.createFilter(title: title, query: query, groupBy: "", now: .current)
         }
@@ -136,14 +137,6 @@ extension TasksModel {
         CGImageDestinationAddImage(destination, context.makeImage()!, nil)
         CGImageDestinationFinalize(destination)
         return png as Data
-    }
-
-    /// The folder `-UITestingTasksFolder <path>` names, which a UI test writes Task files into.
-    private static func launchFolder() -> URL? {
-        let arguments = ProcessInfo.processInfo.arguments
-        return arguments.firstIndex(of: "-UITestingTasksFolder").map {
-            URL(filePath: arguments[$0 + 1], directoryHint: .isDirectory)
-        }
     }
 
     private static func temporaryFolder() -> URL {

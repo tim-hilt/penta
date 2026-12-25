@@ -24,39 +24,6 @@ import XCTest
             forDuration: 0.1, thenDragTo: window.coordinate(withNormalizedOffset: CGVector(dx: 0.6, dy: 0.6)))
     }
 
-    func testCreatingADrawingOpensTheCanvasAndBackReturnsToTheGalleryWithIt() {
-        openDrawings()
-        let newDrawing = app.buttons["new-drawing"]
-        XCTAssertTrue(newDrawing.waitForExistence(timeout: 10))
-
-        newDrawing.tap()
-
-        let back = app.buttons["back-to-gallery"]
-        XCTAssertTrue(back.waitForExistence(timeout: 10), "the Canvas is shown")
-        XCTAssertFalse(newDrawing.isHittable, "the Gallery is gone")  // an iPad keeps it, disabled, under the Canvas
-        XCTAssertFalse(app.tabBars.buttons["Tasks"].exists, "the tabs are hidden")
-
-        drawARectangle()
-        back.tap()
-
-        XCTAssertTrue(newDrawing.waitForExistence(timeout: 10), "back in the Gallery")
-        let drawings = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'drawing-Untitled '"))
-        XCTAssertEqual(drawings.count, 1, "the new Drawing is listed")
-    }
-
-    func testAListedDrawingOpensAgain() {
-        openDrawings()
-        app.buttons["new-drawing"].tap()
-        drawARectangle()
-        app.buttons["back-to-gallery"].tap()
-        let drawing = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'drawing-Untitled '")).firstMatch
-        XCTAssertTrue(drawing.waitForExistence(timeout: 10))
-
-        drawing.tap()
-
-        XCTAssertTrue(app.buttons["back-to-gallery"].waitForExistence(timeout: 10))
-    }
-
     /// On an iPhone, the Gallery shown in place of another Context once missed its
     /// appearing, which left the cards without thumbnails.
     func testThumbnailsShowAfterComingFromAnotherContext() {

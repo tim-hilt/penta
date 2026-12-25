@@ -72,15 +72,6 @@ import XCTest
         waitForExpectations(timeout: 5)
     }
 
-    func testTheMagnifierOpensTheFindBar() {
-        launch("-UITestingOpenArticle")
-        let magnifier = app.buttons["article-find"]
-        XCTAssertTrue(magnifier.waitForExistence(timeout: 10))
-        XCTAssertFalse(count.exists)
-        magnifier.tap()
-        XCTAssertTrue(app.searchFields.firstMatch.waitForExistence(timeout: 5))
-    }
-
     /// A tapped Highlight opens its popover, on iPhone too, with its tip at the tapped line.
     func testTappingAHighlightOpensAPopoverAtIt() throws {
         try XCTSkipUnless(isPhone, "the spot tapped is the iPhone's")

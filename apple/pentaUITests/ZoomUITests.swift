@@ -1,7 +1,6 @@
 import XCTest
 
-/// The zoom controls on every layout: Excalidraw's group bottom left on a large
-/// screen, a zoom menu beside the main menu on a phone.
+/// The phone's zoom menu, beside the main menu; the large layout's group is in `DrawingViewsTests`.
 @MainActor final class ZoomUITests: XCTestCase {
     private var app: XCUIApplication!
 
@@ -16,14 +15,6 @@ import XCTest
     private func shows(_ element: XCUIElement, _ value: String) {
         let shown = NSPredicate(format: "value == %@", value)
         wait(for: [expectation(for: shown, evaluatedWith: element)], timeout: 5)
-    }
-
-    func testTheGroupResetsAndZoomsToFit() throws {
-        try XCTSkipIf(isPhone, "the large layout only")
-        let reset = app.buttons["Reset zoom"]
-        reset.tap()
-        shows(reset, "100%")
-        XCTAssertTrue(app.buttons["Zoom to fit"].exists)
     }
 
     func testThePhoneMenuResetsAndZoomsToContent() throws {

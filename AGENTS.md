@@ -67,6 +67,8 @@ Search with `rg` or `git grep`: they skip the gitignored `node_modules` folders,
 
 Run `make check` before committing.
 
+Test a view in process first: `apple/pentaTests/AppHarness.swift` presses, types and clicks in the app's own views on the Mac (`TasksViewsTests` and others), in about a second and without a simulator; `GestureHarness` plays swipes on an iPhone. Write a UI test only for what these can't reach: code under `#if os(iOS)`, the software keyboard, system pickers and Safari.
+
 UI tests take ~25 s each. While iterating, run only the affected ones: `make test-ui ONLY=pentaUITests/TasksUITests/testX` (space-separated; `ONLY` works for `make test` and `make test-ios` too). **Run the full `make test-ui` only sparingly; when doing an explicit code review or similar actions.**
 
 `make test-ipad [ONLY=...]` runs the unit and UI tests on the iPad Pro simulator with iPadOS 26 (the user's iPad); it is not part of `make check`.

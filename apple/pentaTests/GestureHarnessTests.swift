@@ -15,6 +15,35 @@
             #expect(harness.outcome == .init(context: .drawings, isFirstScreen: true, revealedAction: nil))
         }
 
+        @Test func swipesInARowGoOnAndBackAContextEach() async throws {
+            let harness = try GestureHarness(showing: .notes)
+            let (left, right) = (harness.point(x: 0.2, y: 0.75), harness.point(x: 0.8, y: 0.75))
+            for (start, end, context) in [
+                (right, left, AppContext.drawings), (right, left, .bookmarks), (left, right, .drawings),
+                (left, right, .notes), (left, right, .tasks),
+            ] {
+                try await harness.swipe(from: start, to: end)
+                #expect(harness.outcome == .init(context: context, isFirstScreen: true, revealedAction: nil))
+            }
+        }
+
+        @Test func aShortSlowDragStays() async throws {
+            let harness = try GestureHarness(showing: .notes)
+            try await harness.swipe(
+                from: harness.point(x: 0.5, y: 0.75), to: harness.point(x: 0.4, y: 0.75), over: .milliseconds(600))
+            #expect(harness.outcome == .init(context: .notes, isFirstScreen: true, revealedAction: nil))
+        }
+
+        @Test func switchingTabsAndBackKeepsThePushedNote() async throws {
+            let harness = try GestureHarness(showing: .notes, opensNote: true)
+            for context in [AppContext.tasks, .notes] {
+                harness.navigation.selected = context
+                try await harness.settle()
+            }
+            #expect(harness.outcome == .init(context: .notes, isFirstScreen: false, revealedAction: nil))
+            #expect(harness.tabs.selectedIndex == 1)
+        }
+
         @Test func aSwipeMidRowInNotesRevealsDelete() async throws {
             let harness = try GestureHarness(showing: .notes)
             try await harness.swipe(from: harness.point(x: 0.9, y: 0.2), to: harness.point(x: 0.5, y: 0.2))

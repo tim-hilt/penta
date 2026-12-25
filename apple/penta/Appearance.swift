@@ -60,13 +60,13 @@ enum Appearance: String, CaseIterable {
 
 extension UserDefaults {
     /// Where this Device's look, its Appearance and its Accent Color, is kept: the standard defaults, or a
-    /// temporary suite for UI tests and screenshots (`-UITesting…`), so that they neither see nor
+    /// temporary suite for tests and screenshots (`TestLaunch`), so that they neither see nor
     /// change the user's. There `-UITestingAccent=<#rrggbb>` and `-UITestingAppearance=<light|dark>` (used
     /// by `make screenshot`) preset them; not `-accent <#rrggbb>`: on the Mac a value argument keeps the
     /// window from appearing.
     nonisolated(unsafe) static let look: UserDefaults = {
+        guard TestLaunch.isCurrent else { return .standard }
         let arguments = ProcessInfo.processInfo.arguments
-        guard arguments.contains(where: { $0.hasPrefix("-UITesting") }) else { return .standard }
         let look = UserDefaults(suiteName: UUID().uuidString)!
         for (flag, key) in [("-UITestingAccent=", AccentColor.key), ("-UITestingAppearance=", Appearance.key)] {
             if let argument = arguments.first(where: { $0.hasPrefix(flag) }) {

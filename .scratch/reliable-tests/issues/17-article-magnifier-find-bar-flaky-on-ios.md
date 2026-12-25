@@ -10,3 +10,5 @@ Spec: .scratch/reliable-tests/spec.md
 **Status:** needs-triage
 
 ## Comments
+
+The UI test is gone: `AppViewsTests.theMagnifierOpensTheFindBar` checks the button in process on the Mac, `ArticleTextViewTests` that `presentFind` opens and drives the find bar on iOS. Why the UI test sometimes saw no find bar was not found.
