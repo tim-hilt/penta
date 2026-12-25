@@ -27,6 +27,7 @@ import type { DrawingExport } from "./export/DrawingExport";
 import type { Editor } from "../core/Core";
 import { LostFileNotice } from "./chrome/LostFileNotice";
 import type { Excalifont } from "./text/Excalifont";
+import type { Gpu } from "../WebGPUSupport";
 
 /** The Disk File of the shown Drawing, as the main menu and the notice need it. */
 export interface DiskFileControls {
@@ -113,12 +114,12 @@ interface ImageSink {
  */
 export function showCanvas(
   root: HTMLElement,
-  device: GPUDevice,
+  gpu: Gpu,
   editor: Editor,
   font: Excalifont,
   handlers: CanvasHandlers,
 ): { stop: () => void; refresh: () => void } {
-  const ctx = setUpRenderer(root, device, editor, font, handlers);
+  const ctx = setUpRenderer(root, gpu, editor, font, handlers);
   setUpTextView(ctx);
   const chrome = setUpChrome(ctx);
   setUpInput(ctx, chrome);
@@ -128,9 +129,7 @@ export function showCanvas(
   const stop = () => {
     for (const release of ctx.releases) release();
     ctx.gone = true;
-    ctx.renderer.dispose();
-    ctx.sync.dispose();
-    ctx.dimensions.dispose();
+    disposeRendering(ctx);
     ctx.gpuContext.unconfigure();
     root.replaceChildren();
   };
@@ -140,24 +139,19 @@ export function showCanvas(
 /** The canvas, its renderer (drawing on demand), and what shows the Scene on it. */
 function setUpRenderer(
   root: HTMLElement,
-  device: GPUDevice,
+  gpu: Gpu,
   editor: Editor,
   font: Excalifont,
   handlers: CanvasHandlers,
 ): CanvasContext {
   const canvas = document.createElement("canvas");
   const gpuContext = canvas.getContext("webgpu")!;
-  const format = navigator.gpu.getPreferredCanvasFormat();
-  gpuContext.configure({ device, format, alphaMode: "opaque" });
-
-  const renderer = new CanvasRenderer(device, format, font);
-  renderer.files = editor;
   const isDark = () => handlers.appearance.isDark;
   editor.setDarkMode(isDark());
 
-  const sync = new SceneSync(editor, renderer);
-  sync.showScene();
   const dimensionLabels = new DimensionLabels();
+  const rendering = () =>
+    makeRendering(gpu.device, gpuContext, editor, font, dimensionLabels, () => ctx.gone);
   const ctx: CanvasContext = {
     root,
     editor,
@@ -165,9 +159,7 @@ function setUpRenderer(
     handlers,
     canvas,
     gpuContext,
-    renderer,
-    sync,
-    dimensions: new DimensionsDisplay(editor, renderer, dimensionLabels),
+    ...rendering(),
     dimensionLabels,
     textView: new TextEditorOverlay(),
     pointer: undefined,
@@ -176,7 +168,7 @@ function setUpRenderer(
     reach: (typed = false) => {
       // Panning moves the Text view too: shown once more.
       if (syncTextView(ctx, typed)) syncTextView(ctx, false);
-      sync.sync();
+      ctx.sync.sync();
       ctx.dimensions.sync();
       handlers.edited();
       for (const update of ctx.updaters) update();
@@ -187,6 +179,33 @@ function setUpRenderer(
     updaters: [],
     releases: [],
   };
+  // A lost device takes its resources with it: all of them are made again.
+  ctx.releases.push(
+    gpu.onRestored(() => {
+      disposeRendering(ctx);
+      Object.assign(ctx, rendering());
+      ctx.dimensions.sync();
+    }),
+  );
+  return ctx;
+}
+
+/** What holds resources of one GPU device. */
+type Rendering = Pick<CanvasContext, "renderer" | "sync" | "dimensions">;
+
+/** A renderer on `device` drawing into `gpuContext`, showing the editor's Scene. */
+function makeRendering(
+  device: GPUDevice,
+  gpuContext: GPUCanvasContext,
+  editor: Editor,
+  font: Excalifont,
+  dimensionLabels: DimensionLabels,
+  gone: () => boolean,
+): Rendering {
+  const format = navigator.gpu.getPreferredCanvasFormat();
+  gpuContext.configure({ device, format, alphaMode: "opaque" });
+  const renderer = new CanvasRenderer(device, format, font);
+  renderer.files = editor;
 
   // On demand: one frame per request, however many changes asked for it.
   let scheduled = false;
@@ -195,11 +214,20 @@ function setUpRenderer(
     scheduled = true;
     requestAnimationFrame(() => {
       scheduled = false;
-      if (ctx.gone) return;
+      // Disposing the renderer takes `onNeedsDisplay` away.
+      if (gone() || !renderer.onNeedsDisplay) return;
       renderer.renderFrame(gpuContext.getCurrentTexture(), window.devicePixelRatio);
     });
   };
-  return ctx;
+  const sync = new SceneSync(editor, renderer);
+  sync.showScene();
+  return { renderer, sync, dimensions: new DimensionsDisplay(editor, renderer, dimensionLabels) };
+}
+
+function disposeRendering({ renderer, sync, dimensions }: CanvasContext): void {
+  renderer.dispose();
+  sync.dispose();
+  dimensions.dispose();
 }
 
 /**
@@ -362,7 +390,7 @@ function setUpChrome(ctx: CanvasContext): Chrome {
 
 /** Pointer, keyboard, context menu, image drops and the clipboard, forwarded to the editor. */
 function setUpInput(ctx: CanvasContext, chrome: Chrome): void {
-  const { editor, handlers, canvas, sync, dimensions } = ctx;
+  const { editor, handlers, canvas } = ctx;
   const { clipboard, contextMenu } = chrome;
   /** The entries, each showing what it did to the editor. */
   const wrapped = (entries: MenuEntry[]): MenuEntry[] =>
@@ -418,16 +446,16 @@ function setUpInput(ctx: CanvasContext, chrome: Chrome): void {
     hover: (x, y, kind, modifiers) => {
       ctx.pointer = { x, y };
       editor.hover(x, y, kind, modifiers);
-      sync.sync();
-      dimensions.sync();
+      ctx.sync.sync();
+      ctx.dimensions.sync();
       canvas.style.cursor = cssCursor(editor.cursor(x, y));
     },
     // Off the Canvas, a paste from the keyboard lands in the middle of the view.
     endHover: () => {
       ctx.pointer = undefined;
       editor.endHover();
-      sync.sync();
-      dimensions.sync();
+      ctx.sync.sync();
+      ctx.dimensions.sync();
     },
   });
   const imageInput = new ImageInput(canvas, chrome.images);
@@ -443,7 +471,7 @@ function setUpInput(ctx: CanvasContext, chrome: Chrome): void {
  * on-screen keyboard or the appearance change; then shows it once.
  */
 function setUpSync(ctx: CanvasContext, chrome: Chrome): void {
-  const { editor, canvas, renderer, sync } = ctx;
+  const { editor, canvas } = ctx;
   const { toolbar, properties, phone } = chrome;
   // With its first size the Drawing shows its content, even if it was left
   // (or made elsewhere) with none in view.
@@ -457,11 +485,11 @@ function setUpSync(ctx: CanvasContext, chrome: Chrome): void {
       hasRevealedContent = true;
       editor.revealContent();
     }
-    renderer.paperColor = editor.canvasColor();
+    ctx.renderer.paperColor = editor.canvasColor();
     properties.place(canvas.clientWidth, canvas.clientHeight, toolbar.element.offsetWidth);
     phone.place(canvas.clientWidth);
     ctx.reach();
-    renderer.onNeedsDisplay?.();
+    ctx.renderer.onNeedsDisplay?.();
   };
   // The keyboard coming up or going shrinks or grows the visual viewport.
   const visual = window.visualViewport;
@@ -473,7 +501,7 @@ function setUpSync(ctx: CanvasContext, chrome: Chrome): void {
   // as they are; what is shown is made again in the new colours.
   const stopFollowingAppearance = ctx.handlers.appearance.subscribe(() => {
     editor.setDarkMode(ctx.isDark());
-    sync.showScene();
+    ctx.sync.showScene();
     ctx.reach();
   });
   const resizing = new ResizeObserver(resize);

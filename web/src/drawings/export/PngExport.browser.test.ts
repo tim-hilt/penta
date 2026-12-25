@@ -36,7 +36,7 @@ function twoRectangles(): Editor {
 }
 
 const render = (editor: Editor, scope: ExportScope) =>
-  renderExport(harness.device, harness.font, editor, scope);
+  renderExport(harness.gpu, harness.font, editor, scope);
 
 const alpha = (image: RenderedImage, x: number, y: number) =>
   image.rgba[(y * image.width + x) * bytesPerPixel + 3];
@@ -51,6 +51,19 @@ function hasInk(image: RenderedImage): boolean {
 }
 
 describe("PNG export", () => {
+  it("exports on a new device after the GPU's was lost", async () => {
+    // Not the shared device: it is destroyed.
+    const { gpu, font } = await makeRenderHarness();
+    const lost = gpu.device;
+    lost.destroy();
+
+    const image = (await renderExport(gpu, font, twoRectangles(), ExportScope.Scene))!;
+
+    expect(hasInk(image)).toBe(true);
+    expect(pixelAt(image, 2, 2)).toEqual({ red: 255, green: 255, blue: 255 });
+    expect(gpu.device).not.toBe(lost);
+  });
+
   it("exports the Scene at twice its size with padding", async () => {
     const image = (await render(twoRectangles(), ExportScope.Scene))!;
 
@@ -109,12 +122,7 @@ describe("PNG export", () => {
   });
 
   it("is a PNG", async () => {
-    const png = (await exportPng(
-      harness.device,
-      harness.font,
-      twoRectangles(),
-      ExportScope.Scene,
-    ))!;
+    const png = (await exportPng(harness.gpu, harness.font, twoRectangles(), ExportScope.Scene))!;
 
     expect([...png.subarray(0, 8)]).toEqual([137, 80, 78, 71, 13, 10, 26, 10]);
     const bitmap = await createImageBitmap(new Blob([png as Uint8Array<ArrayBuffer>]));
@@ -125,10 +133,10 @@ describe("PNG export", () => {
 describe("Image File of an export", () => {
   it("is a PNG that shows the picture and holds the Drawing", async () => {
     const editor = twoRectangles();
-    const { core, device, font } = harness;
+    const { core, gpu, font } = harness;
     const file = (await makeImageFile(
       core,
-      { paint: (scope) => exportPng(device, font, editor, scope) },
+      { paint: (scope) => exportPng(gpu, font, editor, scope) },
       editor.drawingOf(ExportScope.Scene)!,
       ExportScope.Scene,
     ))!;

@@ -4,6 +4,7 @@ import { offscreenFormat, renderOffscreen } from "../rendering/OffscreenFrame";
 import type { RenderedImage } from "../rendering/RenderedImage";
 import type { Excalifont } from "../text/Excalifont";
 import type { ThumbnailPainter } from "./Thumbnails";
+import type { Gpu } from "../../WebGPUSupport";
 
 /** Pixels. 4:3, like a Gallery card, and enough for a card of 260 points on a 2x screen; kept small because many thumbnails are held in memory. */
 export const thumbnailWidth = 512;
@@ -23,22 +24,33 @@ export const thumbnailMargin = 16;
  */
 export class ThumbnailRenderer implements ThumbnailPainter {
   private renderer: CanvasRenderer | undefined;
+  /** The device `renderer` was made on. */
+  private device: GPUDevice | undefined;
   private editor: Editor | undefined;
   private geometry: Geometry | undefined;
 
   constructor(
-    private readonly device: GPUDevice,
+    private readonly gpu: Gpu,
     private readonly core: Core,
     private readonly font: Excalifont,
   ) {}
 
   /** `undefined` if `drawing` (a `.excalidraw` file's bytes) is no valid Drawing. */
-  async render(drawing: Uint8Array, dark = false): Promise<RenderedImage | undefined> {
-    const renderer = (this.renderer ??= new CanvasRenderer(
-      this.device,
-      offscreenFormat,
-      this.font,
-    ));
+  render(drawing: Uint8Array, dark = false): Promise<RenderedImage | undefined> {
+    return this.gpu.use((device) => this.renderOn(device, drawing, dark));
+  }
+
+  private async renderOn(
+    device: GPUDevice,
+    drawing: Uint8Array,
+    dark: boolean,
+  ): Promise<RenderedImage | undefined> {
+    if (this.device !== device) {
+      this.renderer?.dispose();
+      this.renderer = new CanvasRenderer(device, offscreenFormat, this.font);
+      this.device = device;
+    }
+    const renderer = this.renderer!;
     const editor = (this.editor ??= this.core.makeEditor());
     editor.setDarkMode(dark);
     renderer.files = editor;
@@ -64,6 +76,6 @@ export class ThumbnailRenderer implements ThumbnailPainter {
       originY: originY - margin / zoom,
       zoom,
     };
-    return renderOffscreen(this.device, renderer, thumbnailWidth, thumbnailHeight, 1);
+    return renderOffscreen(device, renderer, thumbnailWidth, thumbnailHeight, 1);
   }
 }

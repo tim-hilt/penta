@@ -102,7 +102,7 @@ describe("thumbnails from the production renderer", () => {
     harness = await makeRenderHarness();
     sample = new Uint8Array(await (await fetch(sampleUrl)).arrayBuffer());
     const font = new Excalifont(new Uint8Array(await (await fetch(fontUrl)).arrayBuffer()));
-    painter = new ThumbnailRenderer(harness.device, harness.core, font);
+    painter = new ThumbnailRenderer(harness.gpu, harness.core, font);
   });
 
   it("have the size of a card, with ink on paper", async () => {

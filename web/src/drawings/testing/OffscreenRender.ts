@@ -5,7 +5,7 @@ import { type ImageFileSource } from "../rendering/ImageTextures";
 import { offscreenFormat, renderOffscreen } from "../rendering/OffscreenFrame";
 import { type RenderedImage } from "../rendering/RenderedImage";
 import { Excalifont } from "../text/Excalifont";
-import { acquireDevice } from "../../WebGPUSupport";
+import { Gpu } from "../../WebGPUSupport";
 import { TestScenes } from "./TestScenes";
 import wasmUrl from "../../../generated/penta_web_bg.wasm?url";
 import fontUrl from "../../../generated/Excalifont-Regular.ttf?url";
@@ -19,6 +19,7 @@ export const defaultViewport: Viewport = { originX: 0, originY: 0, zoom: 1 };
  * canvas; a port of the Swift `OffscreenRender`.
  */
 export interface RenderHarness {
+  gpu: Gpu;
   device: GPUDevice;
   scenes: TestScenes;
   /** The core, to load Drawings into. */
@@ -52,11 +53,13 @@ export interface RenderHarness {
 }
 
 export async function makeRenderHarness(): Promise<RenderHarness> {
-  const device = await acquireDevice(navigator.gpu);
-  if (!device) throw new Error("these tests need WebGPU");
+  const gpu = await Gpu.acquire(navigator.gpu);
+  if (!gpu) throw new Error("these tests need WebGPU");
+  const { device } = gpu;
   const font = new Excalifont(new Uint8Array(await (await fetch(fontUrl)).arrayBuffer()));
   const core = await loadCore(fetch(wasmUrl), font);
   const harness: RenderHarness = {
+    gpu,
     device,
     core,
     font,

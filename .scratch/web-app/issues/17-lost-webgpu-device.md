@@ -1,6 +1,6 @@
 # Canvas stays blank after the WebGPU device is lost
 
-Status: needs-triage
+Status: resolved
 Spec: ../spec.md
 **ADRs:** ADR-0015
 

@@ -1,4 +1,5 @@
 import { showCanvas } from "./drawings/CanvasView";
+import type { Gpu } from "./WebGPUSupport";
 import { CloudBacking } from "./cloud/CloudBacking";
 import { Appearance } from "./settings/Appearance";
 import { AccentColor } from "./settings/AccentColor";
@@ -64,15 +65,15 @@ import { TasksView } from "./tasks/TasksView";
  */
 export async function startApp(
   root: HTMLElement,
-  device: GPUDevice,
+  gpu: Gpu,
   core: Core,
   font: Excalifont,
   storage: FileStorage,
 ): Promise<void> {
   const store = new DrawingStore(storage, core, requestPersistenceOnFirstCall(navigator.storage));
-  const thumbnails = new Thumbnails(store, new ThumbnailRenderer(device, core, font));
+  const thumbnails = new Thumbnails(store, new ThumbnailRenderer(gpu, core, font));
   const diskFiles = new DiskFiles(store, core, storage, new IndexedDbHandles(), {
-    paint: (drawing) => exportDrawingPng(device, font, core, drawing),
+    paint: (drawing) => exportDrawingPng(gpu, font, core, drawing),
   });
   const gallery = await Gallery.start(store, core, thumbnails, { diskFiles });
   const cloud = await startCloudBacking(core, storage, store, gallery);
@@ -107,7 +108,7 @@ export async function startApp(
 
   startCommandMenu({
     core,
-    device,
+    gpu,
     font,
     shell,
     navigation,
@@ -126,7 +127,7 @@ export async function startApp(
   });
   const showDrawings = startDrawings({
     core,
-    device,
+    gpu,
     font,
     shell,
     navigation,
@@ -286,7 +287,7 @@ async function startBookmarks(
 
 interface CommandMenuParts {
   core: Core;
-  device: GPUDevice;
+  gpu: Gpu;
   font: Excalifont;
   shell: Shell;
   navigation: Navigation;
@@ -358,7 +359,7 @@ function startCommandMenu(p: CommandMenuParts): void {
         else if (command === "import") void importPicked(gallery, browserFilePicking);
         else if (!drawing) return;
         else if (command === "save-as") void saveAsPicked(gallery, browserFilePicking);
-        else void exportOf(p.core, p.device, p.font, drawing).saveCopy();
+        else void exportOf(p.core, p.gpu, p.font, drawing).saveCopy();
       },
       goTo: (context) => navigation.select(context),
       openSettings: () => navigation.openSettings(),
@@ -377,7 +378,7 @@ function startCommandMenu(p: CommandMenuParts): void {
 
 interface DrawingsParts {
   core: Core;
-  device: GPUDevice;
+  gpu: Gpu;
   font: Excalifont;
   shell: Shell;
   navigation: Navigation;
@@ -387,17 +388,12 @@ interface DrawingsParts {
 }
 
 /** What the browser does with the files of `drawing`'s Save a Copy and Export. */
-function exportOf(
-  core: Core,
-  device: GPUDevice,
-  font: Excalifont,
-  drawing: OpenDrawing,
-): DrawingExport {
+function exportOf(core: Core, gpu: Gpu, font: Excalifont, drawing: OpenDrawing): DrawingExport {
   return new DrawingExport(drawing, core, {
     save: downloadInBrowser,
     saveCopy: saveCopyInBrowser,
     copy: copyInBrowser,
-    paint: (scope) => exportPng(device, font, drawing.editor, scope),
+    paint: (scope) => exportPng(gpu, font, drawing.editor, scope),
   });
 }
 
@@ -406,7 +402,7 @@ function exportOf(
  * shows what the Gallery says is open; it runs again on every Gallery change.
  */
 function startDrawings(d: DrawingsParts): () => void {
-  const { core, device, font, shell, navigation, gallery, cloud } = d;
+  const { core, gpu, font, shell, navigation, gallery, cloud } = d;
   const { settings, appearance, showChromeColors } = d.look;
   const pane = shell.pane("drawings");
   let canvas: { drawing: OpenDrawing; stop: () => void } | undefined;
@@ -427,7 +423,7 @@ function startDrawings(d: DrawingsParts): () => void {
       galleryView?.dispose();
       galleryView = undefined;
       if (!canvas) {
-        const shown = showCanvas(pane, device, drawing.editor, font, {
+        const shown = showCanvas(pane, gpu, drawing.editor, font, {
           edited: () => drawing.editorDidChange(),
           back: () => navigation.closeItem(),
           openFile: browserFilePicking.canOpen
@@ -445,7 +441,7 @@ function startDrawings(d: DrawingsParts): () => void {
           drawingIn: (bytes) => readDrawing(core, bytes),
           settings,
           appearance,
-          export: exportOf(core, device, font, drawing),
+          export: exportOf(core, gpu, font, drawing),
         });
         drawing.onMerged = drawing.onDiskFileChange = shown.refresh;
         // A Disk File found missing while opening is told at once.
