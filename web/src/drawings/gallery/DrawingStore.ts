@@ -1,4 +1,12 @@
-import type { Core, Viewport } from "../../core/Core";
+import {
+  type Core,
+  type Viewport,
+  drawingCopyName,
+  drawingFileName,
+  drawingNames,
+  freeDrawingName,
+  untitledDrawingName,
+} from "../../core/Core";
 import type { FileStorage } from "../../storage/FileStorage";
 
 /** The part of the core that makes and reads Item IDs. */
@@ -49,7 +57,6 @@ export class NotFound extends Error {
   }
 }
 
-const fileExtension = ".excalidraw";
 const drawings = "Drawings";
 const caches = "Caches";
 const viewportFile = "viewport.json";
@@ -132,10 +139,9 @@ export class DrawingStore {
 
   /** The Drawings' names and modification times, last modified first; no Item IDs. */
   private async entries(): Promise<{ name: string; modified: number }[]> {
-    const files = await this.storage.files(drawings);
+    const files = await this.listed();
     return files
-      .filter(({ name }) => name.endsWith(fileExtension))
-      .map(({ name, modified }) => ({ name: name.slice(0, -fileExtension.length), modified }))
+      .map(({ name, modified }) => ({ name, modified }))
       .sort((a, b) => b.modified - a.modified || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
   }
 
@@ -176,7 +182,9 @@ export class DrawingStore {
    * name is taken) holding `contents`, and returns its name.
    */
   create(contents: Uint8Array, at: Date = new Date()): Promise<string> {
-    return this.add(contents, `Untitled ${format(at)}`);
+    const day = [at.getFullYear(), at.getMonth() + 1, at.getDate()] as const;
+    const name = untitledDrawingName(...day, at.getHours(), at.getMinutes(), at.getSeconds());
+    return this.add(contents, name);
   }
 
   /**
@@ -187,7 +195,7 @@ export class DrawingStore {
   add(contents: Uint8Array, name: string): Promise<string> {
     return this.exclusively(async () => {
       contents = this.ids.drawingItemId(contents) ? contents : this.withNewItemId(contents);
-      const distinct = await this.distinctName(name.trim());
+      const distinct = await this.freeName(name.trim());
       // Left by a Drawing of that name that went without the store knowing.
       await this.storage.remove(cacheFolder(distinct));
       await this.write(contents, distinct);
@@ -248,7 +256,7 @@ export class DrawingStore {
       newName = validated(newName.trim());
       await this.open(name);
       if (newName === name) return name;
-      if ((await this.names()).has(newName)) throw new NameTaken(newName);
+      if ((await this.freeName(newName, name)) !== newName) throw new NameTaken(newName);
       await this.move(name, newName);
       return newName;
     });
@@ -257,7 +265,7 @@ export class DrawingStore {
   /** Gives the Drawing the name `base`, or the first of "<base> 2", … no other Drawing has, and returns it. */
   renameDistinct(name: string, base: string): Promise<string> {
     return this.exclusively(async () => {
-      const newName = await this.distinctName(base.trim(), name);
+      const newName = await this.freeName(base.trim(), name);
       if (newName !== name) await this.move(name, newName);
       return newName;
     });
@@ -273,7 +281,7 @@ export class DrawingStore {
 
   /** Copies the Drawing under a distinct name ("<name> copy", "<name> copy 2", …) with an Item ID of its own, and returns the name. */
   async duplicate(name: string): Promise<string> {
-    return this.add(this.withNewItemId(await this.open(name)), `${name} copy`);
+    return this.add(this.withNewItemId(await this.open(name)), drawingCopyName(name));
   }
 
   /** `contents` with a new Item ID; as they are if they are no Drawing. */
@@ -302,15 +310,12 @@ export class DrawingStore {
 
   /** The Drawings' files with their modification times and sizes. */
   async files(): Promise<DrawingFile[]> {
-    const files = await this.storage.files(drawings);
-    return files
-      .filter(({ name }) => isDrawingFile(name))
-      .map(({ name, modified, size }) => ({ file: name, modified, size }));
+    return (await this.listed()).map(({ file, modified, size }) => ({ file, modified, size }));
   }
 
   /** The bytes of the Drawing file, `undefined` if there is none. */
   async read(file: string): Promise<Uint8Array | undefined> {
-    return isDrawingFile(file) ? this.storage.read(`${drawings}/${file}`) : undefined;
+    return nameOf(file) ? this.storage.read(`${drawings}/${file}`) : undefined;
   }
 
   /** Writes the Drawing file whole if it holds `expected` (none: if there is no such file); whether it did. Not a change by the user. */
@@ -328,7 +333,7 @@ export class DrawingStore {
   /** Renames the Drawing file if it holds `expected` and nothing has the new name; whether it did. */
   renameIfHolding(from: string, to: string, expected: Uint8Array): Promise<boolean> {
     return this.exclusively(async () => {
-      if (!isDrawingFile(to) || !(await this.holds(from, expected))) return false;
+      if (!nameOf(to) || !(await this.holds(from, expected))) return false;
       if (await this.storage.read(`${drawings}/${to}`)) return false;
       const modified = await this.modifiedOf(nameOf(from));
       await this.storage.write(`${drawings}/${to}`, expected);
@@ -349,7 +354,7 @@ export class DrawingStore {
   }
 
   private async holds(file: string, expected: Uint8Array | undefined): Promise<boolean> {
-    if (!isDrawingFile(file)) return false;
+    if (!nameOf(file)) return false;
     const current = await this.storage.read(`${drawings}/${file}`);
     if (!expected) return current === undefined;
     return current !== undefined && sameBytes(current, expected);
@@ -423,7 +428,7 @@ export class DrawingStore {
    * part of the Drawing, so it lives in the cache and never in the file.
    */
   async viewport(name: string): Promise<Viewport | undefined> {
-    if (!isValid(name)) return undefined;
+    if (!drawingFileName(name)) return undefined;
     const bytes = await this.storage.read(`${cacheFolder(name)}/${viewportFile}`);
     if (!bytes) return undefined;
     try {
@@ -442,13 +447,20 @@ export class DrawingStore {
     await this.storage.write(`${cacheFolder(validated(name))}/${viewportFile}`, encode(json));
   }
 
-  /** `base`, or the first of "<base> 2", "<base> 3", … no Drawing but `own` has. */
-  private async distinctName(base: string, own?: string): Promise<string> {
-    validated(base);
+  /** `wanted`, or the first of "<wanted> 2", "<wanted> 3", … no Drawing but `own` has. */
+  private async freeName(wanted: string, own?: string): Promise<string> {
     const taken = await this.names();
-    let name = base;
-    for (let number = 2; taken.has(name) && name !== own; number++) name = `${base} ${number}`;
-    return name;
+    if (own !== undefined) taken.delete(own);
+    return freeDrawingName(validated(wanted), [...taken]);
+  }
+
+  /** The Drawings with their files as listed. */
+  private async listed(): Promise<(DrawingFile & { name: string })[]> {
+    const files = await this.storage.files(drawings);
+    const names = drawingNames(files.map(({ name }) => name));
+    return files
+      .map(({ name, modified, size }, at) => ({ file: name, name: names[at], modified, size }))
+      .filter(({ name }) => name !== "");
   }
 
   private async modifiedOf(name: string): Promise<number | undefined> {
@@ -495,30 +507,25 @@ const newestFirst = (a: Entry, b: Entry) =>
 
 const encode = (text: string) => new TextEncoder().encode(text);
 
-const isDrawingFile = (file: string) =>
-  file.endsWith(fileExtension) && isValid(file.slice(0, -fileExtension.length));
-const nameOf = (file: string) => file.slice(0, -fileExtension.length);
+/** The Drawing's name for its file; `""` for a file that is none's. */
+const nameOf = (file: string) => drawingNames([file])[0];
 export const sameBytes = (a: Uint8Array, b: Uint8Array) =>
   a.length === b.length && a.every((byte, i) => byte === b[i]);
 
-const isValid = (name: string) => name !== "" && !name.includes("/") && !name.startsWith(".");
-
 function validated(name: string): string {
-  if (!isValid(name)) throw new InvalidName(name);
+  fileOf(name);
   return name;
 }
 
-const path = (name: string) => `${drawings}/${validated(name)}${fileExtension}`;
+/** The file of the Drawing `name`; throws `InvalidName`. */
+export function fileOf(name: string): string {
+  const file = drawingFileName(name);
+  if (file === undefined) throw new InvalidName(name);
+  return file;
+}
+
+const path = (name: string) => `${drawings}/${fileOf(name)}`;
 const cacheFolder = (name: string) => `${caches}/${name}`;
 const thumbnailKind = (dark: boolean) => (dark ? "thumbnail-dark" : "thumbnail");
 const thumbnailName = (entry: Entry, dark: boolean) =>
   `${thumbnailKind(dark)}-${entry.modified}.png`;
-
-/** `2026-11-03 19.27.31`: no colons, which file systems show as slashes. */
-function format(date: Date): string {
-  const two = (n: number) => String(n).padStart(2, "0");
-  return (
-    `${date.getFullYear()}-${two(date.getMonth() + 1)}-${two(date.getDate())} ` +
-    `${two(date.getHours())}.${two(date.getMinutes())}.${two(date.getSeconds())}`
-  );
-}

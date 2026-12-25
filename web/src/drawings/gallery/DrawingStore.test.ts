@@ -82,6 +82,20 @@ describe("new Drawings", () => {
   });
 });
 
+describe("a name that another Drawing has in another case", () => {
+  // Synced to a Mac, both would be one file.
+  it("gets a number", async () => {
+    await store.add(bytes("a"), "Sketch");
+    expect(await store.add(bytes("b"), "sketch")).toBe("sketch 2");
+  });
+
+  it("is refused by a rename", async () => {
+    await store.add(bytes("a"), "Sketch");
+    await store.add(bytes("b"), "Other");
+    await expect(store.rename("Other", "sketch")).rejects.toThrow(NameTaken);
+  });
+});
+
 describe("opening and saving", () => {
   it("open with the bytes that were saved", async () => {
     const original = new Uint8Array([0, 255, 10, 13]);

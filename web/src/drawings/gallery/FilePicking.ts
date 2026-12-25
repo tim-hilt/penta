@@ -1,3 +1,4 @@
+import { imageFileName } from "../../core/Core";
 import type { FileHandle, HandleKeeper } from "./DiskFiles";
 import type { Gallery } from "./Gallery";
 
@@ -159,7 +160,7 @@ export async function openPicked(gallery: Gallery, files: FilePicking): Promise<
 export async function saveAsPicked(gallery: Gallery, files: FilePicking): Promise<void> {
   const name = gallery.open?.name;
   if (name === undefined) return;
-  const handle = await files.saveAs(`${name}.excalidraw.png`).catch(() => undefined);
+  const handle = await files.saveAs(imageFileName(name)).catch(() => undefined);
   if (handle) await gallery.saveOpenAs(handle);
 }
 

@@ -716,15 +716,12 @@ impl Engine {
         }
     }
 
-    /// `file` with the lowest number from 2 up that no side uses: "Sketch 2".
+    /// `file`, which both sides have, with the first number that no side uses: "Sketch 2".
     async fn next_free_name(&self, file: &str) -> io::Result<String> {
         let mut taken: BTreeSet<String> = self.remote.keys().cloned().collect();
         taken.extend(self.list_local().await?.into_iter().map(|f| f.file));
         taken.extend(self.list_synced().await?);
-        Ok((2..)
-            .map(|n| self.merge.numbered(file, n))
-            .find(|candidate| !taken.contains(candidate))
-            .expect("a free name"))
+        Ok(self.merge.free_name(file, &taken))
     }
 
     async fn upload(&mut self, file: &str, bytes: Vec<u8>) -> io::Result<()> {

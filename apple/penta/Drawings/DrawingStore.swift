@@ -13,8 +13,6 @@ import Foundation
 /// A Drawing keeps its Item ID in its file (ADR-0019), so it survives renames,
 /// and `list` gives every Drawing one.
 struct DrawingStore: Sendable {
-    static let fileExtension = "excalidraw"
-
     let directory: URL
     /// Holds the caches of the Drawings in `directory` and nothing else:
     /// whatever in it belongs to no Drawing there is removed.
@@ -69,11 +67,11 @@ struct DrawingStore: Sendable {
         let files = try FileManager.default.contentsOfDirectory(
             at: directory, includingPropertiesForKeys: [.contentModificationDateKey, .isDirectoryKey],
             options: .skipsHiddenFiles)
-        var drawings = files.compactMap { file -> (name: String, modified: Date, itemID: String?)? in
-            guard file.pathExtension == Self.fileExtension else { return nil }
+        let names = drawingNames(files: files.map(\.lastPathComponent))
+        var drawings = zip(files, names).compactMap { file, name -> (name: String, modified: Date, itemID: String?)? in
+            guard let name else { return nil }
             let values = try? file.resourceValues(forKeys: [.contentModificationDateKey, .isDirectoryKey])
             guard values?.isDirectory != true else { return nil }
-            let name = file.deletingPathExtension().lastPathComponent
             let modified = values?.contentModificationDate ?? .distantPast
             return (name, modified, nil)
         }
@@ -140,7 +138,13 @@ struct DrawingStore: Sendable {
     /// Makes a new Drawing named "Untitled <date time>" (made distinct if that
     /// name is taken) holding `contents`, and returns its name.
     func create(at date: Date = .now, in timeZone: TimeZone = .current, contents: Data) throws -> String {
-        try add(contents, named: "Untitled \(Self.format(date, in: timeZone))")
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = timeZone
+        let time = calendar.dateComponents([.year, .month, .day, .hour, .minute, .second], from: date)
+        let name = untitledDrawingName(
+            year: UInt32(time.year!), month: UInt32(time.month!), day: UInt32(time.day!),
+            hour: UInt32(time.hour!), minute: UInt32(time.minute!), second: UInt32(time.second!))
+        return try add(contents, named: name)
     }
 
     /// Makes a new Drawing holding `contents` named `name`, or "<name> 2",
@@ -150,7 +154,7 @@ struct DrawingStore: Sendable {
         // A file that is no Drawing stays as it is.
         var contents = contents
         if drawingItemId(bytes: contents) == nil { contents = Self.withNewItemID(contents) }
-        let name = try distinctName(from: name.trimmingCharacters(in: .whitespacesAndNewlines))
+        let name = try freeName(name.trimmingCharacters(in: .whitespacesAndNewlines))
         // Left by a Drawing of that name deleted in Files or Finder.
         try? FileManager.default.removeItem(at: cacheDirectory(for: name))
         try save(contents, as: name)
@@ -168,7 +172,7 @@ struct DrawingStore: Sendable {
         defer { if scoped { url.stopAccessingSecurityScopedResource() } }
         guard let raw = DiskFileTies.read(url) else { throw CocoaError(.fileReadCorruptFile) }
         guard let bytes = ImageFiles.readDrawing(raw), (try? Editor().load(bytes: bytes)) != nil else {
-            if ImageFiles.isImageFile(url) { throw NoDrawing(file: url.lastPathComponent) }
+            if isImageFile(file: url.lastPathComponent) { throw NoDrawing(file: url.lastPathComponent) }
             throw CocoaError(.fileReadCorruptFile)
         }
         // The file of a Drawing opens that Drawing.
@@ -180,7 +184,7 @@ struct DrawingStore: Sendable {
         // A copy of a Drawing here must not share its Item ID.
         var contents = bytes
         if let id = drawingItemId(bytes: bytes), try name(forItemID: id) != nil { contents = Self.withNewItemID(bytes) }
-        let name = try add(contents, named: ImageFiles.drawingName(ofFile: url.lastPathComponent))
+        let name = try add(contents, named: drawingNameFromFile(file: url.lastPathComponent))
         if tied, let id = drawingItemId(bytes: try open(name)) {
             try diskFiles.tie(id, to: url)
             // Gives the file its Item ID and merges what differs.
@@ -205,9 +209,9 @@ struct DrawingStore: Sendable {
         diskFiles.untieOthers(tiedTo: url, except: id)
         try diskFiles.tie(id, to: url)
         _ = exchangeWithDiskFile(name)  // records the exchange: file and Drawing are the same now
-        let base = ImageFiles.drawingName(ofFile: url.lastPathComponent)
+        let base = drawingNameFromFile(file: url.lastPathComponent)
         do { return try rename(name, to: base) } catch is NameTaken {
-            return try rename(name, to: distinctName(from: base))
+            return try rename(name, to: freeName(base))
         }
     }
 
@@ -267,8 +271,8 @@ struct DrawingStore: Sendable {
         let files =
             (try? FileManager.default.contentsOfDirectory(
                 at: directory, includingPropertiesForKeys: nil, options: .skipsHiddenFiles)) ?? []
-        return files.first { $0.pathExtension == Self.fileExtension && Self.stamp(of: $0) == stamp }
-            .map { $0.deletingPathExtension().lastPathComponent }
+        return files.first { Self.stamp(of: $0) == stamp }
+            .flatMap { drawingNames(files: [$0.lastPathComponent])[0] }
     }
 
     private static func stamp(of url: URL) -> FileStamp? {
@@ -295,9 +299,10 @@ struct DrawingStore: Sendable {
             throw CocoaError(.fileNoSuchFile)
         }
         guard newName != name else { return name }
-        if FileManager.default.fileExists(atPath: target.path), !Self.isSameFile(source, target) {
-            throw NameTaken(name: newName)
-        }
+        let others = names().filter { $0 != name }
+        guard freeDrawingName(wanted: newName, taken: others) == newName,
+            !FileManager.default.fileExists(atPath: target.path) || Self.isSameFile(source, target)
+        else { throw NameTaken(name: newName) }
         try Self.move(source, to: target)
         moveCache(of: name, to: newName)
         return newName
@@ -308,22 +313,29 @@ struct DrawingStore: Sendable {
     /// ID of its own.
     func duplicate(_ name: String) throws -> String {
         let contents = Self.withNewItemID(try open(name))
-        return try add(contents, named: "\(name) copy")
+        return try add(contents, named: drawingCopyName(name: name))
     }
 
     private static func withNewItemID(_ contents: Data) -> Data {
         (try? drawingWithItemId(bytes: contents, itemId: newItemId())) ?? contents
     }
 
-    /// `base`, or the first of "<base> 2", "<base> 3", … no Drawing has.
-    private func distinctName(from base: String) throws -> String {
-        var name = base
-        var number = 2
-        while FileManager.default.fileExists(atPath: try url(for: name).path) {
-            name = "\(base) \(number)"
-            number += 1
+    /// `wanted`, or the first of "<wanted> 2", "<wanted> 3", … no Drawing has.
+    private func freeName(_ wanted: String) throws -> String {
+        var taken = names()
+        while true {
+            let name = freeDrawingName(wanted: wanted, taken: taken)
+            // The volume has the last word, so that no file is ever replaced: it holds folders too,
+            // and may take names for one that the core tells apart ("é" in one or two characters).
+            guard FileManager.default.fileExists(atPath: try url(for: name).path) else { return name }
+            taken.append(name)
         }
-        return name
+    }
+
+    /// The names of the Drawings, in no order.
+    private func names() -> [String] {
+        let files = (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []
+        return drawingNames(files: files).compactMap { $0 }
     }
 
     /// Removes the Drawing and its caches. There is no way back.
@@ -486,19 +498,8 @@ struct DrawingStore: Sendable {
     }
 
     private func url(for name: String) throws -> URL {
-        guard !name.isEmpty, !name.contains("/"), !name.hasPrefix(".") else {
-            throw InvalidName(name: name)
-        }
-        return directory.appending(path: "\(name).\(Self.fileExtension)", directoryHint: .notDirectory)
-    }
-
-    /// `2026-11-03 19.27.31`: no colons, which Finder shows as slashes.
-    private static func format(_ date: Date, in timeZone: TimeZone) -> String {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.timeZone = timeZone
-        formatter.dateFormat = "yyyy-MM-dd HH.mm.ss"
-        return formatter.string(from: date)
+        guard let file = drawingFileName(name: name) else { throw InvalidName(name: name) }
+        return directory.appending(path: file, directoryHint: .notDirectory)
     }
 }
 

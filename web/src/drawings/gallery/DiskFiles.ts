@@ -1,4 +1,4 @@
-import type { Core } from "../../core/Core";
+import { type Core, drawingNameFromFile, isImageFile } from "../../core/Core";
 import type { FileStorage } from "../../storage/FileStorage";
 import { makeWholeImageFile, readDrawing } from "../imagefile/ImageFile";
 import { type DrawingStore, sameBytes } from "./DrawingStore";
@@ -80,7 +80,7 @@ export class DiskFiles {
     const { itemId, bytes } = await this.asDrawing(await read(file), file.name);
     const known = (await this.store.list()).find((entry) => entry.itemId === itemId);
     if (known && (await this.handles.get(itemId))) return known.name;
-    const name = known?.name ?? (await this.store.add(bytes, baseName(file.name)));
+    const name = known?.name ?? (await this.store.add(bytes, drawingNameFromFile(file.name)));
     await this.tie(itemId, file);
     return name;
   }
@@ -90,7 +90,7 @@ export class DiskFiles {
     const { itemId, bytes } = await this.asDrawing(file.bytes, file.name);
     const taken = (await this.store.list()).some((entry) => entry.itemId === itemId);
     const owned = taken ? this.core.drawingWithItemId(bytes, this.core.newItemId()) : bytes;
-    return this.store.add(owned, baseName(file.name));
+    return this.store.add(owned, drawingNameFromFile(file.name));
   }
 
   /**
@@ -108,7 +108,7 @@ export class DiskFiles {
       if (otherId !== itemId && (await other.isSameEntry(file))) await this.endTie(otherId);
     }
     await this.tie(itemId, file, app);
-    return this.store.renameDistinct(name, baseName(file.name));
+    return this.store.renameDistinct(name, drawingNameFromFile(file.name));
   }
 
   /** Ties the Drawing `itemId` to `file`, both holding `last` if given; without it the first exchange merges as without a base. */
@@ -210,9 +210,9 @@ export class DiskFiles {
     }
   }
 
-  /** What a Disk File called `file` holds for `drawing`: an Image File if its name ends in `.png`, else the `.excalidraw` JSON as it is. */
+  /** What a Disk File called `file` holds for `drawing`: an Image File if its name says so, else the `.excalidraw` JSON as it is. */
   private async content(file: string, drawing: Uint8Array): Promise<Uint8Array> {
-    if (!hasSuffix(file, ".png")) return drawing;
+    if (!isImageFile(file)) return drawing;
     return makeWholeImageFile(this.core, { paint: () => this.pictures.paint(drawing) }, drawing);
   }
 
@@ -238,13 +238,6 @@ export class DiskFiles {
   }
 }
 
-const hasSuffix = (file: string, suffix: string) => file.toLowerCase().endsWith(suffix);
-const suffixes = [".excalidraw.png", ".excalidraw", ".png"];
-/** The Drawing's name for `file`: without the suffix of a Drawing file, in any case. */
-const baseName = (file: string) => {
-  const suffix = suffixes.find((s) => hasSuffix(file, s));
-  return suffix ? file.slice(0, -suffix.length) : file;
-};
 const lastExchangedPath = (itemId: string) => `${lastExchangedFolder}/${itemId}`;
 
 async function read(handle: FileHandle): Promise<Uint8Array> {

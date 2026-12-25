@@ -76,7 +76,7 @@ struct ExportedImage: Identifiable, Transferable {
     let file: Data
 
     /// `<Drawing>.excalidraw.png`
-    var fileName: String { name + ImageFiles.suffix }
+    var fileName: String { imageFileName(name: name) }
 
     /// Nil if there is nothing to export.
     @MainActor init?(_ editor: Editor, name: String) {

@@ -10,6 +10,7 @@ mod cli;
 mod cloud;
 mod command_menu;
 mod drawing;
+mod drawing_name;
 mod markdown;
 mod notes;
 mod pictures;

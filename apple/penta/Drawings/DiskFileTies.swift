@@ -124,7 +124,8 @@ struct DiskFileTies: Sendable {
     /// What to write to the Disk File `url` for the Drawing `drawing`: an Image File if
     /// its name says so, else the `.excalidraw` JSON as it is (a file is never renamed).
     @MainActor func contents(of drawing: Data, for url: URL) -> Data {
-        ImageFiles.isImageFile(url) ? ImageFiles.make(picture: painter(drawing), drawing: drawing) : drawing
+        isImageFile(file: url.lastPathComponent)
+            ? ImageFiles.make(picture: painter(drawing), drawing: drawing) : drawing
     }
 
     /// The bytes of the file at `url` (accessible), or nil if there is none.

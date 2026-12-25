@@ -40,6 +40,7 @@ mod laser;
 mod linear;
 mod merge;
 mod move_selection;
+pub mod name;
 mod navigation;
 mod outline;
 mod overlay;

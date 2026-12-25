@@ -1,6 +1,6 @@
 import type { Core, Editor, Viewport } from "../../core/Core";
 import type { DiskFiles, DiskFileState, FileHandle } from "./DiskFiles";
-import { type DrawingStore, sameBytes } from "./DrawingStore";
+import { type DrawingStore, fileOf, sameBytes } from "./DrawingStore";
 
 export interface OpenDrawingOptions {
   /** How long after the last change the Drawing is saved; milliseconds. */
@@ -8,8 +8,6 @@ export interface OpenDrawingOptions {
   /** The Disk Files of the Device: a Drawing with one is exchanged with it when opened, after a save and when the page comes back to the front. */
   diskFiles?: DiskFiles;
 }
-
-const fileOf = (name: string) => `${name}.excalidraw`;
 
 const sameViewport = (a: Viewport, b: Viewport) =>
   a.originX === b.originX && a.originY === b.originY && a.zoom === b.zoom;

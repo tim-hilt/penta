@@ -231,6 +231,23 @@ import Testing
         #expect(try store.open("Flowchart 2") == Data("new".utf8))
     }
 
+    /// Most Macs, and so Sync, take the first two for the name of one file, and the volume the others.
+    @Test(arguments: [("Sketch", "sketch"), ("ÜBER", "über"), ("Caf\u{E9}", "Cafe\u{301}")])
+    func addingNeverReplacesAFileOfTheSameNameWrittenDifferently(taken: String, wanted: String) throws {
+        try store.save(Data("old".utf8), as: taken)
+
+        #expect(try store.add(Data("new".utf8), named: wanted) == "\(wanted) 2")
+
+        #expect(try store.open(taken) == Data("old".utf8))
+    }
+
+    @Test func addingNeverReplacesAFolder() throws {
+        let folder = store.directory.appending(path: "Sketch.excalidraw")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+
+        #expect(try store.add(Data("new".utf8), named: "Sketch") == "Sketch 2")
+    }
+
     @Test func aSavedDrawingOpensWithTheSameBytes() throws {
         let bytes = Data("{\"type\":\"excalidraw\"}".utf8)
 
@@ -310,6 +327,13 @@ import Testing
 
         #expect(try store.open("a") == Data("a".utf8))
         #expect(try store.open("b") == Data("b".utf8))
+    }
+
+    @Test func renamingToATakenNameInAnotherCaseFails() throws {
+        try store.save(Data("a".utf8), as: "a")
+        try store.save(Data("b".utf8), as: "b")
+
+        #expect(throws: DrawingStore.NameTaken(name: "B")) { try store.rename("a", to: "B") }
     }
 
     @Test func renamingToTheSameNameChangesNothing() throws {

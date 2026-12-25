@@ -171,7 +171,7 @@ struct DrawingCopy: Transferable {
     let window: DrawingsWindow
 
     /// `<Drawing>.excalidraw.png`
-    var fileName: String { name + ImageFiles.suffix }
+    var fileName: String { imageFileName(name: name) }
 
     static var transferRepresentation: some TransferRepresentation {
         DataRepresentation(exportedContentType: .png) { copy in

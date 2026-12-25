@@ -6,22 +6,6 @@ import Foundation
 /// deflates and inflates with the system's zlib. Callers draw the picture
 /// (`PNGExport`).
 enum ImageFiles {
-    /// The suffix of an Image File's name.
-    static let suffix = ".excalidraw.png"
-
-    /// Whether the file is an Image File (or any PNG) by its name; decides what
-    /// a Disk File is written as.
-    static func isImageFile(_ url: URL) -> Bool { url.pathExtension.lowercased() == "png" }
-
-    /// The name of a Drawing made from the file `fileName`: without
-    /// `.excalidraw.png`, `.png` or `.excalidraw`.
-    static func drawingName(ofFile fileName: String) -> String {
-        for suffix in [Self.suffix, ".png", ".excalidraw"] where fileName.lowercased().hasSuffix(suffix) {
-            return String(fileName.dropLast(suffix.count))
-        }
-        return fileName
-    }
-
     /// The Image File of `drawing`: `picture` with the Drawing embedded. With no
     /// picture (nothing to draw) a small blank white one, so that the file stays a
     /// valid PNG.

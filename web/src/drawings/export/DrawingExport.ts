@@ -1,4 +1,4 @@
-import { type Core, ExportScope } from "../../core/Core";
+import { type Core, ExportScope, imageFileName } from "../../core/Core";
 import { write } from "../gallery/DiskFiles";
 import { browserFilePicking } from "../gallery/FilePicking";
 import type { OpenDrawing } from "../gallery/OpenDrawing";
@@ -36,7 +36,7 @@ export class DrawingExport {
   /** Copies the whole Drawing out as an Image File, Selection or not, with every change so far in it. */
   async saveCopy(): Promise<void> {
     await this.ports.saveCopy({
-      name: `${this.drawing.name}.excalidraw.png`,
+      name: imageFileName(this.drawing.name),
       bytes: await makeWholeImageFile(this.core, this.ports, await this.drawing.file()),
       mimeType: "image/png",
     });
@@ -52,7 +52,7 @@ export class DrawingExport {
 
   download(imageFile: Uint8Array): void {
     this.ports.save({
-      name: `${this.drawing.name}.excalidraw.png`,
+      name: imageFileName(this.drawing.name),
       bytes: imageFile,
       mimeType: "image/png",
     });

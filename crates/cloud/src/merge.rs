@@ -6,9 +6,10 @@ use penta_base::highlight_colors::Preferences;
 use penta_base::tags::Tags;
 use penta_bookmarks::sync as bookmarks;
 use penta_books::sync as books;
-use penta_drawing::{are_same_drawing, is_drawing, merge_drawings};
+use penta_drawing::{are_same_drawing, is_drawing, merge_drawings, name};
 use penta_notes::sync as notes;
 use penta_tasks::sync::{self as tasks, filters};
+use std::collections::BTreeSet;
 use std::io;
 use std::path::Path;
 
@@ -66,9 +67,13 @@ pub trait Merge: Send + Sync {
             .to_owned()
     }
 
-    /// The file name for the `n`-th variant of `file`: "Sketch 2.excalidraw".
-    fn numbered(&self, file: &str, n: u32) -> String {
-        format!("{} {n}{}", self.name_of(file), self.extension())
+    /// `file`, or the first of "Sketch 2.excalidraw", … that isn't `taken`; numbered as the app
+    /// numbers Drawings.
+    fn free_name(&self, file: &str, taken: &BTreeSet<String>) -> String {
+        let name = self.name_of(file);
+        let extension = &file[name.len()..];
+        let taken = taken.iter().filter_map(|file| file.strip_suffix(extension));
+        name::free(&name, taken) + extension
     }
 }
 
@@ -96,7 +101,7 @@ impl Drawings {
 
 impl Merge for Drawings {
     fn extension(&self) -> &str {
-        ".excalidraw"
+        name::EXTENSION
     }
 
     fn merge(&self, base: Option<&[u8]>, local: &[u8], remote: &[u8]) -> Option<Vec<u8>> {
@@ -152,13 +157,6 @@ impl Merge for Books {
         file.rsplit_once('.')
             .map_or(file, |(stem, _)| stem)
             .to_owned()
-    }
-
-    fn numbered(&self, file: &str, n: u32) -> String {
-        match file.rsplit_once('.') {
-            Some((stem, extension)) => format!("{stem} {n}.{extension}"),
-            None => format!("{file} {n}"),
-        }
     }
 }
 
@@ -426,5 +424,25 @@ impl Merge for Filters {
 
     fn transfers_unparseable(&self) -> bool {
         false
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_taken_file_gets_the_first_free_number_before_its_extension() {
+        let taken = [
+            "Sketch.excalidraw",
+            "sketch 2.excalidraw",
+            "Emma.epub",
+            "Emma 2.pdf",
+        ]
+        .map(str::to_owned)
+        .into();
+        let sketch = Drawings.free_name("Sketch.excalidraw", &taken);
+        assert_eq!(sketch, "Sketch 3.excalidraw");
+        assert_eq!(Books.free_name("Emma.epub", &taken), "Emma 2.epub");
     }
 }
