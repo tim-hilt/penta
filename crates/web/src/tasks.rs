@@ -7,7 +7,8 @@
 use crate::bookmarks::BookmarkStore;
 use crate::notes::NoteStore;
 use penta_tasks::{
-    Due, Error as TasksError, Files, FilterSort, MemoryFiles, QuickAdd, Row, ShortcutMeaning, Tasks,
+    Due, Error as TasksError, Files, FilterSort, MemoryFiles, NewTask, QuickAdd, Row,
+    ShortcutMeaning, Tasks,
 };
 use std::path::Path;
 use std::sync::Arc;
@@ -272,6 +273,12 @@ impl TaskQuickAdd {
         self.0.tags()
     }
 
+    /// The Tags `picked` by hand, then the Tags to add that aren't among them.
+    #[wasm_bindgen(js_name = tagsWith)]
+    pub fn tags_with(&self, picked: Vec<String>) -> Vec<String> {
+        self.0.tags_with(picked)
+    }
+
     /// What to suggest, if the cursor is in an `@` word.
     #[wasm_bindgen(js_name = tagQuery)]
     pub fn tag_query(&self) -> Option<TagQuery> {
@@ -418,6 +425,27 @@ impl TaskStore {
             .map(|r| ListedTask::new(r, &known))
             .collect()
     }
+
+    /// Creates a Task, under `parent` if it has one; its Item ID.
+    fn create_under(
+        &self,
+        parent: Option<String>,
+        title: &str,
+        priority: u8,
+        tags: Vec<String>,
+        due_date: Option<String>,
+        description: Option<String>,
+    ) -> Result<String, JsError> {
+        let new = NewTask {
+            description: description.unwrap_or_default(),
+            priority,
+            tags,
+            due: due(due_date)?,
+            parent,
+            ..NewTask::titled(title)
+        };
+        self.tasks.create(new).map(|task| task.id).map_err(error)
+    }
 }
 
 fn error(e: impl std::fmt::Display) -> JsError {
@@ -495,42 +523,54 @@ impl TaskStore {
         self.files.unload(Path::new(path));
     }
 
-    /// Creates a Task with a Priority, Tags and Due date, refusing an empty
-    /// Title, an invalid Tag or Due date; its Item ID.
+    /// Creates a Task in one write, refusing an empty Title, an invalid Tag or
+    /// Due date; its Item ID. See `penta_tasks::NewTask`.
     pub fn create(
         &self,
         title: &str,
         priority: u8,
         tags: Vec<String>,
         due_date: Option<String>,
+        description: Option<String>,
     ) -> Result<String, JsError> {
-        self.tasks
-            .create(title, priority, &tags, due(due_date)?)
-            .map(|task| task.id)
-            .map_err(error)
-    }
-
-    /// The Tags a Task needs to stay in the Filter `id`, which a new Task
-    /// starts with; none if there is no such Filter.
-    #[wasm_bindgen(js_name = requiredTags)]
-    pub fn required_tags(&self, id: &str) -> Result<Vec<String>, JsError> {
-        self.tasks.required_tags(id).map_err(error)
+        self.create_under(None, title, priority, tags, due_date, description)
     }
 
     /// `create` for a Subtask under a Task; it starts with its Parent's Tags.
     #[wasm_bindgen(js_name = createSubtask)]
     pub fn create_subtask(
         &self,
-        parent: &str,
+        parent: String,
         title: &str,
         priority: u8,
         tags: Vec<String>,
         due_date: Option<String>,
+        description: Option<String>,
     ) -> Result<String, JsError> {
-        self.tasks
-            .create_subtask(parent, title, priority, &tags, due(due_date)?)
-            .map(|task| task.id)
+        self.create_under(Some(parent), title, priority, tags, due_date, description)
+    }
+
+    /// Quick Add for a new Task in the Filter `filter`, starting with the Tags
+    /// it needs to stay there; empty for none.
+    #[wasm_bindgen(js_name = newQuickAdd)]
+    pub fn new_quick_add(&self, filter: Option<String>) -> Result<TaskQuickAdd, JsError> {
+        (self.tasks.new_quick_add(filter.as_deref()))
+            .map(TaskQuickAdd)
             .map_err(error)
+    }
+
+    /// The Filter to show an Open Task in: `preferred` if it shows it, else the
+    /// first that does; none if none does.
+    #[wasm_bindgen(js_name = filterShowing)]
+    pub fn filter_showing(
+        &self,
+        task: &str,
+        preferred: Option<String>,
+        now_seconds: f64,
+        offset_minutes: i16,
+    ) -> Result<Option<String>, JsError> {
+        let now = now(now_seconds, offset_minutes);
+        (self.tasks.filter_showing(task, preferred.as_deref(), now)).map_err(error)
     }
 
     /// Moves a Subtask before its sibling `before`, or after its last sibling;
@@ -614,15 +654,6 @@ impl TaskStore {
     pub fn set_priority(&self, id: &str, priority: u8) -> Result<(), JsError> {
         self.tasks
             .set_priority(id, priority)
-            .map(drop)
-            .map_err(error)
-    }
-
-    /// Sets only the Description of a Task.
-    #[wasm_bindgen(js_name = setDescription)]
-    pub fn set_description(&self, id: &str, description: &str) -> Result<(), JsError> {
-        self.tasks
-            .set_description(id, description)
             .map(drop)
             .map_err(error)
     }

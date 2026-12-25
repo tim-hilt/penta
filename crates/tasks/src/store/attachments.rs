@@ -136,8 +136,8 @@ mod tests {
         let scratch = Scratch::new();
         let tasks = scratch.store();
         let (task, other) = (
-            tasks.create("a", 4, &[], None).unwrap(),
-            tasks.create("b", 4, &[], None).unwrap(),
+            tasks.add("a", 4, &[], None).unwrap(),
+            tasks.add("b", 4, &[], None).unwrap(),
         );
         let (own, shared) = (
             tasks.add_attachment_file(&fixture("small.mp4")).unwrap(),
@@ -192,7 +192,7 @@ mod tests {
     fn only_images_can_be_read() {
         let scratch = Scratch::new();
         let tasks = scratch.store();
-        let task = tasks.create("a", 4, &[], None).unwrap();
+        let task = tasks.add("a", 4, &[], None).unwrap();
         for reference in [
             "missing.png",
             "aaaaaaaaaaaa.png",
@@ -217,7 +217,7 @@ mod tests {
     fn release_deletes_only_unreferenced_images() {
         let scratch = Scratch::new();
         let tasks = scratch.store();
-        let task = tasks.create("a", 4, &[], None).unwrap();
+        let task = tasks.add("a", 4, &[], None).unwrap();
         let shown = tasks.add_attachment(PNG).unwrap();
         let loose = tasks.add_attachment(PNG).unwrap();
         let other = tasks.add_attachment(PNG).unwrap();
@@ -239,8 +239,8 @@ mod tests {
         let scratch = Scratch::new();
         let tasks = scratch.store();
         let (a, b) = (
-            tasks.create("a", 4, &[], None).unwrap(),
-            tasks.create("b", 4, &[], None).unwrap(),
+            tasks.add("a", 4, &[], None).unwrap(),
+            tasks.add("b", 4, &[], None).unwrap(),
         );
         let image = tasks.add_attachment(PNG).unwrap();
         describe(&tasks, &a.id, &format!("![]({image})"));
@@ -261,8 +261,8 @@ mod tests {
     fn committing_a_close_deletes_the_images_unless_another_task_shows_them() {
         let scratch = Scratch::new();
         let tasks = scratch.store();
-        let task = tasks.create("a", 4, &[], None).unwrap();
-        let other = tasks.create("b", 4, &[], None).unwrap();
+        let task = tasks.add("a", 4, &[], None).unwrap();
+        let other = tasks.add("b", 4, &[], None).unwrap();
         let (own, shared) = (
             tasks.add_attachment(PNG).unwrap(),
             tasks.add_attachment(PNG).unwrap(),
@@ -280,7 +280,7 @@ mod tests {
     fn reverting_a_close_keeps_the_images() {
         let scratch = Scratch::new();
         let tasks = scratch.store();
-        let task = tasks.create("a", 4, &[], None).unwrap();
+        let task = tasks.add("a", 4, &[], None).unwrap();
         let image = tasks.add_attachment(PNG).unwrap();
         describe(&tasks, &task.id, &format!("![]({image})"));
         tasks.close(&task.id).unwrap();

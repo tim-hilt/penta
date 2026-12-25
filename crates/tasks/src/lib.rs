@@ -19,5 +19,6 @@ pub use penta_search::Snippet;
 pub use query::{Query, QueryError, complete_tag, typed as typed_query};
 pub use quick_add::{QuickAdd, QuickShortcut, ShortcutMeaning, TagQuery};
 pub use store::{
-    Blocker, Direction, Error, Filter, FilterSort, FilterSortKey, Found, Group, Row, Task, Tasks,
+    Blocker, Direction, Error, Filter, FilterSort, FilterSortKey, Found, Group, NewTask, Row, Task,
+    Tasks,
 };

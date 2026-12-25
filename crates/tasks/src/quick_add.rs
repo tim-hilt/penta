@@ -276,6 +276,17 @@ impl QuickAdd {
         tags
     }
 
+    /// The Tags `picked` by hand, then the Tags to add that aren't among them:
+    /// a Shortcut adds a Tag, and never removes one.
+    pub fn tags_with(&self, mut picked: Vec<String>) -> Vec<String> {
+        for tag in self.tags() {
+            if !picked.contains(&tag) {
+                picked.push(tag);
+            }
+        }
+        picked
+    }
+
     /// What to suggest, if the cursor is in or at the end of an `@` word.
     pub fn tag_query(&self) -> Option<TagQuery> {
         let (start, end) = self.tag_word()?;
@@ -675,6 +686,14 @@ mod tests {
         let quick = typed(" @a x @a");
         assert_eq!(quick.tags(), ["a"]);
         assert_eq!(quick.highlights(NOW), [tag(1, 3, "a"), tag(6, 8, "a")]);
+    }
+
+    #[test]
+    fn tags_typed_join_the_picked_ones_once() {
+        let mut quick = QuickAdd::new();
+        quick.replace(0, 0, "Fix @a @b");
+        let picked = vec!["c".to_owned(), "a".to_owned()];
+        assert_eq!(quick.tags_with(picked), ["c", "a", "b"]);
     }
 
     #[test]

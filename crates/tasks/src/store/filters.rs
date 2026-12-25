@@ -7,6 +7,7 @@ use super::{
 use super::{place, place_among, rows_of};
 use crate::due::Now;
 use crate::query::{self, Query, QueryError};
+use crate::quick_add::QuickAdd;
 use penta_base::clock::{iso8601, now_ms};
 use penta_base::front_matter::{Document, Value};
 use penta_base::item_id::ItemId;
@@ -306,17 +307,44 @@ impl Tasks {
             .collect())
     }
 
-    /// The Tags a Task needs to stay in the Filter `id` (see
-    /// `Query::required_tags`), which a new Task starts with; none if there is
-    /// no such Filter or its Query can't be read.
-    pub fn required_tags(&self, id: &str) -> io::Result<Vec<String>> {
-        let stored = self
-            .stored_filters()?
-            .into_iter()
-            .find(|s| s.filter.id == id);
-        Ok((stored.and_then(|s| Query::parse(&s.filter.query).ok()))
-            .map(|q| q.required_tags())
-            .unwrap_or_default())
+    /// The Filter to show the Open Task `task` in: `preferred` if that one
+    /// shows it, else the first in the Filters list's order that does; none if
+    /// no Filter does. The Queries' dates are judged by `now`.
+    pub fn filter_showing(
+        &self,
+        task: &str,
+        preferred: Option<&str>,
+        now: Now,
+    ) -> io::Result<Option<String>> {
+        let nodes = self.shown()?;
+        let Some(node) = nodes.get(task) else {
+            return Ok(None);
+        };
+        let mut showing: Vec<String> = (self.stored_filters()?.into_iter())
+            .filter(|s| !matching(vec![node], &s.filter.query, now).is_empty())
+            .map(|s| s.filter.id)
+            .collect();
+        let at = (showing.iter().position(|id| Some(id.as_str()) == preferred)).unwrap_or(0);
+        Ok((at < showing.len()).then(|| showing.swap_remove(at)))
+    }
+
+    /// Quick Add for a new Task in the Filter `filter`: it starts with the Tags
+    /// a Task needs to stay there (see `Query::required_tags`) typed as
+    /// Shortcuts, so that the user can change them. Empty for no such Filter
+    /// (as on the Filters list) or one whose Query can't be read.
+    pub fn new_quick_add(&self, filter: Option<&str>) -> io::Result<QuickAdd> {
+        let mut quick_add = QuickAdd::new();
+        let stored = match filter {
+            Some(id) => (self.stored_filters()?.into_iter()).find(|s| s.filter.id == id),
+            None => None,
+        };
+        if let Some(query) = stored.and_then(|s| Query::parse(&s.filter.query).ok()) {
+            let typed: String = (query.required_tags().iter())
+                .map(|tag| format!("@{tag} "))
+                .collect();
+            quick_add.replace(0, 0, &typed);
+        }
+        Ok(quick_add)
     }
 
     /// Moves the Task `task` before the Task `before` in the Group `group` of
@@ -1010,7 +1038,7 @@ mod tests {
 
     fn add(tasks: &Tasks, title: &str, tags: &[&str]) -> String {
         let tags: Vec<String> = tags.iter().map(|t| (*t).to_owned()).collect();
-        tasks.create(title, 4, &tags, None).unwrap().id
+        tasks.add(title, 4, &tags, None).unwrap().id
     }
 
     #[test]
@@ -1018,7 +1046,7 @@ mod tests {
         let scratch = Scratch::new();
         let tasks = scratch.store();
         let tags = ["wine".to_owned(), "work".to_owned()];
-        tasks.create("t", 4, &tags, None).unwrap();
+        tasks.add("t", 4, &tags, None).unwrap();
         assert_eq!(
             tasks.suggest_query_tags("@work & !@w").unwrap(),
             ["wine", "work"]
@@ -1179,10 +1207,10 @@ mod tests {
         let blocked = add(&tasks, "blocked", &["work"]);
         tasks.set_blocked_by(&blocked, &[blocker]).unwrap();
         tasks
-            .create_subtask(&parent, "sub", 4, &["work".to_owned()], None)
+            .add_subtask(&parent, "sub", 4, &["work".to_owned()], None)
             .unwrap();
         let untagged = tasks
-            .create_subtask(&parent, "untagged sub", 4, &[], None)
+            .add_subtask(&parent, "untagged sub", 4, &[], None)
             .unwrap();
         tasks.remove_tag(&untagged.id, "work").unwrap();
         let filter = tasks.create_filter("Work", "@work", "", NOW).unwrap();
@@ -1198,9 +1226,9 @@ mod tests {
     }
 
     #[test]
-    fn a_filter_requires_the_tags_of_its_and_chain() {
+    fn quick_add_starts_with_the_tags_of_the_filters_and_chain() {
         let (_, tasks) = open();
-        let tags_in = |id: &str| tasks.required_tags(id).unwrap();
+        let tags_in = |id: &str| tasks.new_quick_add(Some(id)).unwrap().tags();
         let work = tasks
             .create_filter("F", "@work & !@review & @a", "", NOW)
             .unwrap();
@@ -1210,6 +1238,26 @@ mod tests {
             assert!(tags_in(&filter.id).is_empty());
         }
         assert!(tags_in("aaaaaaaaaaaa").is_empty()); // gone
+        assert_eq!(tasks.new_quick_add(None).unwrap().text(), "");
+        let typed = tasks.new_quick_add(Some(&work.id)).unwrap();
+        assert_eq!((typed.text().as_str(), typed.cursor()), ("@work @a ", 9));
+    }
+
+    #[test]
+    fn a_task_is_shown_in_the_preferred_filter_or_the_first_that_does() {
+        let (_, tasks) = open();
+        let id = add(&tasks, "t", &["a", "b"]);
+        let stray = add(&tasks, "stray", &[]);
+        let filter = |query| tasks.create_filter("F", query, "", NOW).unwrap().id;
+        let (other, a, b) = (filter("@other"), filter("@a"), filter("@b"));
+        let showing = |task: &str, preferred: Option<&str>| {
+            tasks.filter_showing(task, preferred, NOW).unwrap()
+        };
+        assert_eq!(showing(&id, None), Some(a.clone()));
+        assert_eq!(showing(&id, Some(&b)), Some(b));
+        assert_eq!(showing(&id, Some(&other)), Some(a));
+        assert_eq!(showing(&stray, None), None);
+        assert_eq!(showing("aaaaaaaaaaaa", None), None);
     }
 
     #[test]
@@ -1388,19 +1436,17 @@ mod tests {
         let due = |text| Due::parse(text);
         let tags =
             |names: &[&str]| -> Vec<String> { names.iter().map(|t| (*t).to_owned()).collect() };
-        tasks.create("undated", 4, &tags(&["work"]), None).unwrap();
+        tasks.add("undated", 4, &tags(&["work"]), None).unwrap();
         tasks
-            .create("today", 4, &tags(&["private"]), due("2025-06-03"))
+            .add("today", 4, &tags(&["private"]), due("2025-06-03"))
             .unwrap();
         tasks
-            .create("late", 4, &tags(&["work"]), due("2025-06-01T09:00+00:00"))
+            .add("late", 4, &tags(&["work"]), due("2025-06-01T09:00+00:00"))
             .unwrap();
         tasks
-            .create("tomorrow", 4, &tags(&["work"]), due("2025-06-04"))
+            .add("tomorrow", 4, &tags(&["work"]), due("2025-06-04"))
             .unwrap();
-        tasks
-            .create("parked", 4, &tags(&["backlog"]), None)
-            .unwrap();
+        tasks.add("parked", 4, &tags(&["backlog"]), None).unwrap();
         let filter = tasks
             .create_filter(
                 "Today",
@@ -1654,7 +1700,7 @@ mod tests {
         let p = add(&tasks, "p", &["work"]);
         let mut ids = vec![p.clone()];
         for title in ["s1", "s2", "s3"] {
-            let id = tasks.create_subtask(&p, title, 4, &[], None).unwrap().id;
+            let id = tasks.add_subtask(&p, title, 4, &[], None).unwrap().id;
             ids.push(id);
         }
         for title in ["t1", "t2", "t3"] {
@@ -1671,7 +1717,7 @@ mod tests {
     #[test]
     fn a_task_dropped_on_another_follows_its_new_parent_and_its_subtasks() {
         let (_, tasks, f, ids) = subtask_fixture();
-        let nested = tasks.create_subtask(&ids[3], "n", 4, &[], None).unwrap().id;
+        let nested = tasks.add_subtask(&ids[3], "n", 4, &[], None).unwrap().id;
         tasks
             .move_in_filter(&f.id, None, &nested, Some(&ids[4]), NOW)
             .unwrap();
@@ -1811,9 +1857,7 @@ mod tests {
         let (files, tasks) = open();
         let ids = [("a", 3), ("b", 1), ("c", 3), ("d", 2), ("e", 1)]
             .map(|(title, priority)| {
-                let task = tasks
-                    .create(title, priority, &["work".into()], None)
-                    .unwrap();
+                let task = tasks.add(title, priority, &["work".into()], None).unwrap();
                 task.id
             })
             .to_vec();
@@ -1868,7 +1912,7 @@ mod tests {
 
     fn add_priority(tasks: &Tasks, title: &str, priority: u8, tags: &[&str]) -> String {
         let tags: Vec<String> = tags.iter().map(|t| (*t).to_owned()).collect();
-        tasks.create(title, priority, &tags, None).unwrap().id
+        tasks.add(title, priority, &tags, None).unwrap().id
     }
 
     #[test]
@@ -1935,10 +1979,10 @@ mod tests {
         let (_, tasks, _, _) = priority_fixture();
         let p = add_priority(&tasks, "p", 4, &["work"]);
         tasks
-            .create_subtask(&p, "s1", 3, &["work".into()], None)
+            .add_subtask(&p, "s1", 3, &["work".into()], None)
             .unwrap();
         tasks
-            .create_subtask(&p, "s2", 1, &["work".into()], None)
+            .add_subtask(&p, "s2", 1, &["work".into()], None)
             .unwrap();
         let f = tasks.create_filter("Work", "@work", "", NOW).unwrap();
         tasks.set_sort(&f.id, ASCENDING, NOW).unwrap();
@@ -1963,7 +2007,7 @@ mod tests {
         ]
         .map(|(title, due)| {
             let due = due.and_then(Due::parse);
-            tasks.create(title, 4, &["work".into()], due).unwrap().id
+            tasks.add(title, 4, &["work".into()], due).unwrap().id
         })
         .to_vec();
         let filter = tasks.create_filter("Work", "@work", "", NOW).unwrap();
@@ -2000,7 +2044,7 @@ mod tests {
             ("late", "2025-06-03T23:30+02:00"), // 06:30 on the 4th in Tokyo
             ("early", "2025-06-03"),
         ] {
-            tasks.create(title, 4, &[], Due::parse(due)).unwrap();
+            tasks.add(title, 4, &[], Due::parse(due)).unwrap();
         }
         let f = tasks.create_filter("All", "*", "", NOW).unwrap();
         let ascending = FilterSort::Due(Direction::Ascending);
@@ -2021,10 +2065,10 @@ mod tests {
     fn due_sorted_subtasks_keep_their_subtask_order() {
         let (tasks, f, ids) = due_fixture();
         tasks
-            .create_subtask(&ids[1], "s1", 4, &["work".into()], Due::parse("2025-06-09"))
+            .add_subtask(&ids[1], "s1", 4, &["work".into()], Due::parse("2025-06-09"))
             .unwrap();
         tasks
-            .create_subtask(&ids[1], "s2", 4, &["work".into()], Due::parse("2025-06-01"))
+            .add_subtask(&ids[1], "s2", 4, &["work".into()], Due::parse("2025-06-01"))
             .unwrap();
         tasks
             .set_sort(&f.id, FilterSort::Due(Direction::Ascending), NOW)
@@ -2145,11 +2189,11 @@ mod tests {
         let (_, tasks) = open();
         let parent = add(&tasks, "p", &["a"]);
         tasks
-            .create_subtask(&parent, "s1", 4, &["b".into()], None)
+            .add_subtask(&parent, "s1", 4, &["b".into()], None)
             .unwrap();
-        tasks.create_subtask(&parent, "s2", 4, &[], None).unwrap();
+        tasks.add_subtask(&parent, "s2", 4, &[], None).unwrap();
         tasks
-            .create_subtask(&parent, "s3", 4, &["b".into()], None)
+            .add_subtask(&parent, "s3", 4, &["b".into()], None)
             .unwrap();
         let f = tasks.create_filter("F", "*", "@b", NOW).unwrap();
         assert_eq!(
@@ -2162,10 +2206,10 @@ mod tests {
     fn sort_applies_within_each_group() {
         let (_, tasks) = open();
         let tag = vec!["w".to_owned()];
-        tasks.create("low", 4, &tag, None).unwrap();
-        tasks.create("high", 1, &tag, None).unwrap();
-        tasks.create("plain low", 4, &[], None).unwrap();
-        tasks.create("plain high", 1, &[], None).unwrap();
+        tasks.add("low", 4, &tag, None).unwrap();
+        tasks.add("high", 1, &tag, None).unwrap();
+        tasks.add("plain low", 4, &[], None).unwrap();
+        tasks.add("plain high", 1, &[], None).unwrap();
         let f = tasks.create_filter("F", "*", "@w", NOW).unwrap();
         tasks.set_sort(&f.id, ASCENDING, NOW).unwrap();
         assert_eq!(
@@ -2331,11 +2375,11 @@ mod tests {
     fn a_drop_among_one_priority_in_a_group_keeps_the_sort_and_any_other_turns_manual() {
         let (_, tasks) = open();
         let tag = vec!["w".to_owned()];
-        tasks.create("p1", 1, &tag, None).unwrap();
-        tasks.create("a4", 4, &tag, None).unwrap();
-        tasks.create("b4", 4, &tag, None).unwrap();
-        tasks.create("plain1", 1, &[], None).unwrap();
-        tasks.create("plain4", 4, &[], None).unwrap();
+        tasks.add("p1", 1, &tag, None).unwrap();
+        tasks.add("a4", 4, &tag, None).unwrap();
+        tasks.add("b4", 4, &tag, None).unwrap();
+        tasks.add("plain1", 1, &[], None).unwrap();
+        tasks.add("plain4", 4, &[], None).unwrap();
         let f = tasks.create_filter("F", "*", "@w", NOW).unwrap();
         tasks.set_sort(&f.id, ASCENDING, NOW).unwrap();
         drag(&tasks, &f, Some("w"), "b4", Some("a4"));
@@ -2359,10 +2403,10 @@ mod tests {
     fn manual_from_priority_keeps_the_order_shown_in_every_group() {
         let (_, tasks) = open();
         let tag = vec!["w".to_owned()];
-        tasks.create("low", 4, &tag, None).unwrap();
-        tasks.create("high", 1, &tag, None).unwrap();
-        tasks.create("plain low", 4, &[], None).unwrap();
-        tasks.create("plain high", 1, &[], None).unwrap();
+        tasks.add("low", 4, &tag, None).unwrap();
+        tasks.add("high", 1, &tag, None).unwrap();
+        tasks.add("plain low", 4, &[], None).unwrap();
+        tasks.add("plain high", 1, &[], None).unwrap();
         let f = tasks.create_filter("F", "*", "@w", NOW).unwrap();
         tasks.set_sort(&f.id, ASCENDING, NOW).unwrap();
         tasks.set_sort(&f.id, FilterSort::Manual, NOW).unwrap();

@@ -287,7 +287,7 @@ mod tests {
     use super::*;
     use penta_base::item_id::ItemId;
     use penta_base::random::Entropy;
-    use penta_tasks::Tasks;
+    use penta_tasks::{NewTask, Tasks};
 
     /// A Host in a temporary folder that removes itself.
     struct TempHost(StandaloneHost, std::path::PathBuf);
@@ -917,7 +917,20 @@ mod tests {
 
     fn tagged(tasks: &Tasks, title: &str, priority: u8, tag: &str) -> penta_tasks::Task {
         tasks
-            .create(title, priority, &[tag.to_owned()], None)
+            .create(NewTask {
+                priority,
+                tags: vec![tag.to_owned()],
+                ..NewTask::titled(title)
+            })
+            .unwrap()
+    }
+
+    fn subtask(tasks: &Tasks, parent: &str, title: &str) -> penta_tasks::Task {
+        tasks
+            .create(NewTask {
+                parent: Some(parent.to_owned()),
+                ..NewTask::titled(title)
+            })
             .unwrap()
     }
 
@@ -970,7 +983,10 @@ mod tests {
         let host = TempHost::new();
         let tasks = Tasks::open(host.tasks_folder()).unwrap();
         tasks
-            .create("Both", 4, &["work".into(), "urgent".into()], None)
+            .create(NewTask {
+                tags: vec!["work".into(), "urgent".into()],
+                ..NewTask::titled("Both")
+            })
             .unwrap();
         tagged(&tasks, "Work only", 4, "work");
         tagged(&tasks, "Urgent only", 4, "urgent");
@@ -1002,17 +1018,11 @@ mod tests {
     fn list_indents_subtasks_under_their_parent() {
         let host = TempHost::new();
         let tasks = Tasks::open(host.tasks_folder()).unwrap();
-        let parent = tasks.create("Parent", 4, &[], None).unwrap();
-        let other = tasks.create("Other", 4, &[], None).unwrap();
-        let first = tasks
-            .create_subtask(&parent.id, "First", 4, &[], None)
-            .unwrap();
-        let second = tasks
-            .create_subtask(&parent.id, "Second", 4, &[], None)
-            .unwrap();
-        let grand = tasks
-            .create_subtask(&first.id, "Grand", 4, &[], None)
-            .unwrap();
+        let parent = tasks.create(NewTask::titled("Parent")).unwrap();
+        let other = tasks.create(NewTask::titled("Other")).unwrap();
+        let first = subtask(&tasks, &parent.id, "First");
+        let second = subtask(&tasks, &parent.id, "Second");
+        let grand = subtask(&tasks, &first.id, "Grand");
 
         let list = penta(&*host, &["tasks", "list"]);
         let short = |t: &penta_tasks::Task| t.id[..4].to_owned();
@@ -1050,7 +1060,7 @@ mod tests {
     fn list_shows_priority_due_and_tags() {
         let host = TempHost::new();
         let tasks = Tasks::open(host.tasks_folder()).unwrap();
-        let task = tasks.create("Ship", 4, &[], None).unwrap();
+        let task = tasks.create(NewTask::titled("Ship")).unwrap();
         let due = penta_tasks::Due::parse("2030-05-06");
         tasks
             .edit(&task.id, "Ship", "", 1, &["work".into(), "a".into()], due)
@@ -1075,9 +1085,7 @@ mod tests {
         tasks
             .edit(&parent, "Parent", "Some words\n", 2, &["home".into()], None)
             .unwrap();
-        let sub = tasks
-            .create_subtask(&parent, "Child", 4, &[], None)
-            .unwrap();
+        let sub = subtask(&tasks, &parent, "Child");
 
         let show = penta(&*host, &["tasks", "show", &parent[..5]]);
         assert_eq!(show.code, 0, "{}", show.err);
@@ -1254,7 +1262,12 @@ mod tests {
             .to_owned();
         Tasks::open(host.tasks_folder())
             .unwrap()
-            .create_subtask(&id, "B", 1, &["x".into()], None)
+            .create(NewTask {
+                priority: 1,
+                tags: vec!["x".into()],
+                parent: Some(id.clone()),
+                ..NewTask::titled("B")
+            })
             .unwrap();
         let list = parsed(&penta(&*host, &["tasks", "list", "--json"]).out);
         let tasks = list.as_array().unwrap();

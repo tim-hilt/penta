@@ -433,7 +433,9 @@ mod tests {
     #[test]
     fn a_note_a_task_and_a_drawing_are_found_by_name_and_a_note_by_its_body() {
         let (tasks, notes, bookmarks) = stores("find");
-        tasks.create("Budget call".into(), 4, vec![], None).unwrap();
+        tasks
+            .create("Budget call".into(), 4, vec![], None, String::new())
+            .unwrap();
         let note = notes.create(vec![]).unwrap();
         notes
             .edit(note.id.clone(), "Plans".into(), "the budget for May".into())
@@ -587,7 +589,10 @@ mod tests {
     #[test]
     fn an_empty_field_lists_the_recent_items_that_still_exist_after_the_creation_command() {
         let stores = stores("recent");
-        let task = stores.0.create("Call Ann".into(), 4, vec![], None).unwrap();
+        let task = stores
+            .0
+            .create("Call Ann".into(), 4, vec![], None, String::new())
+            .unwrap();
         let recent = |context, id: &str| CommandRecent {
             context,
             id: id.into(),
@@ -615,9 +620,18 @@ mod tests {
         let stores = stores("narrow");
         stores
             .0
-            .create("Call Ann".into(), 4, vec!["work".into()], None)
+            .create(
+                "Call Ann".into(),
+                4,
+                vec!["work".into()],
+                None,
+                String::new(),
+            )
             .unwrap();
-        stores.0.create("Call Bob".into(), 4, vec![], None).unwrap();
+        stores
+            .0
+            .create("Call Bob".into(), 4, vec![], None, String::new())
+            .unwrap();
         let search = start(stores, vec![], "", "call @work", vec![]);
         assert_eq!(
             found(&search),

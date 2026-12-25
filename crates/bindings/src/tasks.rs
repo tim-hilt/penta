@@ -9,7 +9,8 @@ use crate::notes::NoteStore;
 use penta_base::tags::{Entry as TagEntry, Suggestions as TagSuggestions, Tags};
 use penta_tasks::{
     Blocker, Day, Direction, Due, DueNotification, Error, Filter, FilterSort, FilterSortKey,
-    NotifyAt, Now, QuickAdd, QuickShortcut, Row, ShortcutMeaning, TagQuery, Task, Tasks, TimeOfDay,
+    NewTask, NotifyAt, Now, QuickAdd, QuickShortcut, Row, ShortcutMeaning, TagQuery, Task, Tasks,
+    TimeOfDay,
 };
 
 /// Why a Task wasn't saved or the Tasks couldn't be read.
@@ -406,6 +407,11 @@ impl TaskQuickAdd {
         self.lock().tags()
     }
 
+    /// The Tags `picked` by hand, then the Tags to add that aren't among them.
+    pub fn tags_with(&self, picked: Vec<String>) -> Vec<String> {
+        self.lock().tags_with(picked)
+    }
+
     /// What to suggest, if the cursor is in an `@` word.
     pub fn tag_query(&self) -> Option<TagQuery> {
         self.lock().tag_query()
@@ -537,28 +543,28 @@ impl TaskStore {
         Ok(self.0.commit()?)
     }
 
-    /// Creates a Task with a Priority, Tags and Due date, refusing an empty
-    /// Title, an invalid Tag or an impossible Due date.
-    #[uniffi::method(default(due = None))]
+    /// Creates a Task in one write, refusing an empty Title, an invalid Tag or
+    /// an impossible Due date; see `penta_tasks::NewTask`.
+    #[uniffi::method(default(due = None, description = ""))]
     pub fn create(
         &self,
         title: String,
         priority: u8,
         tags: Vec<String>,
         due: Option<Due>,
+        description: String,
     ) -> Result<ListedTask, TasksError> {
-        let task = self.0.create(&title, priority, &tags, due)?;
-        Ok(self.listed(task))
-    }
-
-    /// The Tags a Task needs to stay in the Filter `id`, which a new Task
-    /// starts with; none if there is no such Filter.
-    pub fn required_tags(&self, id: String) -> Result<Vec<String>, TasksError> {
-        Ok(self.0.required_tags(&id)?)
+        Ok(self.listed(self.0.create(NewTask {
+            priority,
+            tags,
+            due,
+            description,
+            ..NewTask::titled(title)
+        })?))
     }
 
     /// `create` for a Subtask under a Task; it starts with its Parent's Tags.
-    #[uniffi::method(default(due = None))]
+    #[uniffi::method(default(due = None, description = ""))]
     pub fn create_subtask(
         &self,
         parent: String,
@@ -566,11 +572,34 @@ impl TaskStore {
         priority: u8,
         tags: Vec<String>,
         due: Option<Due>,
+        description: String,
     ) -> Result<ListedTask, TasksError> {
-        Ok(self.listed(
-            self.0
-                .create_subtask(&parent, &title, priority, &tags, due)?,
-        ))
+        Ok(self.listed(self.0.create(NewTask {
+            priority,
+            tags,
+            due,
+            description,
+            parent: Some(parent),
+            ..NewTask::titled(title)
+        })?))
+    }
+
+    /// Quick Add for a new Task in the Filter `filter`, starting with the Tags
+    /// it needs to stay there; empty for none.
+    pub fn new_quick_add(&self, filter: Option<String>) -> Result<TaskQuickAdd, TasksError> {
+        let quick_add = self.0.new_quick_add(filter.as_deref())?;
+        Ok(TaskQuickAdd(Mutex::new(quick_add)))
+    }
+
+    /// The Filter to show an Open Task in: `preferred` if it shows it, else the
+    /// first that does; none if none does.
+    pub fn filter_showing(
+        &self,
+        task: String,
+        preferred: Option<String>,
+        now: Now,
+    ) -> Result<Option<String>, TasksError> {
+        Ok(self.0.filter_showing(&task, preferred.as_deref(), now)?)
     }
 
     /// Sets a Task's Title, Description, Priority, Tags and Due date to exactly
@@ -605,15 +634,6 @@ impl TaskStore {
     /// Sets only the Priority of a Task.
     pub fn set_priority(&self, id: String, priority: u8) -> Result<ListedTask, TasksError> {
         Ok(self.listed(self.0.set_priority(&id, priority)?))
-    }
-
-    /// Sets only the Description of a Task.
-    pub fn set_description(
-        &self,
-        id: String,
-        description: String,
-    ) -> Result<ListedTask, TasksError> {
-        Ok(self.listed(self.0.set_description(&id, &description)?))
     }
 
     /// Makes a Task Blocked by exactly these Tasks, in one write. Refuses the
@@ -876,7 +896,9 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("penta-bindings-{}", std::process::id()));
         let path = |name: &str| dir.join(name).to_string_lossy().into_owned();
         let store = TaskStore::open(path("Tasks")).unwrap();
-        let task = store.create("t".into(), 4, vec![], None).unwrap();
+        let task = store
+            .create("t".into(), 4, vec![], None, String::new())
+            .unwrap();
         store.add_tag(task.id.clone(), "home".into()).unwrap();
         let task = store.add_tag(task.id, "work".into()).unwrap();
         assert_eq!(colors(&task), [("home", None), ("work", None)]);
@@ -900,7 +922,9 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("penta-bindings-del-{}", std::process::id()));
         let path = |name: &str| dir.join(name).to_string_lossy().into_owned();
         let store = TaskStore::open(path("Tasks")).unwrap();
-        let task = store.create("t".into(), 4, vec![], None).unwrap();
+        let task = store
+            .create("t".into(), 4, vec![], None, String::new())
+            .unwrap();
         store.add_tag(task.id.clone(), "home".into()).unwrap();
         store.add_tag(task.id, "work".into()).unwrap();
         store
@@ -924,7 +948,13 @@ mod tests {
         let notes = NoteStore::open(path("Notes")).unwrap();
         let bookmarks = BookmarkStore::open(path("Bookmarks")).unwrap();
         let task = store
-            .create("t".into(), 4, vec!["home".into(), "wrok".into()], None)
+            .create(
+                "t".into(),
+                4,
+                vec!["home".into(), "wrok".into()],
+                None,
+                String::new(),
+            )
             .unwrap();
         let note = notes.0.create(&["wrok".into()]).unwrap();
         let bookmark = bookmarks
@@ -974,7 +1004,13 @@ mod tests {
         let notes = NoteStore::open(path("Notes")).unwrap();
         let bookmarks = BookmarkStore::open(path("Bookmarks")).unwrap();
         store
-            .create("t".into(), 4, vec!["wrok".into(), "work".into()], None)
+            .create(
+                "t".into(),
+                4,
+                vec!["wrok".into(), "work".into()],
+                None,
+                String::new(),
+            )
             .unwrap();
         let note = notes.0.create(&["wrok".into(), "work".into()]).unwrap();
         store
@@ -1001,9 +1037,11 @@ mod tests {
         let path = |name: &str| dir.join(name).to_string_lossy().into_owned();
         let store = TaskStore::open(path("Tasks")).unwrap();
         store
-            .create("t".into(), 4, vec!["work".into()], None)
+            .create("t".into(), 4, vec!["work".into()], None, String::new())
             .unwrap();
-        store.create("u".into(), 4, vec![], None).unwrap();
+        store
+            .create("u".into(), 4, vec![], None, String::new())
+            .unwrap();
         let filter = store
             .create_filter("Work".into(), "@work".into(), String::new(), NOW)
             .unwrap();
@@ -1069,10 +1107,10 @@ mod tests {
             .unwrap();
         assert_eq!(store.filters(NOW).unwrap()[0].title, "Home");
         let first = store
-            .create("a".into(), 4, vec!["work".into()], None)
+            .create("a".into(), 4, vec!["work".into()], None, String::new())
             .unwrap();
         store
-            .create("b".into(), 4, vec!["work".into()], None)
+            .create("b".into(), 4, vec!["work".into()], None, String::new())
             .unwrap();
         store
             .move_in_filter(filter.id.clone(), None, first.id.clone(), None, NOW)

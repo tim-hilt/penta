@@ -124,13 +124,9 @@ final class TasksModel {
         title: String, description: String = "", priority: UInt8 = 4, tags: [String] = [], due: Due? = nil
     ) -> Bool {
         guard
-            let task = try? store.create(
-                title: title, priority: priority, tags: tags, due: due)
-        else {
-            return false
-        }
+            (try? store.create(title: title, priority: priority, tags: tags, due: due, description: description)) != nil
+        else { return false }
         if due != nil { notifier?.requestPermission() }
-        describe(task, description)
         reload()
         return true
     }
@@ -143,7 +139,7 @@ final class TasksModel {
     func add(_ quickAdd: TaskQuickAdd, description: String, priority: UInt8, tags: [String]) -> Bool {
         add(
             title: quickAdd.title(), description: description, priority: quickAdd.priority() ?? priority,
-            tags: tags + quickAdd.tags().filter { !tags.contains($0) }, due: quickAdd.due())
+            tags: quickAdd.tagsWith(picked: tags), due: quickAdd.due())
     }
 
     /// Adds a Subtask under `parent`, with a Description, Priority, Tags and Due date if given, and shows it.
@@ -154,11 +150,11 @@ final class TasksModel {
         under parent: ListedTask
     ) -> Bool {
         guard
-            let task = try? store.createSubtask(
-                parent: parent.id, title: title, priority: priority, tags: tags, due: due)
+            (try? store.createSubtask(
+                parent: parent.id, title: title, priority: priority, tags: tags, due: due, description: description))
+                != nil
         else { return false }
         if due != nil { notifier?.requestPermission() }
-        describe(task, description)
         reload()
         return true
     }
@@ -186,12 +182,6 @@ final class TasksModel {
     /// The file of the Attachment `reference` names, if any.
     func attachmentFile(_ reference: String) -> URL? {
         store.attachmentFile(reference: reference).map(URL.init(fileURLWithPath:))
-    }
-
-    /// Gives a Task just created its Description, if any.
-    private func describe(_ task: ListedTask, _ description: String) {
-        guard !description.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
-        _ = try? store.setDescription(id: task.id, description: description)
     }
 
     /// Saves a Task's Title, Description, Priority, Tags and Due date exactly as given (nil clears

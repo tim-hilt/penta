@@ -2793,7 +2793,7 @@ fn tags_and_their_colors_sync_and_merge_between_devices() {
     let (tags, tasks) = (Cloud::new(), Cloud::new());
     let (phone, tablet) = (TaggingDevice::new(), TaggingDevice::new());
     let store = phone.store();
-    let milk = store.create("Milk", 4, &[], None).unwrap();
+    let milk = store.create(penta_tasks::NewTask::titled("Milk")).unwrap();
     store.add_tag(&milk.id, "home").unwrap();
     store.add_tag(&milk.id, "work").unwrap();
     phone.sync(&tags, &tasks);
@@ -2827,8 +2827,8 @@ fn a_tag_put_on_a_task_while_another_device_deleted_it_comes_back_grey_on_that_t
     let (phone, tablet) = (TaggingDevice::new(), TaggingDevice::new());
     let store = phone.store();
     let (milk, eggs) = (
-        store.create("Milk", 4, &[], None).unwrap(),
-        store.create("Eggs", 4, &[], None).unwrap(),
+        store.create(penta_tasks::NewTask::titled("Milk")).unwrap(),
+        store.create(penta_tasks::NewTask::titled("Eggs")).unwrap(),
     );
     store.add_tag(&milk.id, "work").unwrap();
     store.set_tag_color("work", Some("#d0021b")).unwrap();
@@ -2861,8 +2861,8 @@ fn a_renamed_tag_reaches_the_other_device_with_its_color_and_relevance() {
     let (tags, tasks) = (Cloud::new(), Cloud::new());
     let (phone, tablet) = (TaggingDevice::new(), TaggingDevice::new());
     let store = phone.store();
-    let milk = store.create("Milk", 4, &[], None).unwrap();
-    store.create("Eggs", 4, &[], None).unwrap();
+    let milk = store.create(penta_tasks::NewTask::titled("Milk")).unwrap();
+    store.create(penta_tasks::NewTask::titled("Eggs")).unwrap();
     store.add_tag(&milk.id, "wrok").unwrap();
     store.set_tag_color("wrok", Some("#d0021b")).unwrap();
     phone.sync(&tags, &tasks);
@@ -2887,8 +2887,8 @@ fn a_merged_tag_put_on_a_task_by_another_device_meanwhile_comes_back_grey() {
     let (tags, tasks) = (Cloud::new(), Cloud::new());
     let (phone, tablet) = (TaggingDevice::new(), TaggingDevice::new());
     let store = phone.store();
-    let milk = store.create("Milk", 4, &[], None).unwrap();
-    let eggs = store.create("Eggs", 4, &[], None).unwrap();
+    let milk = store.create(penta_tasks::NewTask::titled("Milk")).unwrap();
+    let eggs = store.create(penta_tasks::NewTask::titled("Eggs")).unwrap();
     store.add_tag(&milk.id, "wrok").unwrap();
     store.add_tag(&eggs.id, "work").unwrap();
     store.set_tag_color("wrok", Some("#d0021b")).unwrap();
@@ -2926,7 +2926,7 @@ fn a_tag_put_in_a_group_by_while_another_device_deleted_it_comes_back_grey() {
     let (tags, tasks, filters) = (Cloud::new(), Cloud::new(), Cloud::new());
     let (phone, tablet) = (TaggingDevice::new(), TaggingDevice::new());
     let store = phone.store();
-    let milk = store.create("Milk", 4, &[], None).unwrap();
+    let milk = store.create(penta_tasks::NewTask::titled("Milk")).unwrap();
     store.add_tag(&milk.id, "work").unwrap();
     store.set_tag_color("work", Some("#d0021b")).unwrap();
     let work = store.create_filter("Work", "*", "", NOW).unwrap();

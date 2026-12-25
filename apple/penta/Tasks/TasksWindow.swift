@@ -78,12 +78,9 @@ final class TasksWindow {
             list = .filters
             return
         }
-        let candidates = [list] + model.filters.map { TasksList.filter($0.id) }
-        let home = candidates.first { candidate in
-            candidate.filterID.map { model.groups(ofFilter: $0).contains { $0.tasks.contains { $0.id == id } } }
-                ?? false
+        if let home = try? model.store.filterShowing(task: id, preferred: list.filterID, now: .current) {
+            list = .filter(home)
         }
-        if let home { list = home }
         startEditing(task)
     }
 
@@ -148,10 +145,7 @@ final class TasksWindow {
     /// Quick Add for a new Task. In a Filter it starts with the Tags the Query requires, typed as
     /// Shortcuts, so that the Task stays there unless the user changes them.
     func newQuickAdd() -> TaskQuickAdd {
-        let quickAdd = TaskQuickAdd()
-        let tags = list.filterID.flatMap { try? model.store.requiredTags(id: $0) } ?? []
-        if !tags.isEmpty { quickAdd.replace(start: 0, end: 0, with: tags.map { "@\($0) " }.joined()) }
-        return quickAdd
+        (try? model.store.newQuickAdd(filter: list.filterID)) ?? TaskQuickAdd()
     }
 
     /// Saves a Task of the sheet (see `TasksModel.edit`). Saving the one on top blocks leaving the sheet
@@ -175,11 +169,10 @@ final class TasksWindow {
         due: Due?
     ) -> ListedTask? {
         guard !quickAdd.title().isEmpty else { return nil }
-        let merged = tags + quickAdd.tags().filter { !tags.contains($0) }
         guard
             edit(
                 task, title: quickAdd.title(), description: description, priority: quickAdd.priority() ?? priority,
-                tags: merged, due: quickAdd.due() ?? due)
+                tags: quickAdd.tagsWith(picked: tags), due: quickAdd.due() ?? due)
         else { return nil }
         return self.task(id: task.id)
     }

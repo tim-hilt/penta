@@ -3,7 +3,7 @@ import {
   type Direction,
   type FilterSortKey,
   NoteStore,
-  TaskQuickAdd,
+  type TaskQuickAdd,
   type TaskStore,
   completeTag,
   isValidTag,
@@ -261,15 +261,11 @@ export class TasksModel {
     if (id !== undefined && id === this.stack.at(-2)) return this.back();
     this.clearStack();
     if (id !== undefined) {
-      const isTask = (task: ListedTask) => task.id === id;
       if (!this.find(id)) {
         this.shownList = { kind: "filters" };
       } else {
-        const filters = this.all.map((f): TasksList => ({ kind: "filter", id: f.id }));
-        const home = [this.shownList, ...filters].find((list) =>
-          this.read(list).some((group) => group.tasks.some(isTask)),
-        );
-        if (home) this.shownList = home;
+        const home = this.files.store.filterShowing(id, this.filter?.id, ...clientNow());
+        if (home !== undefined) this.shownList = { kind: "filter", id: home };
         this.stack = [id];
       }
     }
@@ -350,19 +346,14 @@ export class TasksModel {
 
   /** Quick Add for a new Task. In a Filter it starts with the Tags the Query requires, typed as Shortcuts, so that the Task stays there unless the user changes them. The caller frees it. */
   newQuickAdd(): TaskQuickAdd {
-    const quickAdd = new TaskQuickAdd();
-    const list = this.shownList;
-    const tags = list.kind === "filter" ? this.files.store.requiredTags(list.id) : [];
-    if (tags.length > 0) quickAdd.replace(0, 0, tags.map((t) => `@${t} `).join(""));
-    return quickAdd;
+    return this.files.store.newQuickAdd(this.filter?.id);
   }
 
   /** Adds a Task. False, adding nothing, if the Title is empty or a Tag invalid. */
   add(title: string, extras: NewTask = {}): boolean {
     const { store } = this.files;
     const { description, priority = 4, tags = [], due } = extras;
-    const create = () => store.create(title, priority, tags, due);
-    if (!this.change(() => this.describe(create(), description))) return false;
+    if (!this.change(() => store.create(title, priority, tags, due, description))) return false;
     this.reload();
     this.onChange();
     return true;
@@ -414,12 +405,11 @@ export class TasksModel {
   ): ListedTask | undefined {
     const title = quickAdd.title();
     if (title === "") return undefined;
-    const merged = [...tags, ...quickAdd.tags().filter((t) => !tags.includes(t))];
     const edit = {
       title,
       description,
       priority: quickAdd.priority() ?? priority,
-      tags: merged,
+      tags: quickAdd.tagsWith(tags),
       due: quickAddDue(quickAdd) ?? due,
     };
     return this.edit(task, edit) ? this.find(task.id) : undefined;
@@ -428,8 +418,9 @@ export class TasksModel {
   /** Adds a Subtask under `parent` and shows it. False, adding nothing, if the Title is empty or a Tag invalid. */
   addSubtask(title: string, parent: ListedTask, extras: NewTask = {}): boolean {
     const { description, priority = 4, tags = [], due } = extras;
-    const create = () => this.files.store.createSubtask(parent.id, title, priority, tags, due);
-    return this.apply(() => this.describe(create(), description));
+    return this.apply(() =>
+      this.files.store.createSubtask(parent.id, title, priority, tags, due, description),
+    );
   }
 
   /** Keeps a PNG, JPEG, GIF, WebP, MP4 or MOV beside the Tasks; its reference, or `undefined` for any other format. */
@@ -453,11 +444,6 @@ export class TasksModel {
   /** The bytes of the Attachment a reference names; `undefined` if there is none. */
   readAttachment(reference: string): Promise<Uint8Array | undefined> {
     return this.files.readAttachment(reference);
-  }
-
-  /** Gives the Task `id`, just created, its Description, if any. */
-  private describe(id: string, description = ""): void {
-    if (description.trim() !== "") this.files.store.setDescription(id, description);
   }
 
   /**

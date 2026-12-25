@@ -4,7 +4,7 @@
 use std::io::Read;
 
 use penta_base::tag;
-use penta_tasks::{Due, QuickAdd, Tasks};
+use penta_tasks::{Due, NewTask, QuickAdd, Tasks};
 
 use crate::ids::Index;
 use crate::input::{self, read, usage};
@@ -117,38 +117,22 @@ impl Draft {
         Ok(self)
     }
 
-    /// Saves it as its Parent's last Subtask if it has a Parent. A Parent or
-    /// Blocker that is no Open Task fails before anything is saved; a failure
-    /// after the Task exists deletes it again.
+    /// Saves it, as its Parent's last Subtask if it has a Parent. A Parent or
+    /// Blocker that is no Open Task fails before anything is saved.
     fn save(self, tasks: &Tasks) -> Result<String, Failure> {
         let index = Index::new(tasks.rows()?);
         let id_of = |prefix: &String| index.resolve(prefix).map(|row| row.task.id.clone());
-        let parent = self.parent.as_ref().map(id_of).transpose()?;
-        let blockers = (self.blocked_by.iter())
-            .map(id_of)
-            .collect::<Result<Vec<_>, _>>()?;
-        let (title, priority, tags, due) = (&self.title, self.priority, &self.tags, self.due);
-        let task = match &parent {
-            Some(parent) => tasks.create_subtask(parent, title, priority, tags, due)?,
-            None => tasks.create(title, priority, tags, due)?,
-        };
-        let more = || -> Result<(), Failure> {
-            if !self.description.trim().is_empty() {
-                // Keeps the Tags the Task got from its Parent.
-                let (id, title, description) = (&task.id, &task.title, &self.description);
-                tasks.edit(id, title, description, priority, &task.tags, due)?;
-            }
-            if !blockers.is_empty() {
-                tasks.set_blocked_by(&task.id, &blockers)?;
-            }
-            Ok(())
-        };
-        match more() {
-            Ok(()) => Ok(task.id),
-            Err(failure) => {
-                let _ = tasks.close(&task.id).and_then(|()| tasks.commit());
-                Err(failure)
-            }
-        }
+        let task = tasks.create(NewTask {
+            parent: self.parent.as_ref().map(id_of).transpose()?,
+            blocked_by: (self.blocked_by.iter())
+                .map(id_of)
+                .collect::<Result<_, _>>()?,
+            title: self.title,
+            description: self.description,
+            priority: self.priority,
+            tags: self.tags,
+            due: self.due,
+        })?;
+        Ok(task.id)
     }
 }
