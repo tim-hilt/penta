@@ -345,6 +345,12 @@ impl BookmarkStore {
         })
     }
 
+    /// Settles what a round of Sync that went through left, given the names it changed in the
+    /// Bookmarks folder, see `penta_bookmarks::Bookmarks::settle`.
+    pub fn settle(&self, changed: Vec<String>) -> Result<(), JsError> {
+        self.bookmarks.settle(&changed).map(drop).map_err(error)
+    }
+
     /// Every Bookmark, newest Saved first.
     pub fn bookmarks(&self) -> Result<Vec<Bookmark>, JsError> {
         let rows = self.bookmarks.list().map_err(error)?;

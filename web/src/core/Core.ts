@@ -75,6 +75,7 @@ import init, {
   type InitInput,
   ViewportState,
   SyncFolder,
+  SyncRound,
   SyncSchedule,
   syncFolders,
 } from "../../generated/penta_web.js";
@@ -385,6 +386,8 @@ export interface Core {
    * over, when done.
    */
   syncFolders(url: string, username: string, password: string, nowMs: number): SyncFolder[];
+  /** The steps of all Sync folders together. Free it when done. */
+  syncRound(): SyncRound;
   /** When Sync steps run, in front with a step due at `now` (milliseconds on any clock). Free it when done. */
   syncSchedule(now: number): SyncSchedule;
 }
@@ -436,6 +439,7 @@ export async function loadCore(
     newItemId: () => newItemId(),
     claimItemIds: (oldestFirst) => claimItemIds(oldestFirst),
     syncFolders: (url, username, password, nowMs) => syncFolders(url, username, password, nowMs),
+    syncRound: () => new SyncRound(),
     syncSchedule: (now) => new SyncSchedule(now),
   };
 }

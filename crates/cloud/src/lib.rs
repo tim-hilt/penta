@@ -18,6 +18,7 @@ mod oauth;
 #[cfg(feature = "native")]
 pub mod onedrive;
 mod percent;
+pub mod round;
 pub mod schedule;
 pub mod step;
 pub mod storage;
@@ -44,6 +45,7 @@ pub use merge::{
 };
 #[cfg(feature = "native")]
 pub use onedrive::OneDriveStorage;
+pub use round::Round;
 pub use schedule::{Schedule, Status, Timing};
 pub use step::{Next, Progress, Request, Response, StepOutcome, SyncStep};
 #[cfg(feature = "native")]

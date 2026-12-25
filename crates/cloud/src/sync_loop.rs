@@ -191,11 +191,7 @@ fn run(shared: &Shared, started: Instant) {
             }
             schedule = shared.lock();
             let now = started.elapsed();
-            // Cancelling is no failure of the cloud.
-            schedule.step_ended(now, outcomes.iter().all(|o| o.error.is_none()));
-            if outcomes.iter().any(|o| o.access_lost) {
-                schedule.access_lost();
-            }
+            schedule.round_ended(now, &outcomes);
         } else {
             schedule = match schedule.wait(now) {
                 Some(wait) => {

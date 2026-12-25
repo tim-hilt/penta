@@ -1,9 +1,9 @@
-import type { SyncFolder, SyncSchedule } from "../../generated/penta_web.js";
+import type { SyncFolder, SyncRound, SyncRun, SyncSchedule } from "../../generated/penta_web.js";
 import type { Core } from "../core/Core";
 import type { DrawingStore } from "../drawings/gallery/DrawingStore";
 import type { FileStorage } from "../storage/FileStorage";
 import { FileFolder, type SyncFolder as SyncFolderFiles } from "./FileFolder";
-import { type StepResult, type SyncStatus, runSyncStep } from "./SyncRunner";
+import { type SyncStatus, runSyncStep } from "./SyncRunner";
 import { SyncState } from "./SyncState";
 import { type StoredContext, type TabMessage, type Tabs, browserTabs } from "./Tabs";
 import { type Fetch, runExchange } from "./WebDavSender";
@@ -43,7 +43,7 @@ export interface Connection {
 export interface SyncReport {
   /** Undefined until the first step is through. */
   status?: SyncStatus;
-  /** Drawings done of all Drawings a running step transfers. */
+  /** Items done of all Items a running step transfers. */
   progress?: { done: number; total: number };
   /** When a step last went through, in milliseconds since the epoch. */
   lastSync?: number;
@@ -57,7 +57,7 @@ export function statusText({ status, progress }: SyncReport, provider: string): 
     case "upToDate":
       return "Up to date";
     case "syncing":
-      return progress ? `Syncing ${progress.done} of ${progress.total} Drawings` : "Syncing";
+      return progress ? `Syncing ${progress.done} of ${progress.total} Items` : "Syncing";
     case "offline":
       return "Offline";
     case "accessLost":
@@ -98,7 +98,7 @@ export class CloudBacking {
   private current: Credentials | undefined;
   private readonly listeners = new Set<(connection: Connection | undefined) => void>();
   private readonly syncedListeners = new Set<(names: string[]) => void>();
-  private readonly storedListeners: Record<StoredContext, Set<() => void>> = {
+  private readonly storedListeners: Record<StoredContext, Set<(arrived: string[]) => void>> = {
     tasks: new Set(),
     notes: new Set(),
     bookmarks: new Set(),
@@ -302,8 +302,12 @@ export class CloudBacking {
     this.filesSaved("notes");
   }
 
-  /** Calls `listener` whenever a step or another tab changed Bookmark files here. Returns a function that stops it. */
-  onBookmarksChanged(listener: () => void): () => void {
+  /**
+   * Calls `listener` whenever a step or another tab changed Bookmark files here, with the names a
+   * step of this tab changed in the Bookmarks folder, for the store to settle; none for a step
+   * that failed. Returns a function that stops it.
+   */
+  onBookmarksChanged(listener: (arrived: string[]) => void): () => void {
     return this.listen("bookmarks", listener);
   }
 
@@ -312,7 +316,7 @@ export class CloudBacking {
     this.filesSaved("bookmarks");
   }
 
-  private listen(context: StoredContext, listener: () => void): () => void {
+  private listen(context: StoredContext, listener: (arrived: string[]) => void): () => void {
     this.storedListeners[context].add(listener);
     return () => this.storedListeners[context].delete(listener);
   }
@@ -383,11 +387,10 @@ export class CloudBacking {
     // Another tab may have Disconnected or Connected elsewhere while this one waited for the lock.
     const saved = await this.saved();
     if (!saved || saved.url !== credentials.url || saved.password !== credentials.password) return;
-    const results: StepResult[] = [];
+    const round = this.core.syncRound();
     const changed: string[] = [];
     const contexts = new Set<StoredContext>();
-    let finished = 0;
-    let planned = 0;
+    let arrived: string[] = [];
     let folders: SyncFolder[] = [];
     try {
       // One step per folder, in the core's order, all against the same server.
@@ -398,75 +401,66 @@ export class CloudBacking {
         Date.now(),
       );
       for (const folder of folders) {
-        const latest = { done: 0, total: 0, seen: false };
         const run = folder.takeRun()!;
         const protocol = folder.takeProtocol()!;
-        const result = await runSyncStep({
-          run,
-          protocol,
-          files: this.filesOf(folder.local),
-          state: this.stateOf(folder.state),
-          incoming: this.incomingOf(folder.cloud),
-          send: this.send,
-          cancelled: () => this.schedule !== schedule,
-          onProgress: (done, total) => {
-            latest.done = done;
-            latest.total = total;
-            latest.seen = true;
-            if (this.schedule === schedule && total > 0)
-              this.setReport({
-                ...this.report,
-                status: "syncing",
-                progress: { done: finished + done, total: planned + total },
-              });
-          },
-        }).finally(() => {
+        try {
+          const finished = await runSyncStep({
+            run,
+            protocol,
+            files: this.filesOf(folder.local),
+            state: this.stateOf(folder.state),
+            incoming: this.incomingOf(folder.cloud),
+            send: this.send,
+            cancelled: () => this.schedule !== schedule,
+            onAnswered: () => {
+              if (this.schedule === schedule) this.showProgress(round, run);
+            },
+          });
+          if (!finished) return;
+          const names = run.changed();
+          if (folder.tells.includes("drawings")) changed.push(...names);
+          if (names.length > 0)
+            for (const context of folder.tells) if (isStored(context)) contexts.add(context);
+          if (folder.local === "Bookmarks") arrived = names;
+          if (!round.folderEnded(run)) break;
+        } finally {
           run.free();
           protocol.free();
-        });
-        if (!result) return;
-        results.push(result);
-        if (folder.tells.includes("drawings")) changed.push(...result.changed);
-        if (result.changed.length > 0)
-          for (const context of folder.tells) if (isStored(context)) contexts.add(context);
-        if (latest.seen) {
-          finished += latest.done;
-          planned += latest.total;
         }
-        if (result.accessLost) break;
       }
-    } catch {
+    } catch (error) {
       // Whatever broke is no reason to stop Syncing: the step counts as failed.
-      results.push({
-        changed: [],
-        error: "failed",
-        accessLost: false,
-        storageFull: false,
-        status: "offline",
-      });
+      round.failed(String(error));
     } finally {
       for (const folder of folders) folder.free();
+      if (this.schedule === schedule) this.roundEnded(schedule, round);
+      if (!round.wentThrough()) arrived = [];
+      round.free();
     }
     if (this.schedule !== schedule) return;
-    const status: SyncStatus = results.some((r) => r.accessLost)
-      ? "accessLost"
-      : results.some((r) => r.error !== undefined)
-        ? "offline"
-        : results.some((r) => r.storageFull)
-          ? "full"
-          : "upToDate";
-    schedule.stepEnded(Date.now(), !results.some((r) => r.error !== undefined));
-    if (status === "accessLost") schedule.accessLost();
+    if (changed.length > 0 || contexts.size > 0) {
+      this.tell(changed, [...contexts], arrived);
+      this.tabs.post({ kind: "changed", names: changed, contexts: [...contexts] });
+    }
+  }
+
+  private showProgress(round: SyncRound, run: SyncRun): void {
+    const progress = round.progress(run);
+    if (!progress) return;
+    const { done, total } = progress;
+    progress.free();
+    this.setReport({ ...this.report, status: "syncing", progress: { done, total } });
+  }
+
+  private roundEnded(schedule: SyncSchedule, round: SyncRound): void {
+    schedule.roundEnded(Date.now(), round);
+    const status = round.status() as SyncStatus;
     const wentThrough = status === "upToDate" || status === "full";
     this.setReport({
       status,
       progress: undefined,
       lastSync: wentThrough ? Date.now() : this.report.lastSync,
     });
-    if (changed.length > 0 || contexts.size > 0) {
-      this.tell(changed, [...contexts]);
-      this.tabs.post({ kind: "changed", names: changed, contexts: [...contexts] });
-    }
   }
 
   private filesOf(local: string): SyncFolderFiles {
@@ -490,11 +484,11 @@ export class CloudBacking {
     return incoming;
   }
 
-  /** Tells the listeners what a step, here or in another tab, changed. */
-  private tell(names: string[], contexts: StoredContext[]): void {
+  /** Tells the listeners what a step, here or in another tab, changed; `arrived` is for the Bookmarks. */
+  private tell(names: string[], contexts: StoredContext[], arrived: string[] = []): void {
     if (names.length > 0) for (const listener of this.syncedListeners) listener(names);
     for (const context of contexts)
-      for (const listener of this.storedListeners[context]) listener();
+      for (const listener of this.storedListeners[context]) listener(arrived);
   }
 
   private setReport(report: SyncReport): void {

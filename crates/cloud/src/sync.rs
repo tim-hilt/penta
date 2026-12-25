@@ -3,7 +3,7 @@
 //! Context's folder and its Sync state folder, and the blocking `Storage`.
 //! Syncs any number of Context folders one after the other (ADR-0020).
 
-use std::cell::Cell;
+use std::cell::RefCell;
 use std::fs::{self, File, TryLockError};
 use std::io::{self, Read};
 use std::path::{Path, PathBuf};
@@ -12,6 +12,7 @@ use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use crate::merge::{Drawings, Merge};
+use crate::round::Round;
 use crate::step::{
     LocalFile, Marks, Next, Progress, Request, Response, StepOutcome, SyncStep, Synced,
 };
@@ -254,34 +255,29 @@ fn failed(error: io::Error) -> StepOutcome {
 /// folder that ran, in order.
 ///
 /// `progress` counts the transfers of all folders together: each folder adds
-/// its own once it knows them, so the total grows as the folders come up.
+/// its own once it knows them, so the total grows as the folders come up
+/// (`Round`).
 fn sync_folders(
     folders: &[ContextFolder],
     cancel: &AtomicBool,
     progress: &dyn Fn(Progress),
 ) -> Vec<StepOutcome> {
-    let mut outcomes = Vec::new();
-    let (mut finished, mut planned) = (0, 0);
+    let round = RefCell::new(Round::default());
     for folder in folders {
-        let latest = Cell::new(None);
         let outcome = sync_context_folder(folder, cancel, &|p| {
-            latest.set(Some(p));
-            progress(Progress {
-                done: finished + p.done,
-                total: planned + p.total,
-            });
+            let all = round.borrow_mut().progress(p);
+            progress(all);
         });
-        if let Some(p) = latest.get() {
-            finished += p.done;
-            planned += p.total;
-        }
-        let stop = outcome.access_lost || cancel.load(Relaxed);
-        outcomes.push(outcome);
-        if stop {
+        if !round.borrow_mut().folder_ended(outcome) || cancel.load(Relaxed) {
             break;
         }
     }
-    settle(folders, &mut outcomes);
+    let round = round.into_inner();
+    let settles = round.went_through() && round.outcomes().len() == folders.len();
+    let mut outcomes = round.into_outcomes();
+    if settles {
+        settle(folders, &mut outcomes);
+    }
     outcomes
 }
 
@@ -289,9 +285,6 @@ fn sync_folders(
 /// folder ran without error and if Items arrived in it; what it changed is
 /// reported with the folder's, and uploaded by the next step.
 fn settle(folders: &[ContextFolder], outcomes: &mut [StepOutcome]) {
-    if outcomes.len() < folders.len() || outcomes.iter().any(|o| o.error.is_some()) {
-        return;
-    }
     for (folder, outcome) in folders.iter().zip(outcomes) {
         if outcome.changed.is_empty() {
             continue;

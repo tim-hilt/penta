@@ -468,10 +468,12 @@ export class BookmarksModel {
 
   /**
    * Sync or another tab wrote or deleted Bookmark files: reads them again. A Bookmark they
-   * Deleted leaves the Reader and the Details.
+   * Deleted leaves the Reader and the Details. `arrived` names what Sync changed in the Bookmarks
+   * folder, which the store settles: of two Bookmarks with one Address, one stays.
    */
-  async syncDidChange(): Promise<void> {
+  async syncDidChange(arrived: string[] = []): Promise<void> {
     await this.files.reload();
+    if (arrived.length > 0) this.store.settle(arrived);
     this.reload();
     if (this.openId !== undefined && !this.bookmark(this.openId)) this.openId = undefined;
     if (this.detailsId !== undefined && !this.bookmark(this.detailsId)) this.detailsId = undefined;

@@ -268,7 +268,7 @@ async function startBookmarks(
   const bookmarkFiles = await BookmarkFiles.open(storage);
   const bookmarks = new BookmarksModel(bookmarkFiles, new PageDownloader(), () => tasks.allTags);
   bookmarkFiles.onSaved = () => cloud.bookmarksSaved();
-  cloud.onBookmarksChanged(() => void bookmarks.syncDidChange());
+  cloud.onBookmarksChanged((arrived) => void bookmarks.syncDidChange(arrived));
   // The Tags file is shared: Tags a Bookmark added are known to the Tasks.
   bookmarkFiles.onTagsSaved = () => void tasks.syncDidChange();
   const bookmarksView = new BookmarksView(bookmarks, {

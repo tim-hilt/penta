@@ -6,18 +6,6 @@ import { type Fetch, runExchange } from "./WebDavSender";
 /** What Cloud Backing is doing, for the user. */
 export type SyncStatus = "upToDate" | "syncing" | "offline" | "accessLost" | "full";
 
-/** How a Sync step ended. */
-export interface StepResult {
-  /** The names of the Drawings whose local file the step wrote or deleted; a rename as the old and the new. */
-  changed: string[];
-  /** The first thing that went wrong, if anything did. */
-  error?: string;
-  accessLost: boolean;
-  storageFull: boolean;
-  /** What the user is told: `upToDate`, `offline`, `accessLost` or `full`. */
-  status: SyncStatus;
-}
-
 /** What a step needs to answer its requests. */
 export interface StepContext {
   /** The step to run, made for the folder's merge rule. */
@@ -31,21 +19,21 @@ export interface StepContext {
   incoming: { known: boolean };
   /** Ask before every request: a step whose connection was dropped stops. */
   cancelled: () => boolean;
-  /** Told how far the transfers are, once their number is known. */
-  onProgress?: (done: number, total: number) => void;
+  /** Called after every answer, for the round to tell how far it is. */
+  onAnswered?: () => void;
 }
 
 /**
  * Runs one Sync step: answers the step machine's requests with the Drawing
  * store, the Sync state and the WebDAV protocol over `fetch`, until it is
  * done. The stamp of a local Drawing is its modification time and size.
- * Returns `undefined` if the step was cancelled. The caller frees `run`.
+ * False if the step was cancelled. The caller frees `run`.
  */
-export async function runSyncStep(context: StepContext): Promise<StepResult | undefined> {
+export async function runSyncStep(context: StepContext): Promise<boolean> {
   const { run } = context;
   let request = run.start();
   while (request) {
-    if (context.cancelled()) return undefined;
+    if (context.cancelled()) return false;
     const current = request;
     try {
       request = await answer(run, current, context).catch((error) =>
@@ -54,26 +42,9 @@ export async function runSyncStep(context: StepContext): Promise<StepResult | un
     } finally {
       current.free();
     }
-    reportProgress(run, context);
+    context.onAnswered?.();
   }
-  const outcome = run.outcome();
-  const result: StepResult = {
-    changed: outcome.changed,
-    error: outcome.error,
-    accessLost: outcome.accessLost,
-    storageFull: outcome.storageFull,
-    status: outcome.status as SyncStatus,
-  };
-  outcome.free();
-  return result;
-}
-
-function reportProgress(run: SyncRun, { onProgress }: StepContext): void {
-  if (!onProgress) return;
-  const progress = run.progress();
-  if (!progress) return;
-  onProgress(progress.done, progress.total);
-  progress.free();
+  return true;
 }
 
 /** Answers `request`; returns the step's next one. */
@@ -113,7 +84,7 @@ async function answer(
     case "listSynced":
       return run.answerNames(await state.names());
     case "writeSynced":
-      await state.remember(file, request.bytes, request.marker);
+      await state.remember(file, request.takeBytes(), request.marker);
       return run.answerDone();
     case "writeStamp":
       await state.rememberStamp(file, request.stamp);
@@ -128,7 +99,7 @@ async function answer(
     }
     case "upload": {
       const result = await runExchange(
-        protocol.put(file, crypto.randomUUID(), request.bytes, incoming.known),
+        protocol.put(file, crypto.randomUUID(), request.takeBytes(), incoming.known),
         send,
       );
       incoming.known = !result.error;
@@ -142,12 +113,14 @@ async function answer(
     }
     case "writeLocal":
       return run.answerHappened(
-        await files.writeIfHolding(file, request.bytes, request.expected ?? undefined),
+        await files.writeIfHolding(file, request.takeBytes(), request.takeExpected()),
       );
     case "renameLocal":
-      return run.answerHappened(await files.renameIfHolding(file, request.to, request.expected!));
+      return run.answerHappened(
+        await files.renameIfHolding(file, request.to, request.takeExpected()!),
+      );
     case "deleteLocal":
-      return run.answerHappened(await files.deleteIfHolding(file, request.expected!));
+      return run.answerHappened(await files.deleteIfHolding(file, request.takeExpected()!));
     default:
       return run.fail("failed", `unknown request ${kind}`);
   }

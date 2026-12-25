@@ -15,7 +15,7 @@ Each Context keeps its Items as plain files in a folder of its own: `Drawings/` 
 
 - Drawings saved before this change sit in the old locations (Documents, `penta/`) and have to be moved into `Drawings/` by hand.
 - A Cloud Provider storage is scoped to one Context folder; Reconnect hands the loop one storage per folder.
-- The web app Syncs its one Context folder with the same step machine; several are a loop over steps, as natively.
+- The web app Syncs its one Context folder with the same step machine; several are a loop over steps, as natively: the core's `Round` adds the steps up for both.
 - Progress counts the transfers of the folders that have run, so its total grows while later folders come up.
 - A Delete wins over edits made elsewhere, in every Context folder alike (ADR-0011); a file never Synced is uploaded, never deleted.
 - A rename on another Device arrives as a delete and an add. A step deletes local files last, so the new file is there before the old one goes, and an open Drawing follows it by its Item ID (ADR-0019) instead of closing.

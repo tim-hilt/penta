@@ -63,7 +63,7 @@ describe("status", () => {
     expect(text({})).toBe("Not synced yet");
     expect(text({ status: "syncing" })).toBe("Syncing");
     expect(text({ status: "syncing", progress: { done: 3, total: 40 } })).toBe(
-      "Syncing 3 of 40 Drawings",
+      "Syncing 3 of 40 Items",
     );
     expect(text({ status: "offline" })).toBe("Offline");
     expect(text({ status: "accessLost" })).toBe("Access lost");

@@ -99,7 +99,7 @@ impl Schedule {
     }
 
     /// The cloud rejected the credentials.
-    pub fn access_lost(&mut self) {
+    fn access_lost(&mut self) {
         self.blocked = true;
         self.next = None;
     }
@@ -127,9 +127,18 @@ impl Schedule {
         }
     }
 
+    /// A step over all Context folders ended at `now` with `outcomes`. Lost
+    /// access blocks the schedule until `reconnected`.
+    pub fn round_ended(&mut self, now: Duration, outcomes: &[StepOutcome]) {
+        self.step_ended(now, outcomes.iter().all(|o| o.error.is_none()));
+        if outcomes.iter().any(|o| o.access_lost) {
+            self.access_lost();
+        }
+    }
+
     /// A step ended at `now`. A change or a coming to the front during the
     /// step keeps its earlier time.
-    pub fn step_ended(&mut self, now: Duration, succeeded: bool) {
+    fn step_ended(&mut self, now: Duration, succeeded: bool) {
         self.failures = if succeeded { 0 } else { self.failures + 1 };
         if !self.active() {
             return;
@@ -162,13 +171,8 @@ pub enum Status {
 }
 
 impl Status {
-    /// The status after a step: a lost access beats being offline, which beats
-    /// a full cloud.
-    pub fn after(outcome: &StepOutcome) -> Self {
-        Self::after_all(std::slice::from_ref(outcome))
-    }
-
-    /// The status after the steps of all Context folders together.
+    /// The status after the steps of all Context folders together: a lost
+    /// access beats being offline, which beats a full cloud.
     pub fn after_all(outcomes: &[StepOutcome]) -> Self {
         if outcomes.iter().any(|o| o.access_lost) {
             Status::AccessLost

@@ -72,9 +72,9 @@ async function device(tabs?: MemoryTabGroup): Promise<Device> {
   const bookmarks = new BookmarksModel(files, new PageDownloader(script), () => []);
   files.onSaved = () => cloud.bookmarksSaved();
   const device = { storage, cloud, bookmarks, changed: 0 };
-  cloud.onBookmarksChanged(() => {
+  cloud.onBookmarksChanged((arrived) => {
     device.changed++;
-    void bookmarks.syncDidChange();
+    void bookmarks.syncDidChange(arrived);
   });
   if (tabs) return device;
   await cloud.connect(url, "user", "secret");
@@ -154,6 +154,29 @@ describe("the Bookmarks folder", () => {
     expect([...server.contents("penta/Bookmarks").keys()].filter((n) => n.endsWith(".md"))).toEqual(
       [],
     );
+  });
+
+  it("keeps one Bookmark of an Address two Devices Saved while apart", async () => {
+    const browser = await device();
+    const tablet = await device();
+    const older = await savePost(browser);
+    await advance(1_000);
+    await savePost(tablet);
+    await tablet.bookmarks.setTags(tablet.bookmarks.all[0]!.id, ["later"]);
+    await tablet.bookmarks.saving;
+    for (let round = 0; round < 3; round++) {
+      await settle();
+      await sync(browser);
+      await sync(tablet);
+    }
+
+    for (const { bookmarks } of [browser, tablet]) {
+      expect(bookmarks.all.map((b) => b.id)).toEqual([older]);
+      expect(bookmarks.all[0]!.tags.toSorted()).toEqual(["later", "read"]);
+      expect(bookmarks.all[0]!.hasArticle).toBe(true);
+    }
+    const notes = [...server.contents("penta/Bookmarks").keys()].filter((n) => n.endsWith(".md"));
+    expect(notes).toEqual([`${older}.md`]);
   });
 
   it("tells the other tabs when one saved Bookmark files", async () => {

@@ -35,9 +35,11 @@ impl DavRequest {
             .collect()
     }
 
-    #[wasm_bindgen(getter)]
-    pub fn body(&self) -> Vec<u8> {
-        self.0.body.clone()
+    /// Hands the body over once: wasm memory never shrinks, so nothing keeps a
+    /// second copy of a file.
+    #[wasm_bindgen(js_name = takeBody)]
+    pub fn take_body(&mut self) -> Vec<u8> {
+        std::mem::take(&mut self.0.body)
     }
 }
 
@@ -67,10 +69,10 @@ impl DavOutcome {
         self.message.clone()
     }
 
-    /// The content of a `get`; nothing if there is no such blob.
-    #[wasm_bindgen(getter)]
-    pub fn data(&self) -> Option<Vec<u8>> {
-        self.data.clone()
+    /// The content of a `get`, handed over once; nothing if there is no such blob.
+    #[wasm_bindgen(js_name = takeData)]
+    pub fn take_data(&mut self) -> Option<Vec<u8>> {
+        self.data.take()
     }
 
     /// The names of the blobs a `list` found.
@@ -340,29 +342,50 @@ impl WebDavProtocol {
 // ---- The Sync step and its schedule (ADR-0016) ----
 
 use penta_cloud::step::{LocalFile, Marks, Synced};
-use penta_cloud::{Blob, Next, Request, Response, Schedule, Status, StepOutcome, SyncStep, Timing};
+use penta_cloud::{
+    Blob, Next, Request, Response, Round, Schedule, Status, StepOutcome, SyncStep, Timing,
+};
 use std::time::Duration;
 
-record!(
-    /// What a Sync step asks the client to do; `kind` says which request it is
-    /// and the other fields are the ones it uses (the others stay empty).
-    ///
-    /// Kinds: `listCloud`, `listLocal`, `readLocal` (file), `readMarks` (file),
-    /// `readSynced` (file), `listSynced`, `writeSynced` (file, bytes, marker),
-    /// `writeStamp` (file, stamp), `forgetSynced` (file), `download` (file),
-    /// `upload` (file, bytes), `deleteCloud` (file), `writeLocal` (file, bytes,
-    /// expected: none means only if absent), `renameLocal` (file, to, expected)
-    /// and `deleteLocal` (file, expected). Names are file names.
-    pub struct SyncRequest {
-        pub kind: String,
-        pub file: String,
-        pub to: String,
-        pub bytes: Vec<u8>,
-        pub expected: Option<Vec<u8>>,
-        pub marker: String,
-        pub stamp: String,
+/// What a Sync step asks the client to do; `kind` says which request it is
+/// and the other fields are the ones it uses (the others stay empty).
+///
+/// Kinds: `listCloud`, `listLocal`, `readLocal` (file), `readMarks` (file),
+/// `readSynced` (file), `listSynced`, `writeSynced` (file, bytes, marker),
+/// `writeStamp` (file, stamp), `forgetSynced` (file), `download` (file),
+/// `upload` (file, bytes), `deleteCloud` (file), `writeLocal` (file, bytes,
+/// expected: none means only if absent), `renameLocal` (file, to, expected)
+/// and `deleteLocal` (file, expected). Names are file names.
+#[wasm_bindgen(getter_with_clone)]
+pub struct SyncRequest {
+    #[wasm_bindgen(readonly)]
+    pub kind: String,
+    #[wasm_bindgen(readonly)]
+    pub file: String,
+    #[wasm_bindgen(readonly)]
+    pub to: String,
+    bytes: Vec<u8>,
+    expected: Option<Vec<u8>>,
+    #[wasm_bindgen(readonly)]
+    pub marker: String,
+    #[wasm_bindgen(readonly)]
+    pub stamp: String,
+}
+
+#[wasm_bindgen]
+impl SyncRequest {
+    /// Hands the bytes over once, as `DavRequest::take_body` does.
+    #[wasm_bindgen(js_name = takeBytes)]
+    pub fn take_bytes(&mut self) -> Vec<u8> {
+        std::mem::take(&mut self.bytes)
     }
-);
+
+    /// What the local file must hold; handed over once.
+    #[wasm_bindgen(js_name = takeExpected)]
+    pub fn take_expected(&mut self) -> Option<Vec<u8>> {
+        self.expected.take()
+    }
+}
 
 impl SyncRequest {
     fn of(kind: &str) -> Self {
@@ -459,23 +482,6 @@ record!(
     }
 );
 
-record!(
-    /// How a step ended.
-    pub struct SyncOutcome {
-        /// The Drawings whose local file the step wrote or deleted (a rename as
-        /// the old and the new name), as file names.
-        pub changed: Vec<String>,
-        /// The first thing that went wrong, if anything did.
-        pub error: Option<String>,
-        #[wasm_bindgen(js_name = accessLost)]
-        pub access_lost: bool,
-        #[wasm_bindgen(js_name = storageFull)]
-        pub storage_full: bool,
-        /// What the user is told: `upToDate`, `offline`, `accessLost` or `full`.
-        pub status: String,
-    }
-);
-
 fn status_name(status: Status) -> &'static str {
     match status {
         Status::UpToDate => "upToDate",
@@ -488,7 +494,7 @@ fn status_name(status: Status) -> &'static str {
 
 /// One Sync step: `start` gives its first request, each `answer…` hands back
 /// the result of the last one and gives the next, until there is none and
-/// `outcome` says what the step did. A failed request is told with `fail`.
+/// `changed` says what the step did here. A failed request is told with `fail`.
 #[wasm_bindgen]
 pub struct SyncRun {
     step: SyncStep,
@@ -601,16 +607,10 @@ impl SyncRun {
         })
     }
 
-    /// How the step ended; call it once there is no next request.
-    pub fn outcome(&mut self) -> SyncOutcome {
-        let outcome = self.outcome.take().expect("the step is over");
-        SyncOutcome {
-            status: status_name(Status::after(&outcome)).to_owned(),
-            changed: outcome.changed,
-            error: outcome.error.map(|e| e.to_string()),
-            access_lost: outcome.access_lost,
-            storage_full: outcome.storage_full,
-        }
+    /// The Items whose local file the step wrote or deleted (a rename as the
+    /// old and the new name); none before it is over.
+    pub fn changed(&self) -> Vec<String> {
+        (self.outcome.as_ref()).map_or_else(Vec::new, |outcome| outcome.changed.clone())
     }
 }
 
@@ -630,6 +630,51 @@ impl SyncRun {
                 None
             }
         }
+    }
+}
+
+/// The steps of all Sync folders together, see `penta_cloud::Round`.
+#[wasm_bindgen]
+#[derive(Default)]
+pub struct SyncRound(Round);
+
+#[wasm_bindgen]
+impl SyncRound {
+    #[wasm_bindgen(constructor)]
+    pub fn new() -> SyncRound {
+        Self::default()
+    }
+
+    /// How far all folders are together, `run` being the step under way; none
+    /// while it has nothing to transfer.
+    pub fn progress(&mut self, run: &SyncRun) -> Option<SyncProgress> {
+        let all = self.0.progress(run.step.progress()?);
+        Some(SyncProgress {
+            done: all.done,
+            total: all.total,
+        })
+    }
+
+    /// The step `run` is over. Whether the next folder is to be Synced.
+    #[wasm_bindgen(js_name = folderEnded)]
+    pub fn folder_ended(&mut self, run: &mut SyncRun) -> bool {
+        self.0.folder_ended(run.outcome.take().unwrap_or_default())
+    }
+
+    /// Something broke in the client: the round counts as failed.
+    pub fn failed(&mut self, message: &str) {
+        self.0.failed(io::Error::other(message.to_owned()));
+    }
+
+    /// Whether every step went through, so that a Context may settle what arrived.
+    #[wasm_bindgen(js_name = wentThrough)]
+    pub fn went_through(&self) -> bool {
+        self.0.went_through()
+    }
+
+    /// What the user is told: `upToDate`, `offline`, `accessLost` or `full`.
+    pub fn status(&self) -> String {
+        status_name(Status::after_all(self.0.outcomes())).to_owned()
     }
 }
 
@@ -667,11 +712,6 @@ impl SyncSchedule {
         self.0.set_online(online, ms(now));
     }
 
-    #[wasm_bindgen(js_name = accessLost)]
-    pub fn access_lost(&mut self) {
-        self.0.access_lost();
-    }
-
     pub fn reconnected(&mut self, now: f64) {
         self.0.reconnected(ms(now));
     }
@@ -687,9 +727,10 @@ impl SyncSchedule {
         self.0.take_due(ms(now))
     }
 
-    #[wasm_bindgen(js_name = stepEnded)]
-    pub fn step_ended(&mut self, now: f64, succeeded: bool) {
-        self.0.step_ended(ms(now), succeeded);
+    /// The round is over; lost access stops the schedule until `reconnected`.
+    #[wasm_bindgen(js_name = roundEnded)]
+    pub fn round_ended(&mut self, now: f64, round: &SyncRound) {
+        self.0.round_ended(ms(now), round.0.outcomes());
     }
 }
 
