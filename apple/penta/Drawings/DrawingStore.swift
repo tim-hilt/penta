@@ -300,7 +300,7 @@ struct DrawingStore: Sendable {
         }
         guard newName != name else { return name }
         let others = names().filter { $0 != name }
-        guard freeDrawingName(wanted: newName, taken: others) == newName,
+        guard freeDrawingName(wanted: newName.precomposedStringWithCanonicalMapping, taken: others) == newName,
             !FileManager.default.fileExists(atPath: target.path) || Self.isSameFile(source, target)
         else { throw NameTaken(name: newName) }
         try Self.move(source, to: target)
@@ -322,20 +322,22 @@ struct DrawingStore: Sendable {
 
     /// `wanted`, or the first of "<wanted> 2", "<wanted> 3", … no Drawing has.
     private func freeName(_ wanted: String) throws -> String {
+        let wanted = wanted.precomposedStringWithCanonicalMapping
         var taken = names()
         while true {
             let name = freeDrawingName(wanted: wanted, taken: taken)
             // The volume has the last word, so that no file is ever replaced: it holds folders too,
-            // and may take names for one that the core tells apart ("é" in one or two characters).
+            // and may take names for one that the core tells apart.
             guard FileManager.default.fileExists(atPath: try url(for: name).path) else { return name }
             taken.append(name)
         }
     }
 
-    /// The names of the Drawings, in no order.
+    /// The names of the Drawings, in no order. Accents are composed, as the core compares characters:
+    /// `URL` writes "é" to the volume as two.
     private func names() -> [String] {
         let files = (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []
-        return drawingNames(files: files).compactMap { $0 }
+        return drawingNames(files: files).compactMap { $0?.precomposedStringWithCanonicalMapping }
     }
 
     /// Removes the Drawing and its caches. There is no way back.
