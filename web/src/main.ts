@@ -4,7 +4,7 @@ import { loadCore } from "./core/Core";
 import { OpfsStorage } from "./storage/OpfsStorage";
 import { Excalifont } from "./drawings/text/Excalifont";
 import { loadExcalifontWebFont } from "./drawings/text/WebFont";
-import { acquireDevice, showUnsupportedPage } from "./WebGPUSupport";
+import { acquireDevice, showFailedPage, showUnsupportedPage } from "./WebGPUSupport";
 import wasmUrl from "../generated/penta_web_bg.wasm";
 import fontUrl from "../generated/Excalifont-Regular.ttf";
 
@@ -15,7 +15,9 @@ async function main(): Promise<void> {
   if (!device) return showUnsupportedPage(root);
 
   // The font is loaded before the first frame: text is measured and drawn with it.
-  const fontBytes = new Uint8Array(await (await fetch(fontUrl)).arrayBuffer());
+  const response = await fetch(fontUrl);
+  if (!response.ok) throw new Error(`no font: ${response.status}`);
+  const fontBytes = new Uint8Array(await response.arrayBuffer());
   const font = new Excalifont(fontBytes);
   await loadExcalifontWebFont(fontBytes);
   const core = await loadCore(fetch(wasmUrl), font);
@@ -23,4 +25,7 @@ async function main(): Promise<void> {
 }
 
 registerServiceWorker();
-void main();
+main().catch((error) => {
+  console.error(error);
+  showFailedPage(root);
+});

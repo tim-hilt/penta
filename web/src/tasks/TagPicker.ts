@@ -83,7 +83,7 @@ export function pickTagsDialog(
     show();
   });
   search.addEventListener("keydown", (event) => {
-    if (event.key !== "Enter") return;
+    if (event.key !== "Enter" || event.isComposing) return;
     event.preventDefault();
     if (creatable()) create();
   });
