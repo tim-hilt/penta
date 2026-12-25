@@ -1,3 +1,4 @@
+import { isAttachmentFile } from "../core/Core";
 import type { SavedFiles, UnsavedFiles } from "./UnsavedFiles";
 
 /** What the core's stores have in common: they work on files in memory and tell which they changed. */
@@ -5,12 +6,17 @@ export interface ChangingStore {
   takeChanges(): string[];
   /** `undefined` for a file the store removed. */
   fileBytes(path: string): Uint8Array | undefined;
+  /** Lets go of a file that is saved; not a change. */
+  unloadFile(path: string): void;
   free(): void;
 }
 
 /**
  * Keeps a core store's files in storage: saves what the store changed, one write after another,
  * and tries what could not be written again with every later save.
+ *
+ * Attachments (pictures and Videos) are not held in memory, where they would add up: a store isn't
+ * given them, and those it adds are let go once saved. `readAttachment` reads them.
  */
 export abstract class StoreFiles<Store extends ChangingStore> {
   /** Called after files were written or removed, for Sync to follow. */
@@ -25,6 +31,8 @@ export abstract class StoreFiles<Store extends ChangingStore> {
     protected readonly files: UnsavedFiles,
     /** Opens a store on the files as they are. */
     private readonly load: (files: SavedFiles) => Promise<Store>,
+    /** The folder of the store's Items, with their Attachments beside them. */
+    private readonly folder: string,
   ) {}
 
   /** The store; a new one after `reload`. */
@@ -47,7 +55,7 @@ export abstract class StoreFiles<Store extends ChangingStore> {
     return this.files
       .write(this, (path, bytes) => {
         written.push(path);
-        this.wrote(path, bytes);
+        if (bytes && this.isAttachment(path)) this.store.unloadFile(path);
       })
       .finally(() => {
         if (written.length > 0) this.saved(written);
@@ -80,8 +88,18 @@ export abstract class StoreFiles<Store extends ChangingStore> {
   /** Makes the store's pending changes, which can't outlive it. */
   protected beforeReload(_store: Store): void {}
 
-  /** `path` was written (`bytes`) or removed. */
-  protected wrote(_path: string, _bytes: Uint8Array | undefined): void {}
+  /** The bytes of the Attachment `name` beside the Items; `undefined` if there is none. */
+  async readAttachment(name: string): Promise<Uint8Array | undefined> {
+    if (!isAttachmentFile(name)) return undefined;
+    const path = `${this.folder}/${name}`;
+    // Just added, perhaps not saved yet.
+    return this.store.fileBytes(path) ?? this.files.read(path);
+  }
+
+  private isAttachment(path: string): boolean {
+    const name = path.slice(this.folder.length + 1);
+    return path.startsWith(`${this.folder}/`) && isAttachmentFile(name);
+  }
 
   /** A save wrote or removed `paths`. */
   protected saved(_paths: string[]): void {

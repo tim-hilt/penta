@@ -489,10 +489,10 @@ impl TaskStore {
         Ok(self.tasks.release_attachments(&references)?)
     }
 
-    /// The bytes of the Attachment a reference names.
-    #[wasm_bindgen(js_name = readAttachment)]
-    pub fn read_attachment(&self, reference: &str) -> Result<Vec<u8>, JsError> {
-        Ok(self.tasks.read_attachment(reference)?)
+    /// Lets go of an Attachment that is saved, which the client reads itself.
+    #[wasm_bindgen(js_name = unloadFile)]
+    pub fn unload_file(&self, path: &str) {
+        self.files.unload(Path::new(path));
     }
 
     /// Creates a Task with a Priority, Tags and Due date, refusing an empty

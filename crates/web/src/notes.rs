@@ -105,11 +105,10 @@ impl NoteStore {
         self.files.load(Path::new(path), text);
     }
 
-    /// Puts an Attachment saved beside the Notes in memory, for `readAttachment`;
-    /// `path` is a storage path. Not counted as a change.
-    #[wasm_bindgen(js_name = loadAttachment)]
-    pub fn load_attachment(&self, path: &str, bytes: Vec<u8>) {
-        self.files.load_bytes(Path::new(path), bytes);
+    /// Lets go of an Attachment that is saved, which the client reads itself.
+    #[wasm_bindgen(js_name = unloadFile)]
+    pub fn unload_file(&self, path: &str) {
+        self.files.unload(Path::new(path));
     }
 
     /// The paths written or removed since the last call; `fileBytes` holds
@@ -167,12 +166,6 @@ impl NoteStore {
     #[wasm_bindgen(js_name = addAttachment)]
     pub fn add_attachment(&self, id: &str, bytes: &[u8]) -> Result<String, JsError> {
         self.notes.add_attachment(id, bytes).map_err(error)
-    }
-
-    /// The bytes of the Attachment `reference` names beside the Note `id`.
-    #[wasm_bindgen(js_name = readAttachment)]
-    pub fn read_attachment(&self, id: &str, reference: &str) -> Result<Vec<u8>, JsError> {
-        self.notes.read_attachment(id, reference).map_err(error)
     }
 
     /// Deletes those of the Attachments `references` beside the Note `id` that no

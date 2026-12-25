@@ -93,7 +93,7 @@ describe("Saving an Address", () => {
     expect(await storage.read(`Bookmarks/${image}`)).toEqual(PNG);
     // Saved, the image is read from storage, not held in memory.
     expect(files.store.fileBytes(`Bookmarks/${image}`)).toBeUndefined();
-    expect(await files.readImage(image)).toEqual(PNG);
+    expect(await files.readAttachment(image)).toEqual(PNG);
     expect((await storage.files("Bookmarks")).some((f) => f.name === `${saved.id}.md`)).toBe(true);
     // The new Tag is known to everything that reads the Tags file.
     expect(new TextDecoder().decode(await storage.read("Tags/tags.json"))).toContain("read");

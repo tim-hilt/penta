@@ -5,45 +5,25 @@ import { type SavedFiles, UnsavedFiles } from "../storage/UnsavedFiles";
 
 const decode = (bytes: Uint8Array) => new TextDecoder().decode(bytes);
 
-/** What an image's file name looks like: `<id>.<ext>`, with no way out of the Bookmarks folder. */
-const imageName = /^[a-z0-9]+\.(png|jpg|gif|webp)$/;
-
 /** The Highlight Colors, shared with Books (ADR-0034). */
 const COLORS = "Colors/colors.json";
 
 /**
  * The Bookmarks, kept in the Origin Private File System: `Bookmarks/<id>.md`, their state files
  * beside them, and the images. The core's store works on text files in memory; this opens it from
- * them and saves what it changed. Images are not held in memory: they are read from storage when
- * shown, and those the store wrote are let go once saved.
+ * them and saves what it changed.
  */
 export class BookmarkFiles extends TaggedFiles<BookmarkStore> {
   static async open(storage: FileStorage): Promise<BookmarkFiles> {
     const files = UnsavedFiles.of(storage);
-    return new BookmarkFiles(await load(files), files, load);
-  }
-
-  /** The bytes of the image `name` beside the Bookmarks; `undefined` if there is none. */
-  async readImage(name: string): Promise<Uint8Array | undefined> {
-    if (!imageName.test(name)) return undefined;
-    const path = `${BookmarkStore.folder()}/${name}`;
-    // Just made, perhaps not saved yet.
-    return this.store.fileBytes(path) ?? this.files.read(path);
+    return new BookmarkFiles(await load(files), files, load, BookmarkStore.folder());
   }
 
   /** The Highlight Colors file as Sync or Books left it; `undefined` if there is none. */
   readColors(): Promise<Uint8Array | undefined> {
     return this.files.read(COLORS);
   }
-
-  protected override wrote(path: string, bytes: Uint8Array | undefined): void {
-    if (bytes && isImage(path)) this.store.unloadFile(path);
-  }
 }
-
-/** Whether `path` is an image beside the Bookmarks. */
-const isImage = (path: string) =>
-  path.startsWith(`${BookmarkStore.folder()}/`) && imageName.test(path.split("/")[1] ?? "");
 
 /** A store of what `Bookmarks/` and the Tags file hold now. */
 async function load(files: SavedFiles): Promise<BookmarkStore> {

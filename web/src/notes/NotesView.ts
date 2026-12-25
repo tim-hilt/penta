@@ -166,7 +166,7 @@ export class NotesView {
     const save = () => this.model.save(id, title.value, body.value);
     const attachments = (this.attachments = new DescriptionAttachments({
       addAttachment: (bytes) => this.model.addAttachment(id, bytes),
-      readAttachment: (reference) => this.model.readAttachment(id, reference),
+      readAttachment: (reference) => this.model.readAttachment(reference),
     }));
     const body = new DescriptionField(note.body, attachments);
     body.element.setAttribute("aria-label", "Note");

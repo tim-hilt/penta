@@ -90,6 +90,13 @@ pub fn claim_item_ids(oldest_first: Vec<String>) -> Vec<String> {
         .collect()
 }
 
+/// Whether a file name is an Attachment's or an image's, `<id>.<ext>`, so that
+/// it names no other file.
+#[wasm_bindgen(js_name = isAttachmentFile)]
+pub fn is_attachment_file(name: &str) -> bool {
+    penta_base::attachments::is_attachment_file(name)
+}
+
 // Declared after `mirror_enum!`: a `macro_rules!` is only in scope below it.
 mod accent;
 mod bookmarks;

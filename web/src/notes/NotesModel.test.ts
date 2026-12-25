@@ -180,17 +180,39 @@ describe("Images", () => {
 
   it("adds an Image beside the Note, which reads back", async () => {
     const { id, reference } = withImage();
-    expect(await model.readAttachment(id, reference)).toEqual(png);
+    expect(await model.readAttachment(reference)).toEqual(png);
     await model.saving;
     expect(await imagesIn()).toEqual([reference]);
     expect(model.addAttachment(id, new Uint8Array([1, 2, 3]))).toBeUndefined();
   });
 
   it("reads an Image after a reopen", async () => {
-    const { id, reference } = withImage();
+    const { reference } = withImage();
     await model.saving;
     const reopened = new NotesModel(await NoteFiles.open(storage));
-    expect(await reopened.readAttachment(id, reference)).toEqual(png);
+    expect(await reopened.readAttachment(reference)).toEqual(png);
+  });
+
+  it("holds no Attachment in memory once it is saved, and still reads and Deletes it", async () => {
+    const files = await NoteFiles.open(storage);
+    model = new NotesModel(files);
+    const { id, reference } = withImage();
+    await model.saving;
+    expect(files.store.fileBytes(`Notes/${reference}`)).toBeUndefined();
+    expect(await model.readAttachment(reference)).toEqual(png);
+    model.delete(id);
+    await model.saving;
+    expect(await imagesIn()).toEqual([]);
+  });
+
+  it("reads a Video after a reopen", async () => {
+    const mp4 = new Uint8Array([0, 0, 0, 12, ...new TextEncoder().encode("ftypisom")]);
+    model.add();
+    const reference = model.addAttachment(model.openId!, mp4)!;
+    await model.saving;
+    const reopened = new NotesModel(await NoteFiles.open(storage));
+    expect(reference).toMatch(/\.mp4$/);
+    expect(await reopened.readAttachment(reference)).toEqual(mp4);
   });
 
   it("releases an Image removed from the Body when the Note is left", async () => {

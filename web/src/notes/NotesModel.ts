@@ -123,13 +123,9 @@ export class NotesModel {
     return reference;
   }
 
-  /** The bytes of the Attachment `reference` names beside the Note `id`; `undefined` if there is none. */
-  async readAttachment(id: string, reference: string): Promise<Uint8Array | undefined> {
-    try {
-      return this.store.readAttachment(id, reference);
-    } catch {
-      return undefined;
-    }
+  /** The bytes of the Attachment `reference` names beside the Notes; `undefined` if there is none. */
+  readAttachment(reference: string): Promise<Uint8Array | undefined> {
+    return this.files.readAttachment(reference);
   }
 
   /** The Note `id` as last saved. */

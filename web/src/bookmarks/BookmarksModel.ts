@@ -126,7 +126,7 @@ export class BookmarksModel {
   ) {
     this.attachments = new DescriptionAttachments({
       addAttachment: () => undefined,
-      readAttachment: (name) => files.readImage(name),
+      readAttachment: (name) => files.readAttachment(name),
     });
     this.reload();
   }
