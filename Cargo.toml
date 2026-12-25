@@ -16,12 +16,17 @@ codegen-units = 1
 panic = "abort"
 strip = true
 
-# What waits for the user, a server or the disk is built for size: none of it
-# runs per frame or per Item. The Contexts, Search and JSON stay fast.
+# What waits for the user, a server or the disk is built for size ("z"), and so
+# are the Contexts that spend their time reading files ("s": `make bench` shows
+# no difference). Drawings, Books, Search and JSON stay fast.
 [profile.release.package]
 penta-bindings = { opt-level = "z" }
 penta-cli = { opt-level = "z" }
 penta-cloud = { opt-level = "z" }
+penta-tasks = { opt-level = "s" }
+penta-notes = { opt-level = "s" }
+penta-bookmarks = { opt-level = "s" }
+penta-command-menu = { opt-level = "s" }
 uniffi_core = { opt-level = "z" }
 ureq = { opt-level = "z" }
 ureq-proto = { opt-level = "z" }
@@ -34,3 +39,10 @@ opt-level = "z"
 # wasm-bindgen strips it: it needs to see which features the wasm has, to pass
 # strings and lists without a detour over the stack.
 strip = false
+
+# Overrides are inherited: back to the smallest for those `release` has at "s".
+[profile.web.package]
+penta-tasks = { opt-level = "z" }
+penta-notes = { opt-level = "z" }
+penta-bookmarks = { opt-level = "z" }
+penta-command-menu = { opt-level = "z" }
