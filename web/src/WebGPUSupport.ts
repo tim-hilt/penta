@@ -19,7 +19,6 @@ export async function acquireDevice(gpu: GPU | undefined): Promise<GPUDevice | u
  */
 export class Gpu {
   private readonly listeners = new Set<() => void>();
-  private lost = false;
   /** Settles with the next device once this one is lost. */
   private next!: Promise<void>;
 
@@ -52,11 +51,10 @@ export class Gpu {
 
   /**
    * `work` on the device, for what is made once and read back: done again on the new device if
-   * the loss of the old one failed it.
+   * the loss of the old one failed it (reading back from a lost device always fails).
    */
   async use<T>(work: (device: GPUDevice) => Promise<T>): Promise<T> {
     for (;;) {
-      if (this.lost) await this.next;
       const device = this.current;
       try {
         return await work(device);
@@ -70,14 +68,12 @@ export class Gpu {
 
   private watch(): void {
     this.next = this.current.lost.then(async () => {
-      this.lost = true;
       let device: GPUDevice | undefined;
       for (let delay = this.retryDelay; !device; delay = Math.min(delay * 2, 30_000)) {
         await new Promise((resolve) => setTimeout(resolve, delay));
         device = await acquireDevice(this.browser);
       }
       this.current = device;
-      this.lost = false;
       this.watch();
       for (const listener of this.listeners) listener();
     });

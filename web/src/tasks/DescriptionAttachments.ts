@@ -20,8 +20,6 @@ export class DescriptionAttachments {
   /** The URLs already made, to show an Attachment on the draw that asks for it. */
   private readonly ready = new Map<string, string>();
   private added: string[] = [];
-  /** Counts the disposals, so that a read still under way then makes no URL. */
-  private disposals = 0;
 
   constructor(
     private readonly files: AttachmentFiles,
@@ -80,9 +78,9 @@ export class DescriptionAttachments {
     }
     let pending = this.urls.get(reference);
     if (!pending) {
-      const disposals = this.disposals;
       pending = this.files.readAttachment(reference).then((bytes) => {
-        if (!bytes || disposals !== this.disposals) return undefined;
+        // Disposed meanwhile: nobody would free the URL.
+        if (!bytes || this.urls.get(reference) !== pending) return undefined;
         const url = URL.createObjectURL(
           new Blob([bytes as Uint8Array<ArrayBuffer>], { type: mimeType(reference) }),
         );
@@ -99,7 +97,6 @@ export class DescriptionAttachments {
 
   /** Lets the browser free the pictures, for when the Description goes away. */
   dispose(): void {
-    this.disposals++;
     for (const url of this.ready.values()) URL.revokeObjectURL(url);
     this.ready.clear();
     this.urls.clear();

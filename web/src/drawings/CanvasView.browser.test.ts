@@ -17,7 +17,7 @@ async function middle(canvas: HTMLCanvasElement): Promise<number[]> {
   const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${png}`)).blob());
   const copy = new OffscreenCanvas(1, 1).getContext("2d")!;
   copy.drawImage(image, image.width / 2, image.height / 2, 1, 1, 0, 0, 1, 1);
-  return [...copy.getImageData(0, 0, 1, 1).data.slice(0, 3)];
+  return Array.from(copy.getImageData(0, 0, 1, 1).data.subarray(0, 3));
 }
 
 describe("the Canvas", () => {

@@ -150,8 +150,7 @@ function setUpRenderer(
   editor.setDarkMode(isDark());
 
   const dimensionLabels = new DimensionLabels();
-  const rendering = () =>
-    makeRendering(gpu.device, gpuContext, editor, font, dimensionLabels, () => ctx.gone);
+  const rendering = () => makeRendering(gpu.device, gpuContext, editor, font, dimensionLabels);
   const ctx: CanvasContext = {
     root,
     editor,
@@ -200,7 +199,6 @@ function makeRendering(
   editor: Editor,
   font: Excalifont,
   dimensionLabels: DimensionLabels,
-  gone: () => boolean,
 ): Rendering {
   const format = navigator.gpu.getPreferredCanvasFormat();
   gpuContext.configure({ device, format, alphaMode: "opaque" });
@@ -215,7 +213,7 @@ function makeRendering(
     requestAnimationFrame(() => {
       scheduled = false;
       // Disposing the renderer takes `onNeedsDisplay` away.
-      if (gone() || !renderer.onNeedsDisplay) return;
+      if (!renderer.onNeedsDisplay) return;
       renderer.renderFrame(gpuContext.getCurrentTexture(), window.devicePixelRatio);
     });
   };
