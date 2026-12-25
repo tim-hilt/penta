@@ -45,6 +45,19 @@ import Testing
         #expect(hasInk(image, columns: 0..<image.width, rows: 0..<image.height))
     }
 
+    @Test func theDrawingIsLetGoOnceDrawn() throws {
+        weak var editor: Editor?
+        weak var geometry: Geometry?
+        do {
+            let scene = try #require(ThumbnailScene(drawing: rectangleDrawing(width: 100, height: 80)))
+            (editor, geometry) = (scene.editor, scene.geometry)
+            #expect(renderer.render(scene) != nil)
+        }
+
+        #expect(editor == nil)
+        #expect(geometry == nil)
+    }
+
     @Test func anEmptyDrawingIsBlankPaper() throws {
         let image = try #require(renderer.render(drawing: Editor().save()))
 

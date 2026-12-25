@@ -360,6 +360,15 @@ final class CanvasRenderer: NSObject, MTKViewDelegate {
         onNeedsDisplay?()
     }
 
+    /// Lets go of the Scene, its image files and all that was made of them; the
+    /// next frame is blank. For a renderer that is kept for another Drawing.
+    func clear() {
+        files = nil
+        geometry = nil
+        cache = [:]
+        draws = []
+    }
+
     /// Replaces what is drawn over the Scene (selection frames, in Scene
     /// coordinates like the geometry); nil draws nothing. The same object
     /// again is a no-op.

@@ -22,6 +22,7 @@ import { textLineOutline } from "../text/TextLineOutline";
 import { type ImageFileSource, ImageTextures } from "./ImageTextures";
 import { strokeSegments } from "./StrokeFlattener";
 import { fillShaders, imageShaders, strokeShaders } from "./StrokeShaders";
+import { maxDecodedPixelSize } from "./ImageDecoder";
 import { TextureUpload } from "./TextureUpload";
 
 /** Where the Canvas looks at the Scene. */
@@ -141,6 +142,8 @@ export class CanvasRenderer {
     readonly format: GPUTextureFormat,
     /** Draws the lines of text; without it text is left out. */
     private readonly font?: Excalifont,
+    /** Bounds the longest side of the images' textures: what is drawn no larger needs no more pixels. */
+    maxImagePixelSize = maxDecodedPixelSize,
   ) {
     this.uniformAlignment = device.limits.minUniformBufferOffsetAlignment;
     this.frameLayout = device.createBindGroupLayout({
@@ -285,7 +288,7 @@ export class CanvasRenderer {
       magFilter: "linear",
       mipmapFilter: "linear",
     });
-    this.textures = new ImageTextures(new TextureUpload(device).load);
+    this.textures = new ImageTextures(new TextureUpload(device, maxImagePixelSize).load);
     this.textures.onChange = (id) => this.imageFileChanged(id);
   }
 
@@ -369,6 +372,13 @@ export class CanvasRenderer {
     this.geometry = geometry;
     this.drawsAreStale = true;
     this.onNeedsDisplay?.();
+  }
+
+  /** Lets go of the Scene, its image files and all that was made of them. For a renderer that is kept for another Drawing. */
+  clear(): void {
+    this.files = undefined;
+    this.geometry = undefined;
+    this.draws = [];
   }
 
   /**

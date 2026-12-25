@@ -37,7 +37,7 @@ struct ThumbnailScene: Sendable {
 /// (never enlarged past 100 %), on the Canvas's paper, white or, in dark mode, dark.
 ///
 /// One renderer is kept for all thumbnails, as making it is costly; it holds
-/// on to the last Drawing's draws until the next one replaces them.
+/// on to no Drawing, which can be tens of megabytes.
 @MainActor
 final class ThumbnailRenderer {
     /// Pixels. 4:3, like a Gallery card, and enough for a card of 260 points on
@@ -63,6 +63,7 @@ final class ThumbnailRenderer {
     }
 
     func render(_ scene: ThumbnailScene) -> RenderedImage? {
+        defer { renderer.clear() }
         renderer.files = scene.editor
         renderer.paperColor = scene.paperColor
         renderer.setGeometry(scene.geometry)

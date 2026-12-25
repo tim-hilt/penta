@@ -1,5 +1,5 @@
-import { beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { type Core, loadCore } from "../../core/Core";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { type Core, type Editor, loadCore } from "../../core/Core";
 import { type RenderHarness, makeRenderHarness } from "../testing/OffscreenRender";
 import { redAt } from "../rendering/RenderedImage";
 import { OpfsStorage } from "../../storage/OpfsStorage";
@@ -123,6 +123,14 @@ describe("thumbnails from the production renderer", () => {
   it("show the dark Canvas in dark mode", async () => {
     const image = (await painter.render(sample, true))!;
     expect(redAt(image, 0, 0)).toBeLessThan(60);
+  });
+
+  it("let go of the Drawing once it is drawn", async () => {
+    const makeEditor = vi.spyOn(harness.core, "makeEditor");
+    await painter.render(sample, false);
+    const editor = makeEditor.mock.results[0].value as Editor;
+    makeEditor.mockRestore();
+    expect(() => editor.elementCount()).toThrow();
   });
 
   it("are undefined for a file that is no Drawing", async () => {

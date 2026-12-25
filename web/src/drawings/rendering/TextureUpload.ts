@@ -39,11 +39,15 @@ export class TextureUpload {
   private pipeline: GPURenderPipeline | undefined;
   private sampler: GPUSampler | undefined;
 
-  constructor(private readonly device: GPUDevice) {}
+  constructor(
+    private readonly device: GPUDevice,
+    /** Longest side of a texture in pixels; larger pictures are downscaled. */
+    private readonly maxPixelSize: number,
+  ) {}
 
   /** A loader for `ImageTextures`: decodes with the browser, then uploads. */
   readonly load: TextureLoader = async (bytes) => {
-    const image = await decodeImage(bytes);
+    const image = await decodeImage(bytes, this.maxPixelSize);
     if (!image) return undefined;
     try {
       return this.upload(image);

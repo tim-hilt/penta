@@ -1,4 +1,4 @@
-import type { Core, Editor, Geometry } from "../../core/Core";
+import type { Core, Geometry } from "../../core/Core";
 import { CanvasRenderer } from "../rendering/CanvasRenderer";
 import { offscreenFormat, renderOffscreen } from "../rendering/OffscreenFrame";
 import type { RenderedImage } from "../rendering/RenderedImage";
@@ -18,16 +18,14 @@ export const thumbnailMargin = 16;
  * enlarged past 100 %), on the Canvas's paper, white or, in dark mode, dark.
  * A port of the Swift `ThumbnailRenderer`.
  *
- * One renderer and one editor are kept for all thumbnails, as making them is
- * costly; the renderer holds on to the last Drawing's draws until the next one
- * replaces them. The Drawing is drawn one at a time (`Thumbnails` sees to it).
+ * One renderer is kept for all thumbnails, as making it is costly; it holds on
+ * to no Drawing, which can be tens of megabytes. The Drawings are drawn one at
+ * a time (`Thumbnails` sees to it).
  */
 export class ThumbnailRenderer implements ThumbnailPainter {
   private renderer: CanvasRenderer | undefined;
   /** The device `renderer` was made on. */
   private device: GPUDevice | undefined;
-  private editor: Editor | undefined;
-  private geometry: Geometry | undefined;
 
   constructor(
     private readonly gpu: Gpu,
@@ -47,35 +45,46 @@ export class ThumbnailRenderer implements ThumbnailPainter {
   ): Promise<RenderedImage | undefined> {
     if (this.device !== device) {
       this.renderer?.dispose();
-      this.renderer = new CanvasRenderer(device, offscreenFormat, this.font);
+      // No image is drawn larger than the thumbnail (only a cropped one's part shows coarser).
+      this.renderer = new CanvasRenderer(
+        device,
+        offscreenFormat,
+        this.font,
+        Math.max(thumbnailWidth, thumbnailHeight),
+      );
       this.device = device;
     }
     const renderer = this.renderer!;
-    const editor = (this.editor ??= this.core.makeEditor());
-    editor.setDarkMode(dark);
-    renderer.files = editor;
+    const editor = this.core.makeEditor();
+    let geometry: Geometry | undefined;
     try {
-      editor.load(drawing);
-    } catch {
-      return undefined;
-    }
-    // The core frames the Scene in a view as big as the thumbnail less its
-    // margin; the margin is put back by moving the viewport.
-    const margin = thumbnailMargin;
-    editor.setViewSize(thumbnailWidth - 2 * margin, thumbnailHeight - 2 * margin);
-    editor.zoomToFit();
-    const { originX, originY, zoom } = editor.viewport();
+      editor.setDarkMode(dark);
+      try {
+        editor.load(drawing);
+      } catch {
+        return undefined;
+      }
+      // The core frames the Scene in a view as big as the thumbnail less its
+      // margin; the margin is put back by moving the viewport.
+      const margin = thumbnailMargin;
+      editor.setViewSize(thumbnailWidth - 2 * margin, thumbnailHeight - 2 * margin);
+      editor.zoomToFit();
+      const { originX, originY, zoom } = editor.viewport();
 
-    const previous = this.geometry;
-    this.geometry = editor.geometry();
-    renderer.setGeometry(this.geometry);
-    previous?.free();
-    renderer.paperColor = editor.canvasColor();
-    renderer.viewport = {
-      originX: originX - margin / zoom,
-      originY: originY - margin / zoom,
-      zoom,
-    };
-    return renderOffscreen(device, renderer, thumbnailWidth, thumbnailHeight, 1);
+      geometry = editor.geometry();
+      renderer.files = editor;
+      renderer.setGeometry(geometry);
+      renderer.paperColor = editor.canvasColor();
+      renderer.viewport = {
+        originX: originX - margin / zoom,
+        originY: originY - margin / zoom,
+        zoom,
+      };
+      return await renderOffscreen(device, renderer, thumbnailWidth, thumbnailHeight, 1);
+    } finally {
+      renderer.clear();
+      geometry?.free();
+      editor.free();
+    }
   }
 }
