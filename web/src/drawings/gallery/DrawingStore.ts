@@ -7,7 +7,8 @@ import {
   freeDrawingName,
   untitledDrawingName,
 } from "../../core/Core";
-import type { FileStorage } from "../../storage/FileStorage";
+import { holds } from "../../storage/contents";
+import type { FileStamp, FileStorage, StoredFile } from "../../storage/FileStorage";
 
 /** The part of the core that makes and reads Item IDs. */
 export type ItemIds = Pick<
@@ -56,6 +57,9 @@ export class NotFound extends Error {
     super(`there is no Drawing “${name}”`);
   }
 }
+
+/** What `DrawingStore.update` does: write these bytes, leave the file as it is, or remove the Drawing. */
+export type Update = Uint8Array | "keep" | "remove";
 
 const drawings = "Drawings";
 const caches = "Caches";
@@ -170,8 +174,8 @@ export class DrawingStore {
     try {
       const bytes = await this.storage.read(path(name));
       if (!bytes) return undefined;
-      await this.storage.write(path(name), this.ids.drawingWithItemId(bytes, itemId));
-      return await this.modifiedOf(name);
+      const contents = this.ids.drawingWithItemId(bytes, itemId);
+      return (await this.storage.write(path(name), contents)).modified;
     } catch {
       return undefined; // not a Drawing
     }
@@ -206,9 +210,18 @@ export class DrawingStore {
 
   /** The bytes of the Drawing. */
   async open(name: string): Promise<Uint8Array> {
-    const bytes = await this.storage.read(path(name));
-    if (!bytes) throw new NotFound(name);
-    return bytes;
+    return (await this.existing(name)).bytes();
+  }
+
+  /** The Drawing's file, not read yet, whose stamp tells whether it was written since; `undefined` if there is none. */
+  async file(name: string): Promise<StoredFile | undefined> {
+    return this.storage.file(path(name));
+  }
+
+  private async existing(name: string): Promise<StoredFile> {
+    const file = await this.file(name);
+    if (!file) throw new NotFound(name);
+    return file;
   }
 
   /** Writes the Drawing: the file is whole with either the old or the new contents. */
@@ -220,29 +233,26 @@ export class DrawingStore {
   }
 
   /**
-   * Brings the Drawing's file to what `next` makes of the bytes it holds at
-   * this moment (`undefined`: there is no file): writes them, or removes the
-   * Drawing and its caches if `next` gives `undefined`; nothing if the file
-   * holds that already. No other write comes in between, so a Sync write is
-   * either seen by `next` or finds the file changed.
+   * Does to the Drawing what `next` decides on seeing its file as it is at this
+   * moment (`undefined`: there is none), and gives the stamp the file has then.
+   * No other write comes in between, so a Sync write is either seen by `next`
+   * or finds the file changed.
    */
   update(
     name: string,
-    next: (current: Uint8Array | undefined) => Uint8Array | undefined,
-  ): Promise<void> {
+    next: (current: StoredFile | undefined) => Promise<Update>,
+  ): Promise<FileStamp | undefined> {
     return this.exclusively(async () => {
-      const current = await this.storage.read(path(name));
-      const contents = next(current);
-      if (contents === undefined) {
-        if (current === undefined) return;
-        await this.storage.remove(path(name));
-        await this.storage.remove(cacheFolder(name));
-      } else if (current !== undefined && sameBytes(current, contents)) {
-        return;
-      } else {
-        await this.write(contents, name);
+      const current = await this.file(name);
+      const update = await next(current);
+      if (update === "keep") return current;
+      if (update !== "remove") {
+        const stamp = await this.write(update, name);
+        this.onLocalChange?.();
+        return stamp;
       }
-      this.onLocalChange?.();
+      if (current) await this.remove(name);
+      return undefined;
     });
   }
 
@@ -254,7 +264,7 @@ export class DrawingStore {
   rename(name: string, newName: string): Promise<string> {
     return this.exclusively(async () => {
       newName = validated(newName.trim());
-      await this.open(name);
+      await this.existing(name);
       if (newName === name) return name;
       if ((await this.freeName(newName, name)) !== newName) throw new NameTaken(newName);
       await this.move(name, newName);
@@ -272,10 +282,10 @@ export class DrawingStore {
   }
 
   private async move(name: string, newName: string): Promise<void> {
-    const modified = await this.modifiedOf(name);
-    await this.storage.write(path(newName), await this.open(name));
+    const file = await this.existing(name);
+    const { modified } = await this.storage.write(path(newName), await file.bytes());
     await this.storage.remove(path(name));
-    await this.moveCaches(name, modified, newName);
+    await this.moveCaches({ name, modified: file.modified }, { name: newName, modified });
     this.onLocalChange?.();
   }
 
@@ -296,11 +306,15 @@ export class DrawingStore {
   /** Removes the Drawing and its caches. There is no way back. */
   delete(name: string): Promise<void> {
     return this.exclusively(async () => {
-      if (!(await this.names()).has(validated(name))) throw new NotFound(name);
-      await this.storage.remove(path(name));
-      await this.storage.remove(cacheFolder(name));
-      this.onLocalChange?.();
+      await this.existing(name);
+      await this.remove(name);
     });
+  }
+
+  private async remove(name: string): Promise<void> {
+    await this.storage.remove(path(name));
+    await this.storage.remove(cacheFolder(name));
+    this.onLocalChange?.();
   }
 
   // What Cloud Backing needs: the Drawings as files, and writes that happen
@@ -334,11 +348,11 @@ export class DrawingStore {
   renameIfHolding(from: string, to: string, expected: Uint8Array): Promise<boolean> {
     return this.exclusively(async () => {
       if (!nameOf(to) || !(await this.holds(from, expected))) return false;
-      if (await this.storage.read(`${drawings}/${to}`)) return false;
-      const modified = await this.modifiedOf(nameOf(from));
-      await this.storage.write(`${drawings}/${to}`, expected);
+      if (await this.storage.file(`${drawings}/${to}`)) return false;
+      const was = (await this.storage.file(`${drawings}/${from}`))?.modified;
+      const { modified } = await this.storage.write(`${drawings}/${to}`, expected);
       await this.storage.remove(`${drawings}/${from}`);
-      await this.moveCaches(nameOf(from), modified, nameOf(to));
+      await this.moveCaches({ name: nameOf(from), modified: was }, { name: nameOf(to), modified });
       return true;
     });
   }
@@ -354,15 +368,13 @@ export class DrawingStore {
   }
 
   private async holds(file: string, expected: Uint8Array | undefined): Promise<boolean> {
-    if (!nameOf(file)) return false;
-    const current = await this.storage.read(`${drawings}/${file}`);
-    if (!expected) return current === undefined;
-    return current !== undefined && sameBytes(current, expected);
+    return nameOf(file) !== "" && holds(this.storage, `${drawings}/${file}`, expected);
   }
 
-  private async write(contents: Uint8Array, name: string): Promise<void> {
-    await this.storage.write(path(name), contents);
+  private async write(contents: Uint8Array, name: string): Promise<FileStamp> {
+    const stamp = await this.storage.write(path(name), contents);
     this.onSave?.();
+    return stamp;
   }
 
   /** Runs `work` after everything before it, whether that worked or not. */
@@ -397,7 +409,7 @@ export class DrawingStore {
     bytes: Uint8Array,
   ): Promise<void> {
     const folder = cacheFolder(name);
-    for (const { name: file } of await this.storage.files(folder)) {
+    for (const file of await this.storage.names(folder)) {
       if (stampedFile.exec(file)?.[1] === kind) await this.storage.remove(`${folder}/${file}`);
     }
     await this.storage.write(`${folder}/${kind}-${modified}${extension}`, bytes);
@@ -463,30 +475,29 @@ export class DrawingStore {
       .filter(({ name }) => name !== "");
   }
 
-  private async modifiedOf(name: string): Promise<number | undefined> {
-    return (await this.entries()).find((entry) => entry.name === name)?.modified;
-  }
-
   private async names(): Promise<Set<string>> {
-    return new Set((await this.entries()).map((entry) => entry.name));
+    const names = drawingNames(await this.storage.names(drawings));
+    return new Set(names.filter((name) => name !== ""));
   }
 
   /**
-   * Moves the caches of the Drawing `name`, last modified at `was`, whose file is `newName`'s now.
+   * Moves the caches of the Drawing `from` to `to`, whose file is its now, each last modified as told.
    * They can be made again, so they are moved file by file. The new file has a new modification
    * time, which the current ones get as their stamp; stale ones are dropped.
    */
-  private async moveCaches(name: string, was: number | undefined, newName: string): Promise<void> {
-    const source = cacheFolder(name);
-    const target = cacheFolder(newName);
+  private async moveCaches(
+    from: { name: string; modified: number | undefined },
+    to: { name: string; modified: number },
+  ): Promise<void> {
+    const source = cacheFolder(from.name);
+    const target = cacheFolder(to.name);
     await this.storage.remove(target);
-    const modified = await this.modifiedOf(newName);
     try {
-      for (const { name: file } of await this.storage.files(source)) {
+      for (const file of await this.storage.names(source)) {
         const [, kind, stamp, extension = ""] = stampedFile.exec(file) ?? [];
-        if (kind && Number(stamp) !== was) continue;
+        if (kind && Number(stamp) !== from.modified) continue;
         const bytes = await this.storage.read(`${source}/${file}`);
-        const moved = kind ? `${kind}-${modified}${extension}` : file;
+        const moved = kind ? `${kind}-${to.modified}${extension}` : file;
         if (bytes) await this.storage.write(`${target}/${moved}`, bytes);
       }
     } catch {
@@ -509,8 +520,6 @@ const encode = (text: string) => new TextEncoder().encode(text);
 
 /** The Drawing's name for its file; `""` for a file that is none's. */
 const nameOf = (file: string) => drawingNames([file])[0];
-export const sameBytes = (a: Uint8Array, b: Uint8Array) =>
-  a.length === b.length && a.every((byte, i) => byte === b[i]);
 
 function validated(name: string): string {
   fileOf(name);
@@ -518,7 +527,7 @@ function validated(name: string): string {
 }
 
 /** The file of the Drawing `name`; throws `InvalidName`. */
-export function fileOf(name: string): string {
+function fileOf(name: string): string {
   const file = drawingFileName(name);
   if (file === undefined) throw new InvalidName(name);
   return file;

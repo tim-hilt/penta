@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { type Core, type Editor, Tool, loadCore } from "../../core/Core";
-import { MemoryStorage } from "../../storage/MemoryStorage";
+import { ReadCountingStorage } from "../../storage/ReadCountingStorage";
 import { Excalifont } from "../text/Excalifont";
 import { drag, tap } from "../testing/Gestures";
 import { DrawingStore } from "./DrawingStore";
@@ -19,10 +19,12 @@ beforeAll(async () => {
 });
 
 const delay = 150;
+let storage: ReadCountingStorage;
 let store: DrawingStore;
 beforeEach(() => {
   vi.useFakeTimers();
-  store = new DrawingStore(new MemoryStorage(), core);
+  storage = new ReadCountingStorage();
+  store = new DrawingStore(storage, core);
 });
 afterEach(() => vi.useRealTimers());
 
@@ -123,6 +125,19 @@ describe("autosave", () => {
     await store.save(new TextEncoder().encode("changed elsewhere"), drawing.name);
     await drawing.saveNow();
     expect(new TextDecoder().decode(await store.open(drawing.name))).toBe("changed elsewhere");
+  });
+
+  it("does not read the file that only it wrote", async () => {
+    const drawing = await openNew();
+    storage.readPaths = [];
+    for (const to of [100, 200, 300]) {
+      drawRectangle(drawing, to);
+      await drawing.saveNow();
+    }
+    await drawing.saveNow();
+    await drawing.syncDidChange([drawing.name]);
+    expect(storage.readPaths).toEqual([]);
+    expect(await savedElementCount(drawing.name)).toBe(3);
   });
 
   it("reopens as it was saved", async () => {
@@ -358,6 +373,33 @@ describe("Synced changes", () => {
     expect(await savedElementCount(drawing.name)).toBe(3);
   });
 
+  it("reads what Sync wrote between two saves once", async () => {
+    const drawing = await openNew();
+    drawRectangle(drawing);
+    await drawing.saveNow();
+    await syncWrites(drawing.name, await withRemoteRectangle(drawing.name));
+    storage.readPaths = [];
+    for (const to of [200, 300]) {
+      drawRectangle(drawing, to);
+      await drawing.saveNow();
+    }
+    expect(storage.readPaths).toEqual([`Drawings/${drawing.name}.excalidraw`]);
+    expect(await savedElementCount(drawing.name)).toBe(4);
+  });
+
+  it("keeps the Item ID that listing gave the file, without an undo step", async () => {
+    await store.save(emptyDrawing(), "Dropped in");
+    const drawing = await OpenDrawing.open("Dropped in", store, core);
+    const [{ itemId }] = await store.list();
+    expect(itemId).toBeDefined();
+    await drawing.syncDidChange([drawing.name]);
+    expect(drawing.editor.canUndo()).toBe(false);
+    drawRectangle(drawing);
+    await drawing.saveNow();
+    expect((await store.list())[0].itemId).toBe(itemId);
+    expect(await savedElementCount("Dropped in")).toBe(1);
+  });
+
   it("leaving an emptied Drawing keeps what Sync wrote into it", async () => {
     const drawing = await openNew();
     drawRectangle(drawing);
@@ -454,7 +496,7 @@ describe("Synced changes", () => {
 describe("a write that fails", () => {
   it("does not stop the saves asked for after it", async () => {
     const drawing = await openNew();
-    const read = vi.spyOn(store, "read").mockRejectedValueOnce(new Error("disk"));
+    const read = vi.spyOn(store, "file").mockRejectedValueOnce(new Error("disk"));
     await expect(drawing.syncDidChange([drawing.name])).rejects.toThrow("disk");
     read.mockRestore();
     drawRectangle(drawing);

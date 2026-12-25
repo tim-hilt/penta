@@ -8,6 +8,9 @@ export interface FileStamp {
 export const sameStamp = (a: FileStamp | undefined, b: FileStamp | undefined) =>
   a?.modified === b?.modified && a?.size === b?.size;
 
+/** Only the stamp of `file`, which may hold on to its bytes. */
+export const stampOf = ({ modified, size }: FileStamp): FileStamp => ({ modified, size });
+
 /** A file as listed. */
 export interface FileInfo extends FileStamp {
   name: string;
@@ -27,6 +30,8 @@ export interface StoredFile extends FileStamp {
 export interface FileStorage {
   /** The files directly in `folder`; none if there is no such folder. */
   files(folder: string): Promise<FileInfo[]>;
+  /** Only the names of `files(folder)`: cheaper, as it looks at no file. */
+  names(folder: string): Promise<string[]>;
   /** The folders directly in `folder`; none if there is no such folder. */
   folders(folder: string): Promise<string[]>;
   /** The file, not read yet, or `undefined` if there is no such file. */

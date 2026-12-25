@@ -26,6 +26,7 @@ it("lists every file of a large folder, and none of a missing one", async () => 
   await Promise.all(names.map((name) => storage.write(`${folder}/${name}`, encode(name))));
   const listed = (await storage.files(folder)).map((file) => file.name);
   expect(listed.toSorted()).toEqual(names.toSorted());
+  expect((await storage.names(folder)).toSorted()).toEqual(names.toSorted());
   expect(await storage.files(`${folder}/none`)).toEqual([]);
   expect(await storage.file(`${folder}/none/x.md`)).toBeUndefined();
   await storage.remove(`${folder}/none/x.md`);

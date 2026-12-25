@@ -23,6 +23,10 @@ export class MemoryStorage implements FileStorage {
     return found;
   }
 
+  async names(folder: string): Promise<string[]> {
+    return (await this.files(folder)).map((file) => file.name);
+  }
+
   async folders(folder: string): Promise<string[]> {
     const prefix = `${folder}/`;
     const found = new Set<string>();

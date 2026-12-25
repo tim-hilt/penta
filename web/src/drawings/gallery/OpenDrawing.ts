@@ -1,6 +1,7 @@
 import type { Core, Editor, Viewport } from "../../core/Core";
+import { type FileStamp, type StoredFile, sameStamp, stampOf } from "../../storage/FileStorage";
 import type { DiskFiles, DiskFileState, FileHandle } from "./DiskFiles";
-import { type DrawingStore, fileOf, sameBytes } from "./DrawingStore";
+import { type DrawingStore, NotFound } from "./DrawingStore";
 
 export interface OpenDrawingOptions {
   /** How long after the last change the Drawing is saved; milliseconds. */
@@ -57,8 +58,8 @@ export class OpenDrawing {
   private readonly diskFiles: DiskFiles | undefined;
   /** The `Editor.revision` of what the file holds. */
   private savedRevision: number;
-  /** The file's bytes as last read or written here; a file holding anything else was changed by Sync. */
-  private fileBytes: Uint8Array;
+  /** The file's stamp as last read or written here; a file with another one was changed by Sync or the store. */
+  private stamp: FileStamp;
   /** The viewport the cache holds, or the default if it holds none. */
   private savedViewport: Viewport;
   private timer: ReturnType<typeof setTimeout> | undefined;
@@ -77,17 +78,18 @@ export class OpenDrawing {
     options: OpenDrawingOptions = {},
   ): Promise<OpenDrawing> {
     const exchange = await options.diskFiles?.exchange(name);
-    const bytes = await store.open(name);
+    const file = await store.file(name);
+    if (!file) throw new NotFound(name);
     const editor = core.makeEditor();
     try {
-      editor.load(bytes);
+      editor.load(await file.bytes());
       const viewport = await store.viewport(name);
       if (viewport) editor.setViewport(viewport);
     } catch (error) {
       editor.free();
       throw error;
     }
-    const drawing = new OpenDrawing(name, bytes, store, core, editor, options);
+    const drawing = new OpenDrawing(name, stampOf(file), store, core, editor, options);
     drawing.diskFile = await options.diskFiles?.state(name);
     if (exchange?.kind === "tieEnded") drawing.lostFile = exchange.file;
     return drawing;
@@ -95,7 +97,7 @@ export class OpenDrawing {
 
   private constructor(
     name: string,
-    bytes: Uint8Array,
+    stamp: FileStamp,
     private readonly store: DrawingStore,
     private readonly core: Core,
     editor: Editor,
@@ -103,7 +105,7 @@ export class OpenDrawing {
   ) {
     this.diskFiles = diskFiles;
     this.currentName = name;
-    this.fileBytes = bytes;
+    this.stamp = stamp;
     this.editor = editor;
     this.delay = autosaveDelay;
     this.savedRevision = editor.revision();
@@ -189,8 +191,8 @@ export class OpenDrawing {
 
   private async followSync(names: string[]): Promise<void> {
     if (this.closed || this.deleted || !names.includes(this.name)) return;
-    let bytes = await this.store.read(fileOf(this.name));
-    if (!bytes) {
+    let file = await this.store.file(this.name);
+    if (!file) {
       // Renamed if exactly one of the other files Sync wrote is this Drawing; otherwise a Delete won.
       const renamed = await this.renamedTo(names);
       if (!renamed) {
@@ -200,21 +202,22 @@ export class OpenDrawing {
         return;
       }
       this.currentName = renamed.name;
-      bytes = renamed.bytes;
+      file = renamed.file;
     }
-    this.takeIn(bytes);
+    await this.takeIn(file);
   }
 
-  /** Merges `current`, what the file holds now, into the Editor if Sync changed it since it was last read or written here. */
-  private takeIn(current: Uint8Array | undefined): void {
-    if (!current || sameBytes(current, this.fileBytes)) return;
+  /** Merges what `file`, the Drawing's as it is now, holds into the Editor if it was written since it was last read or written here. */
+  private async takeIn(file: StoredFile | undefined): Promise<void> {
+    if (!file || sameStamp(file, this.stamp)) return;
+    const bytes = await file.bytes();
     const wasSaved = !this.hasUnsavedChanges;
     try {
-      this.editor.mergeSynced(current);
+      this.editor.mergeSynced(bytes);
     } catch {
       return; // Not a Drawing: left alone, our next save replaces it.
     }
-    this.fileBytes = current;
+    this.stamp = stampOf(file);
     // With nothing of ours unsaved the Scene now is what the file holds;
     // otherwise the next save writes the merged Scene.
     if (wasSaved) this.savedRevision = this.editor.revision();
@@ -223,13 +226,15 @@ export class OpenDrawing {
 
   private async renamedTo(
     names: string[],
-  ): Promise<{ name: string; bytes: Uint8Array } | undefined> {
+  ): Promise<{ name: string; file: StoredFile } | undefined> {
     const ours = this.editor.save();
-    const same: { name: string; bytes: Uint8Array }[] = [];
+    const same: { name: string; file: StoredFile }[] = [];
     for (const name of names) {
       if (name === this.name) continue;
-      const bytes = await this.store.read(fileOf(name));
-      if (bytes && this.core.areSameDrawing(ours, bytes)) same.push({ name, bytes });
+      const file = await this.store.file(name);
+      const bytes = await file?.bytes();
+      if (file && bytes && this.core.areSameDrawing(ours, bytes))
+        same.push({ name, file: { ...file, bytes: async () => bytes } });
     }
     return same.length === 1 ? same[0] : undefined;
   }
@@ -284,24 +289,23 @@ export class OpenDrawing {
    * tries again.
    */
   private async saveScene(): Promise<void> {
-    let written: { bytes: Uint8Array | undefined; revision: number } | undefined;
+    let savedRevision: number | undefined;
+    let stamp: FileStamp | undefined;
     try {
-      await this.store.update(this.name, (current) => {
-        this.takeIn(current);
-        if (this.closed && this.editor.elementCount() === 0) {
-          written = { bytes: undefined, revision: this.editor.revision() };
-        } else if (this.hasUnsavedChanges) {
-          written = { bytes: this.editor.save(), revision: this.editor.revision() };
-        }
-        return written ? written.bytes : current;
+      stamp = await this.store.update(this.name, async (current) => {
+        await this.takeIn(current);
+        const isLeftEmpty = this.closed && this.editor.elementCount() === 0;
+        if (!isLeftEmpty && !this.hasUnsavedChanges) return "keep";
+        savedRevision = this.editor.revision();
+        return isLeftEmpty ? "remove" : this.editor.save();
       });
     } catch {
       return;
     }
-    if (!written) return;
-    this.savedRevision = written.revision;
-    if (written.bytes) {
-      this.fileBytes = written.bytes;
+    if (savedRevision === undefined) return;
+    this.savedRevision = savedRevision;
+    if (stamp) {
+      this.stamp = stamp;
       await this.exchangeWithDisk();
     }
   }
@@ -310,7 +314,7 @@ export class OpenDrawing {
   private async exchangeWithDisk(): Promise<void> {
     if (!this.diskFiles || !this.diskFile) return;
     const result = await this.diskFiles.exchange(this.name);
-    if (result.kind === "exchanged") this.takeIn(await this.store.read(fileOf(this.name)));
+    if (result.kind === "exchanged") await this.takeIn(await this.store.file(this.name));
     if (result.kind === "tieEnded") this.lostFile = result.file;
     await this.showDiskFile(result.kind === "tieEnded");
   }

@@ -1,5 +1,5 @@
 import { isAttachmentFile } from "../core/Core";
-import { type FileInfo, type FileStamp, type FileStorage, sameStamp } from "./FileStorage";
+import { type FileInfo, type FileStamp, type FileStorage, sameStamp, stampOf } from "./FileStorage";
 import { inParallel } from "./inParallel";
 import { UnsavedFiles } from "./UnsavedFiles";
 
@@ -131,7 +131,7 @@ export abstract class StoreFiles<Store extends ChangingStore> {
       this.held.delete(path);
     } else {
       this.store.loadFile(path, text);
-      this.held.set(path, { modified: file!.modified, size: file!.size });
+      this.held.set(path, stampOf(file!));
     }
   }
 

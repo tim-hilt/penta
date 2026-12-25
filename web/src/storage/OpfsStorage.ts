@@ -18,18 +18,16 @@ export class OpfsStorage implements FileStorage {
   }
 
   async files(folder: string): Promise<FileInfo[]> {
-    const directory = await this.directory(folder, false);
-    const handles: FileSystemFileHandle[] = [];
     const found: FileInfo[] = [];
-    if (!directory) return found;
-    for await (const handle of directory.values()) {
-      if (handle.kind === "file") handles.push(handle as FileSystemFileHandle);
-    }
-    await inParallel(handles, looksAtOnce, async (handle) => {
+    await inParallel(await this.handles(folder), looksAtOnce, async (handle) => {
       const file = await unlessGone(handle.getFile());
-      if (file) found.push({ name: handle.name, ...stampOf(file) });
+      if (file) found.push({ name: handle.name, ...stampOfFile(file) });
     });
     return found;
+  }
+
+  async names(folder: string): Promise<string[]> {
+    return (await this.handles(folder)).map((handle) => handle.name);
   }
 
   async folders(folder: string): Promise<string[]> {
@@ -42,11 +40,22 @@ export class OpfsStorage implements FileStorage {
     return found;
   }
 
+  /** The files directly in `folder`. */
+  private async handles(folder: string): Promise<FileSystemFileHandle[]> {
+    const directory = await this.directory(folder, false);
+    const found: FileSystemFileHandle[] = [];
+    if (!directory) return found;
+    for await (const handle of directory.values()) {
+      if (handle.kind === "file") found.push(handle as FileSystemFileHandle);
+    }
+    return found;
+  }
+
   async file(path: string): Promise<StoredFile | undefined> {
     const handle = await this.handle(path, false);
     const file = handle && (await unlessGone(handle.getFile()));
     if (!file) return undefined;
-    return { ...stampOf(file), bytes: async () => new Uint8Array(await file.arrayBuffer()) };
+    return { ...stampOfFile(file), bytes: async () => new Uint8Array(await file.arrayBuffer()) };
   }
 
   async read(path: string): Promise<Uint8Array | undefined> {
@@ -67,7 +76,7 @@ export class OpfsStorage implements FileStorage {
     return navigator.locks.request(`write ${path}`, async () => {
       await writable.close();
       const file = await unlessGone(handle.getFile());
-      return file ? stampOf(file) : { modified: 0, size: bytes.length };
+      return file ? stampOfFile(file) : { modified: 0, size: bytes.length };
     });
   }
 
@@ -100,7 +109,7 @@ export class OpfsStorage implements FileStorage {
   }
 }
 
-const stampOf = ({ lastModified, size }: File): FileStamp => ({ modified: lastModified, size });
+const stampOfFile = ({ lastModified, size }: File): FileStamp => ({ modified: lastModified, size });
 
 /** What `found` gives, `undefined` if the file or folder isn't there. */
 async function unlessGone<T>(found: Promise<T>): Promise<T | undefined> {

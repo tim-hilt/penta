@@ -45,7 +45,7 @@ export class SyncState {
 
   /** The names with a remembered marker. */
   async names(): Promise<string[]> {
-    return (await this.storage.files(`${this.folder}/markers`)).map(({ name }) => name);
+    return this.storage.names(`${this.folder}/markers`);
   }
 
   /** The marker goes last: without it the bytes count for nothing. The stamp goes first, as it says nothing about the new bytes. */

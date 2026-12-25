@@ -1,3 +1,4 @@
+import { holds } from "../storage/contents";
 import type { FileStorage } from "../storage/FileStorage";
 
 /** A file as Sync lists it: its name, when it was last written (ms) and its size in bytes. */
@@ -51,7 +52,7 @@ export class FileFolder implements SyncFolder {
   /** Renames the file if it holds `expected` and nothing has the new name; whether it did. */
   async renameIfHolding(from: string, to: string, expected: Uint8Array): Promise<boolean> {
     if (!isValid(to) || !(await this.holds(from, expected))) return false;
-    if (await this.storage.read(this.path(to))) return false;
+    if (await this.storage.file(this.path(to))) return false;
     await this.storage.write(this.path(to), expected);
     await this.storage.remove(this.path(from));
     return true;
@@ -65,10 +66,7 @@ export class FileFolder implements SyncFolder {
   }
 
   private async holds(file: string, expected: Uint8Array | undefined): Promise<boolean> {
-    if (!isValid(file)) return false;
-    const current = await this.storage.read(this.path(file));
-    if (!expected) return current === undefined;
-    return current !== undefined && sameBytes(current, expected);
+    return isValid(file) && holds(this.storage, this.path(file), expected);
   }
 
   private path(file: string): string {
@@ -77,6 +75,3 @@ export class FileFolder implements SyncFolder {
 }
 
 const isValid = (name: string) => name !== "" && !name.includes("/") && !name.startsWith(".");
-
-const sameBytes = (a: Uint8Array, b: Uint8Array) =>
-  a.length === b.length && a.every((byte, i) => byte === b[i]);

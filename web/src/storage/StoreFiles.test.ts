@@ -4,8 +4,8 @@ import { BookmarkFiles } from "../bookmarks/BookmarkFiles";
 import { extractDetails, Images, loadCore } from "../core/Core";
 import { NoteFiles } from "../notes/NoteFiles";
 import { TaskFiles } from "../tasks/TaskFiles";
-import type { StoredFile } from "./FileStorage";
 import { FullStorage } from "./FullStorage";
+import { ReadCountingStorage } from "./ReadCountingStorage";
 
 const generated = new URL("../../generated/", import.meta.url);
 beforeAll(async () => {
@@ -109,25 +109,6 @@ describe("a write that failed", () => {
     expect(await tagsFile(storage)).toContain("fromnote");
   });
 });
-
-/** Tells which files were read whole. */
-class ReadCountingStorage extends FullStorage {
-  readPaths: string[] = [];
-  /** Runs after a file was read, before the reader has its bytes. */
-  onRead: (path: string) => void | Promise<void> = () => {};
-
-  override async file(path: string): Promise<StoredFile | undefined> {
-    const file = await super.file(path);
-    if (!file) return undefined;
-    const bytes = async () => {
-      const read = await file.bytes();
-      this.readPaths.push(path);
-      await this.onRead(path);
-      return read;
-    };
-    return { ...file, bytes };
-  }
-}
 
 const encode = (text: string) => new TextEncoder().encode(text);
 

@@ -1,7 +1,8 @@
 import { type Core, drawingNameFromFile, isImageFile } from "../../core/Core";
+import { sameBytes } from "../../storage/contents";
 import type { FileStorage } from "../../storage/FileStorage";
 import { makeWholeImageFile, readDrawing } from "../imagefile/ImageFile";
-import { type DrawingStore, sameBytes } from "./DrawingStore";
+import type { DrawingStore } from "./DrawingStore";
 
 /** The part of a `FileSystemFileHandle` that Disk Files use; fake it in tests. */
 export interface FileHandle {
@@ -186,14 +187,15 @@ export class DiskFiles {
       let kept: Uint8Array | undefined;
       let toWrite: Uint8Array | undefined;
       let ended = false;
-      await this.store.update(name, (app) => {
-        if (!app) return app;
+      await this.store.update(name, async (file) => {
+        if (!file) return "keep";
+        const app = await file.bytes();
         const result = this.core.exchangeWithDiskFile(app, disk, last);
         ended = result.kind === "tieEnded";
-        if (result.kind !== "exchanged") return app;
+        if (result.kind !== "exchanged") return "keep";
         kept = result.lastExchanged;
         toWrite = result.disk;
-        return result.app ?? app;
+        return result.app ?? "keep";
       });
       if (ended) {
         await this.endTie(itemId);
