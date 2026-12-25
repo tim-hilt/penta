@@ -485,8 +485,8 @@ export class BookmarksModel {
     this.onChange();
   }
 
-  /** Saves what changed in the store, and says why if that fails. */
-  private persist(): void {
+  /** Saves what changed in the store, and what failed to be before; says why if that fails. */
+  persist(): void {
     this.files.save().then(
       () => this.setFailure(undefined),
       (error: unknown) => this.setFailure(error instanceof Error ? error.message : String(error)),

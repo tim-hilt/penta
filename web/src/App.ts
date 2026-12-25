@@ -142,9 +142,19 @@ export async function startApp(
   const background = () => {
     void gallery.open?.saveNow();
     tasks.commit();
+    persist();
+  };
+  // A write that failed (storage full) is tried again with the next change, and here.
+  const persist = () => {
+    tasks.persist();
+    notes.persist();
+    bookmarks.persist();
   };
   // A Disk File edited elsewhere is taken in when the page is back in front.
-  const front = () => void gallery.open?.cameToFront();
+  const front = () => {
+    void gallery.open?.cameToFront();
+    persist();
+  };
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "hidden") background();
     else front();

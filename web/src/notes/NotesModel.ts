@@ -73,7 +73,10 @@ export class NotesModel {
 
   /** Settles when what was changed is saved. */
   get saving(): Promise<void> {
-    return this.files.save().catch(() => {});
+    return this.files.save().then(
+      () => {},
+      () => {},
+    );
   }
 
   /** Adds a Note with the Title (none if blank), carrying the Tag the list is narrowed to, and opens it, for its Title to be typed. */
@@ -223,11 +226,16 @@ export class NotesModel {
   /** Saves what changed, then tells the view. */
   private changed(): void {
     this.reload();
+    this.persist();
+    this.onChange();
+  }
+
+  /** Saves what changed in the store, and what failed to be before; says why if that fails. */
+  persist(): void {
     this.files.save().then(
       () => this.setFailure(undefined),
       (error: unknown) => this.setFailure(error instanceof Error ? error.message : String(error)),
     );
-    this.onChange();
   }
 
   private setFailure(failure: string | undefined): void {

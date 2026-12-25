@@ -756,12 +756,13 @@ export class TasksModel {
     } catch {
       return false;
     } finally {
-      this.save();
+      this.persist();
     }
     return true;
   }
 
-  private save(): void {
+  /** Saves what changed in the store, and what failed to be before; says why if that fails. */
+  persist(): void {
     this.saving = this.files.save().then(
       (wrote) => {
         // Nothing to follow, nor to say about a write that failed before.

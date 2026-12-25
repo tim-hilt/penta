@@ -1,6 +1,6 @@
 # A failed write of Tasks, Notes or Bookmarks is never retried
 
-Status: needs-triage
+Status: resolved
 Spec: ../spec.md
 **ADRs:** none
 
