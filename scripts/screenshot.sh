@@ -101,8 +101,7 @@ if [ "$DEVICE" = mac ]; then
 else
     xcrun simctl list devices available | grep -qF "    $SIM (" || xcrun simctl create "$SIM" "$SIM" >/dev/null
     [ -n "${NOBUILD:-}" ] || xcodebuild -quiet -scheme penta -destination "platform=iOS Simulator,name=$SIM" -derivedDataPath "$DERIVED" build
-    xcrun simctl boot "$SIM" 2>/dev/null || true
-    xcrun simctl bootstatus "$SIM" >/dev/null
+    ../scripts/boot-sim.sh "$SIM"
     [ -n "${NOBUILD:-}" ] || xcrun simctl install "$SIM" "$DERIVED/Build/Products/Debug-iphonesimulator/Penta.app"
     xcrun simctl launch --terminate-running-process "$SIM" com.timhilt.penta $LAUNCH_ARG >/dev/null
     # Waits until the screen has content and holds still for 2 s: the first launch after an

@@ -10,9 +10,6 @@ SIM_IPAD := iPad Pro (12.9-inch) (4th generation)
 # The same iPad also exists with iOS 27, so the iPadOS 26 one has its own name.
 SIM_IPAD26 := $(SIM_IPAD) iPadOS 26
 SIM ?= $(SIM_IPHONE)
-# Boots simulator $(1) with the software keyboard kept up: one that has seen a hardware
-# keyboard minimizes it, and UI tests tap its keys.
-BOOT_SIM = xcrun simctl bootstatus $(1) -b >/dev/null && xcrun simctl spawn $(1) defaults write com.apple.keyboard.preferences AutomaticMinimizationEnabled -bool false
 
 CORE_XCFRAMEWORK := apple/Generated/pentaCoreFFI.xcframework
 CORE_SOURCES := Cargo.toml Cargo.lock scripts/build-core-apple.sh $(shell find crates -type f)
@@ -121,13 +118,13 @@ test: apple-project
 	$(XCTEST) -destination 'platform=macOS' CODE_SIGN_IDENTITY=- CODE_SIGN_ENTITLEMENTS=
 
 test-ios: apple-project sim
-	$(call BOOT_SIM,'$(SIM)')
+	scripts/boot-sim.sh '$(SIM)'
 	$(XCTEST) -destination 'platform=iOS Simulator,name=$(SIM)'
 
 # XCUITests (Gallery → Canvas → back); kept out of `make test`, as UI tests on
 # macOS need the Accessibility permission. The slow drag tests run only with SLOW=1.
 test-ui: apple-project sim
-	$(call BOOT_SIM,'$(SIM)')
+	scripts/boot-sim.sh '$(SIM)'
 	$(if $(SLOW),TEST_RUNNER_PENTA_SLOW_UI=1) SCHEME=pentaUITests LOG=/tmp/penta-ui-test.log $(XCTEST) -destination 'platform=iOS Simulator,name=$(SIM)'
 
 # Unit and UI tests on the iPad with iPadOS 26 (the user's iPad); not part of
@@ -138,7 +135,7 @@ test-ipad: apple-project
 	test -n "$$runtime" || { echo 'error: no iOS 26 simulator runtime installed' >&2; exit 1; }; \
 	id=$$(xcrun simctl list devices available | grep -F '    $(SIM_IPAD26) (' | grep -oE '[0-9A-F]{8}(-[0-9A-F]{4}){3}-[0-9A-F]{12}'); \
 	test -n "$$id" || id=$$(xcrun simctl create '$(SIM_IPAD26)' '$(SIM_IPAD)' "$$runtime") || exit 1; \
-	$(call BOOT_SIM,"$$id") || exit 1; \
+	scripts/boot-sim.sh "$$id" || exit 1; \
 	dest="platform=iOS Simulator,id=$$id"; \
 	status=0; \
 	if test -z '$(ONLY)' -o -n '$(filter pentaTests%,$(ONLY))'; then \
@@ -200,7 +197,7 @@ sim:
 # Builds and launches on SIM; screenshot: xcrun simctl io booted screenshot /tmp/wt.png
 run: apple-project sim
 	$(XCODEBUILD) build -destination 'platform=iOS Simulator,name=$(SIM)' -derivedDataPath build
-	xcrun simctl boot '$(SIM)' 2>/dev/null || true
+	scripts/boot-sim.sh '$(SIM)'
 	xcrun simctl install '$(SIM)' 'apple/build/Build/Products/Debug-iphonesimulator/Penta.app'
 	xcrun simctl launch --terminate-running-process '$(SIM)' com.timhilt.penta
 
