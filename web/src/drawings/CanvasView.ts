@@ -256,7 +256,10 @@ function setUpChrome(ctx: CanvasContext): Chrome {
   const undoRedo = new UndoRedoControls(editor, reach);
   const images: ImageSink = {
     images: (sources, at) =>
-      void insertImages(editor, sources, at, { drawing: handlers.drawingIn }).then((inserted) => {
+      void insertImages(editor, sources, at, {
+        drawing: handlers.drawingIn,
+        gone: () => ctx.gone,
+      }).then((inserted) => {
         if (inserted && !ctx.gone) ctx.reach();
       }),
   };

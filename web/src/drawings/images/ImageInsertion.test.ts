@@ -195,3 +195,16 @@ describe("images in the core's geometry", () => {
     editor.free();
   });
 });
+
+describe("insertImages into a Canvas that is left meanwhile", () => {
+  it("inserts nothing, as the editor is gone", async () => {
+    const editor = makeEditor();
+    const inserted = await insertImages(editor, [png], undefined, {
+      ...readers,
+      gone: () => true,
+    });
+    expect(inserted).toBe(false);
+    expect(editor.elementCount()).toBe(0);
+    editor.free();
+  });
+});

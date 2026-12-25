@@ -242,7 +242,10 @@ export class GalleryView {
   private stopSyncListening: (() => void) | undefined;
   private readonly stopNewKey: () => void;
   private readonly stopOpenKey: () => void;
+  private readonly folder = button("gallery-folder", "", () => this.toggleFolderMenu());
   private readonly folderMenu = make("div", "gallery-menu gallery-folder-menu");
+  /** Ends the watch for a press outside the open folder menu. */
+  private stopFolderWatch: (() => void) | undefined;
 
   /** `isDark` tells which appearance the thumbnails are made for; `cloud` tells whether Sync is blocked, shown as a warning icon. */
   constructor(
@@ -258,7 +261,7 @@ export class GalleryView {
     create.setAttribute("aria-label", "New Drawing");
     create.title = "New Drawing";
 
-    const folder = button("gallery-folder", "", () => this.toggleFolderMenu());
+    const folder = this.folder;
     folder.innerHTML = folderGlyph;
     folder.setAttribute("aria-label", "Open or import a file");
     folder.title = "Open or import a file";
@@ -337,7 +340,7 @@ export class GalleryView {
   private buildFolderMenu(): void {
     const item = (label: string, run: () => Promise<void>) => {
       const element = button("gallery-menu-item", label, () => {
-        this.folderMenu.hidden = true;
+        this.hideFolderMenu();
         void run();
       });
       element.setAttribute("role", "menuitem");
@@ -349,20 +352,27 @@ export class GalleryView {
     this.folderMenu.hidden = true;
     this.folderMenu.setAttribute("role", "menu");
     this.folderMenu.addEventListener("keydown", (event) => {
-      if (event.key === "Escape") this.folderMenu.hidden = true;
+      if (event.key === "Escape") this.hideFolderMenu();
     });
   }
 
   private toggleFolderMenu(): void {
-    this.folderMenu.hidden = !this.folderMenu.hidden;
-    if (this.folderMenu.hidden) return;
+    if (!this.folderMenu.hidden) return this.hideFolderMenu();
+    this.folderMenu.hidden = false;
     const away = (event: Event) => {
-      if (this.folderMenu.contains(event.target as Node)) return;
-      this.folderMenu.hidden = true;
-      document.removeEventListener("pointerdown", away, true);
+      const target = event.target as Node;
+      // The button's own press is left to its click, which closes the menu.
+      if (!this.folderMenu.contains(target) && !this.folder.contains(target)) this.hideFolderMenu();
     };
     document.addEventListener("pointerdown", away, true);
+    this.stopFolderWatch = () => document.removeEventListener("pointerdown", away, true);
     this.folderMenu.querySelector<HTMLElement>("[role=menuitem]")?.focus();
+  }
+
+  private hideFolderMenu(): void {
+    this.stopFolderWatch?.();
+    this.stopFolderWatch = undefined;
+    this.folderMenu.hidden = true;
   }
 
   /** ⌘O / Ctrl+O Opens a file while the Gallery is shown, where the browser can. */
@@ -382,6 +392,7 @@ export class GalleryView {
   }
 
   dispose(): void {
+    this.hideFolderMenu();
     this.stopOpenKey();
     this.stopNewKey();
     this.stopSyncListening?.();

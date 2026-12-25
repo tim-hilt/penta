@@ -10,6 +10,8 @@ export interface ImageReaders {
   /** The Drawing (`.excalidraw` JSON) in a file, if it holds one (see `readDrawing`). */
   drawing(bytes: Uint8Array): Promise<Uint8Array | undefined>;
   codec?: ImageCodec;
+  /** Whether the Canvas was left while the images were read, so that the editor is not to be touched any more. */
+  gone?: () => boolean;
 }
 
 /**
@@ -25,11 +27,12 @@ export async function insertImages(
   editor: ImageInsertionTarget,
   sources: Uint8Array[],
   at: { x: number; y: number } | undefined,
-  { drawing, codec = browserImageCodec }: ImageReaders,
+  { drawing, codec = browserImageCodec, gone }: ImageReaders,
 ): Promise<boolean> {
   const found = await Promise.all(sources.map(drawing));
   const pictures = sources.filter((_, i) => found[i] === undefined);
   const prepared = await Promise.all(pictures.map((source) => prepareImage(source, codec)));
+  if (gone?.()) return false;
   const files = prepared.filter((file) => file !== undefined);
   if (files.length > 0) editor.insertImages(files, at);
   let inserted = files.length > 0;
