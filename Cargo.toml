@@ -14,6 +14,16 @@ lto = true
 codegen-units = 1
 strip = true
 
+# What waits for the user, a server or the disk is built for size: none of it
+# runs per frame or per Item. The Contexts, Search and JSON stay fast.
+[profile.release.package]
+penta-bindings = { opt-level = "z" }
+penta-cli = { opt-level = "z" }
+penta-cloud = { opt-level = "z" }
+uniffi_core = { opt-level = "z" }
+ureq = { opt-level = "z" }
+ureq-proto = { opt-level = "z" }
+
 # The web app's wasm: smallest rather than fastest (ADR-0014). The native apps
 # keep `release` above.
 [profile.web]
