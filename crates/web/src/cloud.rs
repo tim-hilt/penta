@@ -343,25 +343,26 @@ use penta_cloud::step::{LocalFile, Marks, Synced};
 use penta_cloud::{Blob, Next, Request, Response, Schedule, Status, StepOutcome, SyncStep, Timing};
 use std::time::Duration;
 
-/// What a Sync step asks the client to do; `kind` says which request it is
-/// and the other fields are the ones it uses (the others stay empty).
-///
-/// Kinds: `listCloud`, `listLocal`, `readLocal` (file), `readMarks` (file),
-/// `readSynced` (file), `listSynced`, `writeSynced` (file, bytes, marker),
-/// `writeStamp` (file, stamp), `forgetSynced` (file), `download` (file),
-/// `upload` (file, bytes), `deleteCloud` (file), `writeLocal` (file, bytes,
-/// expected: none means only if absent), `renameLocal` (file, to, expected)
-/// and `deleteLocal` (file, expected). Names are file names.
-#[wasm_bindgen(getter_with_clone)]
-pub struct SyncRequest {
-    pub kind: String,
-    pub file: String,
-    pub to: String,
-    pub bytes: Vec<u8>,
-    pub expected: Option<Vec<u8>>,
-    pub marker: String,
-    pub stamp: String,
-}
+record!(
+    /// What a Sync step asks the client to do; `kind` says which request it is
+    /// and the other fields are the ones it uses (the others stay empty).
+    ///
+    /// Kinds: `listCloud`, `listLocal`, `readLocal` (file), `readMarks` (file),
+    /// `readSynced` (file), `listSynced`, `writeSynced` (file, bytes, marker),
+    /// `writeStamp` (file, stamp), `forgetSynced` (file), `download` (file),
+    /// `upload` (file, bytes), `deleteCloud` (file), `writeLocal` (file, bytes,
+    /// expected: none means only if absent), `renameLocal` (file, to, expected)
+    /// and `deleteLocal` (file, expected). Names are file names.
+    pub struct SyncRequest {
+        pub kind: String,
+        pub file: String,
+        pub to: String,
+        pub bytes: Vec<u8>,
+        pub expected: Option<Vec<u8>>,
+        pub marker: String,
+        pub stamp: String,
+    }
+);
 
 impl SyncRequest {
     fn of(kind: &str) -> Self {
@@ -450,30 +451,30 @@ impl SyncRequest {
     }
 }
 
-/// How far a step is through the Drawings it transfers.
-#[wasm_bindgen]
-pub struct SyncProgress {
-    #[wasm_bindgen(readonly)]
-    pub done: u32,
-    #[wasm_bindgen(readonly)]
-    pub total: u32,
-}
+record!(
+    /// How far a step is through the Drawings it transfers.
+    pub struct SyncProgress {
+        pub done: u32,
+        pub total: u32,
+    }
+);
 
-/// How a step ended.
-#[wasm_bindgen(getter_with_clone)]
-pub struct SyncOutcome {
-    /// The Drawings whose local file the step wrote or deleted (a rename as
-    /// the old and the new name), as file names.
-    pub changed: Vec<String>,
-    /// The first thing that went wrong, if anything did.
-    pub error: Option<String>,
-    #[wasm_bindgen(js_name = accessLost)]
-    pub access_lost: bool,
-    #[wasm_bindgen(js_name = storageFull)]
-    pub storage_full: bool,
-    /// What the user is told: `upToDate`, `offline`, `accessLost` or `full`.
-    pub status: String,
-}
+record!(
+    /// How a step ended.
+    pub struct SyncOutcome {
+        /// The Drawings whose local file the step wrote or deleted (a rename as
+        /// the old and the new name), as file names.
+        pub changed: Vec<String>,
+        /// The first thing that went wrong, if anything did.
+        pub error: Option<String>,
+        #[wasm_bindgen(js_name = accessLost)]
+        pub access_lost: bool,
+        #[wasm_bindgen(js_name = storageFull)]
+        pub storage_full: bool,
+        /// What the user is told: `upToDate`, `offline`, `accessLost` or `full`.
+        pub status: String,
+    }
+);
 
 fn status_name(status: Status) -> &'static str {
     match status {

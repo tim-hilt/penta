@@ -75,18 +75,19 @@ fn modifiers(bits: u8) -> penta_drawing::input::Modifiers {
     }
 }
 
-/// What the Canvas shows; see [`penta_drawing::Viewport`].
-#[wasm_bindgen]
-#[derive(Clone, Copy)]
-pub struct ViewportState {
-    /// Scene point at the Canvas's top-left corner.
-    #[wasm_bindgen(js_name = originX)]
-    pub origin_x: f64,
-    #[wasm_bindgen(js_name = originY)]
-    pub origin_y: f64,
-    /// View points per Scene unit.
-    pub zoom: f64,
-}
+record!(
+    /// What the Canvas shows; see [`penta_drawing::Viewport`].
+    #[derive(Clone, Copy)]
+    pub struct ViewportState {
+        /// Scene point at the Canvas's top-left corner.
+        #[wasm_bindgen(js_name = originX)]
+        pub origin_x: f64,
+        #[wasm_bindgen(js_name = originY)]
+        pub origin_y: f64,
+        /// View points per Scene unit.
+        pub zoom: f64,
+    }
+);
 
 #[wasm_bindgen]
 impl ViewportState {
@@ -763,17 +764,17 @@ impl Editor {
     }
 }
 
-/// The Context menu to show; see [`penta_drawing::ContextMenu`].
-#[wasm_bindgen]
-pub struct ContextMenu {
-    /// The Element menu (else the Canvas's).
-    #[wasm_bindgen(readonly)]
-    pub element: bool,
-    #[wasm_bindgen(readonly, js_name = canGroup)]
-    pub can_group: bool,
-    #[wasm_bindgen(readonly, js_name = canUngroup)]
-    pub can_ungroup: bool,
-}
+record!(
+    /// The Context menu to show; see [`penta_drawing::ContextMenu`].
+    pub struct ContextMenu {
+        /// The Element menu (else the Canvas's).
+        pub element: bool,
+        #[wasm_bindgen(js_name = canGroup)]
+        pub can_group: bool,
+        #[wasm_bindgen(js_name = canUngroup)]
+        pub can_ungroup: bool,
+    }
+);
 
 mirror_enum! {
     /// What to export as an image.
@@ -849,17 +850,18 @@ impl Editor {
     }
 }
 
-/// An image to paste or drop; see [`penta_drawing::ImageFile`].
-#[wasm_bindgen(getter_with_clone)]
-pub struct ImageFile {
-    #[wasm_bindgen(js_name = fileId)]
-    pub file_id: String,
-    #[wasm_bindgen(js_name = mimeType)]
-    pub mime_type: String,
-    pub bytes: Vec<u8>,
-    pub width: u32,
-    pub height: u32,
-}
+record!(
+    /// An image to paste or drop; see [`penta_drawing::ImageFile`].
+    pub struct ImageFile {
+        #[wasm_bindgen(js_name = fileId)]
+        pub file_id: String,
+        #[wasm_bindgen(js_name = mimeType)]
+        pub mime_type: String,
+        pub bytes: Vec<u8>,
+        pub width: u32,
+        pub height: u32,
+    }
+);
 
 #[wasm_bindgen]
 impl ImageFile {
@@ -893,81 +895,84 @@ impl From<ImageFile> for penta_drawing::ImageFile {
     }
 }
 
-/// The text view to show over the Canvas while a text is edited, in view
-/// coordinates; see [`penta_drawing::TextEditor`].
-#[wasm_bindgen(getter_with_clone)]
-pub struct TextEditor {
-    /// The text as typed: what the text view starts with.
-    pub text: String,
-    pub x: f64,
-    pub y: f64,
-    pub width: f64,
-    pub height: f64,
-    #[wasm_bindgen(js_name = fontSize)]
-    pub font_size: f64,
-    #[wasm_bindgen(js_name = lineHeight)]
-    pub line_height: f64,
-    #[wasm_bindgen(js_name = fontFamily)]
-    pub font_family: u32,
-    pub align: TextAlign,
-    /// `0xRRGGBBAA`.
-    pub color: u32,
-    /// `0..1`.
-    pub opacity: f64,
-    /// Clockwise, in radians.
-    pub angle: f64,
-    pub zoom: f64,
-    #[wasm_bindgen(js_name = fixedWidth)]
-    pub fixed_width: bool,
-}
+record!(
+    /// The text view to show over the Canvas while a text is edited, in view
+    /// coordinates; see [`penta_drawing::TextEditor`].
+    pub struct TextEditor {
+        /// The text as typed: what the text view starts with.
+        pub text: String,
+        pub x: f64,
+        pub y: f64,
+        pub width: f64,
+        pub height: f64,
+        #[wasm_bindgen(js_name = fontSize)]
+        pub font_size: f64,
+        #[wasm_bindgen(js_name = lineHeight)]
+        pub line_height: f64,
+        #[wasm_bindgen(js_name = fontFamily)]
+        pub font_family: u32,
+        pub align: TextAlign,
+        /// `0xRRGGBBAA`.
+        pub color: u32,
+        /// `0..1`.
+        pub opacity: f64,
+        /// Clockwise, in radians.
+        pub angle: f64,
+        pub zoom: f64,
+        #[wasm_bindgen(js_name = fixedWidth)]
+        pub fixed_width: bool,
+    }
+);
 
-/// What the properties panel shows: `undefined` where the Selection's
-/// Elements differ. See [`penta_drawing::Properties`].
-#[wasm_bindgen(getter_with_clone)]
-pub struct Properties {
-    #[wasm_bindgen(js_name = strokeColor)]
-    pub stroke_color: Option<String>,
-    #[wasm_bindgen(js_name = backgroundColor)]
-    pub background_color: Option<String>,
-    #[wasm_bindgen(js_name = fillStyle)]
-    pub fill_style: Option<FillPattern>,
-    #[wasm_bindgen(js_name = strokeWidth)]
-    pub stroke_width: Option<StrokeWidth>,
-    #[wasm_bindgen(js_name = strokeStyle)]
-    pub stroke_style: Option<LineStyle>,
-    pub sloppiness: Option<Sloppiness>,
-    pub edges: Option<Edges>,
-    /// `0` to `100`.
-    pub opacity: Option<f64>,
-    #[wasm_bindgen(js_name = fontSize)]
-    pub font_size: Option<FontSize>,
-    #[wasm_bindgen(js_name = textAlign)]
-    pub text_align: Option<TextAlign>,
-    /// Which sections the panel shows.
-    pub sections: Sections,
-}
+record!(
+    /// What the properties panel shows: `undefined` where the Selection's
+    /// Elements differ. See [`penta_drawing::Properties`].
+    pub struct Properties {
+        #[wasm_bindgen(js_name = strokeColor)]
+        pub stroke_color: Option<String>,
+        #[wasm_bindgen(js_name = backgroundColor)]
+        pub background_color: Option<String>,
+        #[wasm_bindgen(js_name = fillStyle)]
+        pub fill_style: Option<FillPattern>,
+        #[wasm_bindgen(js_name = strokeWidth)]
+        pub stroke_width: Option<StrokeWidth>,
+        #[wasm_bindgen(js_name = strokeStyle)]
+        pub stroke_style: Option<LineStyle>,
+        pub sloppiness: Option<Sloppiness>,
+        pub edges: Option<Edges>,
+        /// `0` to `100`.
+        pub opacity: Option<f64>,
+        #[wasm_bindgen(js_name = fontSize)]
+        pub font_size: Option<FontSize>,
+        #[wasm_bindgen(js_name = textAlign)]
+        pub text_align: Option<TextAlign>,
+        /// Which sections the panel shows.
+        pub sections: Sections,
+    }
+);
 
-/// The sections of the panel that apply.
-#[wasm_bindgen]
-#[derive(Clone, Copy)]
-pub struct Sections {
-    #[wasm_bindgen(js_name = strokeColor)]
-    pub stroke_color: bool,
-    #[wasm_bindgen(js_name = backgroundColor)]
-    pub background_color: bool,
-    #[wasm_bindgen(js_name = fillStyle)]
-    pub fill_style: bool,
-    #[wasm_bindgen(js_name = strokeWidth)]
-    pub stroke_width: bool,
-    #[wasm_bindgen(js_name = strokeStyle)]
-    pub stroke_style: bool,
-    pub sloppiness: bool,
-    pub edges: bool,
-    pub opacity: bool,
-    pub text: bool,
-    pub align: bool,
-    pub distribute: bool,
-}
+record!(
+    /// The sections of the panel that apply.
+    #[derive(Clone, Copy)]
+    pub struct Sections {
+        #[wasm_bindgen(js_name = strokeColor)]
+        pub stroke_color: bool,
+        #[wasm_bindgen(js_name = backgroundColor)]
+        pub background_color: bool,
+        #[wasm_bindgen(js_name = fillStyle)]
+        pub fill_style: bool,
+        #[wasm_bindgen(js_name = strokeWidth)]
+        pub stroke_width: bool,
+        #[wasm_bindgen(js_name = strokeStyle)]
+        pub stroke_style: bool,
+        pub sloppiness: bool,
+        pub edges: bool,
+        pub opacity: bool,
+        pub text: bool,
+        pub align: bool,
+        pub distribute: bool,
+    }
+);
 
 /// Whether two Drawings' files are the same Drawing (they share Elements, or
 /// are both empty); see [`penta_drawing::are_same_drawing`].

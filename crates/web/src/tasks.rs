@@ -33,12 +33,13 @@ pub fn sort_keys() -> Vec<FilterSortKey> {
         .collect()
 }
 
-/// An Open Task another Task is Blocked by.
-#[wasm_bindgen(getter_with_clone)]
-pub struct Blocker {
-    pub id: String,
-    pub title: String,
-}
+record!(
+    /// An Open Task another Task is Blocked by.
+    pub struct Blocker {
+        pub id: String,
+        pub title: String,
+    }
+);
 
 /// The client's instant, in seconds, and zone, in minutes east of UTC, which a
 /// Filter's dates are judged by.
@@ -50,28 +51,29 @@ fn now(seconds: f64, offset_minutes: i16) -> penta_tasks::Now {
     }
 }
 
-/// A Filter: a Title and a Query, see `penta_tasks::Filter`.
-#[wasm_bindgen(getter_with_clone)]
-pub struct Filter {
-    pub id: String,
-    pub title: String,
-    /// As the user typed it.
-    pub query: String,
-    /// What the Filter is Sorted by.
-    #[wasm_bindgen(js_name = sortKey)]
-    pub sort_key: FilterSortKey,
-    /// Which end of the key comes first; none for Manual.
-    #[wasm_bindgen(js_name = sortDirection)]
-    pub sort_direction: Option<Direction>,
-    /// The Tags its Tasks are split by, typed as `@work @private`; empty if
-    /// it isn't Grouped.
-    #[wasm_bindgen(js_name = groupBy)]
-    pub group_by: String,
-    /// How many Open Tasks the Query matches.
-    pub matches: u32,
-    /// Why the stored Query can't be read; such a Filter matches nothing.
-    pub error: Option<String>,
-}
+record!(
+    /// A Filter: a Title and a Query, see `penta_tasks::Filter`.
+    pub struct Filter {
+        pub id: String,
+        pub title: String,
+        /// As the user typed it.
+        pub query: String,
+        /// What the Filter is Sorted by.
+        #[wasm_bindgen(js_name = sortKey)]
+        pub sort_key: FilterSortKey,
+        /// Which end of the key comes first; none for Manual.
+        #[wasm_bindgen(js_name = sortDirection)]
+        pub sort_direction: Option<Direction>,
+        /// The Tags its Tasks are split by, typed as `@work @private`; empty if
+        /// it isn't Grouped.
+        #[wasm_bindgen(js_name = groupBy)]
+        pub group_by: String,
+        /// How many Open Tasks the Query matches.
+        pub matches: u32,
+        /// Why the stored Query can't be read; such a Filter matches nothing.
+        pub error: Option<String>,
+    }
+);
 
 impl From<penta_tasks::Filter> for Filter {
     fn from(f: penta_tasks::Filter) -> Self {
@@ -96,34 +98,37 @@ impl From<penta_tasks::Filter> for Filter {
     }
 }
 
-/// What is wrong with a Query text, and where.
-#[wasm_bindgen(getter_with_clone)]
-#[derive(Clone)]
-pub struct QueryProblem {
-    /// In characters from the start of the text.
-    pub position: u32,
-    pub message: String,
-}
+record!(
+    /// What is wrong with a Query text, and where.
+    #[derive(Clone)]
+    pub struct QueryProblem {
+        /// In characters from the start of the text.
+        pub position: u32,
+        pub message: String,
+    }
+);
 
-/// What checking a Query text found.
-#[wasm_bindgen(getter_with_clone)]
-pub struct QueryCheck {
-    /// Why it can't be read, if it can't.
-    pub problem: Option<QueryProblem>,
-    /// Tags it names that don't exist: allowed, but worth marking.
-    pub unknown: Vec<String>,
-}
+record!(
+    /// What checking a Query text found.
+    pub struct QueryCheck {
+        /// Why it can't be read, if it can't.
+        pub problem: Option<QueryProblem>,
+        /// Tags it names that don't exist: allowed, but worth marking.
+        pub unknown: Vec<String>,
+    }
+);
 
-/// A Tag that exists, with its Tag Color and Relevance.
-#[wasm_bindgen(getter_with_clone)]
-#[derive(Clone)]
-pub struct TagEntry {
-    pub name: String,
-    /// `#rrggbb`; none is Default.
-    pub color: Option<String>,
-    /// A JavaScript number, not a BigInt.
-    pub relevance: f64,
-}
+record!(
+    /// A Tag that exists, with its Tag Color and Relevance.
+    #[derive(Clone)]
+    pub struct TagEntry {
+        pub name: String,
+        /// `#rrggbb`; none is Default.
+        pub color: Option<String>,
+        /// A JavaScript number, not a BigInt.
+        pub relevance: f64,
+    }
+);
 
 impl From<penta_base::tags::Entry> for TagEntry {
     fn from(e: penta_base::tags::Entry) -> Self {
@@ -135,40 +140,43 @@ impl From<penta_base::tags::Entry> for TagEntry {
     }
 }
 
-/// What a Tag field offers for the typed text.
-#[wasm_bindgen(getter_with_clone)]
-pub struct TagSuggestions {
-    /// Known Tags: prefix matches, then matches anywhere, each sorted.
-    pub matches: Vec<String>,
-    /// Whether to offer "Create Tag" for the typed text.
-    pub create: bool,
-}
+record!(
+    /// What a Tag field offers for the typed text.
+    pub struct TagSuggestions {
+        /// Known Tags: prefix matches, then matches anywhere, each sorted.
+        pub matches: Vec<String>,
+        /// Whether to offer "Create Tag" for the typed text.
+        pub create: bool,
+    }
+);
 
-/// A Shortcut in a Quick Add text, at `start..end` in UTF-16 code units. It
-/// sets a Priority, adds a Tag, or sets a day or a time of day; one of them.
-#[wasm_bindgen(getter_with_clone)]
-pub struct QuickShortcut {
-    pub start: u32,
-    pub end: u32,
-    /// The Priority it sets, 1 to 4.
-    pub priority: Option<u8>,
-    /// The Tag it adds, without the `@`.
-    pub tag: Option<String>,
-    /// The day it sets, as `2025-06-03`.
-    pub day: Option<String>,
-    /// The Due time it sets, as `14:00`.
-    pub time: Option<String>,
-}
+record!(
+    /// A Shortcut in a Quick Add text, at `start..end` in UTF-16 code units. It
+    /// sets a Priority, adds a Tag, or sets a day or a time of day; one of them.
+    pub struct QuickShortcut {
+        pub start: u32,
+        pub end: u32,
+        /// The Priority it sets, 1 to 4.
+        pub priority: Option<u8>,
+        /// The Tag it adds, without the `@`.
+        pub tag: Option<String>,
+        /// The day it sets, as `2025-06-03`.
+        pub day: Option<String>,
+        /// The Due time it sets, as `14:00`.
+        pub time: Option<String>,
+    }
+);
 
-/// What to suggest while the cursor is in an `@` word.
-#[wasm_bindgen(getter_with_clone)]
-pub struct TagQuery {
-    /// The word after its `@`; empty for a lone `@`.
-    pub query: String,
-    /// Tags typed as Shortcuts in other words, which need no suggesting again.
-    #[wasm_bindgen(js_name = leaveOut)]
-    pub leave_out: Vec<String>,
-}
+record!(
+    /// What to suggest while the cursor is in an `@` word.
+    pub struct TagQuery {
+        /// The word after its `@`; empty for a lone `@`.
+        pub query: String,
+        /// Tags typed as Shortcuts in other words, which need no suggesting again.
+        #[wasm_bindgen(js_name = leaveOut)]
+        pub leave_out: Vec<String>,
+    }
+);
 
 /// The text of a Title field with Shortcuts in it, see `penta_tasks::QuickAdd`.
 /// One per field.
@@ -305,6 +313,7 @@ impl Default for TaskQuickAdd {
 #[wasm_bindgen(getter_with_clone)]
 pub struct ListedGroup {
     /// The Tag the Group is headed by; none for the Tasks of no Group.
+    #[wasm_bindgen(readonly)]
     pub tag: Option<String>,
     tasks: Vec<ListedTask>,
 }
@@ -321,23 +330,30 @@ impl ListedGroup {
 /// A Task as the lists show it, one row of a flat list.
 #[wasm_bindgen(getter_with_clone)]
 pub struct ListedTask {
+    #[wasm_bindgen(readonly)]
     pub id: String,
+    #[wasm_bindgen(readonly)]
     pub title: String,
     /// 1 (highest) to 4.
+    #[wasm_bindgen(readonly)]
     pub priority: u8,
     /// When it is due, as `2025-06-03` or `2025-06-03T14:00+02:00`.
+    #[wasm_bindgen(readonly)]
     pub due: Option<String>,
     /// Plain text; empty if none.
+    #[wasm_bindgen(readonly)]
     pub description: String,
     /// The Parent's ID, if it is a Subtask.
+    #[wasm_bindgen(readonly)]
     pub parent: Option<String>,
     /// The Parent's Title, if it is a Subtask.
-    #[wasm_bindgen(js_name = parentTitle)]
+    #[wasm_bindgen(readonly, js_name = parentTitle)]
     pub parent_title: Option<String>,
     /// How many of its direct Subtasks are still Open.
-    #[wasm_bindgen(js_name = openSubtasks)]
+    #[wasm_bindgen(readonly, js_name = openSubtasks)]
     pub open_subtasks: u32,
     /// Whether it's Blocked by any Task.
+    #[wasm_bindgen(readonly)]
     pub blocked: bool,
     blocked_by: Vec<penta_tasks::Blocker>,
     tags: Vec<TagEntry>,

@@ -73,6 +73,21 @@ macro_rules! mirror_enum {
     };
 }
 
+/// A plain copy of what the core gives, for the client to read: its public
+/// fields are read-only in JS. (`wasm-bindgen` would export a setter for each,
+/// which nobody calls and every visitor downloads.) All fields must be public.
+macro_rules! record {
+    ($(#[$meta:meta])* pub struct $name:ident {
+        $($(#[$field_meta:meta])* pub $field:ident: $type:ty),* $(,)?
+    }) => {
+        $(#[$meta])*
+        #[wasm_bindgen(getter_with_clone)]
+        pub struct $name {
+            $($(#[$field_meta])* #[wasm_bindgen(readonly)] pub $field: $type),*
+        }
+    };
+}
+
 /// A new Item ID.
 #[wasm_bindgen(js_name = newItemId)]
 pub fn new_item_id() -> String {
@@ -97,7 +112,7 @@ pub fn is_attachment_file(name: &str) -> bool {
     penta_base::attachments::is_attachment_file(name)
 }
 
-// Declared after `mirror_enum!`: a `macro_rules!` is only in scope below it.
+// Declared after the macros: a `macro_rules!` is only in scope below it.
 mod accent;
 mod bookmarks;
 mod cloud;

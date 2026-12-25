@@ -23,15 +23,16 @@ pub fn first_match(text: &str, query: &str) -> Option<crate::bookmarks::ArticleM
     })
 }
 
-/// A Note's Title and Body as typed, see `penta_notes::Note`.
-#[wasm_bindgen(getter_with_clone)]
-pub struct Note {
-    pub id: String,
-    pub title: String,
-    pub body: String,
-    /// Valid Tags, in the order they were added.
-    pub tags: Vec<String>,
-}
+record!(
+    /// A Note's Title and Body as typed, see `penta_notes::Note`.
+    pub struct Note {
+        pub id: String,
+        pub title: String,
+        pub body: String,
+        /// Valid Tags, in the order they were added.
+        pub tags: Vec<String>,
+    }
+);
 
 impl From<penta_notes::Note> for Note {
     fn from(note: penta_notes::Note) -> Self {
@@ -44,17 +45,18 @@ impl From<penta_notes::Note> for Note {
     }
 }
 
-/// A Note as one row of the list, see `penta_notes::Row`.
-#[wasm_bindgen(getter_with_clone)]
-pub struct ListedNote {
-    pub id: String,
-    pub title: String,
-    /// The Body's line to show when the Title is empty; format it like a Title.
-    pub preview: String,
-    /// UTC ISO 8601.
-    pub updated: String,
-    pub tags: Vec<String>,
-}
+record!(
+    /// A Note as one row of the list, see `penta_notes::Row`.
+    pub struct ListedNote {
+        pub id: String,
+        pub title: String,
+        /// The Body's line to show when the Title is empty; format it like a Title.
+        pub preview: String,
+        /// UTC ISO 8601.
+        pub updated: String,
+        pub tags: Vec<String>,
+    }
+);
 
 impl From<penta_notes::Row> for ListedNote {
     fn from(row: penta_notes::Row) -> Self {

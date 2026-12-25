@@ -20,33 +20,34 @@ fn color(packed: u32) -> Result<Rgb, JsError> {
     Rgb::unpacked(packed.into()).ok_or_else(|| JsError::new("not a color"))
 }
 
-/// A Bookmark and its details, see `penta_bookmarks::Bookmark`.
-#[wasm_bindgen(getter_with_clone)]
-#[derive(Clone)]
-pub struct Bookmark {
-    pub id: String,
-    /// Normalised.
-    pub address: String,
-    pub title: String,
-    pub site: String,
-    /// The file name of the Cover beside the Bookmark.
-    pub cover: Option<String>,
-    pub excerpt: String,
-    pub author: String,
-    pub published: String,
-    /// UTC ISO 8601.
-    pub saved: String,
-    #[wasm_bindgen(js_name = hasArticle)]
-    pub has_article: bool,
-    pub tags: Vec<String>,
-    /// How much of the Article was read, `0..=100`; none if it never was.
-    pub percent: Option<u8>,
-    /// Where it was left: a UTF-16 offset into the Article's Markdown; none if it never was read.
-    pub offset: Option<u32>,
-    /// Last Read, in milliseconds since the Unix epoch; none if never read.
-    #[wasm_bindgen(js_name = lastRead)]
-    pub last_read: Option<f64>,
-}
+record!(
+    /// A Bookmark and its details, see `penta_bookmarks::Bookmark`.
+    #[derive(Clone)]
+    pub struct Bookmark {
+        pub id: String,
+        /// Normalised.
+        pub address: String,
+        pub title: String,
+        pub site: String,
+        /// The file name of the Cover beside the Bookmark.
+        pub cover: Option<String>,
+        pub excerpt: String,
+        pub author: String,
+        pub published: String,
+        /// UTC ISO 8601.
+        pub saved: String,
+        #[wasm_bindgen(js_name = hasArticle)]
+        pub has_article: bool,
+        pub tags: Vec<String>,
+        /// How much of the Article was read, `0..=100`; none if it never was.
+        pub percent: Option<u8>,
+        /// Where it was left: a UTF-16 offset into the Article's Markdown; none if it never was read.
+        pub offset: Option<u32>,
+        /// Last Read, in milliseconds since the Unix epoch; none if never read.
+        #[wasm_bindgen(js_name = lastRead)]
+        pub last_read: Option<f64>,
+    }
+);
 
 impl From<penta_bookmarks::Bookmark> for Bookmark {
     fn from(b: penta_bookmarks::Bookmark) -> Self {
@@ -69,16 +70,17 @@ impl From<penta_bookmarks::Bookmark> for Bookmark {
     }
 }
 
-/// What a page says about itself, see `penta_bookmarks::Details`.
-#[wasm_bindgen(getter_with_clone)]
-pub struct Details {
-    pub title: String,
-    pub site: String,
-    pub cover: Option<String>,
-    pub excerpt: String,
-    pub author: String,
-    pub published: String,
-}
+record!(
+    /// What a page says about itself, see `penta_bookmarks::Details`.
+    pub struct Details {
+        pub title: String,
+        pub site: String,
+        pub cover: Option<String>,
+        pub excerpt: String,
+        pub author: String,
+        pub published: String,
+    }
+);
 
 impl From<penta_bookmarks::Details> for Details {
     fn from(d: penta_bookmarks::Details) -> Self {
@@ -106,37 +108,40 @@ impl From<&Details> for penta_bookmarks::Details {
     }
 }
 
-/// The text of a page, see `penta_bookmarks::Article`.
-#[wasm_bindgen(getter_with_clone)]
-pub struct Article {
-    pub markdown: String,
-    #[wasm_bindgen(js_name = readsLikeArticle)]
-    pub reads_like_article: bool,
-    /// The absolute addresses of its images.
-    pub images: Vec<String>,
-}
+record!(
+    /// The text of a page, see `penta_bookmarks::Article`.
+    pub struct Article {
+        pub markdown: String,
+        #[wasm_bindgen(js_name = readsLikeArticle)]
+        pub reads_like_article: bool,
+        /// The absolute addresses of its images.
+        pub images: Vec<String>,
+    }
+);
 
-/// What Saving gave, see `penta_bookmarks::Saved`.
-#[wasm_bindgen(getter_with_clone)]
-pub struct Saved {
-    pub bookmark: Bookmark,
-    /// Its Address was Saved already: this is that Bookmark, unchanged.
-    pub existing: bool,
-}
+record!(
+    /// What Saving gave, see `penta_bookmarks::Saved`.
+    pub struct Saved {
+        pub bookmark: Bookmark,
+        /// Its Address was Saved already: this is that Bookmark, unchanged.
+        pub existing: bool,
+    }
+);
 
-/// A passage of an Article marked in a color; its offsets are UTF-16, into the Article's Markdown.
-#[wasm_bindgen(getter_with_clone)]
-#[derive(Clone)]
-pub struct ArticleHighlight {
-    pub id: String,
-    pub start: u32,
-    pub end: u32,
-    #[wasm_bindgen(js_name = quotedText)]
-    pub quoted_text: String,
-    /// `0xRRGGBB`.
-    pub rgb: u32,
-    pub comment: Option<String>,
-}
+record!(
+    /// A passage of an Article marked in a color; its offsets are UTF-16, into the Article's Markdown.
+    #[derive(Clone)]
+    pub struct ArticleHighlight {
+        pub id: String,
+        pub start: u32,
+        pub end: u32,
+        #[wasm_bindgen(js_name = quotedText)]
+        pub quoted_text: String,
+        /// `0xRRGGBB`.
+        pub rgb: u32,
+        pub comment: Option<String>,
+    }
+);
 
 impl From<Highlight> for ArticleHighlight {
     fn from(h: Highlight) -> Self {
@@ -151,14 +156,15 @@ impl From<Highlight> for ArticleHighlight {
     }
 }
 
-/// A Comment on a spot of an Article, `offset` being UTF-16, into its Markdown.
-#[wasm_bindgen(getter_with_clone)]
-#[derive(Clone)]
-pub struct ArticleComment {
-    pub id: String,
-    pub offset: u32,
-    pub text: String,
-}
+record!(
+    /// A Comment on a spot of an Article, `offset` being UTF-16, into its Markdown.
+    #[derive(Clone)]
+    pub struct ArticleComment {
+        pub id: String,
+        pub offset: u32,
+        pub text: String,
+    }
+);
 
 impl From<PageComment> for ArticleComment {
     fn from(c: PageComment) -> Self {
@@ -170,31 +176,34 @@ impl From<PageComment> for ArticleComment {
     }
 }
 
-/// A match of Article Search: UTF-16 offsets `start` up to `end` into the Article's Markdown.
-#[wasm_bindgen]
-pub struct ArticleMatch {
-    pub start: u32,
-    pub end: u32,
-}
+record!(
+    /// A match of Article Search: UTF-16 offsets `start` up to `end` into the Article's Markdown.
+    pub struct ArticleMatch {
+        pub start: u32,
+        pub end: u32,
+    }
+);
 
-/// One of the Highlight Colors to choose from.
-#[wasm_bindgen(getter_with_clone)]
-#[derive(Clone)]
-pub struct PaletteColor {
-    /// A built-in color's name, or a Custom Color's ID.
-    pub id: String,
-    /// `0xRRGGBB`.
-    pub rgb: u32,
-}
+record!(
+    /// One of the Highlight Colors to choose from.
+    #[derive(Clone)]
+    pub struct PaletteColor {
+        /// A built-in color's name, or a Custom Color's ID.
+        pub id: String,
+        /// `0xRRGGBB`.
+        pub rgb: u32,
+    }
+);
 
-/// The Highlight Colors to choose from and the one new Highlights get.
-#[wasm_bindgen(getter_with_clone)]
-pub struct Palette {
-    pub colors: Vec<PaletteColor>,
-    /// The `id` of the Default Highlight Color, one of `colors`.
-    #[wasm_bindgen(js_name = defaultId)]
-    pub default_id: String,
-}
+record!(
+    /// The Highlight Colors to choose from and the one new Highlights get.
+    pub struct Palette {
+        pub colors: Vec<PaletteColor>,
+        /// The `id` of the Default Highlight Color, one of `colors`.
+        #[wasm_bindgen(js_name = defaultId)]
+        pub default_id: String,
+    }
+);
 
 /// The Highlight Colors that the Highlight Colors file `bytes` holds (shared with Books, ADR-0034); the built-in ones where there is none.
 #[wasm_bindgen(js_name = highlightPalette)]

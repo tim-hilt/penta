@@ -12,30 +12,31 @@ use penta_command_menu::{
 };
 use wasm_bindgen::prelude::*;
 
-/// A row of the list: an Item found or a Command to run, see `penta_command_menu::Entry`.
-#[wasm_bindgen(getter_with_clone)]
-pub struct CommandRow {
-    /// `item`, or the Command: `new-task`, `new-note`, `new-drawing`, `save-bookmark`, `open-file`, `import-file`, `save-as`, `save-copy`, `go-to`, `settings`, `filter` or `appearance`.
-    pub kind: String,
-    /// An Item's Context, or the one `go-to` goes to: `tasks`, `notes`, `drawings` or `bookmarks`; empty for the other Commands.
-    pub context: String,
-    /// An Item's ID; for `new-task`, `new-note` and `new-drawing` the Title or name (blank for none), for `save-bookmark` the Address to Save, for `filter` the id, for `appearance` `system`, `light` or `dark`; empty otherwise.
-    pub id: String,
-    /// An Item's Title (blank for a Note without one), or a Command's name.
-    pub title: String,
-    /// Around the match, or what to show in place; empty for a Drawing and a Command.
-    pub snippet: String,
-    /// The match in `snippet`, in UTF-16 units (JavaScript's): `matchedStart` up to `matchedEnd`.
-    #[wasm_bindgen(js_name = matchedStart)]
-    pub matched_start: u32,
-    #[wasm_bindgen(js_name = matchedEnd)]
-    pub matched_end: u32,
-    /// 1 to 4 for a Task; 0 for any other Item.
-    pub priority: u8,
-    pub tags: Vec<String>,
-    /// The Appearance in effect.
-    pub current: bool,
-}
+record!(
+    /// A row of the list: an Item found or a Command to run, see `penta_command_menu::Entry`.
+    pub struct CommandRow {
+        /// `item`, or the Command: `new-task`, `new-note`, `new-drawing`, `save-bookmark`, `open-file`, `import-file`, `save-as`, `save-copy`, `go-to`, `settings`, `filter` or `appearance`.
+        pub kind: String,
+        /// An Item's Context, or the one `go-to` goes to: `tasks`, `notes`, `drawings` or `bookmarks`; empty for the other Commands.
+        pub context: String,
+        /// An Item's ID; for `new-task`, `new-note` and `new-drawing` the Title or name (blank for none), for `save-bookmark` the Address to Save, for `filter` the id, for `appearance` `system`, `light` or `dark`; empty otherwise.
+        pub id: String,
+        /// An Item's Title (blank for a Note without one), or a Command's name.
+        pub title: String,
+        /// Around the match, or what to show in place; empty for a Drawing and a Command.
+        pub snippet: String,
+        /// The match in `snippet`, in UTF-16 units (JavaScript's): `matchedStart` up to `matchedEnd`.
+        #[wasm_bindgen(js_name = matchedStart)]
+        pub matched_start: u32,
+        #[wasm_bindgen(js_name = matchedEnd)]
+        pub matched_end: u32,
+        /// 1 to 4 for a Task; 0 for any other Item.
+        pub priority: u8,
+        pub tags: Vec<String>,
+        /// The Appearance in effect.
+        pub current: bool,
+    }
+);
 
 impl From<Entry> for CommandRow {
     fn from(entry: Entry) -> Self {

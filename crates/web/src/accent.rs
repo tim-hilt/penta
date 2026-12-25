@@ -3,16 +3,17 @@
 use penta_base::accent;
 use wasm_bindgen::prelude::*;
 
-/// The Accent Color as Light or Dark mode shows it, as `0xRRGGBB`; see [`accent::Shades`]. Free it when done.
-#[wasm_bindgen]
-pub struct AccentShades {
-    pub accent: u32,
-    #[wasm_bindgen(js_name = checkedFill)]
-    pub checked_fill: u32,
-    #[wasm_bindgen(js_name = checkedInk)]
-    pub checked_ink: u32,
-    pub divider: u32,
-}
+record!(
+    /// The Accent Color as Light or Dark mode shows it, as `0xRRGGBB`; see [`accent::Shades`]. Free it when done.
+    pub struct AccentShades {
+        pub accent: u32,
+        #[wasm_bindgen(js_name = checkedFill)]
+        pub checked_fill: u32,
+        #[wasm_bindgen(js_name = checkedInk)]
+        pub checked_ink: u32,
+        pub divider: u32,
+    }
+);
 
 /// The shades of `accent` (`0xRRGGBB`), adjusted to read well in Dark or Light mode.
 #[wasm_bindgen(js_name = accentShades)]

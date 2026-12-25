@@ -29,3 +29,6 @@ ureq-proto = { opt-level = "z" }
 [profile.web]
 inherits = "release"
 opt-level = "z"
+# wasm-bindgen strips it: it needs to see which features the wasm has, to pass
+# strings and lists without a detour over the stack.
+strip = false

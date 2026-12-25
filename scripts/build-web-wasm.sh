@@ -18,7 +18,7 @@ cargo build --locked -q --profile web --target wasm32-unknown-unknown \
 cargo build --locked -q --profile web --target wasm32-unknown-unknown -p penta-web
 rm -rf web/generated
 mkdir -p web/generated
-wasm-bindgen --target web --out-dir web/generated \
+wasm-bindgen --target web --remove-name-section --remove-producers-section --out-dir web/generated \
     target/wasm32-unknown-unknown/web/penta_web.wasm
 # Only the JS needs the wasm's types; the bundler treats the .wasm as an asset.
 rm web/generated/penta_web_bg.wasm.d.ts

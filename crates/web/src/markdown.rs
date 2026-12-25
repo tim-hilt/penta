@@ -8,17 +8,18 @@ mirror_enum!(
     Inline in penta_base::markdown::Inline { Emphasis, Strong, Code }
 );
 
-/// A formatted span at `start..end` (UTF-16 code units), whose first and last
-/// `markerLen` units are its markers.
-#[wasm_bindgen]
-#[derive(Clone)]
-pub struct InlineSpan {
-    pub kind: Inline,
-    pub start: u32,
-    pub end: u32,
-    #[wasm_bindgen(js_name = markerLen)]
-    pub marker_len: u32,
-}
+record!(
+    /// A formatted span at `start..end` (UTF-16 code units), whose first and last
+    /// `markerLen` units are its markers.
+    #[derive(Clone)]
+    pub struct InlineSpan {
+        pub kind: Inline,
+        pub start: u32,
+        pub end: u32,
+        #[wasm_bindgen(js_name = markerLen)]
+        pub marker_len: u32,
+    }
+);
 
 impl From<penta_base::markdown::InlineSpan> for InlineSpan {
     fn from(s: penta_base::markdown::InlineSpan) -> Self {
@@ -38,42 +39,42 @@ mirror_enum!(
     }
 );
 
-/// A block at `start..end` with its marker at `markerStart..markerEnd`; a
-/// fence's closing marker is `closingStart..closingEnd`.
-#[wasm_bindgen]
-#[derive(Clone)]
-pub struct BlockSpan {
-    pub kind: Block,
-    pub start: u32,
-    pub end: u32,
-    #[wasm_bindgen(js_name = markerStart)]
-    pub marker_start: u32,
-    #[wasm_bindgen(js_name = markerEnd)]
-    pub marker_end: u32,
-    pub level: u32,
-    pub number: u32,
-    /// An Image's reference.
-    #[wasm_bindgen(getter_with_clone)]
-    pub target: String,
-    #[wasm_bindgen(js_name = closingStart)]
-    pub closing_start: u32,
-    #[wasm_bindgen(js_name = closingEnd)]
-    pub closing_end: u32,
-}
+record!(
+    /// A block at `start..end` with its marker at `markerStart..markerEnd`; a
+    /// fence's closing marker is `closingStart..closingEnd`.
+    #[derive(Clone)]
+    pub struct BlockSpan {
+        pub kind: Block,
+        pub start: u32,
+        pub end: u32,
+        #[wasm_bindgen(js_name = markerStart)]
+        pub marker_start: u32,
+        #[wasm_bindgen(js_name = markerEnd)]
+        pub marker_end: u32,
+        pub level: u32,
+        pub number: u32,
+        /// An Image's reference.
+        pub target: String,
+        #[wasm_bindgen(js_name = closingStart)]
+        pub closing_start: u32,
+        #[wasm_bindgen(js_name = closingEnd)]
+        pub closing_end: u32,
+    }
+);
 
-/// A link `[text](target)`; its markers are `start..textStart` and `textEnd..end`.
-#[wasm_bindgen]
-#[derive(Clone)]
-pub struct LinkSpan {
-    pub start: u32,
-    pub end: u32,
-    #[wasm_bindgen(js_name = textStart)]
-    pub text_start: u32,
-    #[wasm_bindgen(js_name = textEnd)]
-    pub text_end: u32,
-    #[wasm_bindgen(getter_with_clone)]
-    pub target: String,
-}
+record!(
+    /// A link `[text](target)`; its markers are `start..textStart` and `textEnd..end`.
+    #[derive(Clone)]
+    pub struct LinkSpan {
+        pub start: u32,
+        pub end: u32,
+        #[wasm_bindgen(js_name = textStart)]
+        pub text_start: u32,
+        #[wasm_bindgen(js_name = textEnd)]
+        pub text_end: u32,
+        pub target: String,
+    }
+);
 
 impl From<penta_base::markdown::LinkSpan> for LinkSpan {
     fn from(l: penta_base::markdown::LinkSpan) -> Self {
@@ -87,12 +88,13 @@ impl From<penta_base::markdown::LinkSpan> for LinkSpan {
     }
 }
 
-/// A parsed Title: its Inline formatting (outer spans first) and links.
-#[wasm_bindgen(getter_with_clone)]
-pub struct Title {
-    pub inlines: Vec<InlineSpan>,
-    pub links: Vec<LinkSpan>,
-}
+record!(
+    /// A parsed Title: its Inline formatting (outer spans first) and links.
+    pub struct Title {
+        pub inlines: Vec<InlineSpan>,
+        pub links: Vec<LinkSpan>,
+    }
+);
 
 /// The Inline formatting and links of a Title.
 #[wasm_bindgen(js_name = parseTitle)]
@@ -104,13 +106,14 @@ pub fn parse_title(text: &str) -> Title {
     }
 }
 
-/// A parsed Description.
-#[wasm_bindgen(getter_with_clone)]
-pub struct Description {
-    pub blocks: Vec<BlockSpan>,
-    pub inlines: Vec<InlineSpan>,
-    pub links: Vec<LinkSpan>,
-}
+record!(
+    /// A parsed Description.
+    pub struct Description {
+        pub blocks: Vec<BlockSpan>,
+        pub inlines: Vec<InlineSpan>,
+        pub links: Vec<LinkSpan>,
+    }
+);
 
 /// The blocks, Inline formatting and links of a Description.
 #[wasm_bindgen(js_name = parseDescription)]
@@ -138,12 +141,13 @@ pub fn parse_description(text: &str) -> Description {
     }
 }
 
-/// A range in UTF-16 code units.
-#[wasm_bindgen]
-pub struct TextRange {
-    pub start: u32,
-    pub end: u32,
-}
+record!(
+    /// A range in UTF-16 code units.
+    pub struct TextRange {
+        pub start: u32,
+        pub end: u32,
+    }
+);
 
 /// What a caret (UTF-16 offset) shows raw: its line, or the whole fence it is in.
 #[wasm_bindgen(js_name = rawRange)]
@@ -155,19 +159,20 @@ pub fn raw_range(text: &str, caret: u32) -> TextRange {
     }
 }
 
-/// A change to a text: `start..end` (UTF-16 code units) is replaced by
-/// `replacement`, and the selection is `selectionStart..selectionEnd` of the
-/// text after the change.
-#[wasm_bindgen(getter_with_clone)]
-pub struct TextEdit {
-    pub start: u32,
-    pub end: u32,
-    pub replacement: String,
-    #[wasm_bindgen(js_name = selectionStart)]
-    pub selection_start: u32,
-    #[wasm_bindgen(js_name = selectionEnd)]
-    pub selection_end: u32,
-}
+record!(
+    /// A change to a text: `start..end` (UTF-16 code units) is replaced by
+    /// `replacement`, and the selection is `selectionStart..selectionEnd` of the
+    /// text after the change.
+    pub struct TextEdit {
+        pub start: u32,
+        pub end: u32,
+        pub replacement: String,
+        #[wasm_bindgen(js_name = selectionStart)]
+        pub selection_start: u32,
+        #[wasm_bindgen(js_name = selectionEnd)]
+        pub selection_end: u32,
+    }
+);
 
 impl From<penta_base::markdown::TextEdit> for TextEdit {
     fn from(e: penta_base::markdown::TextEdit) -> Self {
@@ -235,15 +240,15 @@ pub fn insert_attachment(text: &str, start: u32, end: u32, reference: &str) -> T
     penta_base::markdown::insert_attachment(text, start, end, reference).into()
 }
 
-/// A character sequence to draw as one glyph, `start..end` in UTF-16 code units.
-#[wasm_bindgen]
-#[derive(Clone)]
-pub struct Ligature {
-    pub start: u32,
-    pub end: u32,
-    #[wasm_bindgen(getter_with_clone)]
-    pub glyph: String,
-}
+record!(
+    /// A character sequence to draw as one glyph, `start..end` in UTF-16 code units.
+    #[derive(Clone)]
+    pub struct Ligature {
+        pub start: u32,
+        pub end: u32,
+        pub glyph: String,
+    }
+);
 
 /// The sequences of a Title or Description to draw as one glyph, in text order.
 #[wasm_bindgen]
