@@ -1,4 +1,4 @@
-import { make } from "../Dom";
+import { isComposing, make } from "../Dom";
 import { contextIcon } from "../shell/Shell";
 import { QuickAddField } from "../tasks/QuickAddField";
 import { tagLabel } from "../tasks/TagLabel";
@@ -76,7 +76,7 @@ export class CommandMenuView {
     field.element.addEventListener(
       "keydown",
       (event) => {
-        if (event.isComposing) return;
+        if (isComposing(event)) return;
         if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
           event.preventDefault();
           event.stopPropagation();
@@ -86,7 +86,7 @@ export class CommandMenuView {
       true,
     );
     field.element.addEventListener("keydown", (event) => {
-      if (event.isComposing || event.defaultPrevented) return;
+      if (isComposing(event) || event.defaultPrevented) return;
       if (event.key === "ArrowDown" || event.key === "ArrowUp") {
         event.preventDefault();
         model.move(event.key === "ArrowDown" ? 1 : -1);

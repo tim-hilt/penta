@@ -1,4 +1,4 @@
-import { button, make } from "../Dom";
+import { button, isComposing, make } from "../Dom";
 
 /** What the Find bar asks of the Reader. */
 export interface FindActions {
@@ -26,8 +26,7 @@ export class FindBar {
     this.field.ariaLabel = "Find in Article";
     this.field.addEventListener("input", () => actions.query(this.field.value));
     this.field.addEventListener("keydown", (event) => {
-      // Return and Escape that end an IME composition are the input method's.
-      if (event.isComposing) return;
+      if (isComposing(event)) return;
       if (event.key === "Enter") {
         event.preventDefault();
         actions.step(event.shiftKey ? -1 : 1);

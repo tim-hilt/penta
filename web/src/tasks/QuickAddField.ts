@@ -1,5 +1,5 @@
 import { type Inline, type QuickShortcut, type TaskQuickAdd, toggleInline } from "../core/Core";
-import { button, make } from "../Dom";
+import { button, isComposing, make } from "../Dom";
 import { dueLabel } from "./Due";
 import { tagLabel } from "./TagLabel";
 import { type Range, drawRanges, formatKey, formatRanges, linkPaste } from "./TitleText";
@@ -197,7 +197,7 @@ export class QuickAddField {
   }
 
   private keydown(event: KeyboardEvent): void {
-    if (event.isComposing) return;
+    if (isComposing(event)) return;
     const format = formatKey(event);
     if (format !== undefined) {
       event.preventDefault();

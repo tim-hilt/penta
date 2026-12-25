@@ -1,3 +1,4 @@
+import { isComposing } from "../../Dom";
 import type { TextEditor } from "../../core/Core";
 import type { TextMeasurer } from "./Excalifont";
 import { caretLine, type Rect } from "./KeyboardAvoidance";
@@ -96,6 +97,7 @@ export class TextEditorOverlay {
     });
     // Escape and Ctrl/⌘ Enter end the editing, as on excalidraw.com.
     view.addEventListener("keydown", (e) => {
+      if (isComposing(e)) return;
       if (e.key === "Escape" || (e.key === "Enter" && (e.metaKey || e.ctrlKey))) {
         e.preventDefault();
         if (view === this.view) this.onEnd?.();

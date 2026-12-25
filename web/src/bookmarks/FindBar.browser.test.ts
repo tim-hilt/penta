@@ -6,11 +6,13 @@ describe("the Find bar", () => {
     const step = vi.fn();
     const bar = new FindBar({ query() {}, step, close() {} });
     const field = bar.element.querySelector("input")!;
-    const press = (isComposing: boolean) =>
-      field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", isComposing }));
-    press(true);
+    const press = (init: KeyboardEventInit) =>
+      field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", ...init }));
+    press({ isComposing: true });
+    // Safari's, after the composition ended.
+    press({ keyCode: 229 });
     expect(step).not.toHaveBeenCalled();
-    press(false);
+    press({});
     expect(step).toHaveBeenCalledWith(1);
   });
 });

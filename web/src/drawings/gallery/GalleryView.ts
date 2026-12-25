@@ -10,7 +10,7 @@ import {
   isApplePlatform,
   shortcutOf,
 } from "../input/KeyboardShortcuts";
-import { button, make, onNewKey } from "../../Dom";
+import { button, isComposing, make, onNewKey } from "../../Dom";
 
 let nextDialog = 0;
 
@@ -378,7 +378,7 @@ export class GalleryView {
   /** ⌘O / Ctrl+O Opens a file while the Gallery is shown, where the browser can. */
   private onOpenKey(): () => void {
     const listener = (event: KeyboardEvent) => {
-      if (!this.files.canOpen || event.defaultPrevented || event.isComposing || event.repeat)
+      if (!this.files.canOpen || event.defaultPrevented || isComposing(event) || event.repeat)
         return;
       const chord = shortcutOf(event, isApplePlatform(navigator.platform));
       if (!chord || fileCommandOf(chord) !== FileCommand.Open) return;

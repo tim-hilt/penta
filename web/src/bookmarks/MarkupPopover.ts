@@ -1,4 +1,4 @@
-import { button, make } from "../Dom";
+import { button, isComposing, make } from "../Dom";
 
 /** What the popover edits: a Highlight (with colors to choose from) or a Comment on a spot. */
 export interface MarkupTarget {
@@ -25,7 +25,7 @@ export class MarkupPopover {
     this.element.addEventListener("keydown", (event) => {
       if (event.key !== "Escape") return;
       event.stopPropagation();
-      this.close?.();
+      if (!isComposing(event)) this.close?.();
     });
   }
 

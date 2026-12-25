@@ -21,6 +21,15 @@ export function button(className: string, label: string, onClick: () => void): H
 }
 
 /**
+ * Whether the key belongs to an input method composing text: Return and Escape then end the
+ * composition and mean nothing else. Safari sends the key that ends it after the composition, with
+ * only the key code to tell (WebKit bug 165004).
+ */
+export function isComposing(event: KeyboardEvent): boolean {
+  return event.isComposing || event.keyCode === 229;
+}
+
+/**
  * Calls `action` when "n" is pressed with `root` shown, no dialog open and
  * no text being typed. Returns what stops listening.
  */
@@ -28,7 +37,7 @@ export function onNewKey(root: HTMLElement, action: () => void): () => void {
   const listener = (event: KeyboardEvent) => {
     if (event.key !== "n" || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey)
       return;
-    if (event.defaultPrevented || event.isComposing || event.repeat) return;
+    if (event.defaultPrevented || isComposing(event) || event.repeat) return;
     if (!root.isConnected || root.closest("[hidden]") || document.querySelector("dialog[open]"))
       return;
     const target = event.target;

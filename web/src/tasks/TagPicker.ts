@@ -1,5 +1,5 @@
 import { isValidTag } from "../core/Core";
-import { button, make } from "../Dom";
+import { button, isComposing, make } from "../Dom";
 import { tagLabel } from "./TagLabel";
 import { TasksModel } from "./TasksModel";
 
@@ -83,7 +83,7 @@ export function pickTagsDialog(
     show();
   });
   search.addEventListener("keydown", (event) => {
-    if (event.key !== "Enter" || event.isComposing) return;
+    if (event.key !== "Enter" || isComposing(event)) return;
     event.preventDefault();
     if (creatable()) create();
   });

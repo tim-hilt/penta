@@ -1,3 +1,4 @@
+import { isComposing } from "../../Dom";
 import {
   type ColorKind,
   colorFromHex,
@@ -75,7 +76,7 @@ export class ColorPicker {
     this.hex.spellcheck = false;
     this.hex.autocapitalize = "off";
     this.hex.addEventListener("keydown", (event) => {
-      if (event.key === "Enter" && !event.isComposing) this.commitHex();
+      if (event.key === "Enter" && !isComposing(event)) this.commitHex();
     });
     this.hex.addEventListener("blur", () => this.commitHex());
     field.append(hash, this.hex);

@@ -1,5 +1,5 @@
 import { type Inline, toggleInline } from "../core/Core";
-import { make } from "../Dom";
+import { isComposing, make } from "../Dom";
 import { caretOffset, placeCaret, selectRange, selectionOffsets } from "../tasks/TextCaret";
 import { formatKey, linkPaste, titleNodes } from "../tasks/TitleText";
 
@@ -48,7 +48,7 @@ export class TitleField {
       if (edit) this.apply(edit);
     });
     editor.addEventListener("keydown", (event) => {
-      const kind = event.isComposing ? undefined : formatKey(event);
+      const kind = isComposing(event) ? undefined : formatKey(event);
       if (kind === undefined) return;
       event.preventDefault();
       this.format(kind);
