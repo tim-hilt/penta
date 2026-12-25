@@ -7,6 +7,14 @@ options:
   deploymentTarget:
     iOS: "26.1"
     macOS: "27.0"
+# Release builds are small, however they are made: `xcodebuild build` (`make ipa`)
+# strips symbols only when told to postprocess, as `archive` does (the dSYM keeps
+# them), and exported symbols would stay in the binary unused.
+settings:
+  configs:
+    Release:
+      DEPLOYMENT_POSTPROCESSING: YES
+      LD_EXPORT_SYMBOLS: NO
 targets:
   # One multiplatform target serves iOS, iPadOS and macOS.
   penta:

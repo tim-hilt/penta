@@ -34,6 +34,13 @@ mkdir -p "$out/headers"
 target/release/uniffi-bindgen generate --language swift --metadata-no-deps \
   --out-dir "$out" "target/aarch64-apple-darwin/release/$lib"
 
+# UniFFI makes everything public, and Swift keeps public code alive even where
+# nothing calls it, and with it all of the core. Internal, what a target
+# doesn't use is stripped: the Share extension is a seventh of the size.
+sed -E -e 's/^( *)(public|open) /\1/' -e 's/^( *)(required|convenience|static) public /\1\2 /' \
+  "$out/pentaCore.swift" >"$out/pentaCore.internal.swift"
+mv "$out/pentaCore.internal.swift" "$out/pentaCore.swift"
+
 # xcodebuild expects the module map to be called module.modulemap.
 mv "$out"/*FFI.h "$out/headers/"
 mv "$out"/*FFI.modulemap "$out/headers/module.modulemap"
