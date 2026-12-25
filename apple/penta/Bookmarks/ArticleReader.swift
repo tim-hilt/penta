@@ -33,7 +33,8 @@ struct ArticleReader: View {
     private var bookmark: Bookmark? { model.bookmarks.first { $0.id == id } }
 
     var body: some View {
-        Group {
+        // Not a `Group`: without content yet, that never appears on a Mac, and appearing is what reads the text.
+        ZStack {
             if let text {
                 // The text scrolls under the bars, so the view fills the screen.
                 ArticleBody(
