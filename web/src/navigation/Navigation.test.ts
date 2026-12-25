@@ -144,6 +144,8 @@ describe("Navigation", () => {
     goingBack[0]();
     expect(history.path).toBe("/drawings");
     expect(navigation.item).toBeUndefined();
+    // Told already: again would close what was opened meanwhile.
+    expect(changes).toBe(1);
   });
 
   it("opens Items on top of each other, and closes them all by going back to the list", () => {

@@ -103,12 +103,19 @@ export class Navigation {
   ) {
     this.follow();
     history.onTraverse(() => {
+      const { selected, settings, item, list } = this;
       this.follow();
       // Moved within the entries pushed (or out of them, which forgets them).
       const at = this.item === undefined ? -1 : this.pushed.lastIndexOf(this.item);
       this.pushed = this.pushed.slice(0, at + 1);
       if (at < 0) this.fromLink = false;
-      this.onChange();
+      // `closeItem` told already where it went back to; telling again would close what opened since.
+      const isSame =
+        this.selected === selected &&
+        this.settings === settings &&
+        this.item === item &&
+        sameAddress(this.list, list);
+      if (!isSame) this.onChange();
     });
   }
 
