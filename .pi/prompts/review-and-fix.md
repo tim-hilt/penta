@@ -10,6 +10,6 @@ Please review the current project. Pay special attention to (in the specified or
 - lower memory usage
 - performance
 
-hand off the implementation of the 5 most impactful findings to a subagent by passing a prompt to the command "pi --model anthropic/claude-opus-5-6:medium -p". and commit when you're done.
+Fix the 5 most impactful findings proactively and commit when you're done.
 
 $ARGUMENTS
