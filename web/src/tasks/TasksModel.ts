@@ -763,7 +763,9 @@ export class TasksModel {
 
   private save(): void {
     this.saving = this.files.save().then(
-      () => {
+      (wrote) => {
+        // Nothing to follow, nor to say about a write that failed before.
+        if (!wrote) return;
         this.onSaved();
         if (this.failure === undefined) return;
         this.failure = undefined;

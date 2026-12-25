@@ -921,6 +921,16 @@ describe("Sync", () => {
     await model.saved();
     expect(saved).toBe(1);
   });
+
+  it("tells nothing when a change wrote nothing", async () => {
+    model.add("Now");
+    await model.saved();
+    let saved = 0;
+    model.onSaved = () => saved++;
+    model.edit(first(), { title: "Now", description: "", priority: 4, tags: [] });
+    await model.saved();
+    expect(saved).toBe(0);
+  });
 });
 
 describe("Tags", () => {

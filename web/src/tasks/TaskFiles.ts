@@ -62,15 +62,16 @@ export class TaskFiles {
   }
 
   /**
-   * Saves what the store changed since the last call. Rejects if a write
-   * failed; the changes are then not saved, but later calls go on.
+   * Saves what the store changed since the last call; whether there was
+   * anything. Rejects if a write failed; the changes are then not saved, but
+   * later calls go on.
    */
-  save(): Promise<void> {
+  save(): Promise<boolean> {
     // What the files hold now, so that a later change can't overtake this save.
     const changes = this.store
       .takeChanges()
       .map((path) => ({ path, bytes: this.store.fileBytes(path) }));
-    if (changes.length === 0) return this.writing;
+    if (changes.length === 0) return this.writing.then(() => false);
     const written = this.writing.then(async () => {
       for (const { path, bytes } of changes) {
         if (bytes === undefined) await this.storage.remove(path);
@@ -78,7 +79,7 @@ export class TaskFiles {
       }
     });
     this.writing = written.catch(() => {});
-    return written;
+    return written.then(() => true);
   }
 
   /** Commits the pending Close and saves; the writes then in progress, the same as before if there was nothing to save. */
