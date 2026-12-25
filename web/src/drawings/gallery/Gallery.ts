@@ -23,6 +23,8 @@ export class Gallery {
   failure: string | undefined;
   /** Called after any change of what the properties above hold. */
   onChange: () => void = () => {};
+  /** Counts what was asked to be shown, so that only the last is. */
+  private requests = 0;
 
   private constructor(
     private readonly store: DrawingStore,
@@ -137,15 +139,23 @@ export class Gallery {
 
   /** Opens the Drawing with the Item ID `id` (an `Entry.id`). */
   openDrawing(id: string): Promise<void> {
+    if (id === this.openId) {
+      // Also drops an open still under way.
+      this.requests++;
+      return Promise.resolve();
+    }
+    // Taken now: what is asked for while the name is looked up comes after.
+    const request = ++this.requests;
     return this.attempt("Could not open the Drawing.", async () => {
       const name = await this.store.nameOf(id);
       if (name === undefined) throw new NotFound(id);
-      await this.show(name, id);
+      await this.show(name, id, request);
     });
   }
 
   /** Saves the open Drawing and returns to the Gallery. */
   async close(): Promise<void> {
+    this.requests++;
     const drawing = this.open;
     if (!drawing) return;
     this.open = undefined;
@@ -162,8 +172,11 @@ export class Gallery {
     this.onChange();
   }
 
-  /** Opens the Drawing `name`, whose Item ID is `id` (looked up if not given). */
-  private async show(name: string, id?: string): Promise<void> {
+  /** Opens the Drawing `name`, whose Item ID is `id` (looked up if not given), in place of the one open. */
+  private async show(name: string, id?: string, request = ++this.requests): Promise<void> {
+    // Saved first, as `name` may be the one open.
+    await this.open?.saveNow();
+    if (request !== this.requests || this.open?.name === name) return;
     const drawing = await OpenDrawing.open(name, this.store, this.core, this.options);
     // Deleted by Sync: back to the Gallery, without saving.
     drawing.onDeleted = () => {
@@ -173,9 +186,16 @@ export class Gallery {
       this.onChange();
       drawing.editor.free();
     };
-    this.openId = id ?? (await this.store.list()).find((entry) => entry.name === name)?.id;
+    const itemId = id ?? (await this.store.list()).find((entry) => entry.name === name)?.id;
+    if (request !== this.requests) return drawing.editor.free();
+    const previous = this.open;
+    this.openId = itemId;
     this.open = drawing;
     this.onChange();
+    if (!previous) return;
+    await previous.close();
+    previous.editor.free();
+    await this.reload();
   }
 
   private async attempt(message: string, work: () => Promise<void>): Promise<void> {

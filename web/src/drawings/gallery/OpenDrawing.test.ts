@@ -450,3 +450,15 @@ describe("Synced changes", () => {
     expect(await savedElementCount(drawing.name)).toBe(1);
   });
 });
+
+describe("a write that fails", () => {
+  it("does not stop the saves asked for after it", async () => {
+    const drawing = await openNew();
+    const read = vi.spyOn(store, "read").mockRejectedValueOnce(new Error("disk"));
+    await expect(drawing.syncDidChange([drawing.name])).rejects.toThrow("disk");
+    read.mockRestore();
+    drawRectangle(drawing);
+    await drawing.saveNow();
+    expect(await savedElementCount(drawing.name)).toBe(1);
+  });
+});

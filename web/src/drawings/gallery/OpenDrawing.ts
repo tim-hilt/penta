@@ -325,11 +325,12 @@ export class OpenDrawing {
       this.onDiskFileChange?.();
   }
 
-  /** Runs `steps` after the writes asked for before. */
+  /** Runs `steps` after the writes asked for before. One that fails rejects what is returned, not the writes after it. */
   private enqueue(...steps: (() => Promise<void>)[]): Promise<void> {
-    this.writes = this.writes.then(async () => {
+    const run = this.writes.then(async () => {
       for (const step of steps) await step();
     });
-    return this.writes;
+    this.writes = run.catch(() => {});
+    return run;
   }
 }

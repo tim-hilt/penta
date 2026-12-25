@@ -508,8 +508,7 @@ function followAddress({ shell, navigation, sidebar, tasks, bookmarks, gallery }
   tasks.openLinked(task);
   if (task !== undefined && !tasks.editing) return navigation.closeItem();
   if (drawing === undefined) void gallery.close();
-  else if (gallery.openId === drawing) return;
-  else if (gallery.drawings.some((entry) => entry.id === drawing))
+  else if (gallery.openId === drawing || gallery.drawings.some((entry) => entry.id === drawing))
     void gallery.openDrawing(drawing);
   else navigation.closeItem();
 }

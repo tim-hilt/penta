@@ -62,6 +62,43 @@ describe("the Gallery", () => {
 });
 
 describe("opening and leaving", () => {
+  it("opening another Drawing saves the one open before", async () => {
+    await store.save(emptyDrawing(), "other");
+    const gallery = await start();
+    const other = gallery.drawings[0].id;
+    await gallery.createDrawing("first");
+    const first = gallery.open!;
+    first.editor.setTool(Tool.Rectangle);
+    drag(first.editor, [
+      [10, 10],
+      [100, 60],
+    ]);
+    await gallery.openDrawing(other);
+    expect(gallery.open?.name).toBe("other");
+    const editor = core.makeEditor();
+    editor.load(await store.open("first"));
+    expect(editor.elementCount()).toBe(1);
+    editor.free();
+  });
+
+  it("the Drawing asked for last is the one open", async () => {
+    await store.save(emptyDrawing(), "a");
+    await store.save(emptyDrawing(), "b");
+    const gallery = await start();
+    const id = (name: string) => gallery.drawings.find((entry) => entry.name === name)!.id;
+    await Promise.all([gallery.openDrawing(id("a")), gallery.openDrawing(id("b"))]);
+    expect(gallery.open?.name).toBe("b");
+  });
+
+  it("going back while a Drawing is still opening leaves it closed", async () => {
+    await store.save(emptyDrawing(), "a");
+    const gallery = await start();
+    const opening = gallery.openDrawing(gallery.drawings[0].id);
+    await gallery.close();
+    await opening;
+    expect(gallery.open).toBeUndefined();
+  });
+
   it("creating a Drawing opens an empty one", async () => {
     const gallery = await start();
     await gallery.createDrawing();
