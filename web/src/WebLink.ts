@@ -7,6 +7,13 @@ export function openWebLink(event: MouseEvent): boolean {
   const href = (event.target as Element).closest<HTMLElement>("a[data-href]")?.dataset.href;
   if (!href) return false;
   event.preventDefault();
-  window.open(href, "_blank", "noopener,noreferrer");
+  if (!runsScript(href)) window.open(href, "_blank", "noopener,noreferrer");
   return true;
+}
+
+/** Links come with downloaded Articles and Synced files: one must never run a script here. */
+function runsScript(href: string): boolean {
+  // `URL` reads the scheme as the browser does, whatever the spelling.
+  const scheme = URL.parse(href, location.href)?.protocol;
+  return scheme === "javascript:" || scheme === "data:" || scheme === "vbscript:";
 }
