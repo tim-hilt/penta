@@ -39,6 +39,7 @@
 use std::cell::{RefCell, RefMut};
 use std::collections::{BTreeSet, HashMap};
 use std::future::Future;
+use std::hash::{DefaultHasher, Hasher};
 use std::io;
 use std::pin::Pin;
 use std::rc::Rc;
@@ -302,8 +303,27 @@ struct Engine {
     done: u32,
     /// File name → change marker of the Drawings in the cloud.
     remote: HashMap<String, String>,
-    /// The Drawings put in the cloud, whose new markers are not known yet.
-    uploaded: Vec<(String, Vec<u8>)>,
+    /// The Drawings put in the cloud, whose new markers are not known yet. Not
+    /// their bytes: a first Sync uploads every Book, more than memory holds.
+    uploaded: Vec<(String, Fingerprint)>,
+}
+
+/// Tells whether bytes are the ones seen before, without keeping them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Fingerprint {
+    length: usize,
+    hash: u64,
+}
+
+impl Fingerprint {
+    fn of(bytes: &[u8]) -> Self {
+        let mut hasher = DefaultHasher::new();
+        hasher.write(bytes);
+        Self {
+            length: bytes.len(),
+            hash: hasher.finish(),
+        }
+    }
 }
 
 impl Engine {
@@ -513,10 +533,10 @@ impl Engine {
         }
     }
 
-    async fn remember(&self, file: &str, bytes: &[u8], marker: &str) -> io::Result<()> {
+    async fn remember(&self, file: &str, bytes: Vec<u8>, marker: &str) -> io::Result<()> {
         self.ask(Request::WriteSynced {
             file: file.into(),
-            bytes: bytes.to_vec(),
+            bytes,
             marker: marker.into(),
         })
         .await
@@ -586,7 +606,7 @@ impl Engine {
             // one only if that is unchanged and no Drawing either. Until then
             // every step downloads it again.
             None if local_changed || self.merge.is_item(&local) => Ok(()),
-            None => self.write_local(file, &remote, marker, Some(&local)).await,
+            None => self.write_local(file, remote, marker, Some(&local)).await,
         }
     }
 
@@ -612,7 +632,7 @@ impl Engine {
             return Ok(()); // the app wrote it meanwhile
         }
         self.outcome().changed.push(self.merge.name_of(&renamed));
-        self.write_local(file, &remote, marker, None).await?;
+        self.write_local(file, remote, marker, None).await?;
         self.upload(&renamed, local).await
     }
 
@@ -652,7 +672,7 @@ impl Engine {
             return Ok(());
         }
         if merged == remote {
-            self.remember(file, remote, marker).await
+            self.remember(file, merged, marker).await
         } else {
             self.upload(file, merged).await
         }
@@ -690,7 +710,7 @@ impl Engine {
                 }
                 self.outcome().changed.push(self.merge.name_of(&renamed));
                 // Writing the cloud's Drawing reports `file` itself.
-                self.write_local(file, &remote, marker, None).await?;
+                self.write_local(file, remote, marker, None).await?;
                 self.upload(&renamed, local).await
             }
         }
@@ -715,12 +735,13 @@ impl Engine {
             // Another upload just found the cloud full: don't ask again.
             return Err(io::Error::from(io::ErrorKind::StorageFull));
         }
+        let uploaded = Fingerprint::of(&bytes);
         self.ask(Request::Upload {
             file: file.into(),
-            bytes: bytes.clone(),
+            bytes,
         })
         .await?;
-        self.uploaded.push((file.to_owned(), bytes));
+        self.uploaded.push((file.to_owned(), uploaded));
         Ok(())
     }
 
@@ -739,18 +760,18 @@ impl Engine {
         if !self.merge.transfers_unparseable() && !self.merge.is_item(&bytes) {
             return Ok(()); // e.g. a state file Sync can't parse: leave it alone
         }
-        self.write_local(file, &bytes, marker, expected).await
+        self.write_local(file, bytes, marker, expected).await
     }
 
     /// Writes `bytes`, the cloud's Drawing with `marker`, here and remembers it.
     async fn write_local(
         &mut self,
         file: &str,
-        bytes: &[u8],
+        bytes: Vec<u8>,
         marker: &str,
         expected: Option<&[u8]>,
     ) -> io::Result<()> {
-        if self.replace_local(file, bytes, expected).await? {
+        if self.replace_local(file, &bytes, expected).await? {
             self.remember(file, bytes, marker).await?;
         }
         Ok(())
@@ -807,19 +828,24 @@ impl Engine {
     /// the marker would then be its blob's. So each blob is read back after
     /// the listing: if it isn't what was uploaded, the upload is remembered
     /// under a marker no blob has, and the next step merges what is in the
-    /// cloud with it as the base, as for any change made there.
+    /// cloud with it as the base, as for any change made there. The upload is
+    /// then what the local file holds; if the app wrote that meanwhile too,
+    /// what was remembered before stays, an older base for the same merge.
     async fn remember_uploads(&mut self) -> io::Result<()> {
         if self.uploaded.is_empty() {
             return Ok(());
         }
         let markers = self.items_of(&self.list_cloud().await?);
-        for (file, bytes) in std::mem::take(&mut self.uploaded) {
+        for (file, uploaded) in std::mem::take(&mut self.uploaded) {
             let Some(marker) = markers.get(&file) else {
                 continue;
             };
-            let ours = self.fetch(&file).await?.as_deref() == Some(&bytes[..]);
-            self.remember(&file, &bytes, if ours { marker } else { OVERWRITTEN })
-                .await?;
+            let is_upload = |bytes: &Vec<u8>| Fingerprint::of(bytes) == uploaded;
+            if let Some(blob) = self.fetch(&file).await?.filter(is_upload) {
+                self.remember(&file, blob, marker).await?;
+            } else if let Some(local) = self.read_local(&file).await?.filter(is_upload) {
+                self.remember(&file, local, OVERWRITTEN).await?;
+            }
         }
         Ok(())
     }
@@ -1051,6 +1077,65 @@ mod tests {
                 .iter()
                 .any(|r| matches!(r, Request::ReadLocal { .. }))
         );
+    }
+
+    fn rectangle(id: &str, version: u32) -> String {
+        format!(
+            r#"{{"id":"{id}","type":"rectangle","version":{version},"versionNonce":7,"index":"a0","isDeleted":false,"x":1}}"#
+        )
+    }
+
+    fn drawing(elements: &[String]) -> Vec<u8> {
+        format!(
+            r#"{{"type":"excalidraw","version":2,"elements":[{}],"appState":{{}},"files":{{}}}}"#,
+            elements.join(",")
+        )
+        .into_bytes()
+    }
+
+    /// Runs a step in which, once the Drawing is uploaded, another Device
+    /// replaces the blob with `cloud` and the app the local file with `local`.
+    fn step_overtaken(device: &mut Memory, cloud: Option<Vec<u8>>, local: Option<Vec<u8>>) {
+        let file = "Sketch.excalidraw";
+        let mut step = SyncStep::new(10_000, Arc::new(Drawings));
+        let mut reply = None;
+        while let Next::Request(request) = step.resume(reply.take()) {
+            let is_upload = matches!(request, Request::Upload { .. });
+            reply = Some(Ok(device.answer(request)));
+            if is_upload {
+                (cloud.iter()).for_each(|b| drop(device.cloud.insert(file.into(), b.clone())));
+                (local.iter()).for_each(|b| drop(device.local.insert(file.into(), b.clone())));
+            }
+        }
+    }
+
+    #[test]
+    fn an_upload_is_remembered_as_uploaded_though_the_app_wrote_the_file_since() {
+        let mut device = Memory::default();
+        let file = "Sketch.excalidraw";
+        let (first, second) = (drawing(&[rectangle("a", 1)]), drawing(&[rectangle("a", 2)]));
+        device.local.insert(file.into(), first.clone());
+        step_overtaken(&mut device, None, Some(second.clone()));
+        assert_eq!(device.synced[file].bytes, first);
+
+        device.step(10_000);
+        assert_eq!(device.cloud[file], second);
+    }
+
+    #[test]
+    fn an_upload_overwritten_there_and_edited_here_meanwhile_loses_neither() {
+        let mut device = Memory::default();
+        let file = "Sketch.excalidraw";
+        let both = |other: &str| drawing(&[rectangle("a", 1), rectangle(other, 1)]);
+        device
+            .local
+            .insert(file.into(), drawing(&[rectangle("a", 1)]));
+        step_overtaken(&mut device, Some(both("there")), Some(both("here")));
+
+        device.step(10_000);
+        let text = String::from_utf8(device.cloud[file].clone()).unwrap();
+        assert!(text.contains("there") && text.contains("here"), "{text}");
+        assert_eq!(device.local[file], device.cloud[file]);
     }
 
     #[test]
