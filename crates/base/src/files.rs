@@ -10,6 +10,9 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, PoisonError};
 use std::time::UNIX_EPOCH;
 
+#[cfg(target_vendor = "apple")]
+mod apple;
+
 /// Changes whenever a file does: modification time in nanoseconds, and size.
 pub type Stamp = (u128, u64);
 
@@ -96,25 +99,11 @@ impl Files for DiskFiles {
     }
 
     fn list(&self, folder: &Path) -> io::Result<Vec<Listed>> {
-        let mut listed = Vec::new();
-        let items = match fs::read_dir(folder) {
-            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(listed),
-            items => items?,
-        };
-        for item in items {
-            let item = item?;
-            let Some(name) = item.file_name().to_str().map(str::to_owned) else {
-                continue;
-            };
-            let stamp = item.metadata().ok().filter(|m| m.is_file()).and_then(|m| {
-                let nanos = m.modified().ok()?.duration_since(UNIX_EPOCH).ok()?;
-                Some((nanos.as_nanos(), m.len()))
-            });
-            if let Some(stamp) = stamp {
-                listed.push(Listed { name, stamp });
-            }
+        #[cfg(target_vendor = "apple")]
+        if let Ok(listed) = apple::list(folder) {
+            return Ok(listed);
         }
-        Ok(listed)
+        list_one_by_one(folder)
     }
 
     fn list_folders(&self, folder: &Path) -> io::Result<Vec<String>> {
@@ -146,6 +135,29 @@ impl Files for DiskFiles {
             _ => Ok(()),
         }
     }
+}
+
+/// `DiskFiles::list` with a look at each file.
+fn list_one_by_one(folder: &Path) -> io::Result<Vec<Listed>> {
+    let mut listed = Vec::new();
+    let items = match fs::read_dir(folder) {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(listed),
+        items => items?,
+    };
+    for item in items {
+        let item = item?;
+        let Some(name) = item.file_name().to_str().map(str::to_owned) else {
+            continue;
+        };
+        let stamp = item.metadata().ok().filter(|m| m.is_file()).and_then(|m| {
+            let nanos = m.modified().ok()?.duration_since(UNIX_EPOCH).ok()?;
+            Some((nanos.as_nanos(), m.len()))
+        });
+        if let Some(stamp) = stamp {
+            listed.push(Listed { name, stamp });
+        }
+    }
+    Ok(listed)
 }
 
 /// Replaces the file at `path` with what `fill` writes to a hidden scratch file
@@ -328,6 +340,38 @@ impl Files for MemoryFiles {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_disk_lists_the_files_directly_in_a_folder_with_their_stamps() {
+        let folder = std::env::temp_dir().join(format!("penta-files-{}", std::process::id()));
+        // More than one answer of the system holds, with names of any length.
+        let mut names: Vec<_> = (0..700)
+            .map(|i| format!("{i}{}.md", "ä".repeat(i % 60)))
+            .collect();
+        for (i, name) in names.iter().enumerate() {
+            let text = "x".repeat(i);
+            DiskFiles.write(&folder.join(name), &text).unwrap();
+        }
+        DiskFiles.make_folder(&folder.join("a folder")).unwrap();
+        let sorted = |listed: io::Result<Vec<Listed>>| {
+            let mut listed: Vec<_> = listed
+                .unwrap()
+                .into_iter()
+                .map(|file| (file.name, file.stamp))
+                .collect();
+            listed.sort();
+            listed
+        };
+        let listed = sorted(DiskFiles.list(&folder));
+        #[cfg(target_vendor = "apple")]
+        assert_eq!(sorted(apple::list(&folder)), listed);
+        assert_eq!(sorted(list_one_by_one(&folder)), listed);
+        names.sort();
+        assert!(listed.iter().map(|(name, _)| name).eq(&names));
+
+        fs::remove_dir_all(&folder).unwrap();
+        assert!(DiskFiles.list(&folder).unwrap().is_empty());
+    }
 
     #[test]
     fn memory_lists_the_files_directly_in_a_folder() {
