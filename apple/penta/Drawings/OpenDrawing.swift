@@ -215,8 +215,11 @@ final class OpenDrawing {
     }
 
     /// Exchanges with the Disk File; returns whether it changed the Drawing's
-    /// file. A lost Disk File ends the tie and tells the user.
+    /// file. A lost Disk File ends the tie and tells the user. Without one, this
+    /// is one look at the ties: it runs after every save, and must not read the
+    /// whole Drawing back.
     private func exchangeWithDiskFile() -> Bool {
+        guard let itemID, store.diskFiles.isTied(itemID) else { return false }
         switch store.exchangeWithDiskFile(name) {
         case .app: return true
         case .ended(let file):

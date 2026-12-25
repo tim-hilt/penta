@@ -254,28 +254,49 @@ impl std::error::Error for ParseError {}
 
 /// Parses one complete JSON document.
 pub fn parse(input: &str) -> Result<Value, ParseError> {
-    let mut parser = Parser {
-        input,
-        pos: 0,
-        keys: HashMap::new(),
-    };
-    parser.skip_whitespace();
-    let value = parser.parse_value(0)?;
-    parser.skip_whitespace();
-    if parser.pos < input.len() {
-        return Err(parser.unexpected("end of document"));
-    }
-    Ok(value)
+    Parser::new(input, None).parse_document()
+}
+
+/// Like [`parse`], but of an object at the top only the members `keys` are
+/// kept: the rest is checked just as strictly and takes no memory, which
+/// matters where a document holds megabytes of images.
+pub fn parse_members(input: &str, keys: &[&str]) -> Result<Value, ParseError> {
+    Parser::new(input, Some(keys)).parse_document()
 }
 
 struct Parser<'a> {
     input: &'a str,
     pos: usize,
+    /// The members to keep of the object at the top; `None` keeps all.
+    wanted: Option<&'a [&'a str]>,
+    /// Whether what is being read is dropped: it is checked, and stands for
+    /// itself as an empty value.
+    skipping: bool,
     /// Every distinct key met so far, to share it between objects.
     keys: HashMap<String, Arc<str>>,
 }
 
-impl Parser<'_> {
+impl<'a> Parser<'a> {
+    fn new(input: &'a str, wanted: Option<&'a [&'a str]>) -> Self {
+        Self {
+            input,
+            pos: 0,
+            wanted,
+            skipping: false,
+            keys: HashMap::new(),
+        }
+    }
+
+    fn parse_document(mut self) -> Result<Value, ParseError> {
+        self.skip_whitespace();
+        let value = self.parse_value(0)?;
+        self.skip_whitespace();
+        if self.pos < self.input.len() {
+            return Err(self.unexpected("end of document"));
+        }
+        Ok(value)
+    }
+
     fn peek(&self) -> Option<u8> {
         self.input.as_bytes().get(self.pos).copied()
     }
@@ -358,7 +379,10 @@ impl Parser<'_> {
         }
         loop {
             self.skip_whitespace();
-            items.push(self.parse_value(depth)?);
+            let item = self.parse_value(depth)?;
+            if !self.skipping {
+                items.push(item);
+            }
             self.skip_whitespace();
             match self.peek() {
                 Some(b',') => self.pos += 1,
@@ -389,15 +413,16 @@ impl Parser<'_> {
             self.skip_whitespace();
             self.expect(b':')?;
             self.skip_whitespace();
-            let key = match self.keys.get(&key) {
-                Some(shared) => Arc::clone(shared),
-                None => {
-                    let shared: Arc<str> = Arc::from(key.as_str());
-                    self.keys.insert(key, Arc::clone(&shared));
-                    shared
-                }
-            };
-            object.insert_shared(key, self.parse_value(depth)?);
+            let skipping = self.skipping;
+            self.skipping |= depth == 1
+                && self
+                    .wanted
+                    .is_some_and(|keys| !keys.contains(&key.as_str()));
+            let value = self.parse_value(depth)?;
+            if !self.skipping {
+                object.insert_shared(self.shared(key), value);
+            }
+            self.skipping = skipping;
             self.skip_whitespace();
             match self.peek() {
                 Some(b',') => self.pos += 1,
@@ -408,6 +433,16 @@ impl Parser<'_> {
                 _ => return Err(self.unexpected("',' or '}'")),
             }
         }
+    }
+
+    /// The one copy of `key` that the document's objects share.
+    fn shared(&mut self, key: String) -> Arc<str> {
+        if let Some(shared) = self.keys.get(&key) {
+            return Arc::clone(shared);
+        }
+        let shared: Arc<str> = Arc::from(key.as_str());
+        self.keys.insert(key, Arc::clone(&shared));
+        shared
     }
 
     /// Strict JSON number grammar: `-? (0 | [1-9][0-9]*) (. [0-9]+)? ([eE] [+-]? [0-9]+)?`.
@@ -431,6 +466,9 @@ impl Parser<'_> {
                 self.pos += 1;
             }
             self.expect_digits()?;
+        }
+        if self.skipping {
+            return Ok(Value::Null);
         }
         // The grammar above guarantees Rust can parse it; out-of-range
         // magnitudes become infinity, as in JavaScript.
@@ -461,13 +499,10 @@ impl Parser<'_> {
             // Copy the run of ordinary characters in one go. Stopping only at
             // ASCII bytes keeps `run_start..self.pos` on character boundaries.
             let run_start = self.pos;
-            while let Some(b) = self.peek() {
-                if b == b'"' || b == b'\\' || b < 0x20 {
-                    break;
-                }
-                self.pos += 1;
+            self.pos += plain_run(&self.input.as_bytes()[run_start..]);
+            if !self.skipping {
+                out.push_str(&self.input[run_start..self.pos]);
             }
-            out.push_str(&self.input[run_start..self.pos]);
 
             match self.peek() {
                 Some(b'"') => {
@@ -555,6 +590,25 @@ impl Parser<'_> {
     }
 }
 
+/// How many bytes at the start of `bytes` stand for themselves in a JSON
+/// string: up to the first `"`, `\` or control character.
+fn plain_run(bytes: &[u8]) -> usize {
+    let is_special = |b: u8| (b == b'"') | (b == b'\\') | (b < 0x20);
+    // Whole blocks first, without a branch per byte, which the compiler turns
+    // into vector code: the images of a Drawing are strings of megabytes.
+    let (blocks, _) = bytes.as_chunks::<32>();
+    let plain = (blocks.iter())
+        .take_while(|block| !block.iter().fold(false, |any, &b| any | is_special(b)))
+        .count()
+        * 32;
+    let rest = &bytes[plain..];
+    plain
+        + rest
+            .iter()
+            .position(|&b| is_special(b))
+            .unwrap_or(rest.len())
+}
+
 // --- Serializing ----------------------------------------------------------
 
 /// `indent` is the per-level indentation, or `None` for compact output.
@@ -625,28 +679,28 @@ fn write_line_break(out: &mut String, indent: Option<&str>, level: usize) {
 /// U+2028, is written raw.
 fn write_string(out: &mut String, s: &str) {
     out.push('"');
-    let mut run_start = 0;
-    for (i, b) in s.bytes().enumerate() {
-        let escape = match b {
-            b'"' => "\\\"",
-            b'\\' => "\\\\",
-            0x08 => "\\b",
-            0x0c => "\\f",
-            b'\n' => "\\n",
-            b'\r' => "\\r",
-            b'\t' => "\\t",
-            0..0x20 => "",
-            _ => continue,
+    let mut rest = s;
+    loop {
+        let (plain, special) = rest.split_at(plain_run(rest.as_bytes()));
+        out.push_str(plain);
+        // What ends a run is ASCII, so one byte is one character.
+        let Some(&b) = special.as_bytes().first() else {
+            break;
         };
-        out.push_str(&s[run_start..i]);
-        if escape.is_empty() {
-            let _ = write!(out, "\\u{b:04x}");
-        } else {
-            out.push_str(escape);
+        match b {
+            b'"' => out.push_str("\\\""),
+            b'\\' => out.push_str("\\\\"),
+            0x08 => out.push_str("\\b"),
+            0x0c => out.push_str("\\f"),
+            b'\n' => out.push_str("\\n"),
+            b'\r' => out.push_str("\\r"),
+            b'\t' => out.push_str("\\t"),
+            _ => {
+                let _ = write!(out, "\\u{b:04x}");
+            }
         }
-        run_start = i + 1;
+        rest = &special[1..];
     }
-    out.push_str(&s[run_start..]);
     out.push('"');
 }
 
@@ -739,7 +793,46 @@ mod tests {
     //! and `Value::to_json_pretty`. Expected strings are literals taken from
     //! JavaScript's `JSON.stringify`, never recomputed by the code.
 
-    use super::{Value, parse};
+    use super::{Value, parse, parse_members};
+
+    #[test]
+    fn only_the_wanted_members_at_the_top_are_kept() {
+        let text = r#"{"a":[1,{"id":"in"}],"id":"x","b":{"id":[2.5,"\n"]},"c":{"d":[true]}}"#;
+        let kept = parse_members(text, &["id", "c"]).unwrap();
+        assert_eq!(kept.to_json(), r#"{"id":"x","c":{"d":[true]}}"#);
+        assert_eq!(parse_members("[1,2]", &["id"]).unwrap().to_json(), "[1,2]");
+    }
+
+    #[test]
+    fn what_is_not_kept_is_checked_as_strictly() {
+        for text in [
+            r#"{"id":"x","b":[1,]}"#,
+            r#"{"id":"x","b":01}"#,
+            r#"{"id":"x","b":"\q"}"#,
+            r#"{"id":"x","b":"#,
+            r#"{"id":"x","b":{"c" 1}}"#,
+        ] {
+            assert_eq!(parse_members(text, &["id"]), parse(text), "{text}");
+            assert!(parse(text).is_err(), "{text}");
+        }
+    }
+
+    #[test]
+    fn a_special_character_is_found_anywhere_in_a_long_string() {
+        for at in 0..70 {
+            for (special, escaped) in [
+                ('"', "\\\""),
+                ('\\', "\\\\"),
+                ('\u{1}', "\\u0001"),
+                ('é', "é"),
+            ] {
+                let text = format!("{}{special}{}", "a".repeat(at), "b".repeat(70 - at));
+                let json = format!("\"{}{escaped}{}\"", "a".repeat(at), "b".repeat(70 - at));
+                assert_eq!(Value::String(text).to_json(), json);
+                assert_eq!(round_trip(&json), json);
+            }
+        }
+    }
 
     #[test]
     fn as_u64_takes_only_whole_numbers_that_are_exact() {

@@ -5,12 +5,18 @@
 
 use crate::merge::{MergeError, parse};
 use penta_base::item_id::ItemId;
-use penta_base::json::Value;
+use penta_base::json::{Value, parse_members};
 
 /// The Item ID in the Drawing `bytes`, if they are a Drawing that holds one.
+/// Cheap: its Elements and images are only skimmed, as the Gallery asks this of
+/// every Drawing.
 pub fn of(bytes: &[u8]) -> Option<ItemId> {
-    let drawing = parse(bytes).ok()?;
-    ItemId::parse(drawing.root.get("id")?.as_str()?)
+    let text = std::str::from_utf8(bytes).ok()?;
+    let head = parse_members(text, &["type", "id"]).ok()?;
+    if head.get("type")?.as_str()? != "excalidraw" {
+        return None;
+    }
+    ItemId::parse(head.get("id")?.as_str()?)
 }
 
 /// The Drawing `bytes` with `id` as its Item ID, replacing the one it holds.
@@ -44,6 +50,10 @@ mod tests {
         assert_eq!(of(br#"{"type":"excalidraw","id":"short"}"#), None);
         assert_eq!(of(br#"{"type":"excalidraw","id":7}"#), None);
         assert_eq!(of(b"not a drawing"), None);
+        assert_eq!(of(format!(r#"{{"id":"{ID}"}}"#).as_bytes()), None);
+        // Cut off after the ID, as by an interrupted download.
+        let cut = format!(r#"{{"type":"excalidraw","id":"{ID}","elements":[{{"id":"a"#);
+        assert_eq!(of(cut.as_bytes()), None);
     }
 
     #[test]
