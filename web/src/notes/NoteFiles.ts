@@ -1,10 +1,7 @@
 import { NoteStore } from "../core/Core";
 import type { FileStorage } from "../storage/FileStorage";
-import { StoreFiles } from "../storage/StoreFiles";
+import { TAGS, TaggedFiles } from "../storage/TaggedFiles";
 import { type SavedFiles, UnsavedFiles } from "../storage/UnsavedFiles";
-
-/** The Tags file, shared with the Tasks and Bookmarks. */
-const TAGS = "Tags/tags.json";
 
 /** What an Image's file name looks like: `<id>.<ext>`. */
 const imageName = /^[a-z0-9]+\.(png|jpg|gif|webp)$/;
@@ -12,29 +9,14 @@ const imageName = /^[a-z0-9]+\.(png|jpg|gif|webp)$/;
 const decode = (bytes: Uint8Array) => new TextDecoder().decode(bytes);
 
 /**
- * The Notes and the Attachments beside them, kept in the Origin Private File System. The core's store works on
- * files in memory; this opens it from `Notes/` and saves what it changed; a file the store removed is removed. Files in
- * subdirectories of `Notes/` are not read, and never touched. The Tags file is
- * shared, so the store is given the current one before it changes Tags (`refreshTags`).
+ * The Notes and the Attachments beside them, kept in the Origin Private File System. The core's store
+ * works on files in memory; this opens it from `Notes/` and saves what it changed. Files in
+ * subdirectories of `Notes/` are not read, and never touched.
  */
-export class NoteFiles extends StoreFiles<NoteStore> {
-  /** Called after the Tags file was written, for the Tasks to read it again. */
-  onTagsSaved: () => void = () => {};
-
+export class NoteFiles extends TaggedFiles<NoteStore> {
   static async open(storage: FileStorage): Promise<NoteFiles> {
-    return new NoteFiles(await load(UnsavedFiles.of(storage)), storage, load);
-  }
-
-  /** Gives the store the Tags file as the Tasks left it, so that a new Tag doesn't undo theirs. */
-  async refreshTags(): Promise<void> {
-    await this.saving;
-    const bytes = await this.files.read(TAGS);
-    if (bytes) this.store.loadFile(TAGS, decode(bytes));
-  }
-
-  protected override saved(paths: string[]): void {
-    if (paths.includes(TAGS)) this.onTagsSaved();
-    super.saved(paths);
+    const files = UnsavedFiles.of(storage);
+    return new NoteFiles(await load(files), files, load);
   }
 }
 

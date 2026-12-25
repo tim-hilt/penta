@@ -16,7 +16,8 @@ const imageName = /^[a-z0-9]+\.(png|jpg|gif|webp)$/;
  */
 export class TaskFiles extends StoreFiles<TaskStore> {
   static async open(storage: FileStorage): Promise<TaskFiles> {
-    return new TaskFiles(await load(UnsavedFiles.of(storage)), storage, load);
+    const files = UnsavedFiles.of(storage);
+    return new TaskFiles(await load(files), files, load);
   }
 
   /** The bytes of the Attachment `reference` names: from the store if it was added meanwhile, else from storage. */

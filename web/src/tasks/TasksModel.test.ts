@@ -11,10 +11,11 @@ beforeAll(async () => {
 });
 
 let storage: MemoryStorage;
+let files: TaskFiles;
 let model: TasksModel;
 beforeEach(async () => {
   storage = new MemoryStorage();
-  const files = await TaskFiles.open(storage);
+  files = await TaskFiles.open(storage);
   for (const [title, query] of [
     ["All Tasks", "*"],
     ["Active", "!@backlog"],
@@ -916,7 +917,7 @@ describe("Sync", () => {
 
   it("tells when a change was saved", async () => {
     let saved = 0;
-    model.onSaved = () => saved++;
+    files.onSaved = () => saved++;
     model.add("Now");
     await model.saved();
     expect(saved).toBe(1);
@@ -926,10 +927,29 @@ describe("Sync", () => {
     model.add("Now");
     await model.saved();
     let saved = 0;
-    model.onSaved = () => saved++;
+    files.onSaved = () => saved++;
     model.edit(first(), { title: "Now", description: "", priority: 4, tags: [] });
     await model.saved();
     expect(saved).toBe(0);
+  });
+});
+
+describe("a save that failed", () => {
+  it("is over, and told to Sync, once a reload after Sync wrote what was missing", async () => {
+    let saved = 0;
+    files.onSaved = () => saved++;
+    const write = vi.spyOn(storage, "write").mockRejectedValue(new Error("full"));
+    model.add("Kept");
+    await model.saved();
+    expect(model.failure).toBe("full");
+    expect(saved).toBe(0);
+
+    write.mockRestore();
+    await model.syncDidChange();
+    await model.saved();
+
+    expect(saved).toBe(1);
+    expect(model.failure).toBeUndefined();
   });
 });
 
@@ -1566,7 +1586,7 @@ describe("setPriority", () => {
     model.add("T", { priority: 2 });
     await model.saved();
     const saves = vi.fn();
-    model.onSaved = saves;
+    files.onSaved = saves;
     model.setPriority(first(), 2);
     await model.saved();
     expect(saves).not.toHaveBeenCalled();
@@ -1636,7 +1656,7 @@ describe("toggleTag", () => {
     model.add("T");
     await model.saved();
     const saves = vi.fn();
-    model.onSaved = saves;
+    files.onSaved = saves;
     expect(model.toggleTag(first(), "No Good!")).toBe(false);
     await model.saved();
     expect(saves).not.toHaveBeenCalled();
@@ -1647,7 +1667,7 @@ describe("toggleTag", () => {
     model.add("T");
     await model.saved();
     const saves = vi.fn();
-    model.onSaved = saves;
+    files.onSaved = saves;
     model.toggleTag(first(), "a");
     await model.saved();
     expect(saves).toHaveBeenCalledOnce();

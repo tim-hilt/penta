@@ -37,12 +37,11 @@ describe("a write that failed", () => {
     for (const files of [tasks, notes, bookmarks]) await expect(files.save()).rejects.toThrow();
 
     storage.full = false;
-    for (const files of [tasks, notes, bookmarks]) expect(await files.save()).toBe(true);
+    for (const files of [tasks, notes, bookmarks]) await files.save();
 
     expect(await storage.files("Tasks")).toHaveLength(1);
     expect(await storage.files("Notes")).toHaveLength(1);
     expect(await storage.files("Bookmarks")).not.toHaveLength(0);
-    expect(await tasks.save()).toBe(false);
   });
 
   it("is told to Sync once it goes through", async () => {

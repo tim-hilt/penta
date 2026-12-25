@@ -90,6 +90,7 @@ export async function startApp(
   const recent = new RecentItems(localStorage);
 
   const { tasksView, sidebar } = startTasks(shell, navigation, tasks, cloud);
+  taskFiles.onSaved = () => cloud.tasksSaved();
   const { noteFiles, notes } = await startNotes(storage, shell, tasks, cloud, recent);
   const { bookmarkFiles, bookmarks } = await startBookmarks(
     storage,
@@ -207,7 +208,6 @@ function startLook(): Look {
 }
 
 function startTasks(shell: Shell, navigation: Navigation, tasks: TasksModel, cloud: CloudBacking) {
-  tasks.onSaved = () => cloud.tasksSaved();
   cloud.onTasksChanged(() => void tasks.syncDidChange());
   const tasksView = new TasksView(tasks, {
     open: (id) => navigation.openItem(id),

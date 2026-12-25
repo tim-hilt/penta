@@ -73,10 +73,7 @@ export class NotesModel {
 
   /** Settles when what was changed is saved. */
   get saving(): Promise<void> {
-    return this.files.save().then(
-      () => {},
-      () => {},
-    );
+    return this.files.save().catch(() => {});
   }
 
   /** Adds a Note with the Title (none if blank), carrying the Tag the list is narrowed to, and opens it, for its Title to be typed. */
@@ -220,6 +217,7 @@ export class NotesModel {
     }
     this.syncs += 1;
     this.reload();
+    this.persist();
     this.onChange();
   }
 

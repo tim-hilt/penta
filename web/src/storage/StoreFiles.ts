@@ -1,5 +1,4 @@
-import type { FileStorage } from "./FileStorage";
-import { type SavedFiles, UnsavedFiles } from "./UnsavedFiles";
+import type { SavedFiles, UnsavedFiles } from "./UnsavedFiles";
 
 /** What the core's stores have in common: they work on files in memory and tell which they changed. */
 export interface ChangingStore {
@@ -17,19 +16,16 @@ export abstract class StoreFiles<Store extends ChangingStore> {
   /** Called after files were written or removed, for Sync to follow. */
   onSaved: () => void = () => {};
 
-  /** The files, with what is still to be written. */
-  protected readonly files: UnsavedFiles;
   /** How many changes the store has made. */
   private taken = 0;
 
   protected constructor(
     private current: Store,
-    storage: FileStorage,
+    /** The files, with what is still to be written. */
+    protected readonly files: UnsavedFiles,
     /** Opens a store on the files as they are. */
     private readonly load: (files: SavedFiles) => Promise<Store>,
-  ) {
-    this.files = UnsavedFiles.of(storage);
-  }
+  ) {}
 
   /** The store; a new one after `reload`. */
   get store(): Store {
@@ -42,12 +38,11 @@ export abstract class StoreFiles<Store extends ChangingStore> {
   }
 
   /**
-   * Saves what the store changed, and what failed to be written before; whether it wrote
-   * anything. Rejects if a write failed; that file is then tried again by the next call.
+   * Saves what the store changed, and what failed to be written before: once it resolves, nothing
+   * is left to write. Rejects if a write failed; that file is then tried again by the next call.
    */
-  save(): Promise<boolean> {
+  save(): Promise<void> {
     this.take();
-    if (!this.files.has(this)) return this.saving.then(() => false);
     const written: string[] = [];
     return this.files
       .write(this, (path, bytes) => {
@@ -56,8 +51,7 @@ export abstract class StoreFiles<Store extends ChangingStore> {
       })
       .finally(() => {
         if (written.length > 0) this.saved(written);
-      })
-      .then(() => written.length > 0);
+      });
   }
 
   /**

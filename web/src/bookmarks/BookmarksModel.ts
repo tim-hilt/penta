@@ -475,6 +475,7 @@ export class BookmarksModel {
     this.reload();
     if (this.openId !== undefined && !this.bookmark(this.openId)) this.openId = undefined;
     if (this.detailsId !== undefined && !this.bookmark(this.detailsId)) this.detailsId = undefined;
+    this.persist();
     this.onChange();
   }
 

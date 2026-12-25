@@ -45,10 +45,6 @@ export class UnsavedFiles implements SavedFiles {
     this.changes.set(path, { bytes, owner });
   }
 
-  has(owner: object): boolean {
-    return [...this.changes.values()].some((change) => change.owner === owner);
-  }
-
   /**
    * Writes `owner`'s changes, telling `written` of each. One that fails does not keep the others
    * from being written (a removal may make room); rejects with the first failure.

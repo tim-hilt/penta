@@ -153,8 +153,6 @@ export class TasksModel {
   onChange: () => void = () => {};
   /** Why the last save failed; `undefined` while saves go through. */
   failure: string | undefined;
-  /** Called after a change was written to storage, so that Sync follows. */
-  onSaved: () => void = () => {};
   /** Called with a Tag before it is Deleted, for the other Contexts to Remove it from their Items first. */
   onTagDeleted: (tag: string) => void = () => {};
   /**
@@ -337,6 +335,7 @@ export class TasksModel {
     clearTimeout(this.commitTimer);
     this.pendingCloses = [];
     this.reload();
+    this.persist();
     this.onChange();
   }
 
@@ -764,10 +763,7 @@ export class TasksModel {
   /** Saves what changed in the store, and what failed to be before; says why if that fails. */
   persist(): void {
     this.saving = this.files.save().then(
-      (wrote) => {
-        // Nothing to follow, nor to say about a write that failed before.
-        if (!wrote) return;
-        this.onSaved();
+      () => {
         if (this.failure === undefined) return;
         this.failure = undefined;
         this.onChange();

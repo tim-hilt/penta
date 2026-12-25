@@ -1,6 +1,6 @@
 import { BookmarkStore } from "../core/Core";
 import type { FileStorage } from "../storage/FileStorage";
-import { StoreFiles } from "../storage/StoreFiles";
+import { TaggedFiles } from "../storage/TaggedFiles";
 import { type SavedFiles, UnsavedFiles } from "../storage/UnsavedFiles";
 
 const decode = (bytes: Uint8Array) => new TextDecoder().decode(bytes);
@@ -8,23 +8,19 @@ const decode = (bytes: Uint8Array) => new TextDecoder().decode(bytes);
 /** What an image's file name looks like: `<id>.<ext>`, with no way out of the Bookmarks folder. */
 const imageName = /^[a-z0-9]+\.(png|jpg|gif|webp)$/;
 
-const TAGS = "Tags/tags.json";
 /** The Highlight Colors, shared with Books (ADR-0034). */
 const COLORS = "Colors/colors.json";
 
 /**
  * The Bookmarks, kept in the Origin Private File System: `Bookmarks/<id>.md`, their state files
  * beside them, and the images. The core's store works on text files in memory; this opens it from
- * them and saves what it changed. Images are not held in memory: they are
- * read from storage when shown, and those the store wrote are let go once saved. The Tags file is shared with the Tasks, so the store is given
- * the current one before it changes Tags (`refreshTags`).
+ * them and saves what it changed. Images are not held in memory: they are read from storage when
+ * shown, and those the store wrote are let go once saved.
  */
-export class BookmarkFiles extends StoreFiles<BookmarkStore> {
-  /** Called after the Tags file was written, for the Tasks to read it again. */
-  onTagsSaved: () => void = () => {};
-
+export class BookmarkFiles extends TaggedFiles<BookmarkStore> {
   static async open(storage: FileStorage): Promise<BookmarkFiles> {
-    return new BookmarkFiles(await load(UnsavedFiles.of(storage)), storage, load);
+    const files = UnsavedFiles.of(storage);
+    return new BookmarkFiles(await load(files), files, load);
   }
 
   /** The bytes of the image `name` beside the Bookmarks; `undefined` if there is none. */
@@ -40,20 +36,8 @@ export class BookmarkFiles extends StoreFiles<BookmarkStore> {
     return this.files.read(COLORS);
   }
 
-  /** Gives the store the Tags file as the Tasks left it, so that a new Tag doesn't undo theirs. */
-  async refreshTags(): Promise<void> {
-    await this.saving;
-    const bytes = await this.files.read(TAGS);
-    if (bytes) this.store.loadFile(TAGS, decode(bytes));
-  }
-
   protected override wrote(path: string, bytes: Uint8Array | undefined): void {
     if (bytes && isImage(path)) this.store.unloadFile(path);
-  }
-
-  protected override saved(paths: string[]): void {
-    if (paths.includes(TAGS)) this.onTagsSaved();
-    super.saved(paths);
   }
 }
 
