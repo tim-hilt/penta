@@ -124,6 +124,12 @@ parse() {
 	*) host=$authority ;;
 	esac
 	[ -n "$host" ] || refuse 400 "no host"
+	# The host ends up in a command line (`ssl_client -n`): only what a name or
+	# an IPv6 address consists of.
+	case $host in
+	*:*) case $host in *[!0-9a-fA-F:.]*) refuse 400 "not a valid host" ;; esac ;;
+	*) case $host in *[!a-zA-Z0-9._-]*) refuse 400 "not a valid host" ;; esac ;;
+	esac
 	# Digits and dots must be a canonical dotted quad: `nc` would read 010.0.0.1
 	# as octal and 2130706433 as 127.0.0.1.
 	case $host in *[!0-9.]*) ;; *)
