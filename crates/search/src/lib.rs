@@ -3,7 +3,6 @@
 //! (Markdown markers included). Positions are UTF-16 units, which is what
 //! Swift and JavaScript count in.
 
-use std::collections::VecDeque;
 use std::ops::Range;
 use unicode_normalization::UnicodeNormalization;
 use unicode_normalization::char::is_combining_mark;
@@ -37,23 +36,41 @@ impl Needle {
         Some(snippet(&text.chars().collect::<Vec<_>>(), range))
     }
 
-    /// The first match in `text` as a range of chars, found without keeping
-    /// the text: most texts searched have none.
+    /// The first match in `text` as a range of chars, found without keeping or
+    /// folding the text beyond the first letter of the query: most texts
+    /// searched have no match.
     fn first_match(&self, text: &str) -> Option<Range<usize>> {
-        let len = self.0.len();
-        let mut window = VecDeque::with_capacity(len); // the last folded chars, with their source char
-        for (i, c) in text.chars().enumerate() {
-            for f in fold_char(c) {
-                if window.len() == len {
-                    window.pop_front();
-                }
-                window.push_back((f, i));
-                if window.len() == len && window.iter().map(|w| w.0).eq(self.0.iter().copied()) {
-                    return Some(window[0].1..i + 1);
+        for (i, (at, c)) in text.char_indices().enumerate() {
+            if c.is_ascii() && c.to_ascii_lowercase() != self.0[0] {
+                continue; // nearly every char, without the iterators below
+            }
+            // A match may start inside a folding: "st" in "ß…" at its second "s".
+            for (skipped, folded) in fold_char(c).enumerate() {
+                if folded == self.0[0]
+                    && let Some(chars) = self.match_length(&text[at..], skipped)
+                {
+                    return Some(i..i + chars);
                 }
             }
         }
         None
+    }
+
+    /// How many chars the match covers that starts `text`, `skipped` chars into
+    /// the folding of its first char; `None` if there is no match there.
+    fn match_length(&self, text: &str, skipped: usize) -> Option<usize> {
+        let mut folded = (text.chars().enumerate())
+            .flat_map(|(i, c)| fold_char(c).map(move |f| (i, f)))
+            .skip(skipped);
+        let mut chars = 0;
+        for wanted in &self.0 {
+            let (i, f) = folded.next()?;
+            if f != *wanted {
+                return None;
+            }
+            chars = i + 1;
+        }
+        Some(chars)
     }
 
     /// Every match in `text`, in order and apart, as ranges of UTF-16 units
@@ -94,7 +111,8 @@ impl Needle {
 
 /// The snippet at the start of `text`, for a result whose match is elsewhere.
 pub fn start_of(text: &str) -> Snippet {
-    snippet(&text.chars().collect::<Vec<_>>(), 0..0)
+    // No char is less than a unit wide, so the snippet ends within these.
+    snippet(&text.chars().take(AFTER).collect::<Vec<_>>(), 0..0)
 }
 
 /// `text` with case and accents gone.
@@ -172,6 +190,14 @@ mod tests {
         assert!(found("cafe\u{301}", "CAFE").is_some());
         assert!(found("strasse", "Straße").is_some());
         assert!(found("x", "Café").is_none());
+    }
+
+    #[test]
+    fn a_match_may_start_or_end_inside_a_folding_and_after_a_false_start() {
+        assert_eq!(marked(&found("st", "Maßtab").unwrap()), "ßt");
+        assert_eq!(marked(&found("as", "Maß").unwrap()), "aß");
+        assert_eq!(marked(&found("aab", "aaab").unwrap()), "aab");
+        assert!(found("ab", "a").is_none());
     }
 
     #[test]
