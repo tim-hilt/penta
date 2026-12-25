@@ -8,10 +8,12 @@ version = "0.1.0"
 edition = "2024"
 publish = false
 
-# Small and fast binaries for the app; the core ships inside it.
+# Small and fast binaries for the app; the core ships inside it. A panic is a
+# bug and ends the app at once: no code is kept to unwind from it.
 [profile.release]
 lto = true
 codegen-units = 1
+panic = "abort"
 strip = true
 
 # What waits for the user, a server or the disk is built for size: none of it
