@@ -3,6 +3,7 @@
 import { createHash } from "node:crypto";
 import { cp, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
+import { gzipSync } from "node:zlib";
 import { buildMarker } from "../src/offline/OfflineCache";
 
 const root = join(import.meta.dir, "..");
@@ -60,5 +61,17 @@ const worker = await Bun.build({
   define: { __BUILD__: JSON.stringify({ version, assets: precached }) },
 });
 if (!worker.success) throw new AggregateError(worker.logs, "bundling the worker failed");
+
+// The server (BusyBox httpd) sends `<file>.gz` to a browser that takes gzip: a
+// third of the bytes. Not index.html: for a deep link it is sent as the page of
+// the 404, without the header that tells the browser it is compressed. Icons
+// are compressed already.
+for (const file of [...assets, "sw.js", "manifest.webmanifest"]) {
+  if (file.endsWith(".png")) continue;
+  await writeFile(
+    join(dist, `${file}.gz`),
+    gzipSync(await readFile(join(dist, file)), { level: 9 }),
+  );
+}
 
 console.log(`build ${version}: ${precached.length} files precached`);
