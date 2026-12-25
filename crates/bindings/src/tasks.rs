@@ -596,9 +596,24 @@ impl TaskStore {
         Ok(self.listed(self.0.add_tag(&id, &tag)?))
     }
 
-    /// Removes a Tag from a Task.
-    pub fn remove_tag(&self, id: String, tag: String) -> Result<ListedTask, TasksError> {
-        Ok(self.listed(self.0.remove_tag(&id, &tag)?))
+    /// Adds a Tag to a Task if it lacks it, else removes it; refuses an invalid
+    /// one.
+    pub fn toggle_tag(&self, id: String, tag: String) -> Result<ListedTask, TasksError> {
+        Ok(self.listed(self.0.toggle_tag(&id, &tag)?))
+    }
+
+    /// Sets only the Priority of a Task.
+    pub fn set_priority(&self, id: String, priority: u8) -> Result<ListedTask, TasksError> {
+        Ok(self.listed(self.0.set_priority(&id, priority)?))
+    }
+
+    /// Sets only the Description of a Task.
+    pub fn set_description(
+        &self,
+        id: String,
+        description: String,
+    ) -> Result<ListedTask, TasksError> {
+        Ok(self.listed(self.0.set_description(&id, &description)?))
     }
 
     /// Makes a Task Blocked by exactly these Tasks, in one write. Refuses the
@@ -654,6 +669,13 @@ impl TaskStore {
     /// Every Open Task, Subtasks included, in the order of All Tasks.
     pub fn tasks(&self) -> Result<Vec<ListedTask>, TasksError> {
         Ok(self.listed_rows(self.0.rows()?))
+    }
+
+    /// The Open Task `id` as the lists show it; none if it is Closed or gone.
+    pub fn task(&self, id: String) -> Result<Option<ListedTask>, TasksError> {
+        Ok(self
+            .listed_rows(self.0.row(&id)?.into_iter().collect())
+            .pop())
     }
 
     /// The notifications to register for the Open Tasks' Due dates at `now`,
@@ -776,6 +798,18 @@ impl TaskStore {
         self.0.check_group_by(&text).err().map(|e| e.to_string())
     }
 
+    /// The known Tags to suggest for the Tag being typed at the end of a Query;
+    /// none if it doesn't end in one. Picking one gives `complete_tag`.
+    pub fn suggest_query_tags(&self, text: String) -> Result<Vec<String>, TasksError> {
+        Ok(self.0.suggest_query_tags(&text)?)
+    }
+
+    /// `suggest_query_tags` for a Group-by text, without the Tags it lists
+    /// already.
+    pub fn suggest_group_by_tags(&self, text: String) -> Result<Vec<String>, TasksError> {
+        Ok(self.0.suggest_group_by_tags(&text)?)
+    }
+
     /// The direct Subtasks of an Open Task, in either list: Open or pending
     /// Done, in their manual order.
     pub fn subtasks(&self, parent: String) -> Result<Vec<ListedTask>, TasksError> {
@@ -790,11 +824,11 @@ pub fn typed_query(text: String) -> String {
     penta_tasks::typed_query(&text)
 }
 
-/// The Tag being typed at the end of a Query `text`, to suggest Tags for; none
-/// if it doesn't end in one.
+/// The Query or Group-by `text` with the Tag being typed at its end completed
+/// to `tag`.
 #[uniffi::export]
-pub fn unfinished_query_tag(text: String) -> Option<String> {
-    penta_tasks::unfinished_tag(&text).map(str::to_owned)
+pub fn complete_tag(text: String, tag: String) -> String {
+    penta_tasks::complete_tag(&text, &tag)
 }
 
 /// `text` without the characters a Tag can never contain, to refuse them as

@@ -74,7 +74,7 @@ final class TasksModel {
 
     /// The Open Task `id` as last saved.
     func task(id: String) -> ListedTask? {
-        openTasks().first { $0.id == id }
+        (try? store.task(id: id)) ?? nil
     }
 
     /// Every Open Task, Subtasks included.
@@ -191,9 +191,7 @@ final class TasksModel {
     /// Gives a Task just created its Description, if any.
     private func describe(_ task: ListedTask, _ description: String) {
         guard !description.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
-        _ = try? store.edit(
-            id: task.id, title: task.title, description: description, priority: task.priority,
-            tags: task.tags.map(\.name), due: task.due)
+        _ = try? store.setDescription(id: task.id, description: description)
     }
 
     /// Saves a Task's Title, Description, Priority, Tags and Due date exactly as given (nil clears
@@ -214,34 +212,19 @@ final class TasksModel {
         return true
     }
 
-    /// Sets only the Priority of a Task, as saved now (not as `task`, which may be stale); writes
-    /// nothing if it is the one saved. Changing a Subtask from its row never disturbs
-    /// its Parent's open form.
+    /// Sets only the Priority of a Task. Changing a Subtask from its row never disturbs its Parent's open form.
     func setPriority(_ task: ListedTask, to priority: UInt8) {
-        let saved = current(task)
-        guard saved.priority != priority else { return }
-        _ = try? store.edit(
-            id: saved.id, title: saved.title, description: saved.description, priority: priority,
-            tags: saved.tags.map(\.name), due: saved.due)
+        _ = try? store.setPriority(id: task.id, priority: priority)
         reload()
     }
 
-    /// Adds `tag` to a Task if it lacks it, else removes it; as saved now (not as `task`, which may
-    /// be stale). Changes nothing else. A new Tag
-    /// becomes known. False, saving nothing, if the Tag is invalid.
+    /// Adds `tag` to a Task if it lacks it as saved now, else removes it. Changes nothing else. A new
+    /// Tag becomes known. False, saving nothing, if the Tag is invalid.
     @discardableResult
     func toggleTag(_ task: ListedTask, _ tag: String) -> Bool {
-        guard isValidTag(tag: tag) else { return false }
-        let saved = current(task)
-        let names = saved.tags.map(\.name)
-        let done =
-            names.contains(tag)
-            ? (try? store.removeTag(id: saved.id, tag: tag)) != nil
-            : (try? store.edit(
-                id: saved.id, title: saved.title, description: saved.description, priority: saved.priority,
-                tags: names + [tag], due: saved.due)) != nil
+        guard (try? store.toggleTag(id: task.id, tag: tag)) != nil else { return false }
         reload()
-        return done
+        return true
     }
 
     /// Makes a Task Blocked by exactly the Tasks `ids`, in one write. False, saving nothing, if one is
@@ -379,23 +362,18 @@ final class TasksModel {
     /// The known Tags to suggest for the Tag being typed at the end of the Query `text`, as Quick Add
     /// suggests them; none if it doesn't end in one.
     func suggestQueryTags(_ text: String) -> [String] {
-        guard let word = unfinishedQueryTag(text: text) else { return [] }
-        return suggestTags(word, leaveOut: []).matches
+        (try? store.suggestQueryTags(text: text)) ?? []
     }
 
     /// The known Tags to suggest for the Tag being typed at the end of the Group-by `text`, leaving out
     /// those already listed in it; none if it doesn't end in one.
     func suggestGroupByTags(_ text: String) -> [String] {
-        guard let word = unfinishedQueryTag(text: text) else { return [] }
-        let listed = text.dropLast(word.count + 1).split(whereSeparator: \.isWhitespace)
-            .map { String($0.drop { $0 == "@" }) }
-        return suggestTags(word, leaveOut: listed).matches
+        (try? store.suggestGroupByTags(text: text)) ?? []
     }
 
     /// The Query `text` with the Tag being typed at its end completed to `tag`.
     static func completingQuery(_ text: String, with tag: String) -> String {
-        let word = unfinishedQueryTag(text: text) ?? ""
-        return String(text.dropLast(word.count)) + tag
+        completeTag(text: text, tag: tag)
     }
 
     /// Gives a Tag the Tag Color `color` (`#rrggbb`), or Default for nil; the lists show it at once.
@@ -469,11 +447,6 @@ final class TasksModel {
         let changes = FolderChanges.stream(of: folder)
         reload()  // after the watching starts, so that no change falls in between
         for await _ in changes { reload() }
-    }
-
-    /// `task` as last saved, if it is Open; else as given.
-    private func current(_ task: ListedTask) -> ListedTask {
-        self.task(id: task.id) ?? task
     }
 
     /// Reads the Filters and Tags again and tells the Windows to read their lists.

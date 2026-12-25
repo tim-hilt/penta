@@ -16,7 +16,7 @@ pub use due::{Day, Due, Now, TimeOfDay};
 pub use notifications::{DueNotification, NotifyAt};
 pub use penta_base::files::{DiskFiles, Files, Listed, MemoryFiles, Stamp};
 pub use penta_search::Snippet;
-pub use query::{Query, QueryError, typed as typed_query, unfinished_tag};
+pub use query::{Query, QueryError, complete_tag, typed as typed_query};
 pub use quick_add::{QuickAdd, QuickShortcut, ShortcutMeaning, TagQuery};
 pub use store::{
     Blocker, Direction, Error, Filter, FilterSort, FilterSortKey, Found, Group, Row, Task, Tasks,

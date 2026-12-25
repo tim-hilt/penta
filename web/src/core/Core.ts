@@ -35,6 +35,7 @@ import init, {
   firstMatch,
   highlightPalette,
   attachmentTargets,
+  completeTag,
   insertAttachment,
   isAttachmentFile,
   isDocumentAddress,
@@ -55,7 +56,6 @@ import init, {
   titleText,
   toggleInline,
   typedQuery,
-  unfinishedQueryTag,
   areSameDrawing,
   claimItemIds,
   DiskExchangeOutcome,
@@ -124,6 +124,7 @@ export {
   firstMatch,
   highlightPalette,
   attachmentTargets,
+  completeTag,
   insertAttachment,
   isAttachmentFile,
   isDocumentAddress,
@@ -144,7 +145,6 @@ export {
   titleText,
   toggleInline,
   typedQuery,
-  unfinishedQueryTag,
 };
 
 /** The sections of the Properties panel that apply. */

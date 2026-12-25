@@ -5,11 +5,11 @@ import {
   NoteStore,
   TaskQuickAdd,
   type TaskStore,
+  completeTag,
   isValidTag,
   renameTag,
   stripForbiddenTagCharacters,
   typedQuery,
-  unfinishedQueryTag,
 } from "../core/Core";
 import { composeDue } from "./Due";
 import type { TaskFiles } from "./TaskFiles";
@@ -314,14 +314,13 @@ export class TasksModel {
 
   /** The Open Task `id` as last saved, whichever list shows it. */
   find(id: string): ListedTask | undefined {
-    const isTask = (task: ListedTask) => task.id === id;
-    return this.shown.find(isTask) ?? this.openTasks().find(isTask);
+    return this.shown.find((task) => task.id === id) ?? this.inStore(id);
   }
 
-  /** Every Open Task, Subtasks included. */
-  private openTasks(): ListedTask[] {
-    const { store } = this.files;
-    return this.listed(store.tasks());
+  /** The Open Task `id` as the store has it now, even before the list shown is read again. */
+  private inStore(id: string): ListedTask | undefined {
+    const row = this.files.store.task(id);
+    return row && this.listed([row])[0];
   }
 
   /**
@@ -363,8 +362,7 @@ export class TasksModel {
     const { store } = this.files;
     const { description, priority = 4, tags = [], due } = extras;
     const create = () => store.create(title, priority, tags, due);
-    if (!this.change(() => this.describe(create(), title, priority, tags, due, description)))
-      return false;
+    if (!this.change(() => this.describe(create(), description))) return false;
     this.reload();
     this.onChange();
     return true;
@@ -386,46 +384,20 @@ export class TasksModel {
   }
 
   /**
-   * Sets only the Priority of a Task, as saved now (not as `task`, which may be
-   * stale); writes nothing if it is the one saved. Leaves the edit stack alone,
-   * so changing a Subtask from its row never disturbs its Parent's open form.
+   * Sets only the Priority of a Task. Leaves the edit stack alone, so changing a
+   * Subtask from its row never disturbs its Parent's open form.
    */
   setPriority(task: ListedTask, priority: number): void {
-    const saved = this.current(task);
-    if (saved.priority === priority) return;
-    this.apply(() =>
-      this.files.store.edit(
-        saved.id,
-        saved.title,
-        saved.description,
-        priority,
-        saved.tags,
-        saved.due,
-      ),
-    );
+    this.apply(() => this.files.store.setPriority(task.id, priority));
   }
 
   /**
-   * Adds `tag` to a Task, as saved now, or removes it if the Task has it; a new
+   * Adds `tag` to a Task, or removes it if the Task has it as saved now; a new
    * Tag becomes known. Leaves the other fields and the edit stack alone, like
    * `setPriority`. False, saving nothing, if the Tag is invalid.
    */
   toggleTag(task: ListedTask, tag: string): boolean {
-    if (!isValidTag(tag)) return false;
-    const saved = this.current(task);
-    const { store } = this.files;
-    return this.apply(() => {
-      if (saved.tags.includes(tag)) store.removeTag(saved.id, tag);
-      else
-        store.edit(
-          saved.id,
-          saved.title,
-          saved.description,
-          saved.priority,
-          [...saved.tags, tag],
-          saved.due,
-        );
-    });
+    return this.apply(() => this.files.store.toggleTag(task.id, tag));
   }
 
   /**
@@ -457,9 +429,7 @@ export class TasksModel {
   addSubtask(title: string, parent: ListedTask, extras: NewTask = {}): boolean {
     const { description, priority = 4, tags = [], due } = extras;
     const create = () => this.files.store.createSubtask(parent.id, title, priority, tags, due);
-    // A Subtask starts with its Parent's Tags too.
-    const all = [...this.current(parent).tags, ...tags];
-    return this.apply(() => this.describe(create(), title, priority, all, due, description));
+    return this.apply(() => this.describe(create(), description));
   }
 
   /** Keeps a PNG, JPEG, GIF, WebP, MP4 or MOV beside the Tasks; its reference, or `undefined` for any other format. */
@@ -485,17 +455,9 @@ export class TasksModel {
     return this.files.readAttachment(reference);
   }
 
-  /** Gives the Task `id`, just created with `title`, `priority`, `tags` and `due`, its Description, if any. */
-  private describe(
-    id: string,
-    title: string,
-    priority: number,
-    tags: string[],
-    due: string | undefined,
-    description = "",
-  ): void {
-    if (description.trim() !== "")
-      this.files.store.edit(id, title, description, priority, tags, due);
+  /** Gives the Task `id`, just created, its Description, if any. */
+  private describe(id: string, description = ""): void {
+    if (description.trim() !== "") this.files.store.setDescription(id, description);
   }
 
   /**
@@ -585,26 +547,17 @@ export class TasksModel {
 
   /** The known Tags to suggest for the Tag being typed at the end of the Query `text`, as Quick Add does; none if it doesn't end in one. */
   suggestQueryTags(text: string): string[] {
-    const word = unfinishedQueryTag(text);
-    return word === undefined ? [] : this.suggestTags(word, []).matches;
+    return this.files.store.suggestQueryTags(text);
   }
 
   /** The known Tags to suggest for the Tag being typed at the end of the Group-by `text`, leaving out those already listed; none if it doesn't end in one. */
   suggestGroupByTags(text: string): string[] {
-    const word = unfinishedQueryTag(text);
-    if (word === undefined) return [];
-    const listed = text
-      .slice(0, text.length - word.length - 1)
-      .split(/\s+/)
-      .map((tag) => tag.replace(/^@+/, ""))
-      .filter((tag) => tag !== "");
-    return this.suggestTags(word, listed).matches;
+    return this.files.store.suggestGroupByTags(text);
   }
 
   /** The Query `text` with the Tag being typed at its end completed to `tag`. */
   static completingQuery(text: string, tag: string): string {
-    const word = unfinishedQueryTag(text) ?? "";
-    return text.slice(0, text.length - word.length) + tag;
+    return completeTag(text, tag);
   }
 
   /**
@@ -637,8 +590,7 @@ export class TasksModel {
     const closed = this.apply(() => {
       this.files.store.close(task.id);
       this.pendingCloses.push({ title: task.title, closing });
-      const open = new Set(this.openTasks().map((t) => t.id));
-      const stack = this.stack.filter((id) => open.has(id));
+      const stack = this.stack.filter((id) => this.inStore(id));
       if (stack.length < this.stack.length) {
         this.stack = stack;
         this.titleMissing = false;

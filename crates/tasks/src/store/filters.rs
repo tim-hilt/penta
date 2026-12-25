@@ -518,6 +518,30 @@ impl Tasks {
         Ok(tags)
     }
 
+    /// The known Tags to suggest for the Tag being typed at the end of the Query
+    /// `text`, as `suggest_tags` does; none if it doesn't end in one. Picking
+    /// one gives `query::complete_tag`.
+    pub fn suggest_query_tags(&self, text: &str) -> io::Result<Vec<String>> {
+        self.suggest_unfinished(text, &[])
+    }
+
+    /// `suggest_query_tags` for a Group-by text, without the Tags listed in it
+    /// before.
+    pub fn suggest_group_by_tags(&self, text: &str) -> io::Result<Vec<String>> {
+        let before = text.rsplit_once('@').map_or("", |(before, _)| before);
+        let listed: Vec<String> = (before.split_whitespace())
+            .map(|word| word.trim_start_matches('@').to_owned())
+            .collect();
+        self.suggest_unfinished(text, &listed)
+    }
+
+    fn suggest_unfinished(&self, text: &str, leave_out: &[String]) -> io::Result<Vec<String>> {
+        let Some(typed) = query::unfinished_tag(text) else {
+            return Ok(Vec::new());
+        };
+        Ok(self.suggest_tags(typed, leave_out)?.matches)
+    }
+
     /// The places of the Groups `group_by` adds to the Filter `id`, so that each
     /// starts in the order the Filter showed before (a Task of several Groups
     /// at its first place); Tasks it didn't show follow in the order created.
@@ -971,6 +995,7 @@ fn stored_of(file: &Document) -> Option<Stored> {
 
 #[cfg(test)]
 mod tests {
+    use super::super::tests::Scratch;
     use super::*;
     use crate::due::{Due, NOW};
     use crate::{Files, MemoryFiles, Row};
@@ -986,6 +1011,22 @@ mod tests {
     fn add(tasks: &Tasks, title: &str, tags: &[&str]) -> String {
         let tags: Vec<String> = tags.iter().map(|t| (*t).to_owned()).collect();
         tasks.create(title, 4, &tags, None).unwrap().id
+    }
+
+    #[test]
+    fn the_tag_being_typed_is_suggested_and_a_group_by_leaves_out_the_listed_ones() {
+        let scratch = Scratch::new();
+        let tasks = scratch.store();
+        let tags = ["wine".to_owned(), "work".to_owned()];
+        tasks.create("t", 4, &tags, None).unwrap();
+        assert_eq!(
+            tasks.suggest_query_tags("@work & !@w").unwrap(),
+            ["wine", "work"]
+        );
+        assert!(tasks.suggest_query_tags("@work ").unwrap().is_empty());
+        assert_eq!(tasks.suggest_group_by_tags("@work @w").unwrap(), ["wine"]);
+        assert_eq!(tasks.suggest_group_by_tags("@w").unwrap(), tags);
+        assert!(tasks.suggest_group_by_tags("@work ").unwrap().is_empty());
     }
 
     #[test]

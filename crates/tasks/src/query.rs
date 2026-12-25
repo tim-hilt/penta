@@ -173,6 +173,13 @@ pub fn unfinished_tag(text: &str) -> Option<&str> {
     (!word.contains(|c: char| SYNTAX.contains(c) || c == WILDCARD)).then_some(word)
 }
 
+/// `text` with the Tag being typed at its end (see `unfinished_tag`) completed
+/// to `tag`; `tag` is appended if there is none.
+pub fn complete_tag(text: &str, tag: &str) -> String {
+    let typed = unfinished_tag(text).map_or(0, str::len);
+    format!("{}{tag}", &text[..text.len() - typed])
+}
+
 /// `text` with each term naming exactly `old` renamed to `new`. Wildcards,
 /// longer names and everything else, spacing included, stay as typed.
 pub fn rename_tag(text: &str, old: &str, new: &str) -> String {
@@ -454,6 +461,12 @@ mod tests {
             .into_iter()
             .filter(|d| matches_due(query, &[], Some(d), NOW))
             .collect()
+    }
+
+    #[test]
+    fn completing_replaces_only_the_tag_being_typed() {
+        assert_eq!(complete_tag("@a & !@w", "work"), "@a & !@work");
+        assert_eq!(complete_tag("@work @", "home"), "@work @home");
     }
 
     #[test]

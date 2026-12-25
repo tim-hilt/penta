@@ -346,7 +346,6 @@ impl Tasks {
         }
         let title = checked_title(title).ok();
         let priority = priority.clamp(1, 4);
-        let description = description.trim();
         self.modify(id, |file| {
             if let Some(title) = &title {
                 file.set_scalar("title", title);
@@ -364,12 +363,25 @@ impl Tasks {
             if set != saved {
                 set_list(file, TAGS, set);
             }
-            file.body = if description.is_empty() {
-                String::new()
-            } else {
-                format!("{description}\n")
-            };
+            set_description(file, description);
         })
+    }
+
+    /// Sets only the Priority (clamped to 1 to 4) of the Open Task `id`, as
+    /// `edit` does. Fails with `NotFound` if there is no such Task.
+    pub fn set_priority(&self, id: &str, priority: u8) -> Result<Task, Error> {
+        let priority = priority.clamp(1, 4);
+        self.modify(id, |file| {
+            if priority_of(file) != priority {
+                file.set_scalar("priority", priority.to_string());
+            }
+        })
+    }
+
+    /// Sets only the Description of the Open Task `id`, as `edit` does. Fails
+    /// with `NotFound` if there is no such Task.
+    pub fn set_description(&self, id: &str, description: &str) -> Result<Task, Error> {
+        self.modify(id, |file| set_description(file, description))
     }
 
     /// Moves the Open Subtask `id` before its sibling `before` in its Subtask
@@ -605,6 +617,22 @@ impl Tasks {
         })
     }
 
+    /// Adds `tag` to the Open Task `id` if it lacks it, else removes it. Fails
+    /// as `add_tag` does.
+    pub fn toggle_tag(&self, id: &str, tag: &str) -> Result<Task, Error> {
+        if !tag::is_valid(tag) {
+            return Err(Error::InvalidTag);
+        }
+        self.modify(id, |file| {
+            let mut tags = tags_of(file);
+            match tags.iter().position(|t| t == tag) {
+                Some(at) => drop(tags.remove(at)),
+                None => tags.push(tag.to_owned()),
+            }
+            set_list(file, TAGS, tags);
+        })
+    }
+
     /// Makes the Open Task `id` Blocked by exactly `blockers`, in that order,
     /// in one write. Entries naming no Task any more are dropped. Fails with
     /// `NotFound` if there is no such Task, and, saving nothing, with
@@ -804,6 +832,13 @@ impl Tasks {
         Ok(rows_of(&nodes, all_in_order(&nodes)))
     }
 
+    /// The Open Task `id` as `rows` shows it; `None` if there is none.
+    pub fn row(&self, id: &str) -> io::Result<Option<Row>> {
+        let nodes = self.shown()?;
+        let found = nodes.get(id).map(Arc::as_ref).into_iter().collect();
+        Ok(rows_of(&nodes, found).pop())
+    }
+
     /// The notifications to register for the Open Tasks at `now`; see
     /// `notifications::plan`.
     pub fn notifications(&self, now: Now) -> io::Result<Vec<DueNotification>> {
@@ -992,11 +1027,7 @@ fn node_of(file: &Document) -> Option<Node> {
         id: file.scalar("id")?.to_owned(),
         title: file.scalar("title")?.to_owned(),
         due: due_of(file),
-        priority: file
-            .scalar("priority")
-            .and_then(|p| p.parse().ok())
-            .filter(|p| (1..=4).contains(p))
-            .unwrap_or(DEFAULT_PRIORITY),
+        priority: priority_of(file),
         description: file.body.trim().to_owned(),
         tags,
         parent: file
@@ -1287,6 +1318,20 @@ fn blockers_of(file: &Document) -> Vec<String> {
     file.list(BLOCKED_BY).unwrap_or_default().to_vec()
 }
 
+fn priority_of(file: &Document) -> u8 {
+    (file.scalar("priority"))
+        .and_then(|p| p.parse().ok())
+        .filter(|p| (1..=4).contains(p))
+        .unwrap_or(DEFAULT_PRIORITY)
+}
+
+fn set_description(file: &mut Document, description: &str) {
+    file.body = match description.trim() {
+        "" => String::new(),
+        text => format!("{text}\n"),
+    };
+}
+
 fn due_of(file: &Document) -> Option<Due> {
     file.scalar(DUE).and_then(Due::parse)
 }
@@ -1391,6 +1436,57 @@ mod tests {
         fn drop(&mut self) {
             drop(fs::remove_dir_all(self.0.parent().unwrap()));
         }
+    }
+
+    #[test]
+    fn setting_one_property_leaves_the_others_and_the_same_value_writes_nothing() {
+        let scratch = Scratch::new();
+        let tasks = scratch.store();
+        let id = tasks.create("A", 4, &["work".into()], None).unwrap().id;
+        assert_eq!(tasks.set_description(&id, " text \n").unwrap().priority, 4);
+        let set = tasks.set_priority(&id, 2).unwrap();
+        assert_eq!((set.priority, set.description.as_str()), (2, "text"));
+        assert_eq!((set.title.as_str(), set.tags.len()), ("A", 1));
+
+        // A file another tool wrote without a Priority is P4 already.
+        let path = scratch.0.join(format!("{id}.md"));
+        let text = fs::read_to_string(&path).unwrap();
+        fs::write(&path, text.replace("priority: 2\n", "")).unwrap();
+        let bytes = fs::read(&path).unwrap();
+        tasks.set_priority(&id, 4).unwrap();
+        tasks.set_description(&id, "text").unwrap();
+        assert_eq!(fs::read(&path).unwrap(), bytes);
+    }
+
+    #[test]
+    fn a_toggled_tag_is_added_last_or_removed() {
+        let scratch = Scratch::new();
+        let tasks = scratch.store();
+        let id = tasks.create("A", 4, &["work".into()], None).unwrap().id;
+        assert_eq!(
+            tasks.toggle_tag(&id, "home").unwrap().tags,
+            ["work", "home"]
+        );
+        assert_eq!(tasks.toggle_tag(&id, "work").unwrap().tags, ["home"]);
+        assert!(tasks.tags().contains("work"));
+        assert!(matches!(
+            tasks.toggle_tag(&id, "No"),
+            Err(Error::InvalidTag)
+        ));
+    }
+
+    #[test]
+    fn a_row_is_the_task_as_the_lists_show_it_until_it_is_closed() {
+        let scratch = Scratch::new();
+        let tasks = scratch.store();
+        let parent = tasks.create("P", 4, &[], None).unwrap().id;
+        let sub = tasks.create_subtask(&parent, "S", 4, &[], None).unwrap().id;
+        assert_eq!(tasks.row(&parent).unwrap().unwrap().open_subtasks, 1);
+        let row = tasks.row(&sub).unwrap().unwrap();
+        assert_eq!(row.parent_title.as_deref(), Some("P"));
+        tasks.close(&sub).unwrap();
+        assert_eq!(tasks.row(&sub).unwrap(), None);
+        assert_eq!(tasks.row("unknown").unwrap(), None);
     }
 
     #[test]

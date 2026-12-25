@@ -602,10 +602,29 @@ impl TaskStore {
         self.tasks.add_tag(id, tag).map(drop).map_err(error)
     }
 
-    /// Removes a Tag from a Task.
-    #[wasm_bindgen(js_name = removeTag)]
-    pub fn remove_tag(&self, id: &str, tag: &str) -> Result<(), JsError> {
-        self.tasks.remove_tag(id, tag).map(drop).map_err(error)
+    /// Adds a Tag to a Task if it lacks it, else removes it; refuses an invalid
+    /// one.
+    #[wasm_bindgen(js_name = toggleTag)]
+    pub fn toggle_tag(&self, id: &str, tag: &str) -> Result<(), JsError> {
+        self.tasks.toggle_tag(id, tag).map(drop).map_err(error)
+    }
+
+    /// Sets only the Priority of a Task.
+    #[wasm_bindgen(js_name = setPriority)]
+    pub fn set_priority(&self, id: &str, priority: u8) -> Result<(), JsError> {
+        self.tasks
+            .set_priority(id, priority)
+            .map(drop)
+            .map_err(error)
+    }
+
+    /// Sets only the Description of a Task.
+    #[wasm_bindgen(js_name = setDescription)]
+    pub fn set_description(&self, id: &str, description: &str) -> Result<(), JsError> {
+        self.tasks
+            .set_description(id, description)
+            .map(drop)
+            .map_err(error)
     }
 
     /// What a Tag field offers for the typed `query`, leaving out the Tags the
@@ -659,6 +678,12 @@ impl TaskStore {
     /// Every Open Task, Subtasks included, in the order of All Tasks.
     pub fn tasks(&self) -> Result<Vec<ListedTask>, JsError> {
         Ok(self.listed(self.tasks.rows().map_err(error)?))
+    }
+
+    /// The Open Task `id` as the lists show it; none if it is Closed or gone.
+    pub fn task(&self, id: &str) -> Result<Option<ListedTask>, JsError> {
+        let row = self.tasks.row(id).map_err(error)?;
+        Ok(self.listed(row.into_iter().collect()).pop())
     }
 
     /// Creates a Filter at the end of the Filters list, refusing an empty
@@ -831,6 +856,20 @@ impl TaskStore {
         self.tasks.check_group_by(text).err().map(|e| e.to_string())
     }
 
+    /// The known Tags to suggest for the Tag being typed at the end of a Query;
+    /// none if it doesn't end in one. Picking one gives `completeTag`.
+    #[wasm_bindgen(js_name = suggestQueryTags)]
+    pub fn suggest_query_tags(&self, text: &str) -> Result<Vec<String>, JsError> {
+        self.tasks.suggest_query_tags(text).map_err(error)
+    }
+
+    /// `suggestQueryTags` for a Group-by text, without the Tags it lists
+    /// already.
+    #[wasm_bindgen(js_name = suggestGroupByTags)]
+    pub fn suggest_group_by_tags(&self, text: &str) -> Result<Vec<String>, JsError> {
+        self.tasks.suggest_group_by_tags(text).map_err(error)
+    }
+
     /// The direct Subtasks of an Open Task, in either list: Open or pending
     /// Done, in their manual order.
     pub fn subtasks(&self, parent: &str) -> Result<Vec<ListedTask>, JsError> {
@@ -857,9 +896,9 @@ pub fn typed_query(text: &str) -> String {
     penta_tasks::typed_query(text)
 }
 
-/// The Tag being typed at the end of a Query `text`, to suggest Tags for; none
-/// if it doesn't end in one.
-#[wasm_bindgen(js_name = unfinishedQueryTag)]
-pub fn unfinished_query_tag(text: &str) -> Option<String> {
-    penta_tasks::unfinished_tag(text).map(str::to_owned)
+/// The Query or Group-by `text` with the Tag being typed at its end completed
+/// to `tag`.
+#[wasm_bindgen(js_name = completeTag)]
+pub fn complete_tag(text: &str, tag: &str) -> String {
+    penta_tasks::complete_tag(text, tag)
 }

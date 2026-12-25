@@ -294,12 +294,10 @@ final class TasksWindow {
             groups = shown
             tasks = shown.flatMap(\.tasks)
         }
-        if !editing.isEmpty {
-            let open = Set(model.openTasks().map(\.id))
-            if editing.contains(where: { !open.contains($0) }) {
-                editing.removeAll { !open.contains($0) }
-                isLeavingBlocked = false
-            }
+        let open = editing.filter { model.task(id: $0) != nil }
+        if open.count < editing.count {
+            editing = open
+            isLeavingBlocked = false
         }
     }
 }
