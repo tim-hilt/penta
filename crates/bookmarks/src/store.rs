@@ -12,6 +12,7 @@ use crate::sync::UPDATED;
 use penta_base::attachments::{image_extension, is_image_file};
 use penta_base::clock::{iso8601, now_ms};
 use penta_base::files::{DiskFiles, Files};
+use penta_base::folder_cache::FolderCache;
 use penta_base::front_matter::{Document, Value};
 use penta_base::item_id::ItemId;
 use penta_base::markup::MarkupChanges;
@@ -96,7 +97,21 @@ pub struct Bookmarks {
     files: Arc<dyn Files>,
     root: PathBuf,
     tags: TagStore,
+    listed: FolderCache<Listed, Vec<Arc<Listed>>>,
+    /// Where each Article was left and its Last Read, by Bookmark ID.
+    progress: FolderCache<(String, Left), HashMap<String, Left>>,
 }
+
+/// A Bookmark as its own file has it, without its Reading Progress.
+#[derive(Debug)]
+struct Listed {
+    bookmark: Bookmark,
+    /// UTF-16 units in its Article.
+    length: u64,
+}
+
+/// A Reading Progress as a state file keeps it: the offset and Last Read.
+type Left = (u64, u64);
 
 impl Bookmarks {
     /// The folder's name, in the app's storage and in the cloud.
@@ -114,6 +129,14 @@ impl Bookmarks {
         let root = root.into();
         Self {
             tags: TagStore::beside(files.clone(), &root),
+            listed: FolderCache::new(files.clone(), root.clone(), ".md", listed_of, |all| all),
+            progress: FolderCache::new(
+                files.clone(),
+                root.join(STATE_FOLDER),
+                ".json",
+                |id, text| Some((id.to_owned(), State::decode(text).progress?)),
+                |all| all.iter().map(|left| (left.0.clone(), left.1)).collect(),
+            ),
             files,
             root,
         }
@@ -191,8 +214,16 @@ impl Bookmarks {
 
     /// Every Bookmark, newest Saved first. Files that are no Bookmark are skipped.
     pub fn list(&self) -> io::Result<Vec<Bookmark>> {
-        let mut all: Vec<_> = (self.all_files()?.iter())
-            .map(|(id, file)| self.bookmark_of(file, id))
+        let progress = self.progress.view()?;
+        let mut all: Vec<_> = (self.listed.view()?.iter())
+            .map(|listed| {
+                let mut bookmark = listed.bookmark.clone();
+                if bookmark.has_article {
+                    bookmark.progress = (progress.get(&bookmark.id))
+                        .map(|(offset, last_read)| progress_of(*offset, *last_read, listed.length));
+                }
+                bookmark
+            })
             .collect();
         all.sort_by(|a, b| b.saved.cmp(&a.saved).then_with(|| a.id.cmp(&b.id)));
         Ok(all)
@@ -421,7 +452,7 @@ impl Bookmarks {
             return Err(io::ErrorKind::NotFound.into());
         }
         let last_read = now_ms() as u64;
-        let progress = progress_of(offset, last_read, &file.body);
+        let progress = progress_of(offset, last_read, utf16_length(&file.body));
         let mut state = self.read_state(id);
         state.progress = Some((progress.offset, last_read));
         self.write_state(id, &state)?;
@@ -877,7 +908,9 @@ impl Bookmarks {
             bookmark.progress = self
                 .read_state(id.as_str())
                 .progress
-                .map(|(offset, last_read)| progress_of(offset, last_read, &file.body));
+                .map(|(offset, last_read)| {
+                    progress_of(offset, last_read, utf16_length(&file.body))
+                });
         }
         bookmark
     }
@@ -899,10 +932,24 @@ impl Bookmarks {
     /// The file of `id`, none if it is none, which includes a file whose
     /// front matter names another `id` or no Address.
     fn read_file(&self, id: &ItemId) -> Option<Document> {
-        let text = self.files.read(&self.path(id)).ok()?;
-        Document::parse(&text)
-            .filter(|file| file.scalar("id") == Some(id.as_str()) && file.scalar(ADDRESS).is_some())
+        parse_bookmark(id, &self.files.read(&self.path(id)).ok()?)
     }
+}
+
+/// The Bookmark file of `id` that `text` is; `None` if it is none.
+fn parse_bookmark(id: &ItemId, text: &str) -> Option<Document> {
+    Document::parse(text)
+        .filter(|file| file.scalar("id") == Some(id.as_str()) && file.scalar(ADDRESS).is_some())
+}
+
+/// The Bookmark whose file `<stem>.md` holds `text`; `None` if it is none.
+fn listed_of(stem: &str, text: &str) -> Option<Listed> {
+    let id = ItemId::parse(stem)?;
+    let file = parse_bookmark(&id, text)?;
+    Some(Listed {
+        bookmark: unread_bookmark_of(&file, &id),
+        length: utf16_length(&file.body),
+    })
 }
 
 /// `text` with its whitespace, line breaks included, as single spaces.
@@ -958,9 +1005,8 @@ fn utf16_length(text: &str) -> u64 {
     text.encode_utf16().count() as u64
 }
 
-/// The Reading Progress at `offset` in an Article `body`, never past its end.
-fn progress_of(offset: u64, last_read: u64, body: &str) -> ArticleProgress {
-    let length = utf16_length(body);
+/// The Reading Progress at `offset` in an Article of `length`, never past its end.
+fn progress_of(offset: u64, last_read: u64, length: u64) -> ArticleProgress {
     let offset = offset.min(length);
     ArticleProgress {
         offset,

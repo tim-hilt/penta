@@ -16,6 +16,7 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use std::io;
 use std::iter;
 use std::path::PathBuf;
+use std::sync::Arc;
 
 /// What a Filter orders by: the Sort key of a `FilterSort`. A new key is one
 /// more variant here and in `FilterSort`.
@@ -259,8 +260,8 @@ impl Tasks {
     /// matches, the Query's dates judged by `now`.
     pub fn filters(&self, now: Now) -> io::Result<Vec<Filter>> {
         let stored = self.stored_filters()?;
-        let nodes: Nodes = self.shown()?;
-        let open: Vec<&Node> = nodes.values().collect();
+        let nodes = self.shown()?;
+        let open: Vec<&Node> = nodes.values().map(Arc::as_ref).collect();
         Ok(stored
             .into_iter()
             .map(|s| described(s.filter, &open, now))
@@ -295,7 +296,7 @@ impl Tasks {
     /// Filter.
     pub fn filter_groups(&self, id: &str, now: Now) -> io::Result<Vec<Group>> {
         let filter = self.stored_filter(id)?;
-        let nodes: Nodes = self.shown()?;
+        let nodes = self.shown()?;
         Ok(shown_groups(&nodes, &filter, now)
             .into_iter()
             .map(|(tag, found)| Group {
@@ -347,7 +348,7 @@ impl Tasks {
     ) -> io::Result<()> {
         let mut filter = self.stored_filter(id)?;
         let sort = filter.filter.sort;
-        let nodes: Nodes = self.shown()?;
+        let nodes = self.shown()?;
         let mut groups = shown_groups(&nodes, &filter, now);
         let group_at = (groups.iter().position(|(tag, _)| tag.as_deref() == group))
             .ok_or(io::ErrorKind::NotFound)?;
@@ -473,7 +474,7 @@ impl Tasks {
             ) => filter.places,
             (_, FilterSort::Manual) => Places::new(),
             (FilterSort::Manual, _) => {
-                let nodes: Nodes = self.shown()?;
+                let nodes = self.shown()?;
                 (shown_groups(&nodes, &filter, now).into_iter())
                     .map(|(tag, rows)| (tag, numbered(&rows)))
                     .collect()
@@ -534,7 +535,7 @@ impl Tasks {
         if added.is_empty() {
             return Ok(Places::new());
         }
-        let nodes: Nodes = self.shown()?;
+        let nodes = self.shown()?;
         let mut shown_at: HashMap<&str, usize> = HashMap::new();
         for (_, rows) in shown_groups(&nodes, &filter, now) {
             for n in rows {
@@ -649,10 +650,10 @@ impl Tasks {
             // Not `shown`: a pending Close keeps its place, to be Reverted.
             let nodes = self.load()?;
             let query = file.scalar("query").unwrap_or_default();
-            let shown: HashMap<&str, &Node> = (matching(nodes.values().collect(), query, now)
-                .into_iter())
-            .map(|n| (n.task.id.as_str(), n))
-            .collect();
+            let shown: HashMap<&str, &Node> =
+                (matching(nodes.values().map(Arc::as_ref).collect(), query, now).into_iter())
+                    .map(|n| (n.task.id.as_str(), n))
+                    .collect();
             let group_by = group_by_of(file);
             drop_groups_outside(file, &group_by);
             let mut places = places_of(file);
@@ -738,7 +739,7 @@ fn matching<'a>(found: Vec<&'a Node>, query: &str, now: Now) -> Vec<&'a Node> {
 /// The Open Tasks in the order created, then by Item ID: the base order of
 /// every list a Filter shows.
 fn by_creation(nodes: &Nodes) -> Vec<&Node> {
-    let mut open: Vec<&Node> = nodes.values().collect();
+    let mut open: Vec<&Node> = nodes.values().map(Arc::as_ref).collect();
     open.sort_by(|a, b| (a.created.cmp(&b.created)).then_with(|| a.task.id.cmp(&b.task.id)));
     open
 }

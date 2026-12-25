@@ -6,6 +6,7 @@ pub mod attachments;
 pub mod base64;
 pub mod clock;
 pub mod files;
+pub mod folder_cache;
 pub mod front_matter;
 pub mod highlight_colors;
 pub mod item_id;

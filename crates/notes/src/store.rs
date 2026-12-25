@@ -6,6 +6,7 @@ mod attachments;
 
 use penta_base::clock::{iso8601, now_ms};
 use penta_base::files::{DiskFiles, Files};
+use penta_base::folder_cache::FolderCache;
 use penta_base::front_matter::{Document, Value};
 use penta_base::item_id::ItemId;
 use penta_base::markdown::{attachment_targets, row_preview, title_text};
@@ -81,6 +82,8 @@ pub struct Notes {
     files: Arc<dyn Files>,
     root: PathBuf,
     tags: TagStore,
+    /// Every Note as a row, newest `updated` first.
+    rows: FolderCache<Row, Vec<Row>>,
 }
 
 impl Notes {
@@ -100,6 +103,7 @@ impl Notes {
         let root = root.into();
         Self {
             tags: TagStore::beside(files.clone(), &root),
+            rows: FolderCache::new(files.clone(), root.clone(), ".md", row_of, newest_first),
             files,
             root,
         }
@@ -269,31 +273,20 @@ impl Notes {
     /// extensions, hidden ones, `.md` without an `id` of their name) and
     /// anything in a subdirectory are skipped.
     pub fn list(&self) -> io::Result<Vec<Row>> {
-        let mut rows: Vec<_> = (self.notes()?.into_iter())
-            .map(|(id, file)| Row {
-                preview: row_preview(&file.body),
-                id: id.as_str().to_owned(),
-                title: file.scalar(TITLE).unwrap_or_default().to_owned(),
-                updated: file.scalar(UPDATED).unwrap_or_default().to_owned(),
-                tags: tags_of(&file),
-            })
-            .collect();
-        rows.sort_by(|a, b| b.updated.cmp(&a.updated).then_with(|| a.id.cmp(&b.id)));
-        Ok(rows)
+        Ok(self.rows.view()?.to_vec())
     }
 
     /// Every Note carrying exactly `tag` (not `tag/sub`), newest `updated` first.
     pub fn list_tagged(&self, tag: &str) -> io::Result<Vec<Row>> {
-        let mut rows = self.list()?;
-        rows.retain(|row| row.tags.iter().any(|t| t == tag));
-        Ok(rows)
+        let rows = self.rows.view()?;
+        let tagged = rows.iter().filter(|row| row.tags.iter().any(|t| t == tag));
+        Ok(tagged.cloned().collect())
     }
 
     /// The Tags some Note carries, by Relevance: what the list can be narrowed to.
     pub fn tags_in_use(&self) -> io::Result<Vec<String>> {
-        let tags: BTreeSet<_> = (self.notes()?.iter())
-            .flat_map(|(_, file)| tags_of(file))
-            .collect();
+        let rows = self.rows.view()?;
+        let tags: BTreeSet<_> = rows.iter().flat_map(|row| row.tags.clone()).collect();
         Ok(self.tags.read().ordered(tags))
     }
 
@@ -376,9 +369,32 @@ impl Notes {
     /// The Note file at `path`, none if it is none, which includes a file
     /// whose front matter names another `id`.
     fn read_file(&self, path: &Path, id: &ItemId) -> Option<Document> {
-        let text = self.files.read(path).ok()?;
-        Document::parse(&text).filter(|file| file.scalar("id") == Some(id.as_str()))
+        parse_note(id, &self.files.read(path).ok()?)
     }
+}
+
+/// The Note file of `id` that `text` is; `None` if it is none.
+fn parse_note(id: &ItemId, text: &str) -> Option<Document> {
+    Document::parse(text).filter(|file| file.scalar("id") == Some(id.as_str()))
+}
+
+/// The row of the Note whose file `<stem>.md` holds `text`; `None` if it is none.
+fn row_of(stem: &str, text: &str) -> Option<Row> {
+    let id = ItemId::parse(stem)?;
+    let file = parse_note(&id, text)?;
+    Some(Row {
+        preview: row_preview(&file.body),
+        id: id.as_str().to_owned(),
+        title: file.scalar(TITLE).unwrap_or_default().to_owned(),
+        updated: file.scalar(UPDATED).unwrap_or_default().to_owned(),
+        tags: tags_of(&file),
+    })
+}
+
+fn newest_first(rows: Vec<Arc<Row>>) -> Vec<Row> {
+    let mut rows: Vec<Row> = rows.iter().map(|row| Row::clone(row)).collect();
+    rows.sort_by(|a, b| b.updated.cmp(&a.updated).then_with(|| a.id.cmp(&b.id)));
+    rows
 }
 
 fn file_name(id: &ItemId) -> String {

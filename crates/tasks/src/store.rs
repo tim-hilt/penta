@@ -14,7 +14,8 @@ use crate::notifications::{self, DueNotification};
 
 use crate::query::QueryError;
 use penta_base::clock::{iso8601, now_ms};
-use penta_base::files::{DiskFiles, Files, Stamp};
+use penta_base::files::{DiskFiles, Files};
+use penta_base::folder_cache::FolderCache;
 use penta_base::front_matter::{Document, Value};
 use penta_base::item_id::ItemId;
 use penta_base::markdown::{attachment_targets, title_text};
@@ -27,7 +28,7 @@ use std::cmp::Ordering;
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fs;
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
@@ -201,8 +202,8 @@ pub struct Tasks {
     /// The Tasks Closed but not yet Deleted, which `revert` can still take back.
     pending: Mutex<Vec<ItemId>>,
     tags: TagStore,
-    /// What `load` read from each file, by file name, with the stamp it had.
-    read: Mutex<HashMap<String, Read>>,
+    /// What the Task files hold.
+    read: FolderCache<Node, Loaded>,
     /// Whole seconds of the last `created` given here.
     last_created: AtomicU64,
 }
@@ -224,10 +225,10 @@ impl Tasks {
         let root = root.into();
         Self {
             tags: TagStore::beside(files.clone(), &root),
+            read: FolderCache::new(files.clone(), root.clone(), ".md", read_node, Loaded::of),
             files,
             root,
             pending: Mutex::default(),
-            read: Mutex::default(),
             last_created: AtomicU64::new(0),
         }
     }
@@ -462,7 +463,7 @@ impl Tasks {
         if new.scalar(DUE).is_some_and(|d| Due::parse(d).is_none()) {
             return Err(Error::InvalidDue);
         }
-        let mut nodes = self.load()?;
+        let mut nodes = Nodes::clone(&*self.load()?);
         let old = nodes.get(id).ok_or(io::ErrorKind::NotFound)?;
         let (old_parent, old_blockers) = (old.task.parent.clone(), old.blocked_by.clone());
         let parent = (new.scalar("parent").filter(|p| !p.is_empty())).map(str::to_owned);
@@ -488,7 +489,7 @@ impl Tasks {
         }
         // New Blockers are checked against the new Parent.
         if let Some(node) = nodes.get_mut(id) {
-            node.task.parent = parent;
+            Arc::make_mut(node).task.parent = parent;
         }
         for blocker in blockers_of(&new) {
             if !old_blockers.contains(&blocker)
@@ -562,12 +563,8 @@ impl Tasks {
             return Ok(());
         }
         let images: Vec<String> = (ids.iter())
-            .filter_map(|id| {
-                read_node(self.files.as_ref(), &self.path(id))
-                    .ok()
-                    .flatten()
-            })
-            .flat_map(|node| attachment_targets(&node.task.description))
+            .filter_map(|id| Some(self.read_open(id).ok()?.1))
+            .flat_map(|task| attachment_targets(&task.description))
             .collect();
         for id in ids {
             match self.files.remove(&self.path(&id)) {
@@ -823,7 +820,7 @@ impl Tasks {
             return Ok(Vec::new());
         };
         let mut hits = Vec::new();
-        for node in self.shown()?.into_values() {
+        for node in self.shown()?.values() {
             // What is shown, so the text of a link is found and not its address.
             let title_matched = needle.find(&node.task.plain_title()).is_some();
             let snippet = match needle.find(&node.task.description) {
@@ -832,8 +829,8 @@ impl Tasks {
                 None => continue,
             };
             hits.push(Found {
-                updated: node.updated,
-                task: node.task,
+                updated: node.updated.clone(),
+                task: node.task.clone(),
                 snippet,
                 title_matched,
             });
@@ -849,12 +846,12 @@ impl Tasks {
     /// The Open Tasks carrying every one of `tags` (exactly, not `tag/sub`),
     /// newest `updated` first, as `search` gives them, with no match marked.
     pub fn tagged(&self, tags: &[String]) -> io::Result<Vec<Found>> {
-        let mut hits: Vec<_> = (self.shown()?.into_values())
+        let mut hits: Vec<_> = (self.shown()?.values())
             .filter(|node| tags.iter().all(|t| node.task.tags.contains(t)))
             .map(|node| Found {
-                updated: node.updated,
+                updated: node.updated.clone(),
                 snippet: start_of(&node.task.description),
-                task: node.task,
+                task: node.task.clone(),
                 title_matched: false,
             })
             .collect();
@@ -872,50 +869,32 @@ impl Tasks {
 
     /// Every Task as the lists show it: repaired, without the pending Closes,
     /// and Blockers resolved.
-    fn shown(&self) -> io::Result<Nodes> {
-        let mut nodes = self.load()?;
-        for id in self.pending().iter() {
+    fn shown(&self) -> io::Result<Arc<Nodes>> {
+        let loaded = self.loaded()?;
+        let pending = self.pending();
+        if pending.is_empty() {
+            return Ok(loaded.shown.clone());
+        }
+        let mut nodes = Nodes::clone(&loaded.nodes);
+        for id in pending.iter() {
             nodes.remove(id.as_str());
         }
         resolve_blockers(&mut nodes);
-        Ok(nodes)
+        Ok(Arc::new(nodes))
     }
 
     /// Every Task in the folder, repaired. Only `<id>.md` is the Task `id`: a
-    /// copy under another name (`<id> 1.md`) would shadow it. A file is read
-    /// only when it is new or its stamp changed, whoever changed it; malformed
-    /// and misnamed ones are remembered as such. One that can't be read is
-    /// left out this time and read again the next.
-    fn load(&self) -> io::Result<Nodes> {
-        let listed = self.files.list(&self.root)?;
-        let mut read = self.read.lock().unwrap_or_else(PoisonError::into_inner);
-        let mut current = HashMap::with_capacity(listed.len());
-        for file in listed.into_iter().filter(|f| f.name.ends_with(".md")) {
-            let kept = match read.remove(&file.name) {
-                Some(kept) if kept.stamp == file.stamp => kept,
-                _ => match read_node(self.files.as_ref(), &self.root.join(&file.name)) {
-                    Ok(node) => Read {
-                        stamp: file.stamp,
-                        node,
-                    },
-                    Err(_) => continue,
-                },
-            };
-            current.insert(file.name, kept);
-        }
-        // Files no longer listed are dropped with the old map.
-        *read = current;
+    /// copy under another name (`<id> 1.md`) would shadow it.
+    fn load(&self) -> io::Result<Arc<Nodes>> {
+        Ok(self.loaded()?.nodes.clone())
+    }
 
-        let mut read_tags = BTreeSet::new();
-        let mut nodes = Nodes::new();
-        for node in read.values().filter_map(|r| r.node.as_ref()) {
-            read_tags.extend(node.task.tags.iter().cloned());
-            nodes.insert(node.task.id.clone(), node.clone());
-        }
-        drop(read);
-        self.tags.remember(read_tags)?;
-        repair(&mut nodes);
-        Ok(nodes)
+    /// The Tasks as their files are now. Their Tags missing from the Tags file
+    /// are added back (ADR-0023).
+    fn loaded(&self) -> io::Result<Arc<Loaded>> {
+        let loaded = self.read.view()?;
+        self.tags.remember(loaded.tags.iter().cloned())?;
+        Ok(loaded)
     }
 
     fn path(&self, id: &ItemId) -> PathBuf {
@@ -965,21 +944,45 @@ pub(crate) struct Node {
     blocked_by: Vec<String>,
 }
 
-type Nodes = HashMap<String, Node>;
+/// Tasks by ID, shared with the cache of the files until one is changed.
+type Nodes = HashMap<String, Arc<Node>>;
 
-/// A Task file as `load` read it, valid for as long as the file keeps its stamp.
+/// What the store makes of the Task files, until one changes.
 #[derive(Debug)]
-struct Read {
-    stamp: Stamp,
-    /// `None` if the file is no Task.
-    node: Option<Node>,
+struct Loaded {
+    /// Every Task, repaired.
+    nodes: Arc<Nodes>,
+    /// `nodes` with their Blockers resolved.
+    shown: Arc<Nodes>,
+    /// The Tags the Tasks carry.
+    tags: BTreeSet<String>,
 }
 
-/// The Task in the file at `path`, if it is one and is named by its id.
-fn read_node(files: &dyn Files, path: &Path) -> io::Result<Option<Node>> {
-    let text = files.read(path)?;
-    let node = Document::parse(&text).as_ref().and_then(node_of);
-    Ok(node.filter(|n| path.file_stem() == Some(n.task.id.as_ref())))
+impl Loaded {
+    fn of(read: Vec<Arc<Node>>) -> Self {
+        let tags = (read.iter())
+            .flat_map(|node| node.task.tags.iter().cloned())
+            .collect();
+        let mut nodes: Nodes = (read.into_iter())
+            .map(|node| (node.task.id.clone(), node))
+            .collect();
+        repair(&mut nodes);
+        let mut shown = nodes.clone();
+        resolve_blockers(&mut shown);
+        Self {
+            nodes: Arc::new(nodes),
+            shown: Arc::new(shown),
+            tags,
+        }
+    }
+}
+
+/// The Task in the file `<stem>.md` holding `text`, if it is one and is named
+/// by its id.
+fn read_node(stem: &str, text: &str) -> Option<Node> {
+    (Document::parse(text).as_ref())
+        .and_then(node_of)
+        .filter(|node| node.task.id == stem)
 }
 
 /// The Task a file describes; `None` for a malformed one.
@@ -1034,7 +1037,7 @@ fn repair(nodes: &mut Nodes) {
         .map(|n| n.task.id.clone())
         .collect();
     for id in orphans {
-        nodes.entry(id).and_modify(|n| n.task.parent = None);
+        make_top_level(nodes, &id);
     }
 
     let mut ids: Vec<String> = nodes.keys().cloned().collect();
@@ -1044,7 +1047,7 @@ fn repair(nodes: &mut Nodes) {
         while let Some(parent) = nodes[&seen[seen.len() - 1]].task.parent.clone() {
             if let Some(at) = seen.iter().position(|s| *s == parent) {
                 let smallest = seen[at..].iter().min().cloned().unwrap_or_default();
-                nodes.entry(smallest).and_modify(|n| n.task.parent = None);
+                make_top_level(nodes, &smallest);
                 break;
             }
             seen.push(parent);
@@ -1052,27 +1055,34 @@ fn repair(nodes: &mut Nodes) {
     }
 }
 
+fn make_top_level(nodes: &mut Nodes, id: &str) {
+    if let Some(node) = nodes.get_mut(id) {
+        Arc::make_mut(node).task.parent = None;
+    }
+}
+
 /// Fills `blocked` and `blocked_by` of every Task. A Blocked by pointing at a
 /// missing Task is left out. Loops need no repair: each Task looks only at the
 /// Tasks it is Blocked by.
 fn resolve_blockers(nodes: &mut Nodes) {
-    let known: HashMap<String, Blocker> = nodes
-        .values()
-        .map(|n| {
-            let blocker = Blocker {
-                id: n.task.id.clone(),
-                title: n.task.title.clone(),
-            };
-            (blocker.id.clone(), blocker)
+    let resolved: Vec<(String, Vec<Blocker>)> = (nodes.values())
+        .filter(|node| !node.blocked_by.is_empty())
+        .map(|node| {
+            let blockers = (node.blocked_by.iter())
+                .filter_map(|id| nodes.get(id))
+                .map(|blocker| Blocker {
+                    id: blocker.task.id.clone(),
+                    title: blocker.task.title.clone(),
+                });
+            (node.task.id.clone(), blockers.collect())
         })
         .collect();
-    for node in nodes.values_mut() {
-        node.task.blocked_by = node
-            .blocked_by
-            .iter()
-            .filter_map(|id| known.get(id).cloned())
-            .collect();
-        node.task.blocked = !node.task.blocked_by.is_empty();
+    for (id, blockers) in resolved {
+        if let Some(node) = nodes.get_mut(&id) {
+            let task = &mut Arc::make_mut(node).task;
+            task.blocked = !blockers.is_empty();
+            task.blocked_by = blockers;
+        }
     }
 }
 
@@ -1132,7 +1142,7 @@ fn open_subtree(nodes: &Nodes, root: &str) -> Vec<ItemId> {
 /// The direct Subtasks of `parent` in their Subtask order: by key, those
 /// without one last, then by Item ID.
 fn subtask_order<'a>(nodes: &'a Nodes, parent: &str) -> Vec<&'a Node> {
-    let mut found: Vec<&Node> = (nodes.values())
+    let mut found: Vec<&Node> = (nodes.values().map(Arc::as_ref))
         .filter(|n| n.task.parent.as_deref() == Some(parent))
         .collect();
     found.sort_by(|a, b| by_subtask_order(a, b));
@@ -1355,6 +1365,7 @@ fn one_line(title: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::path::Path;
 
     /// A fresh, empty folder that removes itself.
     pub(super) struct Scratch(pub(super) PathBuf);
