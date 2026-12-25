@@ -17,9 +17,6 @@ struct PropertiesPanel: View {
     private let width: CGFloat = 195
     @State private var contentHeight: CGFloat = 0
 
-    static let strokeColors = StrokeGroup.topPicks
-    static let backgroundColors = BackgroundGroup.topPicks
-
     var body: some View {
         if let shown = controller.properties {
             ScrollView {

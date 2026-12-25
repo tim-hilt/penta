@@ -3,6 +3,7 @@
 //! single-threaded, so unlike in the bindings the Editor needs no lock.
 
 use penta_base::item_id::ItemId;
+use penta_drawing::palette;
 use std::cell::RefCell;
 use std::sync::Arc;
 use wasm_bindgen::prelude::*;
@@ -1118,6 +1119,53 @@ pub fn exchange_with_disk_file(
         disk,
         last_exchanged,
     }
+}
+
+/// Which property a colour is picked for.
+#[wasm_bindgen]
+#[derive(Clone, Copy)]
+pub enum ColorKind {
+    Stroke,
+    Background,
+}
+
+impl From<ColorKind> for palette::ColorKind {
+    fn from(kind: ColorKind) -> Self {
+        match kind {
+            ColorKind::Stroke => Self::Stroke,
+            ColorKind::Background => Self::Background,
+        }
+    }
+}
+
+/// The five colours offered without opening the picker.
+#[wasm_bindgen(js_name = paletteTopPicks)]
+pub fn palette_top_picks(kind: ColorKind) -> Vec<String> {
+    palette::top_picks(kind.into())
+}
+
+/// The colour picker's grid, row by row (3 rows of 5).
+#[wasm_bindgen(js_name = paletteGrid)]
+pub fn palette_grid(kind: ColorKind) -> Vec<String> {
+    palette::grid(kind.into())
+}
+
+/// The five shades of the hue a colour belongs to; none outside the palette.
+#[wasm_bindgen(js_name = paletteShades)]
+pub fn palette_shades(color: &str) -> Option<Vec<String>> {
+    palette::shades(color)
+}
+
+/// What to call a colour (`Red, shade 3`); none outside the palette.
+#[wasm_bindgen(js_name = paletteColorName)]
+pub fn palette_color_name(color: &str) -> Option<String> {
+    palette::name(color).map(|name| name.to_string())
+}
+
+/// The colour a typed hex code stands for; none if it is none.
+#[wasm_bindgen(js_name = colorFromHex)]
+pub fn color_from_hex(input: &str) -> Option<String> {
+    palette::from_hex(input)
 }
 
 /// How Excalidraw shows a CSS colour in its dark theme, for swatches.

@@ -20,13 +20,15 @@ import Testing
     }
 
     @Test func colourSwatchesHaveSpokenNamesInTheStringCatalog() {
-        let colors = [ColorPalette.Kind.stroke, .background].flatMap { kind in
-            ColorPalette.grid(for: kind).flatMap { ColorPalette.shades(of: $0) ?? [$0] }
-        }
-        for color in PropertiesPanel.strokeColors + PropertiesPanel.backgroundColors + colors {
+        let colors = [ColorKind.stroke, .background].flatMap { paletteGrid(kind: $0) }
+        for color in colors.flatMap({ [$0] + (paletteShades(color: $0) ?? []) }) {
             let name = ColorPalette.name(color)
             #expect(!name.key.hasPrefix("#"), "\(color) is read out as its hex value")
             #expect(isInCatalog(name), "\(color): \(name.key)")
+            // "Red, shade 3": the hue is looked up on its own.
+            if let hue = paletteColorName(color: color)?.name {
+                #expect(isInCatalog(LocalizedStringResource(String.LocalizationValue(hue))), "\(hue)")
+            }
         }
     }
 

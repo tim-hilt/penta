@@ -49,13 +49,12 @@ private struct ActionRow: View {
 }
 
 struct StrokeGroup: View {
-    static let topPicks = ["#1e1e1e", "#e03131", "#2f9e44", "#1971c2", "#f08c00"]
     let controller: CanvasController
     let shown: Properties
 
     var body: some View {
         PanelSection(title: "Stroke") {
-            ColorPickerView(kind: .stroke, topPicks: Self.topPicks, selected: shown.strokeColor) {
+            ColorPickerView(kind: .stroke, selected: shown.strokeColor) {
                 controller.setProperty(.strokeColor($0))
             }
         }
@@ -63,13 +62,12 @@ struct StrokeGroup: View {
 }
 
 struct BackgroundGroup: View {
-    static let topPicks = ["transparent", "#ffc9c9", "#b2f2bb", "#a5d8ff", "#ffec99"]
     let controller: CanvasController
     let shown: Properties
 
     var body: some View {
         PanelSection(title: "Background") {
-            ColorPickerView(kind: .background, topPicks: Self.topPicks, selected: shown.backgroundColor) {
+            ColorPickerView(kind: .background, selected: shown.backgroundColor) {
                 controller.setProperty(.backgroundColor($0))
             }
         }

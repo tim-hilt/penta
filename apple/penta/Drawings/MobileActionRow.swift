@@ -167,7 +167,7 @@ struct ActionPopoverContent: View {
 /// A colour popover: a title, then the full picker at once, without top picks.
 private struct ColorPopover: View {
     let title: LocalizedStringResource
-    let kind: ColorPalette.Kind
+    let kind: ColorKind
     let selected: String?
     let onPick: (String) -> Void
 

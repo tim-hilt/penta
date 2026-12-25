@@ -1,6 +1,5 @@
-import type { Editor } from "../../core/Core";
+import { ColorKind, type Editor } from "../../core/Core";
 import { ColorPicker } from "./ColorPicker";
-import { backgroundTopPicks, strokeTopPicks } from "./ColorPalette";
 import {
   type ActionButton,
   type Icon,
@@ -54,17 +53,15 @@ export class PropertyControls {
       this.onChange();
     };
     this.strokePicker = new ColorPicker(
-      "stroke",
+      ColorKind.Stroke,
       "Stroke",
-      strokeTopPicks,
       (strokeColor) => apply(() => editor.setProperty({ strokeColor }))(),
       isDark,
       colorsInFull,
     );
     this.backgroundPicker = new ColorPicker(
-      "background",
+      ColorKind.Background,
       "Background",
-      backgroundTopPicks,
       (backgroundColor) => apply(() => editor.setProperty({ backgroundColor }))(),
       isDark,
       colorsInFull,

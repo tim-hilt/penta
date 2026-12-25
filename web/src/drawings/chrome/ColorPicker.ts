@@ -2,12 +2,11 @@ import { isComposing } from "../../Dom";
 import {
   type ColorKind,
   colorFromHex,
-  colorName,
-  displayColor,
-  grid,
-  isTransparent,
-  shadesOf,
-} from "./ColorPalette";
+  paletteGrid,
+  paletteShades,
+  paletteTopPicks,
+} from "../../core/Core";
+import { colorName, displayColor, isTransparent } from "./ColorPalette";
 
 const hexDigits = (color: string | undefined) => (color?.startsWith("#") ? color.slice(1) : "");
 
@@ -36,7 +35,6 @@ export class ColorPicker {
   constructor(
     kind: ColorKind,
     title: string,
-    topPicks: readonly string[],
     private readonly pick: (color: string) => void,
     private readonly isDark: () => boolean,
     /** Shows the full picker at once, without the top picks (the phone's popover). */
@@ -44,7 +42,7 @@ export class ColorPicker {
   ) {
     this.element.className = "color-picker";
     const row = this.row();
-    for (const color of topPicks) row.append(this.swatch(color, 22));
+    for (const color of paletteTopPicks(kind)) row.append(this.swatch(color, 22));
     const divider = document.createElement("div");
     divider.className = "color-divider";
     this.more.type = "button";
@@ -57,7 +55,7 @@ export class ColorPicker {
     this.full.className = "color-full";
     this.full.hidden = true;
     this.full.append(this.heading("Colors"));
-    const colors = grid(kind);
+    const colors = paletteGrid(kind);
     for (let r = 0; r < 3; r++) {
       const gridRow = this.row();
       for (const color of colors.slice(r * 5, r * 5 + 5)) gridRow.append(this.swatch(color, 26));
@@ -106,7 +104,7 @@ export class ColorPicker {
       // Made again only for another colour, not on every event.
       if (this.shadesOf !== selected) {
         this.shadesOf = selected;
-        const colors = shadesOf(selected);
+        const colors = selected === undefined ? undefined : paletteShades(selected);
         this.shades.replaceChildren(
           ...(colors?.map((color) => this.swatch(color, 26, false)) ?? [this.noShades()]),
         );

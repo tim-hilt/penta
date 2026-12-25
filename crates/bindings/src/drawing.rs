@@ -4,6 +4,7 @@
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use penta_base::item_id::ItemId;
+use penta_drawing::palette::{self, ColorKind, ColorName};
 use penta_drawing::scene::{FillPattern, LineStyle};
 use penta_drawing::{
     Alignment, Command, ContextMenu, Cursor, DimensionLabel, Distribution, Edges, ExportScope,
@@ -353,6 +354,50 @@ pub struct Shortcut {
 #[uniffi::export]
 pub fn dark_mode_color(css: String) -> String {
     penta_drawing::dark_mode_color(&css)
+}
+
+/// Which property a colour is picked for.
+#[uniffi::remote(Enum)]
+pub enum ColorKind {
+    Stroke,
+    Background,
+}
+
+/// What to call a colour of the palette; see [`palette::ColorName`].
+#[uniffi::remote(Record)]
+pub struct ColorName {
+    pub name: String,
+    pub shade: Option<u8>,
+}
+
+/// The five colours offered without opening the picker.
+#[uniffi::export]
+pub fn palette_top_picks(kind: ColorKind) -> Vec<String> {
+    palette::top_picks(kind)
+}
+
+/// The colour picker's grid, row by row (3 rows of 5).
+#[uniffi::export]
+pub fn palette_grid(kind: ColorKind) -> Vec<String> {
+    palette::grid(kind)
+}
+
+/// The five shades of the hue a colour belongs to; none outside the palette.
+#[uniffi::export]
+pub fn palette_shades(color: String) -> Option<Vec<String>> {
+    palette::shades(&color)
+}
+
+/// What to call a colour, in English; none outside the palette.
+#[uniffi::export]
+pub fn palette_color_name(color: String) -> Option<ColorName> {
+    palette::name(&color)
+}
+
+/// The colour a typed hex code stands for; none if it is none.
+#[uniffi::export]
+pub fn color_from_hex(input: String) -> Option<String> {
+    palette::from_hex(&input)
 }
 
 /// Every keyboard shortcut; see [`penta_drawing::shortcuts`].

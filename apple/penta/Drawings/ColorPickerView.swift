@@ -6,8 +6,7 @@ import SwiftUI
 /// width, so the full palette is reachable with a finger.
 struct ColorPickerView: View {
     @Environment(\.palette) private var palette
-    let kind: ColorPalette.Kind
-    let topPicks: [String]
+    let kind: ColorKind
     /// The colour of the Selection; `nil` if its Elements do not share one.
     let selected: String?
     let onPick: (String) -> Void
@@ -17,7 +16,7 @@ struct ColorPickerView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 0) {
-                ForEach(topPicks, id: \.self) {
+                ForEach(paletteTopPicks(kind: kind), id: \.self) {
                     SwatchButton(color: $0, size: 22, selected: selected, onPick: onPick)
                 }
                 Divider().frame(height: 22).padding(.horizontal, 4)
@@ -55,7 +54,7 @@ struct ColorPickerView: View {
 /// background or padding of its own; its container provides them.
 struct FullColorPicker: View {
     @Environment(\.palette) private var palette
-    let kind: ColorPalette.Kind
+    let kind: ColorKind
     /// The colour of the Selection; `nil` if its Elements do not share one.
     let selected: String?
     let onPick: (String) -> Void
@@ -68,7 +67,7 @@ struct FullColorPicker: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             heading("Colors")
-            let grid = ColorPalette.grid(for: kind)
+            let grid = paletteGrid(kind: kind)
             ForEach(0..<3, id: \.self) { row in
                 HStack(spacing: 0) {
                     ForEach(grid[row * 5..<row * 5 + 5], id: \.self) {
@@ -77,7 +76,7 @@ struct FullColorPicker: View {
                 }
             }
             heading("Shades")
-            if let shades = ColorPalette.shades(of: selected) {
+            if let shades = selected.flatMap({ paletteShades(color: $0) }) {
                 HStack(spacing: 0) {
                     ForEach(shades, id: \.self) {
                         SwatchButton(color: $0, size: 26, selected: selected, onPick: swatchPick)
@@ -129,7 +128,7 @@ struct FullColorPicker: View {
     private func commitHex() {
         if hex == Self.hexDigits(of: selected) {
             hexIsInvalid = false
-        } else if let color = ColorPalette.color(fromHex: hex) {
+        } else if let color = colorFromHex(input: hex) {
             hexIsInvalid = false
             onPick(color)
         } else {
