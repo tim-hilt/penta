@@ -42,7 +42,7 @@ beforeEach(async () => {
   recent = [];
   menu = new CommandMenuModel(
     {
-      stores: () => ({ tasks: tasks.store, notes: notes.store, bookmarks: bookmarks.store }),
+      stores: { tasks: tasks.store, notes: notes.store, bookmarks: bookmarks.store },
       drawings: () => [{ id: "drawingidaaa", name: "Tea sketch", changed: "2024-01-01T00:00:00Z" }],
       context: () => "notes",
       appearance: () => "system",

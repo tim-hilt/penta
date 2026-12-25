@@ -88,20 +88,21 @@ impl NoteStore {
         Notes::FOLDER.to_owned()
     }
 
-    /// Opens the Notes from the saved files: `paths[i]` held `texts[i]`, in
-    /// storage paths (`Notes/<id>.md`).
+    /// The files to load (`loadFile`), by their paths in the app's storage, `*` standing for any name.
+    #[wasm_bindgen(js_name = textFiles)]
+    pub fn text_files() -> Vec<String> {
+        Notes::text_files()
+    }
+
+    /// The Notes, without any until their files are loaded.
     #[wasm_bindgen(constructor)]
-    pub fn new(paths: Vec<String>, texts: Vec<String>) -> NoteStore {
+    pub fn new() -> NoteStore {
         let files = Arc::new(MemoryFiles::default());
-        for (path, text) in paths.into_iter().zip(texts) {
-            files.load(Path::new(&path), text);
-        }
         let notes = Notes::open_in(files.clone(), Notes::FOLDER);
         Self { files, notes }
     }
 
-    /// Puts a text file there as it was saved, e.g. the Tags file that Tasks
-    /// changed (`Tags/tags.json`); not a change.
+    /// Puts a text file there as it is saved (one of `textFiles`); not a change.
     #[wasm_bindgen(js_name = loadFile)]
     pub fn load_file(&self, path: &str, text: String) {
         self.files.load(Path::new(path), text);

@@ -524,22 +524,24 @@ impl TaskStore {
         Tasks::FOLDER.to_owned()
     }
 
-    /// The folder of the Filters, beside the Tasks folder.
-    #[wasm_bindgen(js_name = filtersFolder)]
-    pub fn filters_folder() -> String {
-        Tasks::FILTERS_FOLDER.to_owned()
+    /// The files to load (`loadFile`), by their paths in the app's storage, `*` standing for any name.
+    #[wasm_bindgen(js_name = textFiles)]
+    pub fn text_files() -> Vec<String> {
+        Tasks::text_files()
     }
 
-    /// Opens the Tasks from the saved files: `paths[i]` held `texts[i]`, in
-    /// storage paths (`Tasks/<id>.md`, `Filters/<id>.md`).
+    /// The Tasks, without any until their files are loaded.
     #[wasm_bindgen(constructor)]
-    pub fn new(paths: Vec<String>, texts: Vec<String>) -> TaskStore {
+    pub fn new() -> TaskStore {
         let files = Arc::new(MemoryFiles::default());
-        for (path, text) in paths.into_iter().zip(texts) {
-            files.load(Path::new(&path), text);
-        }
         let tasks = Tasks::open_in(files.clone(), Tasks::FOLDER);
         Self { files, tasks }
+    }
+
+    /// Puts a text file there as it is saved (one of `textFiles`); not a change.
+    #[wasm_bindgen(js_name = loadFile)]
+    pub fn load_file(&self, path: &str, text: String) {
+        self.files.load(Path::new(path), text);
     }
 
     /// The paths written or removed since the last call; `file` holds what to

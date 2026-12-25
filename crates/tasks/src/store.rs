@@ -245,6 +245,14 @@ impl Tasks {
     /// The folder's name, in the app's storage and in the cloud.
     pub const FOLDER: &'static str = "Tasks";
 
+    /// The files the Tasks are read from, by their paths in the app's storage, `*` standing
+    /// for any name: for a client that reads them into a `MemoryFiles`. Attachments are none.
+    pub fn text_files() -> Vec<String> {
+        let (tasks, filters) = (Self::FOLDER, Self::FILTERS_FOLDER);
+        let items = [tasks, filters].map(|folder| format!("{folder}/*.md"));
+        items.into_iter().chain([Tags::FILE.to_owned()]).collect()
+    }
+
     /// Opens the Tasks in `root`, creating the folder if needed.
     pub fn open(root: impl Into<PathBuf>) -> io::Result<Self> {
         let root = root.into();

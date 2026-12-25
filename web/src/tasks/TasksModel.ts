@@ -164,8 +164,8 @@ export class TasksModel {
     old,
     name,
   ) => {
-    const notes = new NoteStore([], []);
-    const bookmarks = new BookmarkStore([], []);
+    const notes = new NoteStore();
+    const bookmarks = new BookmarkStore();
     try {
       renameTag(store, notes, bookmarks, old, name);
     } finally {
@@ -321,14 +321,12 @@ export class TasksModel {
 
   /**
    * Sync or another tab wrote or deleted Task files: reads them again. The
-   * pending Closes, even ones made meanwhile, are committed, as they can't
-   * outlive the store.
+   * pending Closes are committed, even ones made meanwhile.
    */
   async syncDidChange(): Promise<void> {
     this.commit();
     await this.files.reload();
-    clearTimeout(this.commitTimer);
-    this.pendingCloses = [];
+    this.commit();
     this.reload();
     this.persist();
     this.onChange();

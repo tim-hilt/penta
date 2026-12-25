@@ -1,17 +1,12 @@
-import type { FileStorage } from "./FileStorage";
-
-/** What a store is opened on. */
-export interface SavedFiles {
-  /** The names of the files directly in `folder`. */
-  names(folder: string): Promise<string[]>;
-  read(path: string): Promise<Uint8Array | undefined>;
-}
+import type { FileInfo, FileStamp, FileStorage, StoredFile } from "./FileStorage";
 
 interface Change {
   /** `undefined`: the file is to be removed. */
   bytes: Uint8Array | undefined;
   /** Who writes it. */
   owner: object;
+  /** Like no other change's, and no written file's. */
+  stamp: FileStamp;
 }
 
 /**
@@ -20,7 +15,7 @@ interface Change {
  * all users of a storage, as they share files (the Tags): a later change of a file replaces the
  * one waiting, whoever made it.
  */
-export class UnsavedFiles implements SavedFiles {
+export class UnsavedFiles {
   private static readonly all = new WeakMap<FileStorage, UnsavedFiles>();
 
   static of(storage: FileStorage): UnsavedFiles {
@@ -30,6 +25,7 @@ export class UnsavedFiles implements SavedFiles {
   }
 
   private readonly changes = new Map<string, Change>();
+  private puts = 0;
   /** The writes in progress: each waits for the one before. */
   private writing: Promise<void> = Promise.resolve();
 
@@ -39,34 +35,40 @@ export class UnsavedFiles implements SavedFiles {
     return this.writing;
   }
 
-  put(owner: object, path: string, bytes: Uint8Array | undefined): void {
+  /** Notes the change; the stamp the file has until that is written. */
+  put(owner: object, path: string, bytes: Uint8Array | undefined): FileStamp {
+    const stamp = { modified: -++this.puts, size: bytes?.length ?? 0 };
     // At the end: files are written in the order they were last changed.
     this.changes.delete(path);
-    this.changes.set(path, { bytes, owner });
+    this.changes.set(path, { bytes, owner, stamp });
+    return stamp;
   }
 
   /**
-   * Writes `owner`'s changes, telling `written` of each. One that fails does not keep the others
-   * from being written (a removal may make room); rejects with the first failure.
+   * Writes `owner`'s changes, telling `written` of each, with the stamp the file has now unless it
+   * was removed or is changed again already. One that fails does not keep the others from being
+   * written (a removal may make room); rejects with the first failure.
    */
   write(
     owner: object,
-    written: (path: string, bytes: Uint8Array | undefined) => void,
+    written: (path: string, bytes: Uint8Array | undefined, stamp: FileStamp | undefined) => void,
   ): Promise<void> {
     const done = this.writing.then(async () => {
       let failure: { error: unknown } | undefined;
       for (const [path, change] of Array.from(this.changes)) {
         if (change.owner !== owner || this.changes.get(path) !== change) continue;
+        let stamp: FileStamp | undefined;
         try {
           if (change.bytes === undefined) await this.storage.remove(path);
-          else await this.storage.write(path, change.bytes);
+          else stamp = await this.storage.write(path, change.bytes);
         } catch (error) {
           failure ??= { error };
           continue;
         }
         // Changed again while it was written: that is still to do.
         if (this.changes.get(path) === change) this.changes.delete(path);
-        written(path, change.bytes);
+        else stamp = undefined;
+        written(path, change.bytes, stamp);
       }
       if (failure) throw failure.error;
     });
@@ -74,21 +76,28 @@ export class UnsavedFiles implements SavedFiles {
     return done;
   }
 
-  async read(path: string): Promise<Uint8Array | undefined> {
+  async file(path: string): Promise<StoredFile | undefined> {
     const change = this.changes.get(path);
-    return change ? change.bytes : this.storage.read(path);
+    if (!change) return this.storage.file(path);
+    const { bytes, stamp } = change;
+    return bytes && { ...stamp, bytes: async () => bytes };
   }
 
-  async names(folder: string): Promise<string[]> {
+  async read(path: string): Promise<Uint8Array | undefined> {
+    return (await this.file(path))?.bytes();
+  }
+
+  /** The files directly in `folder` as of this call. */
+  async files(folder: string): Promise<FileInfo[]> {
     // Noted before listing: a change may be written, and forgotten, meanwhile.
     const waiting = [...this.changes];
-    const names = new Set((await this.storage.files(folder)).map((file) => file.name));
-    for (const [path, { bytes }] of waiting) {
+    const files = new Map((await this.storage.files(folder)).map((file) => [file.name, file]));
+    for (const [path, { bytes, stamp }] of waiting) {
       const name = path.slice(folder.length + 1);
       if (!path.startsWith(`${folder}/`) || name.includes("/")) continue;
-      if (bytes === undefined) names.delete(name);
-      else names.add(name);
+      if (bytes === undefined) files.delete(name);
+      else files.set(name, { name, ...stamp });
     }
-    return [...names];
+    return [...files.values()];
   }
 }

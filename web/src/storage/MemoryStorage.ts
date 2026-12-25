@@ -1,4 +1,4 @@
-import type { FileInfo, FileStorage } from "./FileStorage";
+import type { FileInfo, FileStamp, FileStorage, StoredFile } from "./FileStorage";
 
 /**
  * A `FileStorage` in memory: for tests. Modification times never repeat or go back, so that "newest first"
@@ -33,14 +33,21 @@ export class MemoryStorage implements FileStorage {
     return [...found];
   }
 
-  async read(path: string): Promise<Uint8Array | undefined> {
+  async file(path: string): Promise<StoredFile | undefined> {
     const file = this.contents.get(path);
-    return file && file.bytes.slice();
+    if (!file) return undefined;
+    const { modified, bytes } = file;
+    return { modified, size: bytes.length, bytes: async () => bytes.slice() };
   }
 
-  async write(path: string, bytes: Uint8Array): Promise<void> {
+  async read(path: string): Promise<Uint8Array | undefined> {
+    return (await this.file(path))?.bytes();
+  }
+
+  async write(path: string, bytes: Uint8Array): Promise<FileStamp> {
     this.last = Math.max(this.clock(), this.last + 1);
     this.contents.set(path, { bytes: bytes.slice(), modified: this.last });
+    return { modified: this.last, size: bytes.length };
   }
 
   async makeFolder(path: string): Promise<void> {

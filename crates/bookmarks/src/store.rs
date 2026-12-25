@@ -19,6 +19,7 @@ use penta_base::markup::MarkupChanges;
 use penta_base::random::Entropy;
 use penta_base::tag;
 use penta_base::tag_store::TagStore;
+use penta_base::tags::Tags;
 use penta_search::{Needle, Snippet, start_of};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fs;
@@ -116,6 +117,17 @@ type Left = (u64, u64);
 impl Bookmarks {
     /// The folder's name, in the app's storage and in the cloud.
     pub const FOLDER: &'static str = "Bookmarks";
+
+    /// The files the Bookmarks are read from, by their paths in the app's storage, `*` standing
+    /// for any name: for a client that reads them into a `MemoryFiles`. Attachments are none.
+    pub fn text_files() -> Vec<String> {
+        let folder = Self::FOLDER;
+        vec![
+            format!("{folder}/*.md"),
+            format!("{folder}/{STATE_FOLDER}/*.json"),
+            Tags::FILE.to_owned(),
+        ]
+    }
 
     /// Opens the Bookmarks in `root`, creating the folder if needed.
     pub fn open(root: impl Into<PathBuf>) -> io::Result<Self> {
@@ -1051,7 +1063,6 @@ fn new_id() -> String {
 mod tests {
     use super::*;
     use crate::article::read_article;
-    use penta_base::tags::Tags;
 
     const PNG: &[u8] = b"\x89PNG\r\n\x1a\n rest";
 

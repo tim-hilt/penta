@@ -13,6 +13,7 @@ use penta_base::markdown::{attachment_targets, row_preview, title_text};
 use penta_base::random::Entropy;
 use penta_base::tag;
 use penta_base::tag_store::TagStore;
+use penta_base::tags::Tags;
 use penta_search::{Needle, Snippet, start_of};
 use std::collections::BTreeSet;
 use std::fs;
@@ -89,6 +90,12 @@ pub struct Notes {
 impl Notes {
     /// The folder's name, in the app's storage and in the cloud.
     pub const FOLDER: &'static str = "Notes";
+
+    /// The files the Notes are read from, by their paths in the app's storage, `*` standing
+    /// for any name: for a client that reads them into a `MemoryFiles`. Attachments are none.
+    pub fn text_files() -> Vec<String> {
+        vec![format!("{}/*.md", Self::FOLDER), Tags::FILE.to_owned()]
+    }
 
     /// Opens the Notes in `root`, creating the folder if needed.
     pub fn open(root: impl Into<PathBuf>) -> io::Result<Self> {
@@ -439,7 +446,6 @@ fn set_tags(file: &mut Document, tags: Vec<String>) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use penta_base::tags::Tags;
 
     /// A Notes folder in a temporary directory, removed afterwards.
     pub(super) struct Scratch(pub(super) PathBuf);

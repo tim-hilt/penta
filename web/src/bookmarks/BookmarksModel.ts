@@ -8,6 +8,7 @@ import {
   readArticle,
   typedAddress,
 } from "../core/Core";
+import { inParallel } from "../storage/inParallel";
 import { DescriptionAttachments } from "../tasks/DescriptionAttachments";
 import type { Tag } from "../tasks/TasksModel";
 import type { BookmarkFiles } from "./BookmarkFiles";
@@ -568,17 +569,4 @@ function withImages<T>(images: Map<string, Uint8Array>, use: (images: Images) =>
   } finally {
     set.free();
   }
-}
-
-/** Runs `work` on every item, at most `limit` at a time. */
-async function inParallel<T>(
-  items: T[],
-  limit: number,
-  work: (item: T) => Promise<void>,
-): Promise<void> {
-  const pending = [...items];
-  const worker = async () => {
-    for (let item = pending.shift(); item !== undefined; item = pending.shift()) await work(item);
-  };
-  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
 }

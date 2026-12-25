@@ -92,8 +92,7 @@ export interface Host {
 
 /** What the Command Menu searches, as the app has it now. */
 export interface Sources {
-  /** The stores; Sync may replace them, so they are asked for at each use. */
-  stores(): { tasks: TaskStore; notes: NoteStore; bookmarks: BookmarkStore };
+  stores: { tasks: TaskStore; notes: NoteStore; bookmarks: BookmarkStore };
   /** The Drawings: ID, name and when it changed (ISO 8601). */
   drawings(): { id: string; name: string; changed: string }[];
   /** Where the Command Menu is opened from. */
@@ -200,7 +199,7 @@ export class CommandMenuModel {
     const generation = ++this.generation;
     this.drop();
     try {
-      const { tasks, notes, bookmarks } = this.sources.stores();
+      const { tasks, notes, bookmarks } = this.sources.stores;
       const { canKeep, drawingOpen } = this.sources.diskFiles();
       const drawings = this.sources
         .drawings()
@@ -330,7 +329,7 @@ export class CommandMenuModel {
       await this.yielding();
       const search = this.search;
       if (generation !== this.generation || !search) return;
-      const { tasks, notes, bookmarks } = this.sources.stores();
+      const { tasks, notes, bookmarks } = this.sources.stores;
       const started = performance.now();
       let more: boolean;
       do more = search.step(tasks, notes, bookmarks, SLICE);

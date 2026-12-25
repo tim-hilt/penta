@@ -1,42 +1,12 @@
 import { TaskStore } from "../core/Core";
 import type { FileStorage } from "../storage/FileStorage";
 import { StoreFiles } from "../storage/StoreFiles";
-import { type SavedFiles, UnsavedFiles } from "../storage/UnsavedFiles";
 
-const decode = (bytes: Uint8Array) => new TextDecoder().decode(bytes);
-
-/**
- * The Tasks, kept in the Origin Private File System. The core's store works on
- * files in memory; this opens it from what is saved and saves what it
- * changed: the Task files, the Tags (`Tags/tags.json`) and the Filters
- * (`Filters/<id>.md`), and the Attachments beside the Tasks; a file the store removed is removed.
- */
+/** The Tasks, the Tags, the Filters and the Attachments beside the Tasks, kept in the Origin Private File System. */
 export class TaskFiles extends StoreFiles<TaskStore> {
   static async open(storage: FileStorage): Promise<TaskFiles> {
-    const files = UnsavedFiles.of(storage);
-    return new TaskFiles(await load(files), files, load, TaskStore.folder());
+    const files = new TaskFiles(TaskStore, storage);
+    await files.reload();
+    return files;
   }
-
-  protected override beforeReload(store: TaskStore): void {
-    store.commit();
-  }
-}
-
-/** A store opened on the Task files, the Tags and the Filters. */
-async function load(files: SavedFiles): Promise<TaskStore> {
-  const folder = TaskStore.folder();
-  const paths: string[] = [];
-  const texts: string[] = [];
-  const take = async (folder: string, wanted: (name: string) => boolean) => {
-    for (const name of await files.names(folder)) {
-      const bytes = wanted(name) ? await files.read(`${folder}/${name}`) : undefined;
-      if (!bytes) continue;
-      paths.push(`${folder}/${name}`);
-      texts.push(decode(bytes));
-    }
-  };
-  await take(folder, (name) => name.endsWith(".md"));
-  await take("Tags", (name) => name === "tags.json");
-  await take(TaskStore.filtersFolder(), (name) => name.endsWith(".md"));
-  return new TaskStore(paths, texts);
 }

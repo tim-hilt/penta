@@ -120,11 +120,11 @@ export async function startApp(
     tasksView,
     notes,
     bookmarks,
-    stores: () => ({
+    stores: {
       tasks: taskFiles.store,
       notes: noteFiles.store,
       bookmarks: bookmarkFiles.store,
-    }),
+    },
   });
   const showDrawings = startDrawings({
     core,

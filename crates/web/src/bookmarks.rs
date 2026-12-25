@@ -280,19 +280,21 @@ impl BookmarkStore {
         Bookmarks::FOLDER.to_owned()
     }
 
-    /// Opens the Bookmarks from the saved text files: `paths[i]` held `texts[i]`, in storage paths
-    /// (`Bookmarks/<id>.md`, `Bookmarks/.state/<id>.json`, `Tags/tags.json`). Images are not held.
+    /// The files to load (`loadFile`), by their paths in the app's storage, `*` standing for any name.
+    #[wasm_bindgen(js_name = textFiles)]
+    pub fn text_files() -> Vec<String> {
+        Bookmarks::text_files()
+    }
+
+    /// The Bookmarks, without any until their files are loaded.
     #[wasm_bindgen(constructor)]
-    pub fn new(paths: Vec<String>, texts: Vec<String>) -> BookmarkStore {
+    pub fn new() -> BookmarkStore {
         let files = Arc::new(MemoryFiles::default());
-        for (path, text) in paths.into_iter().zip(texts) {
-            files.load(Path::new(&path), text);
-        }
         let bookmarks = Bookmarks::open_in(files.clone(), Bookmarks::FOLDER);
         Self { files, bookmarks }
     }
 
-    /// Puts a text file there as it was saved, e.g. the Tags file that Tasks changed; not a change.
+    /// Puts a text file there as it is saved (one of `textFiles`); not a change.
     #[wasm_bindgen(js_name = loadFile)]
     pub fn load_file(&self, path: &str, text: String) {
         self.files.load(Path::new(path), text);

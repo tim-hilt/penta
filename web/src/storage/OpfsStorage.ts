@@ -1,4 +1,8 @@
-import type { FileInfo, FileStorage } from "./FileStorage";
+import type { FileInfo, FileStamp, FileStorage, StoredFile } from "./FileStorage";
+import { inParallel } from "./inParallel";
+
+/** How many files are looked at at once: the browser answers each from another process. */
+const looksAtOnce = 16;
 
 /**
  * A `FileStorage` on the Origin Private File System: the files are real files
@@ -15,14 +19,16 @@ export class OpfsStorage implements FileStorage {
 
   async files(folder: string): Promise<FileInfo[]> {
     const directory = await this.directory(folder, false);
+    const handles: FileSystemFileHandle[] = [];
     const found: FileInfo[] = [];
     if (!directory) return found;
     for await (const handle of directory.values()) {
-      if (handle.kind === "file") {
-        const file = await (handle as FileSystemFileHandle).getFile();
-        found.push({ name: handle.name, modified: file.lastModified, size: file.size });
-      }
+      if (handle.kind === "file") handles.push(handle as FileSystemFileHandle);
     }
+    await inParallel(handles, looksAtOnce, async (handle) => {
+      const file = await unlessGone(handle.getFile());
+      if (file) found.push({ name: handle.name, ...stampOf(file) });
+    });
     return found;
   }
 
@@ -36,21 +42,33 @@ export class OpfsStorage implements FileStorage {
     return found;
   }
 
-  async read(path: string): Promise<Uint8Array | undefined> {
-    const handle = await this.file(path, false);
-    return handle && new Uint8Array(await (await handle.getFile()).arrayBuffer());
+  async file(path: string): Promise<StoredFile | undefined> {
+    const handle = await this.handle(path, false);
+    const file = handle && (await unlessGone(handle.getFile()));
+    if (!file) return undefined;
+    return { ...stampOf(file), bytes: async () => new Uint8Array(await file.arrayBuffer()) };
   }
 
-  async write(path: string, bytes: Uint8Array): Promise<void> {
-    const handle = await this.file(path, true);
-    const writable = await handle!.createWritable();
+  async read(path: string): Promise<Uint8Array | undefined> {
+    return (await this.file(path))?.bytes();
+  }
+
+  async write(path: string, bytes: Uint8Array): Promise<FileStamp> {
+    const handle = (await this.handle(path, true))!;
+    const writable = await handle.createWritable();
     try {
       await writable.write(bytes as Uint8Array<ArrayBuffer>);
     } catch (error) {
       await writable.abort();
       throw error;
     }
-    await writable.close();
+    // Closing puts the bytes in place. No other write, of this tab or another, may do so before the
+    // stamp is taken, which would then be the other's and hide it.
+    return navigator.locks.request(`write ${path}`, async () => {
+      await writable.close();
+      const file = await unlessGone(handle.getFile());
+      return file ? stampOf(file) : { modified: 0, size: bytes.length };
+    });
   }
 
   async makeFolder(path: string): Promise<void> {
@@ -60,38 +78,37 @@ export class OpfsStorage implements FileStorage {
   async remove(path: string): Promise<void> {
     const { parent, name } = split(path);
     const directory = await this.directory(parent, false);
-    try {
-      await directory?.removeEntry(name, { recursive: true });
-    } catch (error) {
-      if (!(error instanceof DOMException && error.name === "NotFoundError")) throw error;
-    }
+    if (directory) await unlessGone(directory.removeEntry(name, { recursive: true }));
   }
 
   private async directory(
     path: string,
     create: boolean,
   ): Promise<FileSystemDirectoryHandle | undefined> {
-    let directory = await this.root;
+    let directory: FileSystemDirectoryHandle | undefined = await this.root;
     for (const part of path.split("/").filter(Boolean)) {
-      try {
-        directory = await directory.getDirectoryHandle(part, { create });
-      } catch (error) {
-        if (error instanceof DOMException && error.name === "NotFoundError") return undefined;
-        throw error;
-      }
+      directory = await unlessGone(directory.getDirectoryHandle(part, { create }));
+      if (!directory) return undefined;
     }
     return directory;
   }
 
-  private async file(path: string, create: boolean): Promise<FileSystemFileHandle | undefined> {
+  private async handle(path: string, create: boolean): Promise<FileSystemFileHandle | undefined> {
     const { parent, name } = split(path);
     const directory = await this.directory(parent, create);
-    try {
-      return await directory?.getFileHandle(name, { create });
-    } catch (error) {
-      if (error instanceof DOMException && error.name === "NotFoundError") return undefined;
-      throw error;
-    }
+    return directory && unlessGone(directory.getFileHandle(name, { create }));
+  }
+}
+
+const stampOf = ({ lastModified, size }: File): FileStamp => ({ modified: lastModified, size });
+
+/** What `found` gives, `undefined` if the file or folder isn't there. */
+async function unlessGone<T>(found: Promise<T>): Promise<T | undefined> {
+  try {
+    return await found;
+  } catch (error) {
+    if (error instanceof DOMException && error.name === "NotFoundError") return undefined;
+    throw error;
   }
 }
 
