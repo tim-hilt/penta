@@ -4,6 +4,7 @@ argument-hint: "[additional args]"
 ---
 Please review the current project. Pay special attention to (in the specified order):
 
+- correctness
 - software-design
 - modularity - what can be moved to the core?
 - reducing app bundle size
