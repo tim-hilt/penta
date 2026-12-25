@@ -53,7 +53,8 @@ const fileExtension = ".excalidraw";
 const drawings = "Drawings";
 const caches = "Caches";
 const viewportFile = "viewport.json";
-const thumbnailFile = /^(thumbnail(?:-dark)?)-(\d+)\.png$/;
+/** A cache file made of a Drawing's file: what it is, and the modification time it was made at. */
+const stampedFile = /^(thumbnail(?:-dark)?|item-id)-(\d+)(\.png)?$/;
 
 /**
  * The Drawings of this Device: `<name>.excalidraw` files in one folder of a
@@ -77,7 +78,7 @@ export class DrawingStore {
   /** Called after every change the app makes to a Drawing (not the ones Sync makes), so that Cloud Backing can Sync it. */
   onLocalChange?: () => void;
   private tail: Promise<unknown> = Promise.resolve();
-  /** The Item IDs read from the files, so that listing does not read every Drawing each time; valid while the modification time is the one it was read at. */
+  /** The Item IDs known since the page loaded, so that listing reads no file twice (the caches keep them for the next load); valid while the modification time is the one it was read at. */
   private readonly readItemIds = new Map<
     string,
     { modified: number; itemId: string | undefined }
@@ -112,6 +113,7 @@ export class DrawingStore {
           modified: modified ?? file.modified,
           itemId: modified === undefined ? undefined : itemId,
         });
+        if (modified !== undefined) await this.cacheItemId(file.name, modified, itemId);
         held[at] = modified === undefined ? undefined : itemId;
         if (modified !== undefined) file.modified = modified;
         rewritten ||= modified !== undefined;
@@ -140,10 +142,21 @@ export class DrawingStore {
   private async itemIdOf(name: string, modified: number): Promise<string | undefined> {
     const known = this.readItemIds.get(name);
     if (known?.modified === modified) return known.itemId;
-    const bytes = await this.storage.read(path(name));
-    const itemId = bytes && this.ids.drawingItemId(bytes);
+    const cached = await this.storage.read(`${cacheFolder(name)}/item-id-${modified}`);
+    let itemId = cached && new TextDecoder().decode(cached);
+    if (itemId === undefined) {
+      // The whole Drawing, many megabytes with images, and only this once.
+      const bytes = await this.storage.read(path(name));
+      itemId = bytes && this.ids.drawingItemId(bytes);
+      if (itemId !== undefined) await this.cacheItemId(name, modified, itemId);
+    }
     this.readItemIds.set(name, { modified, itemId });
     return itemId;
+  }
+
+  /** Failing costs only reading the Drawing again. */
+  private async cacheItemId(name: string, modified: number, itemId: string): Promise<void> {
+    await this.saveStamped(name, "item-id", modified, "", encode(itemId)).catch(() => {});
   }
 
   /** Writes `itemId` into the Drawing's file and returns its new modification time, `undefined` if that cannot be done. */
@@ -152,7 +165,7 @@ export class DrawingStore {
       const bytes = await this.storage.read(path(name));
       if (!bytes) return undefined;
       await this.storage.write(path(name), this.ids.drawingWithItemId(bytes, itemId));
-      return (await this.entries()).find((entry) => entry.name === name)?.modified;
+      return await this.modifiedOf(name);
     } catch {
       return undefined; // not a Drawing
     }
@@ -251,9 +264,10 @@ export class DrawingStore {
   }
 
   private async move(name: string, newName: string): Promise<void> {
+    const modified = await this.modifiedOf(name);
     await this.storage.write(path(newName), await this.open(name));
     await this.storage.remove(path(name));
-    await this.moveCaches(name, newName);
+    await this.moveCaches(name, modified, newName);
     this.onLocalChange?.();
   }
 
@@ -316,9 +330,10 @@ export class DrawingStore {
     return this.exclusively(async () => {
       if (!isDrawingFile(to) || !(await this.holds(from, expected))) return false;
       if (await this.storage.read(`${drawings}/${to}`)) return false;
+      const modified = await this.modifiedOf(nameOf(from));
       await this.storage.write(`${drawings}/${to}`, expected);
       await this.storage.remove(`${drawings}/${from}`);
-      await this.moveCaches(nameOf(from), nameOf(to));
+      await this.moveCaches(nameOf(from), modified, nameOf(to));
       return true;
     });
   }
@@ -364,9 +379,24 @@ export class DrawingStore {
     }
   }
 
-  // Thumbnails: one file per appearance, named for the modification time of
-  // the Drawing it shows. It is current exactly when that is still the
-  // Drawing's: whatever changes the file makes it stale.
+  // Caches of what the Drawing's file holds (a thumbnail per appearance, the
+  // Item ID) are named for the modification time of that file. One is current
+  // exactly when that is still the Drawing's: whatever changes the file makes it stale.
+
+  /** Caches `bytes` as the `kind` of the Drawing's file as of `modified`, in place of the one before. */
+  private async saveStamped(
+    name: string,
+    kind: string,
+    modified: number,
+    extension: string,
+    bytes: Uint8Array,
+  ): Promise<void> {
+    const folder = cacheFolder(name);
+    for (const { name: file } of await this.storage.files(folder)) {
+      if (stampedFile.exec(file)?.[1] === kind) await this.storage.remove(`${folder}/${file}`);
+    }
+    await this.storage.write(`${folder}/${kind}-${modified}${extension}`, bytes);
+  }
 
   /**
    * The cached thumbnail (PNG) of the Drawing as it is listed in `entry`, in
@@ -382,12 +412,7 @@ export class DrawingStore {
    * for the light or dark appearance. Not a change of the Drawing.
    */
   async saveThumbnail(png: Uint8Array, entry: Entry, dark = false): Promise<void> {
-    const folder = cacheFolder(entry.name);
-    const kind = thumbnailKind(dark);
-    for (const { name } of await this.storage.files(folder)) {
-      if (thumbnailFile.exec(name)?.[1] === kind) await this.storage.remove(`${folder}/${name}`);
-    }
-    await this.storage.write(`${folder}/${thumbnailName(entry, dark)}`, png);
+    await this.saveStamped(entry.name, thumbnailKind(dark), entry.modified, ".png", png);
   }
 
   // Viewport
@@ -426,21 +451,30 @@ export class DrawingStore {
     return name;
   }
 
+  private async modifiedOf(name: string): Promise<number | undefined> {
+    return (await this.entries()).find((entry) => entry.name === name)?.modified;
+  }
+
   private async names(): Promise<Set<string>> {
     return new Set((await this.entries()).map((entry) => entry.name));
   }
 
-  /** Caches can be made again, so they are moved file by file; the thumbnails' stamps follow the new file. */
-  private async moveCaches(name: string, newName: string): Promise<void> {
+  /**
+   * Moves the caches of the Drawing `name`, last modified at `was`, whose file is `newName`'s now.
+   * They can be made again, so they are moved file by file. The new file has a new modification
+   * time, which the current ones get as their stamp; stale ones are dropped.
+   */
+  private async moveCaches(name: string, was: number | undefined, newName: string): Promise<void> {
     const source = cacheFolder(name);
     const target = cacheFolder(newName);
     await this.storage.remove(target);
-    const modified = (await this.entries()).find((entry) => entry.name === newName)?.modified;
+    const modified = await this.modifiedOf(newName);
     try {
       for (const { name: file } of await this.storage.files(source)) {
+        const [, kind, stamp, extension = ""] = stampedFile.exec(file) ?? [];
+        if (kind && Number(stamp) !== was) continue;
         const bytes = await this.storage.read(`${source}/${file}`);
-        const thumbnail = thumbnailFile.exec(file);
-        const moved = thumbnail ? `${thumbnail[1]}-${modified}.png` : file;
+        const moved = kind ? `${kind}-${modified}${extension}` : file;
         if (bytes) await this.storage.write(`${target}/${moved}`, bytes);
       }
     } catch {

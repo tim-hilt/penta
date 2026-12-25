@@ -20,8 +20,9 @@ struct DrawingStore: Sendable {
     /// whatever in it belongs to no Drawing there is removed.
     let cacheDirectory: URL
 
-    /// The Item IDs read from the files, so that listing does not read every
-    /// Drawing each time. Shared by the copies of the store.
+    /// The Item IDs known in this launch, so that listing reads no file twice;
+    /// the caches keep them for the next (`cachedItemID`). Shared by the copies
+    /// of the store.
     private let readItemIDs = ReadItemIDs()
 
     /// The Drawings tied to a Disk File (ADR-0040).
@@ -81,8 +82,7 @@ struct DrawingStore: Sendable {
         for index in drawings.indices {
             drawings[index].itemID = readItemIDs.itemID(named: drawings[index].name, modified: drawings[index].modified)
             {
-                (try? Data(contentsOf: directory.appending(path: "\(drawings[index].name).\(Self.fileExtension)")))
-                    .flatMap { drawingItemId(bytes: $0) }
+                readItemID(named: drawings[index].name, modified: drawings[index].modified)
             }
         }
         let claimed = claimItemIds(oldestFirst: drawings.map(\.itemID))
@@ -92,6 +92,7 @@ struct DrawingStore: Sendable {
                 drawings[index].itemID = itemID
                 drawings[index].modified = modified
                 readItemIDs.remember(itemID, ofDrawingNamed: drawings[index].name, modified: modified)
+                cacheItemID(itemID, ofDrawingNamed: drawings[index].name, modified: modified)
             } else {
                 // Not a Drawing (or not writable): it has none; each listing tries again.
                 drawings[index].itemID = nil
@@ -102,6 +103,15 @@ struct DrawingStore: Sendable {
             drawings
             .map { Entry(itemID: $0.itemID, name: $0.name, modified: $0.modified) }
             .sorted { ($0.modified, $1.name) > ($1.modified, $0.name) }
+    }
+
+    /// The Item ID of the Drawing last modified at `modified`: the cached one, else the one in its
+    /// file, which is read whole for it (many megabytes with images) and only this once.
+    private func readItemID(named name: String, modified: Date) -> String? {
+        if let cached = cachedItemID(named: name, modified: modified) { return cached }
+        guard let bytes = try? open(name), let itemID = drawingItemId(bytes: bytes) else { return nil }
+        cacheItemID(itemID, ofDrawingNamed: name, modified: modified)
+        return itemID
     }
 
     /// The name of the Drawing with the Item ID `id` (an `Entry.id`), if there is one.
@@ -342,7 +352,42 @@ struct DrawingStore: Sendable {
         cacheDirectory.appending(path: name, directoryHint: .isDirectory)
     }
 
-    // MARK: Thumbnails
+    // MARK: Caches of what the file holds
+
+    /// A cache file made of a Drawing's file carries the modification date of
+    /// that file, and is current exactly when that is still the Drawing's date:
+    /// whatever changes the file, here or in Files, makes it stale. Nil if there
+    /// is none, or it is stale.
+    private func currentCache(_ file: String, of name: String, modified: Date) -> Data? {
+        let file = cacheDirectory(for: name).appending(path: file, directoryHint: .notDirectory)
+        guard let stamp = try? file.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate,
+            abs(stamp.timeIntervalSince(modified)) < Self.stampTolerance
+        else { return nil }
+        return try? Data(contentsOf: file)
+    }
+
+    /// Caches `data`, made of the Drawing's file as of `modified`. Not a change of the Drawing.
+    private func saveCurrentCache(_ data: Data, as file: String, of name: String, modified: Date) throws {
+        try writeCache(data, named: file, for: name)
+        // Between the two steps the file is merely stale, never wrong.
+        try FileManager.default.setAttributes(
+            [.modificationDate: modified],
+            ofItemAtPath: cacheDirectory(for: name).appending(path: file, directoryHint: .notDirectory).path)
+    }
+
+    /// File dates are stored finer than this; it only absorbs rounding.
+    private static let stampTolerance: TimeInterval = 0.001
+
+    private static let itemIDFile = "item-id"
+
+    private func cachedItemID(named name: String, modified: Date) -> String? {
+        currentCache(Self.itemIDFile, of: name, modified: modified).map { String(decoding: $0, as: UTF8.self) }
+    }
+
+    /// Failing costs only reading the Drawing again.
+    private func cacheItemID(_ itemID: String, ofDrawingNamed name: String, modified: Date) {
+        try? saveCurrentCache(Data(itemID.utf8), as: Self.itemIDFile, of: name, modified: modified)
+    }
 
     /// One file per appearance: each is made once and stays until the Drawing changes.
     /// "-2": earlier builds cached blank thumbnails of GPU work refused at launch.
@@ -351,28 +396,14 @@ struct DrawingStore: Sendable {
     /// The cached thumbnail (PNG) of the Drawing as it is listed in `entry`, in
     /// the light or dark `appearance` (ADR-0010), or nil if there is none or
     /// the Drawing changed since it was made.
-    ///
-    /// A thumbnail file is stamped with the modification date of the Drawing
-    /// it shows, and is current exactly when that is still the Drawing's date:
-    /// whatever changes the file, here or in Files, makes it stale.
     func thumbnail(for entry: Entry, dark: Bool = false) -> Data? {
-        let file = cacheDirectory(for: entry.name).appending(
-            path: Self.thumbnailFile(dark: dark), directoryHint: .notDirectory)
-        guard let stamp = try? file.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate,
-            abs(stamp.timeIntervalSince(entry.modified)) < Self.stampTolerance
-        else { return nil }
-        return try? Data(contentsOf: file)
+        currentCache(Self.thumbnailFile(dark: dark), of: entry.name, modified: entry.modified)
     }
 
     /// Caches `png` as the thumbnail of the Drawing as it is listed in `entry`
     /// for the light or dark appearance; it is stale once the Drawing changes. Not a change of the Drawing.
     func saveThumbnail(_ png: Data, for entry: Entry, dark: Bool = false) throws {
-        let folder = cacheDirectory(for: entry.name)
-        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-        let file = folder.appending(path: Self.thumbnailFile(dark: dark), directoryHint: .notDirectory)
-        try png.write(to: file, options: .atomic)
-        // Between the two steps the file is merely stale, never wrong.
-        try FileManager.default.setAttributes([.modificationDate: entry.modified], ofItemAtPath: file.path)
+        try saveCurrentCache(png, as: Self.thumbnailFile(dark: dark), of: entry.name, modified: entry.modified)
     }
 
     // MARK: Viewport
@@ -411,9 +442,6 @@ struct DrawingStore: Sendable {
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         try data.write(to: folder.appending(path: file, directoryHint: .notDirectory), options: .atomic)
     }
-
-    /// File dates are stored finer than this; it only absorbs rounding.
-    private static let stampTolerance: TimeInterval = 0.001
 
     /// Caches can be made again, so a failure here costs nothing but time.
     /// Caches already under `newName` (of a Drawing deleted in Files or

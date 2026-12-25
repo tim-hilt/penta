@@ -145,6 +145,25 @@ describe("Item IDs", () => {
     expect((await store.list())[0].itemId).toBe(listed.itemId);
   });
 
+  it("are known after a reload without reading the Drawings", async () => {
+    await store.save(drawing("abcdefghijkl"), "kept");
+    await store.save(drawing(), "given");
+    const listed = await store.list();
+    const read = vi.spyOn(storage, "read");
+    expect(await new DrawingStore(storage, core).list()).toEqual(listed);
+    expect(read.mock.calls.filter(([path]) => path.startsWith("Drawings/"))).toEqual([]);
+  });
+
+  it("are read again from a Drawing that changed, renamed or not", async () => {
+    await store.save(drawing("abcdefghijkl"), "a");
+    await store.list();
+    await storage.write("Drawings/a.excalidraw", drawing("mnopqrstuvwx"));
+    expect((await new DrawingStore(storage, core).list())[0].itemId).toBe("mnopqrstuvwx");
+    await storage.write("Drawings/a.excalidraw", drawing("abcdefghijkl"));
+    await store.rename("a", "b");
+    expect((await new DrawingStore(storage, core).list())[0].itemId).toBe("abcdefghijkl");
+  });
+
   it("are new for the newer of two Drawings that have the same one", async () => {
     await store.save(drawing("abcdefghijkl"), "original");
     await store.save(drawing("abcdefghijkl"), "copy");

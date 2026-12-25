@@ -148,6 +148,29 @@ import Testing
         #expect(try itemID(of: "original") == "abcdefghijkl")
     }
 
+    @Test func theNextLaunchKnowsTheItemIDsWithoutReadingTheDrawings() throws {
+        let itemID = newItemId()
+        try store.save(drawing(itemID: itemID), as: "sketch")
+        let modified = try #require(try store.list().first).modified
+        // Another Drawing in its place shows whether the file is read.
+        try store.save(drawing(itemID: newItemId()), as: "sketch")
+        try setModified("sketch", modified)
+        let nextLaunch = DrawingStore(directory: directory, cacheDirectory: cacheDirectory)
+
+        #expect(try nextLaunch.list().first?.itemID == itemID)
+    }
+
+    @Test func theItemIDOfADrawingReplacedMeanwhileIsReadAgain() throws {
+        try store.save(drawing(itemID: newItemId()), as: "sketch")
+        _ = try store.list()
+        let itemID = newItemId()
+        try store.save(drawing(itemID: itemID), as: "sketch")
+        try setModified("sketch", Date(timeIntervalSince1970: 1000))
+        let nextLaunch = DrawingStore(directory: directory, cacheDirectory: cacheDirectory)
+
+        #expect(try nextLaunch.list().first?.itemID == itemID)
+    }
+
     @Test func aFileThatIsNoDrawingStaysUntouchedAndIsFoundByName() throws {
         try store.save(Data("not json".utf8), as: "broken")
 
