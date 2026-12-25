@@ -1,6 +1,6 @@
 import type { Editor } from "../../core/Core";
 import { browserImageCodec } from "../images/BrowserImageCodec";
-import type { ImageCodec } from "../images/ImageImporter";
+import { type ImageCodec, asPng } from "../images/ImageImporter";
 
 /** One thing on the clipboard, offered in several types; the Async Clipboard API's `ClipboardItem`. */
 export interface ClipboardEntry {
@@ -107,8 +107,7 @@ export class CanvasClipboard {
     const bytes = id === undefined ? undefined : this.editor.fileBytes(id);
     if (!bytes) return;
     const png = (async () => {
-      const isPng = [0x89, 0x50, 0x4e, 0x47].every((byte, at) => bytes[at] === byte);
-      const out = isPng ? bytes : (await this.codec.encode(bytes, Infinity, "image/png", 1))?.bytes;
+      const out = await asPng(bytes, this.codec);
       if (!out) throw new Error("Image can't be read");
       return new Blob([out as Uint8Array<ArrayBuffer>], { type: "image/png" });
     })();

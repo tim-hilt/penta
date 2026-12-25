@@ -6,6 +6,10 @@ import UniformTypeIdentifiers
 @testable import penta
 
 @Suite struct ImageImporterTests {
+    /// Excalidraw's limits for imports, which the core knows.
+    private let maxFileSize = 4 << 20
+    private let maxPixelSize: UInt32 = 1440
+
     /// Pixels no encoder can shrink: deterministic noise.
     private func noise(width: Int, height: Int) -> Data {
         var state: UInt32 = 12345
@@ -72,24 +76,24 @@ import UniformTypeIdentifiers
     @Test func anImageOverTheSizeLimitIsShrunkUntilItFits() throws {
         // Noise does not compress: 1600 x 1000 pixels are 6 MiB as a PNG.
         let png = noise(width: 1600, height: 1000)
-        #expect(png.count > ImageImporter.maxFileSize)
+        #expect(png.count > maxFileSize)
 
         let file = try #require(ImageImporter.prepare(png))
 
-        #expect(file.bytes.count <= ImageImporter.maxFileSize)
-        #expect(max(file.width, file.height) <= ImageImporter.maxPixelSize)
+        #expect(file.bytes.count <= maxFileSize)
+        #expect(max(file.width, file.height) <= maxPixelSize)
         #expect(try pixelSize(of: file.bytes) == (file.width, file.height))
         #expect(file.width * 10 == file.height * 16, "proportions kept")
     }
 
     @Test func aJPEGOverTheSizeLimitIsRecompressedAsJPEG() throws {
         let jpeg = encoded(noise(width: 1400, height: 1400), as: .jpeg)
-        #expect(jpeg.count > ImageImporter.maxFileSize)
+        #expect(jpeg.count > maxFileSize)
 
         let file = try #require(ImageImporter.prepare(jpeg))
 
         #expect(file.mimeType == "image/jpeg")
-        #expect(file.bytes.count <= ImageImporter.maxFileSize)
+        #expect(file.bytes.count <= maxFileSize)
         #expect(try pixelSize(of: file.bytes) == (file.width, file.height))
     }
 
@@ -102,6 +106,12 @@ import UniformTypeIdentifiers
         #expect(["image/png", "image/jpeg"].contains(file.mimeType))
         #expect((file.width, file.height) == (40, 40))
         #expect(try pixelSize(of: file.bytes) == (40, 40))
+    }
+
+    @Test func aTinyImageOfAnotherFormatIsImported() throws {
+        let file = try #require(ImageImporter.prepare(encoded(TestImages.quadrants(size: 16), as: .tiff)))
+
+        #expect((file.width, file.height) == (16, 16))
     }
 
     @Test func bytesThatAreNoImageAreNotImported() {

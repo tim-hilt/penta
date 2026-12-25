@@ -8,9 +8,9 @@ use penta_drawing::palette::{self, ColorKind, ColorName};
 use penta_drawing::scene::{FillPattern, LineStyle};
 use penta_drawing::{
     Alignment, Command, ContextMenu, Cursor, DimensionLabel, Distribution, Edges, ExportScope,
-    FontSize, ImageFile, MagnifyEvent, Modifiers, PencilDoubleTap, PointerButton, PointerEvent,
-    PointerKind, PointerPhase, Properties, Property, ScrollEvent, Sections, Shortcut, Sloppiness,
-    StrokeWidth, TextAlign, TextEditor, Tool, ZOrder,
+    FontSize, ImageAttempt, ImageFile, ImageImport, MagnifyEvent, Modifiers, PencilDoubleTap,
+    PointerButton, PointerEvent, PointerKind, PointerPhase, Properties, Property, ScrollEvent,
+    Sections, Shortcut, Sloppiness, StrokeWidth, TextAlign, TextEditor, Tool, ZOrder,
 };
 
 use crate::{LoadError, Measurer, TextMeasurer};
@@ -471,6 +471,41 @@ pub struct ImageFile {
     pub bytes: Vec<u8>,
     pub width: u32,
     pub height: u32,
+}
+
+/// How to make the file of an image to insert; see [`penta_drawing::ImageImport`].
+#[uniffi::remote(Enum)]
+pub enum ImageImport {
+    AsIs {
+        mime_type: String,
+    },
+    /// The first of `attempts` that gives at most `max_size` bytes.
+    Encoded {
+        mime_type: String,
+        attempts: Vec<ImageAttempt>,
+        max_size: u64,
+    },
+}
+
+/// One size (in pixels) and quality (0 to 1) to encode an image in.
+#[uniffi::remote(Record)]
+pub struct ImageAttempt {
+    pub long_side: u32,
+    pub quality: f64,
+}
+
+/// How to import the image of `width` x `height` pixels, as shown, whose file
+/// has `size` bytes and starts with `header` (`picture_header_length` bytes);
+/// see [`penta_drawing::import_image`].
+#[uniffi::export]
+pub fn import_image(
+    header: Vec<u8>,
+    size: u64,
+    width: u32,
+    height: u32,
+    has_alpha: Option<bool>,
+) -> ImageImport {
+    penta_drawing::import_image(&header, size, (width, height), has_alpha)
 }
 
 /// What the Canvas shows; see [`penta_drawing::Viewport`]. Small and

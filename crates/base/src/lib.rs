@@ -14,6 +14,7 @@ pub mod json;
 pub mod line_merge;
 pub mod markdown;
 pub mod markup;
+pub mod pictures;
 pub mod random;
 pub mod set_merge;
 pub mod sha256;

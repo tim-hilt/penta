@@ -1,5 +1,11 @@
 import { browserImageCodec } from "../drawings/images/BrowserImageCodec";
-import type { ImageCodec } from "../drawings/images/ImageImporter";
+import { attachmentEncoding } from "../core/Core";
+import {
+  type ImageCodec,
+  type OutputImageType,
+  asPng,
+  pictureHeader,
+} from "../drawings/images/ImageImporter";
 
 /** Where a Description's Attachments are kept (the Tasks store, ADR-0029). */
 export interface AttachmentFiles {
@@ -31,14 +37,16 @@ export class DescriptionAttachments {
   /** Stores a picture; its reference, or `undefined` if it is no picture the browser reads. */
   async add(bytes: Uint8Array): Promise<string | undefined> {
     let reference = this.files.addAttachment(bytes);
-    if (reference === undefined) {
-      // HEIC becomes a high-quality JPEG, any other picture a PNG; what the browser can't decode is refused.
-      const heic = isHeic(bytes);
+    const encoding = reference === undefined ? attachmentEncoding(pictureHeader(bytes)) : undefined;
+    if (encoding) {
+      const { mimeType, quality } = encoding;
+      encoding.free();
+      // What the browser can't decode is refused.
       const converted = await this.codec.encode(
         bytes,
         Infinity,
-        heic ? "image/jpeg" : "image/png",
-        heic ? 0.9 : 1,
+        mimeType as OutputImageType,
+        quality,
       );
       reference = converted && this.files.addAttachment(converted.bytes);
     }
@@ -53,9 +61,7 @@ export class DescriptionAttachments {
    */
   copy(reference: string): Promise<void> {
     const png = this.files.readAttachment(reference).then(async (bytes) => {
-      const png =
-        bytes &&
-        (isPng(bytes) ? bytes : (await this.codec.encode(bytes, Infinity, "image/png", 1))?.bytes);
+      const png = bytes && (await asPng(bytes, this.codec));
       if (!png) throw new Error(`Image ${reference} can't be read`);
       return new Blob([png as Uint8Array<ArrayBuffer>], { type: "image/png" });
     });
@@ -103,16 +109,6 @@ export class DescriptionAttachments {
   }
 }
 
-/** The `ftyp` brands of a HEIC or HEIF picture. */
-const HEIC_BRANDS = ["heic", "heix", "heim", "heis", "hevc", "hevx", "mif1", "msf1"];
-
-const isHeic = (bytes: Uint8Array) =>
-  new TextDecoder().decode(bytes.subarray(4, 8)) === "ftyp" &&
-  HEIC_BRANDS.includes(new TextDecoder().decode(bytes.subarray(8, 12)));
-
 /** The type of a Video by its reference's extension; none for pictures, which the browser tells by content. */
 const mimeType = (reference: string) =>
   reference.endsWith(".mp4") ? "video/mp4" : reference.endsWith(".mov") ? "video/quicktime" : "";
-
-const isPng = (bytes: Uint8Array) =>
-  [0x89, 0x50, 0x4e, 0x47].every((byte, at) => bytes[at] === byte);

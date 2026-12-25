@@ -220,11 +220,11 @@ pub fn read_article(html: String, address: String) -> Article {
     penta_bookmarks::read_article(&html, &address)
 }
 
-/// The Address `address` stands for, without tracking parameters and `#` part;
-/// none if it is no `http` or `https` address.
+/// The Address the user typed, without tracking parameters and `#` part;
+/// `https://` is assumed if it names no scheme. None if it is no `http` or `https` address.
 #[uniffi::export]
-pub fn normalise_address(address: String) -> Option<String> {
-    penta_bookmarks::normalise(&address)
+pub fn typed_address(text: String) -> Option<String> {
+    penta_bookmarks::typed_address(&text)
 }
 
 /// Whether the Address names a PDF or EPUB, which has no page to download.

@@ -15,7 +15,7 @@ mod state;
 mod store;
 pub mod sync;
 
-pub use address::{is_document, normalise};
+pub use address::{is_document, typed as typed_address};
 pub use article::{Article, read_article};
 pub use article_text::{ArticleText, TextLink};
 pub use extract::{Details, extract};

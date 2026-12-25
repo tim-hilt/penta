@@ -5,8 +5,8 @@ import {
   extractDetails,
   highlightPalette,
   isDocumentAddress,
-  normaliseAddress,
   readArticle,
+  typedAddress,
 } from "../core/Core";
 import { DescriptionAttachments } from "../tasks/DescriptionAttachments";
 import type { Tag } from "../tasks/TasksModel";
@@ -166,14 +166,13 @@ export class BookmarksModel {
     this.onChange();
   }
 
-  /** The Save dialog's first step: the Address as typed (`https://` is assumed if it names no scheme), its page, Cover and the Article's images downloaded and read. An Address Saved already isn't downloaded. A download that fails, or none for a PDF or EPUB, leaves the Address alone to be Saved. `progress` is called with the downloads done and to do. A page handed over as `html` (by the bookmarklet) is used as it is instead of downloaded. */
+  /** The Save dialog's first step: the Address as typed (see the core's `typedAddress`), its page, Cover and the Article's images downloaded and read. An Address Saved already isn't downloaded. A download that fails, or none for a PDF or EPUB, leaves the Address alone to be Saved. `progress` is called with the downloads done and to do. A page handed over as `html` (by the bookmarklet) is used as it is instead of downloaded. */
   async prepare(
     typed: string,
     progress: (done: number, total: number) => void = () => {},
     html?: string,
   ): Promise<Prepared> {
-    const text = typed.trim();
-    const address = normaliseAddress(text.includes("://") ? text : `https://${text}`);
+    const address = typedAddress(typed);
     if (address === undefined) return { kind: "invalid" };
     const existing = this.bookmark(this.all.find((b) => b.address === address)?.id);
     if (existing) return { kind: "existing", bookmark: existing };

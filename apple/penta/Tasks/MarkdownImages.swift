@@ -40,32 +40,16 @@ struct AttachmentSource {
 
 /// The bytes an Image is stored as.
 enum StoredImage {
-    /// The formats kept byte for byte: those every browser reads.
-    private static let kept: Set<UTType> = [.png, .jpeg, .gif, .webP]
-
-    /// Quality of a JPEG made from a HEIC.
-    private static let jpegQuality = 0.9
-
-    /// `picture` as it is stored: as it is if it's a PNG, JPEG, GIF or WebP, a HEIC as high-quality
-    /// JPEG, else (TIFF...) as PNG. Nil if it is no image ImageIO reads.
+    /// `picture` as it is stored: as it is, or encoded as the core says (`attachmentEncoding`). Nil if it
+    /// is no image ImageIO reads.
     static func bytes(of picture: Data) -> Data? {
-        guard let source = CGImageSourceCreateWithData(picture as CFData, nil) else { return nil }
-        let type = CGImageSourceGetType(source).flatMap { UTType($0 as String) }
-        if let type, kept.contains(type) { return picture }
-        guard let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else { return nil }
-        if type == .heic || type == .heif {
-            return encode(image, as: .jpeg, quality: jpegQuality)
-        }
-        return encode(image, as: .png)
-    }
-
-    private static func encode(_ image: CGImage, as type: UTType, quality: Double? = nil) -> Data? {
-        let data = NSMutableData()
-        guard let destination = CGImageDestinationCreateWithData(data, type.identifier as CFString, 1, nil)
+        guard let source = CGImageSourceCreateWithData(picture as CFData, nil), CGImageSourceGetType(source) != nil
         else { return nil }
-        let options = quality.map { [kCGImageDestinationLossyCompressionQuality: $0] as CFDictionary }
-        CGImageDestinationAddImage(destination, image, options)
-        return CGImageDestinationFinalize(destination) ? data as Data : nil
+        guard let encoding = attachmentEncoding(header: picture.prefix(Int(pictureHeaderLength()))) else {
+            return picture
+        }
+        guard let type = UTType(mimeType: encoding.mimeType) else { return nil }
+        return CGImageSourceCreateImageAtIndex(source, 0, nil)?.encoded(as: type, quality: encoding.quality)
     }
 
     /// Puts the stored `bytes` of an Image on `pasteboard` as the type they are; on the Mac also as
@@ -83,6 +67,18 @@ enum StoredImage {
                 pasteboard.setData(tiff, forType: .tiff)
             }
         #endif
+    }
+}
+
+extension CGImage {
+    /// The picture as a file of `type`; `quality` (0 to 1) matters to a JPEG only. Nil if ImageIO can't.
+    func encoded(as type: UTType, quality: Double) -> Data? {
+        let data = NSMutableData()
+        guard let destination = CGImageDestinationCreateWithData(data, type.identifier as CFString, 1, nil)
+        else { return nil }
+        CGImageDestinationAddImage(
+            destination, self, [kCGImageDestinationLossyCompressionQuality: quality] as CFDictionary)
+        return CGImageDestinationFinalize(destination) ? data as Data : nil
     }
 }
 

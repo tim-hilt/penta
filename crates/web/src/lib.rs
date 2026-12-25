@@ -120,4 +120,5 @@ mod command_menu;
 mod drawing;
 mod markdown;
 mod notes;
+mod pictures;
 mod tasks;

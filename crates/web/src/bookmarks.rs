@@ -253,10 +253,11 @@ pub fn read_article(html: &str, address: &str) -> Article {
     }
 }
 
-/// The Address without tracking parameters and `#` part; none if it is no `http` or `https` address.
-#[wasm_bindgen(js_name = normaliseAddress)]
-pub fn normalise_address(address: &str) -> Option<String> {
-    penta_bookmarks::normalise(address)
+/// The Address the user typed, without tracking parameters and `#` part; `https://` is assumed if
+/// it names no scheme. None if it is no `http` or `https` address.
+#[wasm_bindgen(js_name = typedAddress)]
+pub fn typed_address(text: &str) -> Option<String> {
+    penta_bookmarks::typed_address(text)
 }
 
 /// Whether the Address names a PDF or EPUB, which has no page to download.

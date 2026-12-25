@@ -81,17 +81,14 @@ final class BookmarksModel {
         reload()
     }
 
-    /// The Save sheet's first step: the Address as typed (`https://` is assumed if it names no
-    /// scheme), its page, Cover and the Article's images downloaded and read. An Address Saved
+    /// The Save sheet's first step: the Address as typed (see the core's
+    /// `typedAddress`), its page, Cover and the Article's images downloaded and read. An Address Saved
     /// already isn't downloaded. A download that fails, or none for a PDF or EPUB, leaves the Address
     /// alone to be Saved; an image that fails is left out. `progress` is called with the share of
     /// downloads done, from the page on. `html` is the page as the user sees it, from a browser's
     /// Share sheet: the page isn't downloaded then, so that what is behind a login is kept, offline too.
     func prepare(_ text: String, html: String? = nil, progress: (Double) -> Void = { _ in }) async -> Prepared {
-        let typed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard let address = normaliseAddress(address: typed.contains("://") ? typed : "https://" + typed),
-            let url = URL(string: address)
-        else { return .invalid }
+        guard let address = typedAddress(text: text), let url = URL(string: address) else { return .invalid }
         if let existing = (bookmarks + savedElsewhere).first(where: { $0.address == address }) {
             return .existing(existing)
         }

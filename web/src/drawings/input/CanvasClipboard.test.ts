@@ -70,7 +70,7 @@ function setup(editor: Editor, system = new FakeClipboard()) {
 }
 
 describe("copying an image", () => {
-  const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1]);
+  const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1]);
   const jpeg = new Uint8Array([0xff, 0xd8, 1]);
   const converted = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 9]);
   const codec = {

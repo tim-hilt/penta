@@ -8,7 +8,7 @@ use std::io::{self, Read};
 use std::path::Path;
 
 /// How many first bytes tell a format.
-const HEADER: usize = 12;
+pub(crate) const HEADER: usize = 12;
 
 /// The extensions of Images.
 const IMAGE_EXTENSIONS: [&str; 4] = ["png", "jpg", "gif", "webp"];

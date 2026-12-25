@@ -1,13 +1,16 @@
-import { describe, expect, it } from "vitest";
-import {
-  type ImageCodec,
-  type OutputImageType,
-  fileIdFor,
-  maxImportFileSize,
-  maxImportPixelSize,
-  prepareImage,
-  sniffWebImageType,
-} from "./ImageImporter";
+import { readFileSync } from "node:fs";
+import { beforeAll, describe, expect, it } from "vitest";
+import { loadCore } from "../../core/Core";
+import { type ImageCodec, type OutputImageType, fileIdFor, prepareImage } from "./ImageImporter";
+
+/** Excalidraw's limits for imports, which the core knows. */
+const maxImportFileSize = 4 << 20;
+const maxImportPixelSize = 1440;
+
+const generated = new URL("../../../generated/", import.meta.url);
+beforeAll(async () => {
+  await loadCore(readFileSync(new URL("penta_web_bg.wasm", generated)));
+});
 
 const png = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3]);
 const jpeg = Uint8Array.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]);
@@ -40,21 +43,6 @@ function fakeCodec(
   };
   return { codec, encodes };
 }
-
-describe("sniffWebImageType", () => {
-  it("knows the formats every browser reads by their magic numbers", () => {
-    expect(sniffWebImageType(png)).toBe("image/png");
-    expect(sniffWebImageType(jpeg)).toBe("image/jpeg");
-    expect(sniffWebImageType(new TextEncoder().encode("GIF89a"))).toBe("image/gif");
-    expect(sniffWebImageType(new TextEncoder().encode("RIFF\0\0\0\0WEBPVP8 "))).toBe("image/webp");
-  });
-
-  it("does not know any other, such as BMP, or a RIFF that is not WebP", () => {
-    expect(sniffWebImageType(bmp)).toBeUndefined();
-    expect(sniffWebImageType(new TextEncoder().encode("RIFF\0\0\0\0WAVEfmt "))).toBeUndefined();
-    expect(sniffWebImageType(new Uint8Array())).toBeUndefined();
-  });
-});
 
 describe("fileIdFor", () => {
   it("is the SHA-1 of the bytes as lower-case hex", async () => {

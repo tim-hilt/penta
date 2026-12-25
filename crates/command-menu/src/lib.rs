@@ -6,7 +6,7 @@
 //! stale. Matching is `penta-search`'s. Owns every rule; clients draw the rows
 //! and run the Commands.
 
-use penta_bookmarks::{Bookmarks, normalise};
+use penta_bookmarks::{Bookmarks, typed_address};
 use penta_notes::Notes;
 use penta_search::{Needle, Snippet, start_of};
 use penta_tasks::{QuickAdd, Tasks};
@@ -204,14 +204,14 @@ const MAX_COMMANDS: usize = 3;
 fn address_of(text: &str) -> Option<String> {
     let text = text.trim();
     if text.contains("://") {
-        return normalise(text);
+        return typed_address(text);
     }
     let host = text.split(['/', '?']).next().unwrap_or("");
     let dotted = host.contains('.') && !host.starts_with('.') && !host.ends_with('.');
     if !dotted || text.contains(char::is_whitespace) {
         return None;
     }
-    normalise(&format!("https://{text}"))
+    typed_address(text)
 }
 
 /// A Command row: what it does, its name, and whether it is the look in effect.

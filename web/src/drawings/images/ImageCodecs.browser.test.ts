@@ -4,7 +4,11 @@ import { decodeImage } from "../rendering/ImageDecoder";
 import { Excalifont } from "../text/Excalifont";
 import { blue, green, noise, png, quadrants, red, reencoded } from "../testing/TestImages";
 import { browserImageCodec } from "./BrowserImageCodec";
-import { fileIdFor, maxImportFileSize, maxImportPixelSize, prepareImage } from "./ImageImporter";
+import { fileIdFor, prepareImage } from "./ImageImporter";
+
+/** Excalidraw's limits for imports, which the core knows. */
+const maxImportFileSize = 4 << 20;
+const maxImportPixelSize = 1440;
 import { insertImages } from "./ImageInsertion";
 import wasmUrl from "../../../generated/penta_web_bg.wasm?url";
 import fontUrl from "../../../generated/Excalifont-Regular.ttf?url";

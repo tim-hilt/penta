@@ -95,6 +95,17 @@ pub fn normalise(address: &str) -> Option<String> {
     Some(out)
 }
 
+/// The Address (see [`normalise`]) of what the user typed, where `https://` goes
+/// without saying: `example.com/a`.
+pub fn typed(text: &str) -> Option<String> {
+    let text = text.trim();
+    if text.contains("://") {
+        normalise(text)
+    } else {
+        normalise(&format!("https://{text}"))
+    }
+}
+
 /// Whether the Address names a PDF or EPUB, which is Saved without an Article.
 pub fn is_document(address: &str) -> bool {
     Parts::of(address).is_some_and(|parts| {
@@ -218,6 +229,18 @@ mod tests {
             "https:///a",
         ] {
             assert_eq!(normalise(no), None, "{no}");
+        }
+    }
+
+    #[test]
+    fn a_typed_address_needs_no_scheme() {
+        assert_eq!(
+            typed(" Example.com/a#b\n"),
+            normalise("https://example.com/a")
+        );
+        assert_eq!(typed("http://a.test"), Some("http://a.test/".into()));
+        for no in ["", "  ", "ftp://a.test", "two words"] {
+            assert_eq!(typed(no), None, "{no}");
         }
     }
 
