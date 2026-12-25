@@ -34,6 +34,36 @@ pub struct Due {
     pub time: Option<TimeOfDay>,
 }
 
+/// How a Due date reads in a row, for the client to word in its language.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DueLabel {
+    pub name: DayName,
+    /// The day it falls on in the client's zone.
+    pub day: Day,
+    /// The Due time in the client's zone, as `14:00`.
+    pub time: Option<String>,
+    pub urgency: Urgency,
+}
+
+/// What a day is called, seen from today.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DayName {
+    Today,
+    Tomorrow,
+    /// Within the week ahead: its weekday says which one it is.
+    Weekday,
+    /// Any other: its day and month.
+    Date,
+}
+
+/// How pressing a Due date is; colours it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Urgency {
+    Overdue,
+    Today,
+    Later,
+}
+
 /// The current instant and the zone the client is in, which every date rule
 /// is judged by: the core never reads the clock for these.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -100,7 +130,7 @@ impl Day {
     }
 
     /// Days since 1970-01-01, the inverse of `from_epoch_days`.
-    pub(crate) fn epoch_days(self) -> i64 {
+    pub fn epoch_days(self) -> i64 {
         let year = i64::from(self.year) - i64::from(self.month <= 2);
         let era = year.div_euclid(400);
         let year_of_era = year.rem_euclid(400);
@@ -150,6 +180,37 @@ impl Due {
         };
         let at = instant(self.date, time.hour, time.minute, time.offset_minutes);
         day_at(at, offset_minutes)
+    }
+
+    /// How it reads in a row at `now`. A Due time already past is overdue, a
+    /// date alone only once its day is. `offset_minutes` is the client's zone on
+    /// the Due date, which differs from the one at `now` across a
+    /// daylight-saving change.
+    pub fn label(&self, now: Now, offset_minutes: i16) -> DueLabel {
+        let at = (self.time).map(|t| instant(self.date, t.hour, t.minute, t.offset_minutes));
+        let day = self.day_in(offset_minutes);
+        let ahead = day.epoch_days() - now.today().epoch_days();
+        DueLabel {
+            name: match ahead {
+                0 => DayName::Today,
+                1 => DayName::Tomorrow,
+                2..=6 => DayName::Weekday,
+                _ => DayName::Date,
+            },
+            day,
+            time: at.map(|at| {
+                let local = at + i64::from(offset_minutes) * 60;
+                let minutes = local.rem_euclid(SECONDS_PER_DAY) / 60;
+                format!("{:02}:{:02}", minutes / 60, minutes % 60)
+            }),
+            urgency: if ahead < 0 || at.is_some_and(|at| at < now.unix_seconds) {
+                Urgency::Overdue
+            } else if ahead == 0 {
+                Urgency::Today
+            } else {
+                Urgency::Later
+            },
+        }
     }
 
     /// The Due date a front-matter value holds; none if it is no valid one.
@@ -248,6 +309,60 @@ mod tests {
                 offset_minutes,
             }),
         }
+    }
+
+    /// The label in Berlin on Tuesday 2025-06-03 at 10:00.
+    fn label(text: &str) -> (DayName, Option<String>, Urgency) {
+        let now = Now {
+            unix_seconds: instant(Due::parse("2025-06-03").unwrap().date, 10, 0, 120),
+            offset_minutes: 120,
+        };
+        let label = Due::parse(text).unwrap().label(now, 120);
+        (label.name, label.time, label.urgency)
+    }
+
+    #[test]
+    fn a_label_names_near_days_and_gives_the_others_as_dates() {
+        for (text, name, urgency) in [
+            ("2025-06-02", DayName::Date, Urgency::Overdue),
+            ("2025-06-03", DayName::Today, Urgency::Today),
+            ("2025-06-04", DayName::Tomorrow, Urgency::Later),
+            ("2025-06-05", DayName::Weekday, Urgency::Later),
+            ("2025-06-09", DayName::Weekday, Urgency::Later),
+            ("2025-06-10", DayName::Date, Urgency::Later),
+        ] {
+            assert_eq!(label(text), (name, None, urgency), "{text}");
+        }
+    }
+
+    #[test]
+    fn a_due_time_is_overdue_once_past_and_shows_in_the_clients_zone() {
+        let at = |time: &str| Some(time.to_owned());
+        assert_eq!(
+            label("2025-06-03T09:59+02:00"),
+            (DayName::Today, at("09:59"), Urgency::Overdue)
+        );
+        assert_eq!(
+            label("2025-06-03T10:00+02:00"),
+            (DayName::Today, at("10:00"), Urgency::Today)
+        );
+        // 23:30 in New York is the next morning in Berlin.
+        assert_eq!(
+            label("2025-06-03T23:30-04:00"),
+            (DayName::Tomorrow, at("05:30"), Urgency::Later)
+        );
+    }
+
+    #[test]
+    fn a_label_across_a_daylight_saving_change_takes_the_offset_of_the_due_date() {
+        // Friday in summer time; due on Monday in winter time.
+        let now = Now {
+            unix_seconds: instant(Due::parse("2025-10-24").unwrap().date, 12, 0, 120),
+            offset_minutes: 120,
+        };
+        let label = (Due::parse("2025-10-27T14:00+01:00").unwrap()).label(now, 60);
+        assert_eq!(label.time.as_deref(), Some("14:00"));
+        assert_eq!(label.name, DayName::Weekday);
     }
 
     #[test]

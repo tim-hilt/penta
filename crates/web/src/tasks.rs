@@ -24,6 +24,49 @@ mirror_enum!(
     Direction in penta_tasks::Direction { Ascending, Descending }
 );
 
+mirror_enum!(
+    /// What a day is called, seen from today: `Weekday` within the week ahead,
+    /// `Date` for any other.
+    DayName in penta_tasks::DayName { Today, Tomorrow, Weekday, Date }
+);
+
+mirror_enum!(
+    /// How pressing a Due date is; colours it.
+    Urgency in penta_tasks::Urgency { Overdue, Today, Later }
+);
+
+record!(
+    /// How a Due date reads in a row, for the client to word; see
+    /// `penta_tasks::DueLabel`.
+    pub struct DueLabel {
+        pub name: DayName,
+        /// The day it falls on in the browser's zone, in days since 1970-01-01.
+        pub day: i32,
+        /// The Due time in the browser's zone, as `14:00`.
+        pub time: Option<String>,
+        pub urgency: Urgency,
+    }
+);
+
+/// How `due` (as `ListedTask.due` has it) reads in a row at the instant
+/// `seconds` in a zone `offset_minutes` east of UTC, which is
+/// `due_offset_minutes` on the Due date; none if `due` is no Due date.
+#[wasm_bindgen(js_name = dueLabel)]
+pub fn due_label(
+    due: &str,
+    seconds: f64,
+    offset_minutes: i16,
+    due_offset_minutes: i16,
+) -> Option<DueLabel> {
+    let label = Due::parse(due)?.label(now(seconds, offset_minutes), due_offset_minutes);
+    Some(DueLabel {
+        name: label.name.into(),
+        day: label.day.epoch_days() as i32,
+        time: label.time,
+        urgency: label.urgency.into(),
+    })
+}
+
 /// Every Sort key, in the order a menu lists them.
 #[wasm_bindgen(js_name = sortKeys)]
 pub fn sort_keys() -> Vec<FilterSortKey> {

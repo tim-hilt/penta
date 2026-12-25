@@ -62,7 +62,7 @@ import Testing
     }
 }
 
-@Suite struct DueLabelTests {
+@Suite struct DueTextTests {
     private let berlin: Calendar = {
         var calendar = Calendar(identifier: .gregorian)
         calendar.timeZone = TimeZone(identifier: "Europe/Berlin")!
@@ -73,10 +73,10 @@ import Testing
     /// Tuesday 3 June 2025, 10:00 in Berlin.
     private var now: Date { berlin.date(from: DateComponents(year: 2025, month: 6, day: 3, hour: 10))! }
 
-    private func label(_ day: Int, month: Int = 6, time: (Int, Int)? = nil) -> DueLabel {
+    private func label(_ day: Int, month: Int = 6, time: (Int, Int)? = nil) -> DueText {
         let day = Day(year: 2025, month: UInt8(month), day: UInt8(day))
         let time = time.map { TimeOfDay(hour: UInt8($0.0), minute: UInt8($0.1), offsetMinutes: 120) }
-        return DueLabel(Due(date: day, time: time), now: now, calendar: berlin)
+        return DueText(Due(date: day, time: time), now: now, calendar: berlin)
     }
 
     @Test func namesTodayAndTomorrow() {
@@ -105,7 +105,7 @@ import Testing
         tokyo.timeZone = TimeZone(identifier: "Asia/Tokyo")!
         let due = Due(
             date: Day(year: 2025, month: 6, day: 3), time: TimeOfDay(hour: 23, minute: 30, offsetMinutes: 120))
-        let shown = DueLabel(due, now: now, calendar: tokyo)
+        let shown = DueText(due, now: now, calendar: tokyo)
         #expect(shown.text == "Tomorrow 06:30")
     }
 

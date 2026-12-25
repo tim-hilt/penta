@@ -12,7 +12,7 @@ mod quick_add;
 mod store;
 pub mod sync;
 
-pub use due::{Day, Due, Now, TimeOfDay};
+pub use due::{Day, DayName, Due, DueLabel, Now, TimeOfDay, Urgency};
 pub use notifications::{DueNotification, NotifyAt};
 pub use penta_base::files::{DiskFiles, Files, Listed, MemoryFiles, Stamp};
 pub use penta_search::Snippet;

@@ -1,5 +1,12 @@
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { loadCore } from "../core/Core";
 import { composeDue, dueFields, dueLabel } from "./Due";
+
+const generated = new URL("../../generated/", import.meta.url);
+beforeAll(async () => {
+  await loadCore(readFileSync(new URL("penta_web_bg.wasm", generated)));
+});
 
 let zone: string | undefined;
 beforeEach(() => {

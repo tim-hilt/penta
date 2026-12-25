@@ -426,7 +426,7 @@ struct TaskRow: View {
                         if !task.tags.isEmpty { TagPills(tags: task.tags.map(\.name)) }
                         if let due = task.due {
                             Spacer(minLength: 0)
-                            DueText(due: due)
+                            DueView(due: due)
                                 .layoutPriority(1)
                                 .accessibilityIdentifier("task-due-text")
                         }

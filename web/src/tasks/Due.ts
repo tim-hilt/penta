@@ -1,3 +1,5 @@
+import { DayName, Urgency, coreDueLabel } from "../core/Core";
+
 /**
  * A Task's Due date as the sheet and the rows show it. A Due date is `2025-06-03` or, with a Due
  * time, `2025-06-03T14:00+02:00`; the time shows in the browser's current zone.
@@ -44,44 +46,45 @@ export function composeDue({ date, time }: DueFields): string | undefined {
   return `${date}T${time}${sign}${two(Math.floor(magnitude / 60))}:${two(magnitude % 60)}`;
 }
 
-export type Urgency = "overdue" | "today" | "later";
-
 /** How a Due date reads in a row; `urgency` colours it. */
 export interface DueLabel {
   /** `Today`, `Tomorrow`, a weekday within the week, otherwise `3 Jun`, plus the time if any. */
   text: string;
   /** For screen readers, with the urgency in words: "Due tomorrow, 14:00, overdue". */
   spoken: string;
-  urgency: Urgency;
+  urgency: "overdue" | "today" | "later";
 }
 
-/** Calendar days from `from`'s day to `to`'s, in the current zone. */
-function daysBetween(from: Date, to: Date): number {
-  const day = (d: Date) => Date.UTC(d.getFullYear(), d.getMonth(), d.getDate());
-  return Math.round((day(to) - day(from)) / 86_400_000);
-}
+// Made once: a list has a row for each Task, and making a formatter is slow. They format the
+// core's day, which is no instant, so the zone is UTC's.
+const weekday = new Intl.DateTimeFormat(undefined, { weekday: "long", timeZone: "UTC" });
+const dayAndMonth = new Intl.DateTimeFormat(undefined, {
+  day: "numeric",
+  month: "short",
+  timeZone: "UTC",
+});
 
-/** A Due time already past counts as overdue, a date alone only once its day is. */
+const urgencies = {
+  [Urgency.Overdue]: "overdue",
+  [Urgency.Today]: "today",
+  [Urgency.Later]: "later",
+} as const;
+
+/** `due`, a valid Due date, as a row shows it at `now`: the core says which day it is and how pressing, this words it. */
 export function dueLabel(due: string, now: Date): DueLabel {
-  const at = moment(due);
-  const days = daysBetween(now, at);
-  const hasTime = due.length > 10;
-  const day =
-    days === 0
-      ? "Today"
-      : days === 1
-        ? "Tomorrow"
-        : days >= 2 && days <= 6
-          ? at.toLocaleDateString(undefined, { weekday: "long" })
-          : at.toLocaleDateString(undefined, { day: "numeric", month: "short" });
-  const time = hasTime ? dueFields(due).time : undefined;
-  const urgency: Urgency =
-    days < 0 || (hasTime && at < now) ? "overdue" : days === 0 ? "today" : "later";
+  const offset = (at: Date) => -at.getTimezoneOffset();
+  const label = coreDueLabel(due, now.getTime() / 1000, offset(now), offset(moment(due)))!;
+  const { name, time } = label;
+  const urgency = urgencies[label.urgency];
+  const day = new Date(label.day * 86_400_000);
+  label.free();
+  const named = name === DayName.Today ? "Today" : name === DayName.Tomorrow ? "Tomorrow" : "";
+  const date = named || (name === DayName.Weekday ? weekday : dayAndMonth).format(day);
   // "Today" and "Tomorrow" read mid-sentence in lowercase; dates and weekdays stay as they are.
-  const spokenDay = days === 0 || days === 1 ? day.toLowerCase() : day;
+  const spokenDate = named ? named.toLowerCase() : date;
   return {
-    text: [day, time].filter(Boolean).join(" "),
-    spoken: [`Due ${spokenDay}`, time, urgency === "overdue" ? "overdue" : undefined]
+    text: [date, time].filter(Boolean).join(" "),
+    spoken: [`Due ${spokenDate}`, time, urgency === "overdue" ? "overdue" : undefined]
       .filter(Boolean)
       .join(", "),
     urgency,

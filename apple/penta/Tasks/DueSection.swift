@@ -79,7 +79,7 @@ struct DueSection: View {
     private enum Part { case date, time }
 
     var body: some View {
-        let color = due.map { DueLabel($0, now: .now, calendar: calendar).urgency.color }
+        let color = due.map { DueText($0, now: .now, calendar: calendar).urgency.color }
         Section("Due") {
             row(.date, "Date", systemImage: "calendar", tile: .red, value: due.map(dateText), color: color)
                 .accessibilityIdentifier("task-due-toggle")
@@ -170,66 +170,60 @@ struct DueSection: View {
 }
 
 /// How a Task's Due date reads in a row: `Today`, `Tomorrow`, a weekday within the week, otherwise
-/// `3 Jun`, plus the time if it has one, in the Device's zone. Its `urgency` colours the text.
-struct DueLabel: Equatable {
-    enum Urgency: Equatable {
-        case overdue, today, later
-
-        var color: Color {
-            switch self {
-            case .overdue: .red
-            case .today: .green
-            case .later: .purple
-            }
-        }
-    }
-
+/// `3 Jun`, plus the time if it has one, in the Device's zone. The core says which day it is and how
+/// pressing; this words it.
+struct DueText: Equatable {
     let text: String
     /// The text as VoiceOver reads it, with the urgency in words: "Due tomorrow, 14:00, overdue".
     let spoken: String
+    /// Colours the text.
     let urgency: Urgency
 
-    /// A Due time already past counts as overdue, a date alone only once its day is.
     init(_ due: Due, now: Date, calendar: Calendar = .current) {
         let moment = due.moment(in: calendar)
-        let days =
-            calendar.dateComponents(
-                [.day], from: calendar.startOfDay(for: now), to: calendar.startOfDay(for: moment)
-            ).day ?? 0
+        let label = dueLabel(
+            due: due, now: Now(now, zone: calendar.timeZone),
+            offsetMinutes: Int16(calendar.timeZone.secondsFromGMT(for: moment) / 60))
+        // A style, unlike a `DateFormatter`, costs nothing to make: rows are drawn while scrolling.
+        let style = Date.FormatStyle(
+            locale: calendar.locale ?? .current, calendar: calendar, timeZone: calendar.timeZone)
         let day: String
-        switch days {
-        case 0: day = "Today"
-        case 1: day = "Tomorrow"
-        case 2...6: day = Self.format(moment, "EEEE", calendar)
-        default: day = Self.format(moment, "dMMM", calendar)
-        }
-        let time = due.time == nil ? nil : Self.format(moment, "HH:mm", calendar, fixed: true)
-        urgency = days < 0 || (due.time != nil && moment < now) ? .overdue : days == 0 ? .today : .later
-        text = ([day, time].compactMap { $0 }).joined(separator: " ")
         // "Today" and "Tomorrow" read mid-sentence in lowercase; dates and weekdays stay as they are.
-        let spokenDay = days == 0 || days == 1 ? day.lowercased() : day
-        spoken = (["Due \(spokenDay)", time] + [urgency == .overdue ? "overdue" : nil])
+        let spokenDay: String
+        switch label.name {
+        case .today: (day, spokenDay) = ("Today", "today")
+        case .tomorrow: (day, spokenDay) = ("Tomorrow", "tomorrow")
+        case .weekday:
+            day = moment.formatted(style.weekday(.wide))
+            spokenDay = day
+        case .date:
+            day = moment.formatted(style.day().month(.abbreviated))
+            spokenDay = day
+        }
+        urgency = label.urgency
+        text = [day, label.time].compactMap { $0 }.joined(separator: " ")
+        spoken = ["Due \(spokenDay)", label.time, urgency == .overdue ? "overdue" : nil]
             .compactMap { $0 }.joined(separator: ", ")
     }
+}
 
-    /// `pattern` in the calendar's zone and locale: a localized template, or the exact pattern if `fixed`.
-    private static func format(_ moment: Date, _ pattern: String, _ calendar: Calendar, fixed: Bool = false) -> String {
-        let formatter = DateFormatter()
-        formatter.calendar = calendar
-        formatter.timeZone = calendar.timeZone
-        formatter.locale = fixed ? Locale(identifier: "en_US_POSIX") : calendar.locale ?? .current
-        if fixed { formatter.dateFormat = pattern } else { formatter.setLocalizedDateFormatFromTemplate(pattern) }
-        return formatter.string(from: moment)
+extension Urgency {
+    var color: Color {
+        switch self {
+        case .overdue: .red
+        case .today: .green
+        case .later: .purple
+        }
     }
 }
 
 /// A Due date in a row: its text, coloured by urgency, read by VoiceOver with its meaning.
-struct DueText: View {
+struct DueView: View {
     let due: Due
     var now: Date = .now
 
     var body: some View {
-        let label = DueLabel(due, now: now)
+        let label = DueText(due, now: now)
         Text(verbatim: label.text)
             .foregroundStyle(label.urgency.color)
             .lineLimit(1)

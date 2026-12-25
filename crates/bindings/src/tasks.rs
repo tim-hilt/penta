@@ -8,9 +8,9 @@ use crate::bookmarks::BookmarkStore;
 use crate::notes::NoteStore;
 use penta_base::tags::{Entry as TagEntry, Suggestions as TagSuggestions, Tags};
 use penta_tasks::{
-    Blocker, Day, Direction, Due, DueNotification, Error, Filter, FilterSort, FilterSortKey,
-    NewTask, NotifyAt, Now, QuickAdd, QuickShortcut, Row, ShortcutMeaning, TagQuery, Task, Tasks,
-    TimeOfDay,
+    Blocker, Day, DayName, Direction, Due, DueLabel, DueNotification, Error, Filter, FilterSort,
+    FilterSortKey, NewTask, NotifyAt, Now, QuickAdd, QuickShortcut, Row, ShortcutMeaning, TagQuery,
+    Task, Tasks, TimeOfDay, Urgency,
 };
 
 /// Why a Task wasn't saved or the Tasks couldn't be read.
@@ -115,6 +115,44 @@ pub struct Now {
     pub unix_seconds: i64,
     /// Minutes east of UTC at that instant.
     pub offset_minutes: i16,
+}
+
+/// How a Due date reads in a row, for the client to word; see
+/// `penta_tasks::DueLabel`.
+#[uniffi::remote(Record)]
+pub struct DueLabel {
+    pub name: DayName,
+    /// The day it falls on in the Device's zone.
+    pub day: Day,
+    /// The Due time in the Device's zone, as `14:00`.
+    pub time: Option<String>,
+    pub urgency: Urgency,
+}
+
+/// What a day is called, seen from today; see `penta_tasks::DayName`.
+#[uniffi::remote(Enum)]
+pub enum DayName {
+    Today,
+    Tomorrow,
+    /// Within the week ahead: named by its weekday.
+    Weekday,
+    /// Any other: named by its day and month.
+    Date,
+}
+
+/// How pressing a Due date is; colours it.
+#[uniffi::remote(Enum)]
+pub enum Urgency {
+    Overdue,
+    Today,
+    Later,
+}
+
+/// How `due` reads in a row at `now`. `offset_minutes` is the Device's zone on
+/// the Due date; see `penta_tasks::Due::label`.
+#[uniffi::export]
+pub fn due_label(due: Due, now: Now, offset_minutes: i16) -> DueLabel {
+    due.label(now, offset_minutes)
 }
 
 /// One local notification to register; see `penta_tasks::DueNotification`.

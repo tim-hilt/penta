@@ -177,7 +177,7 @@ struct QuickAddField: View {
         switch shortcut.meaning {
         case .priority(let p): return "\(word), Priority \(Int(p))"
         case .tag(let tag): return "\(word), Tag \(tag)"
-        case .day(let day): return "\(word), \(DueLabel(Due(date: day, time: nil), now: .now).spoken)"
+        case .day(let day): return "\(word), \(DueText(Due(date: day, time: nil), now: .now).spoken)"
         case .time: return "\(word), Due time"
         }
     }
