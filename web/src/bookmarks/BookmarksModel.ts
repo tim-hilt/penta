@@ -327,15 +327,22 @@ export class BookmarksModel {
     return true;
   }
 
-  /** Keeps `offset` as where the Article was left, and now as its Last Read. The Reader is open over the list, so nothing is redrawn; the list is when it is shown again. */
+  /**
+   * Keeps `offset` as where the Article was left, and now as its Last Read. It changes no Tag and no
+   * order, so just the Bookmark is replaced in the lists. The Reader is open over them, so nothing
+   * is redrawn; the list is when it is shown again.
+   */
   saveProgress(id: string, offset: number): void {
+    let saved: BookmarkRow;
     try {
-      this.store.saveProgress(id, offset).free();
+      saved = plain(this.store.saveProgress(id, offset));
     } catch {
       // The Bookmark or its Article is gone, as the Reader closes: nothing is left to keep.
       return;
     }
-    this.reload();
+    const updated = (bookmark: BookmarkRow) => (bookmark.id === id ? saved : bookmark);
+    this.all = this.all.map(updated);
+    this.shown = this.shown.map(updated);
     this.persist();
   }
 

@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { loadCore } from "../core/Core";
 import { MemoryStorage } from "../storage/MemoryStorage";
 import { NoteFiles } from "./NoteFiles";
@@ -275,5 +275,80 @@ describe("Narrowing to a Tag", () => {
     model.tagFilter = "work";
     model.add();
     expect(model.note(model.openId!)?.tags).toEqual(["work"]);
+  });
+});
+
+describe("typing", () => {
+  let files: NoteFiles;
+  let id: string;
+  let reads: () => number;
+  /** How often the model told that everything, and that only the list, changed. */
+  let told: { all: number; list: number };
+  const titles = () => model.notes.map((row) => row.title);
+  const type = (...texts: string[]) => texts.forEach((title) => model.save(id, title, ""));
+
+  beforeEach(async () => {
+    vi.useFakeTimers();
+    files = await NoteFiles.open(storage);
+    model = new NotesModel(files);
+    model.add();
+    id = model.openId!;
+    await model.saving;
+    told = { all: 0, list: 0 };
+    // A view reads the list when told.
+    model.onChange = () => void (told.all++, titles());
+    model.onListChange = () => void (told.list++, titles());
+    const read = vi.spyOn(files.store, "notes");
+    reads = () => read.mock.calls.length;
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it("saves at once, but reads the list and tells of it once, when it pauses", async () => {
+    for (const text of ["P", "Pl", "Pla", "Plan"]) {
+      type(text);
+      await vi.advanceTimersByTimeAsync(300);
+    }
+    expect(told).toEqual({ all: 0, list: 0 });
+    expect(reads()).toBe(0);
+    const reopened = new NotesModel(await NoteFiles.open(storage));
+    expect(reopened.notes[0]?.title).toBe("Plan");
+
+    await vi.advanceTimersByTimeAsync(200);
+    expect(told).toEqual({ all: 0, list: 1 });
+    expect(reads()).toBe(1);
+    expect(titles()).toEqual(["Plan"]);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(told.list).toBe(1);
+  });
+
+  it("gives whoever asks meanwhile the list as saved", () => {
+    type("P", "Plan");
+    expect(titles()).toEqual(["Plan"]);
+    expect(titles()).toEqual(["Plan"]);
+    expect(reads()).toBe(1);
+  });
+
+  it("shows the list at once on any other change, and not again", async () => {
+    for (const change of [
+      () => model.open(undefined),
+      () => model.open(id),
+      () => model.setTags(id, ["home"]),
+      () => model.syncDidChange(),
+    ]) {
+      told = { all: 0, list: 0 };
+      type("Plan");
+      await change();
+      expect(told).toEqual({ all: 1, list: 0 });
+      await vi.advanceTimersByTimeAsync(5000);
+      expect(told).toEqual({ all: 1, list: 0 });
+    }
+  });
+
+  it("tells at once why it could not be saved", async () => {
+    vi.spyOn(storage, "write").mockRejectedValue(new Error("The storage is full."));
+    type("Plan");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(model.failure).toBe("The storage is full.");
+    expect(told.all).toBe(1);
   });
 });

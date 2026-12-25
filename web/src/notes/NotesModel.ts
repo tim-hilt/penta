@@ -18,16 +18,20 @@ export interface NoteText {
   tags: string[];
 }
 
+/** How long typing pauses before the list is told of it, in milliseconds. */
+const typingPause = 500;
+
 /**
  * The Notes Context's state: the list of Notes and the open Note, from the
  * core's store, saved to storage after each change. It only forwards to the store;
  * every Notes rule lives in the core. A port of the Swift `NotesModel`.
  */
 export class NotesModel {
-  /** The Notes the list shows, newest changed first: those carrying `tagFilter`, or all. */
-  notes: ListedNote[] = [];
-  /** The Tags some Note carries, by Relevance: what the list can be narrowed to. */
-  tagsInUse: string[] = [];
+  /** What `notes` and `tagsInUse` give, read since the files last changed; read again on demand. */
+  private listed: ListedNote[] | undefined;
+  private used: string[] | undefined;
+  /** Running while the list has not been told of what was typed. */
+  private listChange: ReturnType<typeof setTimeout> | undefined;
   /** The open Note's ID. */
   openId: string | undefined;
   /** Text of the open Note's Body that the editor scrolls to and highlights once; it clears it. */
@@ -42,6 +46,8 @@ export class NotesModel {
   private releasable: string[] = [];
   /** Called after the rows, the open Note or the failure changed. */
   onChange: () => void = () => {};
+  /** Called where only the rows changed: once typing pauses, so that a keystroke doesn't read every Note again. */
+  onListChange: () => void = () => {};
   /** Called with the ID of each Note opened. */
   onOpened: (id: string) => void = () => {};
   /** The Tag the user narrowed the list to, even if no Note carries it any more. */
@@ -51,12 +57,20 @@ export class NotesModel {
     private readonly files: NoteFiles,
     /** The known Tags with their Tag Colors. */
     readonly knownTags: () => Tag[] = () => [],
-  ) {
-    this.reload();
-  }
+  ) {}
 
   private get store() {
     return this.files.store;
+  }
+
+  /** The Notes the list shows, newest changed first: those carrying `tagFilter`, or all. */
+  get notes(): readonly ListedNote[] {
+    return (this.listed ??= this.readNotes());
+  }
+
+  /** The Tags some Note carries, by Relevance: what the list can be narrowed to. */
+  get tagsInUse(): readonly string[] {
+    return (this.used ??= this.store.tagsInUse());
   }
 
   /** The Tag the list is narrowed to; `undefined` for "All Notes", which it drops back to once no Note carries its Tag. */
@@ -91,7 +105,7 @@ export class NotesModel {
   open(id: string | undefined, match?: string): void {
     this.revealing = match;
     if (id === this.openId) {
-      if (match !== undefined) this.onChange();
+      if (match !== undefined) this.tell();
       return;
     }
     this.leave();
@@ -140,14 +154,18 @@ export class NotesModel {
     }
   }
 
-  /** Saves the Title and Body as typed. */
+  /** Saves the Title and Body as typed; the list hears of it once typing pauses (`onListChange`). */
   save(id: string, title: string, body: string): void {
     try {
       this.store.edit(id, title, body).free();
     } catch {
       return;
     }
-    this.changed();
+    // Its Tags are as they were.
+    this.listed = undefined;
+    this.persist();
+    clearTimeout(this.listChange);
+    this.listChange = setTimeout(() => this.onListChange(), typingPause);
   }
 
   /** Gives the Note exactly `tags`, in one write; an invalid Tag saves nothing. */
@@ -212,15 +230,19 @@ export class NotesModel {
       this.releasable = [];
     }
     this.syncs += 1;
-    this.reload();
-    this.persist();
-    this.onChange();
+    this.changed();
   }
 
   /** Saves what changed, then tells the view. */
   private changed(): void {
-    this.reload();
+    this.listed = this.used = undefined;
     this.persist();
+    this.tell();
+  }
+
+  /** Tells the view that anything may have changed, the list included. */
+  private tell(): void {
+    clearTimeout(this.listChange);
     this.onChange();
   }
 
@@ -235,15 +257,14 @@ export class NotesModel {
   private setFailure(failure: string | undefined): void {
     if (failure === this.failure) return;
     this.failure = failure;
-    this.onChange();
+    this.tell();
   }
 
-  private reload(): void {
+  private readNotes(): ListedNote[] {
     const { store } = this;
-    this.tagsInUse = store.tagsInUse();
     const tag = this.tagFilter;
     const rows = tag === undefined ? store.notes() : store.notesTagged(tag);
-    this.notes = rows.map((note) => {
+    return rows.map((note) => {
       const row = { id: note.id, title: note.title, preview: note.preview, tags: note.tags };
       note.free();
       return row;

@@ -268,6 +268,17 @@ describe("reading an Article", () => {
     expect(model.bookmark(id)!.offset).toBe(100);
   });
 
+  it("shows Reading Progress in every list without reading them again", () => {
+    model.saveProgress(id, 100);
+    const lists = vi.spyOn(files.store, "bookmarks");
+    for (const offset of [200, 300, 400]) model.saveProgress(id, offset);
+    expect(lists).not.toHaveBeenCalled();
+    expect(model.bookmark(id)!.offset).toBe(400);
+    expect(model.shown).toEqual(model.all);
+    model.closeReader();
+    expect(model.shown[0]!.offset).toBe(400);
+  });
+
   it("adds, recolors, comments on and removes a Highlight, across restarts", async () => {
     const article = model.article(id)!;
     const start = article.indexOf("Some words");

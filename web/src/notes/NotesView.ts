@@ -58,6 +58,7 @@ export class NotesView {
     this.element.append(side, this.detail, create, this.menu.element);
     onNewKey(this.element, () => model.add());
     model.onChange = () => this.update();
+    model.onListChange = () => this.showList();
     this.update();
   }
 
@@ -66,9 +67,7 @@ export class NotesView {
     const { model } = this;
     this.menu.hide();
     this.element.classList.toggle("has-open", model.openId !== undefined);
-    const colors = new Map(model.knownTags().map((tag) => [tag.name, tag.color]));
-    this.list.replaceChildren(...model.notes.map((row) => this.row(row, colors)));
-    this.empty.hidden = model.notes.length > 0;
+    this.showList();
     this.showTags();
     this.failure.hidden = model.failure === undefined;
     this.failure.textContent = model.failure ?? "";
@@ -77,6 +76,13 @@ export class NotesView {
       this.fields?.body.reveal(model.revealing);
       model.revealing = undefined;
     }
+  }
+
+  private showList(): void {
+    const { notes, knownTags } = this.model;
+    const colors = new Map(knownTags().map((tag) => [tag.name, tag.color]));
+    this.list.replaceChildren(...notes.map((row) => this.row(row, colors)));
+    this.empty.hidden = notes.length > 0;
   }
 
   /** The Tag menu: "All Notes" and the Tags in use; hidden while there are none. */
