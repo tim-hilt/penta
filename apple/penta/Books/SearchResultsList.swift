@@ -10,12 +10,14 @@ struct SearchResultsList: View {
     var didChoose: () -> Void = {}
 
     var body: some View {
+        // Read together, so a row SwiftUI updates after a new search emptied `results` still finds its match.
+        let (groups, matches) = (results.groups, results.matches)
         ScrollViewReader { scroller in
             List(selection: selection) {
-                ForEach(results.groups) { group in
+                ForEach(groups) { group in
                     Section {
                         ForEach(group.matches, id: \.self) { number in
-                            Row(match: results.matches[number])
+                            Row(match: matches[number])
                         }
                     } header: {
                         if let title = group.title { Text(title) }

@@ -67,6 +67,37 @@
             try await expectText("Hello from the book", in: try await webView(in: window))
         }
 
+        /// On iPad the sidebar lists the matches meanwhile, and its rows must not outlive them.
+        @Test func typingOnInTheFindBarReplacesTheListedMatches() async throws {
+            let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+            let defaults = try #require(UserDefaults(suiteName: root.lastPathComponent))
+            let library = LibraryModel(
+                core: try Library.open(root: root.appending(path: "Books").path),
+                coversFolder: root.appending(path: "covers"),
+                defaults: defaults)
+            let texts = Array(repeating: "an apple, a pear and a banana", count: 20)
+            guard
+                case .imported(let book) = await library.import(
+                    try writePDF(named: "a.pdf", pageCount: texts.count, pageTexts: texts))
+            else { throw ImportFailure() }
+            let window = try await host(book, library: library, settings: ReaderSettings(defaults: defaults))
+            #expect(await eventually { subview(ofType: ReaderPDFView.self, in: window) != nil })
+            let reader = try #require(subview(ofType: ReaderPDFView.self, in: window))
+            reader.presentFind()
+            #expect(await eventually { reader.find.interaction.activeFindSession != nil })
+            let session = try #require(reader.find.interaction.activeFindSession)
+
+            session.performSearch(query: "a", options: nil)
+            #expect(await eventually { session.resultCount == 9 * texts.count })
+            // Long enough for the sidebar to slide in with its rows.
+            try await Task.sleep(for: .milliseconds(600))
+            session.performSearch(query: "ap", options: nil)
+
+            #expect(await eventually { session.resultCount == texts.count })
+            try await Task.sleep(for: .milliseconds(300))
+            #expect(reader.results.matches.count == texts.count)
+        }
+
         /// The web view of the EPUB showing in `window`, once it is there.
         private func webView(in window: UIWindow) async throws -> WKWebView {
             for _ in 0..<40 {
