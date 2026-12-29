@@ -116,10 +116,8 @@ enum MarkdownStyler {
                 style.headIndent = prefix.size(withAttributes: [.font: baseFont]).width
                 text.addAttribute(.paragraphStyle, value: style, range: line)
             case .codeFence:
-                text.addAttributes(
-                    [
-                        .font: monospaced(baseFont), .backgroundColor: PlatformColor.fenceTint,
-                    ], range: line)
+                text.addAttributes(CodeFont(for: baseFont).attributes, range: line)
+                text.addAttribute(.backgroundColor, value: PlatformColor.fenceTint, range: line)
                 // Each fence line's marker holds its line break, so hiding it hides the line.
                 fade(marker, hidden: hidden)
                 fade(NSRange(block.closingStart, block.closingEnd), hidden: hidden)
@@ -132,7 +130,10 @@ enum MarkdownStyler {
             case .emphasis: transformFont(of: text, in: range) { $0.adding(.italic) }
             case .strong: transformFont(of: text, in: range) { $0.adding(.bold) }
             case .code:
-                transformFont(of: text, in: range) { monospaced($0) }
+                text.enumerateAttribute(.font, in: range) { value, run, _ in
+                    let font = (value as? PlatformFont) ?? baseFont
+                    text.addAttributes(CodeFont(for: font).attributes, range: run)
+                }
                 text.addAttribute(.backgroundColor, value: PlatformColor.fenceTint, range: range)
             }
             let markers = [
@@ -181,11 +182,6 @@ enum MarkdownStyler {
     private static func headingFont(level: Int) -> PlatformFont {
         let scale: CGFloat = [1: 1.5, 2: 1.3, 3: 1.15][level] ?? 1
         return PlatformFont.systemFont(ofSize: baseFont.pointSize * scale, weight: .bold)
-    }
-
-    private static func monospaced(_ font: PlatformFont) -> PlatformFont {
-        let mono = PlatformFont.monospacedSystemFont(ofSize: font.pointSize, weight: .regular)
-        return mono.adding(traits: font.traits)
     }
 
     /// Outer spans come first, so an inner one adds to what its outer set.
@@ -270,9 +266,9 @@ extension PlatformFont {
     #endif
 
     #if canImport(UIKit)
-        private static let (boldTrait, italicTrait): (Traits, Traits) = (.traitBold, .traitItalic)
+        static let (boldTrait, italicTrait): (Traits, Traits) = (.traitBold, .traitItalic)
     #else
-        private static let (boldTrait, italicTrait): (Traits, Traits) = (.bold, .italic)
+        static let (boldTrait, italicTrait): (Traits, Traits) = (.bold, .italic)
     #endif
 
     var traits: Traits { fontDescriptor.symbolicTraits.intersection([Self.boldTrait, Self.italicTrait]) }

@@ -1,3 +1,4 @@
+import CoreText
 import Foundation
 import Testing
 
@@ -103,6 +104,73 @@ import Testing
         text.append(NSAttributedString(string: "!"))
         styled.append(preview.style(text, caret: nil, images: nil))
         #expect(styled == [true, false, true, true, false, true])
+    }
+
+    // MARK: Code
+
+    private func styled(_ source: String, at offset: Int) -> [NSAttributedString.Key: Any] {
+        let text = NSMutableAttributedString(string: source)
+        MarkdownStyler.style(text, caret: nil)
+        return text.attributes(at: offset, effectiveRange: nil)
+    }
+
+    private func font(_ attributes: [NSAttributedString.Key: Any]) -> PlatformFont? {
+        attributes[.font] as? PlatformFont
+    }
+
+    @Test(arguments: ["a `b` c", "a\n```\nb\n```\nc"])
+    func inlineAndFencedCodeAreInHack(source: String) {
+        let offset = source.hasPrefix("a `") ? 3 : 6
+        #expect(font(styled(source, at: offset))?.fontName == "Hack-Regular")
+        #expect(font(styled(source, at: 0))?.fontName != "Hack-Regular")
+    }
+
+    @Test func codeLowercaseLettersAreAsTallAsTheTextsAround() throws {
+        let code = try #require(font(styled("a `b` c", at: 3)))
+        let text = MarkdownStyler.baseFont
+        #expect(abs(code.xHeight - text.xHeight) / text.xHeight < 0.01)
+        #expect(code.pointSize != text.pointSize)
+    }
+
+    @Test func codeInAHeadingMatchesTheHeadingsXHeight() throws {
+        let source = "# a `b`"
+        let code = try #require(font(styled(source, at: 5)))
+        let heading = try #require(font(styled(source, at: 2)))
+        #expect(abs(code.xHeight - heading.xHeight) / heading.xHeight < 0.01)
+    }
+
+    @Test func codeFollowsTheSizeOfTheTextAsDynamicTypeChangesIt() {
+        let small = PlatformFont.systemFont(ofSize: 15)
+        let large = PlatformFont.systemFont(ofSize: 30)
+        let ratio = CodeFont(for: large).font.pointSize / CodeFont(for: small).font.pointSize
+        // Not exactly 2: San Francisco's shapes change with size, and the x-heights follow.
+        #expect(abs(ratio - 2) < 0.1)
+    }
+
+    @Test func boldItalicAndBoldItalicCodeTellApartFromRegularCode() {
+        let regular = styled("`a`", at: 1)
+        let bold = styled("**`a`**", at: 3)
+        let italic = styled("*`a`*", at: 2)
+        let both = styled("***`a`***", at: 4)
+        func look(_ attributes: [NSAttributedString.Key: Any]) -> [CGFloat] {
+            [attributes[.strokeWidth] as? CGFloat ?? 0, attributes[.obliqueness] as? CGFloat ?? 0]
+        }
+        let looks = [regular, bold, italic, both].map(look)
+        #expect(Set(looks).count == 4)
+        #expect(look(bold)[0] < 0 && look(bold)[1] == 0)
+        #expect(look(italic)[0] == 0 && look(italic)[1] > 0)
+        #expect(look(both)[0] < 0 && look(both)[1] > 0)
+        #expect([bold, italic, both].allSatisfy { font($0)?.fontName == "Hack-Regular" })
+    }
+
+    @Test func codeInABoldHeadingIsBold() {
+        #expect((styled("# a `b`", at: 5)[.strokeWidth] as? CGFloat ?? 0) < 0)
+    }
+
+    @Test func charactersHackLacksStillShowFromTheSystemsFonts() throws {
+        let code = try #require(font(styled("`日`", at: 1)))
+        let run = CTFontCreateForString(code, "日" as CFString, CFRange(location: 0, length: 1))
+        #expect(CTFontCopyFamilyName(run) as String != "Hack")
     }
 }
 

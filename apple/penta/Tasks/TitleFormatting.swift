@@ -13,8 +13,14 @@ extension AttributedString {
         for span in spans {  // outer spans first, so an inner one adds to what its outer set
             guard let range = Range(span.nsRange, in: self) else { continue }
             if span.kind == .code {
-                // Not the `.code` intent, which `Text` draws in the text font.
-                self[range].font = .system(.body, design: .monospaced)
+                // Not the `.code` intent, which `Text` draws in the text font. Hack has no bold or
+                // italic of its own, so the outer spans' emphasis is drawn by synthesis.
+                let code = CodeFont(for: .preferredFont(forTextStyle: .body))
+                for run in self[range].runs {
+                    let intent = run.inlinePresentationIntent ?? []
+                    self[run.range].mergeAttributes(
+                        code.swiftUI(bold: intent.contains(.stronglyEmphasized), italic: intent.contains(.emphasized)))
+                }
                 continue
             }
             var intent = self[range].inlinePresentationIntent ?? []
