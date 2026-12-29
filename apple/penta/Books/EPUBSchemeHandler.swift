@@ -4,12 +4,16 @@ import WebKit
 /// core: nothing is unzipped to disk. The root is a page stacking the spine items
 /// as frames, in reading order, that load their items on demand; every other path is a file of the EPUB, so the
 /// relative references inside the book resolve as its author wrote them. Files
-/// are read off the main thread.
+/// are read off the main thread. Hack, which the Reader sets code in (ADR-0048), is served under a
+/// host of its own (`hackURL`), so that no file of a book can be taken for it.
 @MainActor
 final class EPUBSchemeHandler: NSObject, WKURLSchemeHandler {
     nonisolated static let scheme = "penta-epub"
     /// The page that stacks the spine items.
     nonisolated static let rootURL = URL(string: "\(scheme)://book/")!
+
+    /// Hack Regular, for the font face each chapter gets.
+    nonisolated static let hackURL = URL(string: "\(scheme)://hack/Hack-Regular.ttf")!
 
     private struct Reply: Sendable {
         let status: Int
@@ -32,12 +36,19 @@ final class EPUBSchemeHandler: NSObject, WKURLSchemeHandler {
         running[key] = urlSchemeTask
         let url = urlSchemeTask.request.url ?? Self.rootURL
         let path = String(url.path(percentEncoded: false).dropFirst())
+        let isHack = url.host() == Self.hackURL.host()
         Task {
-            let reply = await Task.detached { [book, spine] in Self.reply(to: path, book: book, spine: spine) }.value
+            let reply = await Task.detached { [book, spine] in
+                isHack ? Self.hack : Self.reply(to: path, book: book, spine: spine)
+            }.value
             // Stopped meanwhile: the web view no longer wants the answer.
             guard running[key] === urlSchemeTask else { return }
             running[key] = nil
-            let headers = ["Content-Type": reply.mediaType, "Content-Length": String(reply.data.count)]
+            // A font is fetched across origins: from the chapter's host to Hack's.
+            let headers = [
+                "Content-Type": reply.mediaType, "Content-Length": String(reply.data.count),
+                "Access-Control-Allow-Origin": "*",
+            ]
             let response = HTTPURLResponse(
                 url: url, statusCode: reply.status, httpVersion: "HTTP/1.1", headerFields: headers)!
             urlSchemeTask.didReceive(response)
@@ -48,6 +59,13 @@ final class EPUBSchemeHandler: NSObject, WKURLSchemeHandler {
 
     func webView(_ webView: WKWebView, stop urlSchemeTask: any WKURLSchemeTask) {
         running[ObjectIdentifier(urlSchemeTask)] = nil
+    }
+
+    private nonisolated static var hack: Reply {
+        guard let url = CodeFont.fileURL, let data = try? Data(contentsOf: url) else {
+            return Reply(status: 404, mediaType: "text/plain", data: Data())
+        }
+        return Reply(status: 200, mediaType: "font/ttf", data: data)
     }
 
     private nonisolated static func reply(to path: String, book: EpubBook, spine: [String]) -> Reply {

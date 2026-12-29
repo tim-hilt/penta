@@ -1728,3 +1728,156 @@ extension ReaderEPUBView {
         try await Task.sleep(for: .milliseconds(500))
     }
 }
+
+// MARK: Code in Hack where the book names no font (ADR-0048)
+
+extension ReaderEPUBViewTests {
+    /// The family of the element `id` in Chapter 0 as the page computes it.
+    private func family(_ reader: ReaderEPUBView, _ id: String) async throws -> String {
+        try await reader.evaluate(
+            "frame(0).defaultView.getComputedStyle(frame(0).getElementById('\(id)')).fontFamily.replaceAll('\"', '')")
+    }
+
+    private func size(_ reader: ReaderEPUBView, _ id: String) async throws -> String {
+        try await reader.evaluate("frame(0).defaultView.getComputedStyle(frame(0).getElementById('\(id)')).fontSize")
+    }
+
+    /// The loading state of Hack in Chapter 0: "loaded", or another while it is unused or on its way; "none" if
+    /// the chapter has no Hack face.
+    private func hack(_ reader: ReaderEPUBView) async throws -> String {
+        try await reader.evaluate(
+            "[...frame(0).fonts].find(face => face.family.includes('Penta Hack'))?.status ?? 'none'")
+    }
+
+    private func hackIsLoaded(_ reader: ReaderEPUBView) async throws -> Bool {
+        try await eventually { try await self.hack(reader) == "loaded" }
+        return try await hack(reader) == "loaded"
+    }
+
+    @Test func codeWithoutAFontIsInHackAndOtherTextIsLeftAlone() async throws {
+        let reader = try await openReader(chapters: [
+            "<p id=\"p\">Words <code id=\"c\">x = 1</code></p><pre id=\"r\">y</pre>"
+        ])
+
+        #expect(try await hackIsLoaded(reader))
+        #expect(try await family(reader, "c") == "Penta Hack, monospace")
+        #expect(try await family(reader, "r") == "Penta Hack, monospace")
+        #expect(try await family(reader, "p") != "Penta Hack, monospace")
+        #expect(try await size(reader, "p") == "16px")
+    }
+
+    @Test func monospaceIsHackInStyleSheetsStyleElementsAndInlineStylesOnAnyElement() async throws {
+        let reader = try await openReader(
+            chapters: [
+                """
+                <style>@import url("more.css"); .a { font-family: monospace } .b { font: italic 12px/1.5 monospace }</style>\
+                <div id="a" class="a">a</div><p id="b" class="b">b</p><span id="i" style="font-family: monospace">i</span>\
+                <section id="s" style="font: 14px monospace">s</section><p id="l" class="l">l</p>
+                """
+            ],
+            manifest: "<item id=\"css\" href=\"more.css\" media-type=\"text/css\"/>",
+            files: ["OEBPS/more.css": Data(".l { font-family: monospace }".utf8)])
+
+        for id in ["a", "b", "i", "s", "l"] {
+            #expect(try await family(reader, id) == "Penta Hack, monospace", "\(id)")
+        }
+        #expect(try await hackIsLoaded(reader))
+    }
+
+    @Test func aNamedFontBeforeMonospaceWinsAndHackStaysUnused() async throws {
+        let reader = try await openReader(
+            chapters: [
+                "<style>@font-face { font-family: Embedded; src: url(embedded.ttf) }"
+                    + ".m { font-family: Menlo, monospace } .x { font-family: Embedded, monospace }</style>"
+                    + "<code id=\"m\" class=\"m\">m</code><code id=\"x\" class=\"x\">x</code>"
+            ],
+            manifest: "<item id=\"f\" href=\"embedded.ttf\" media-type=\"font/ttf\"/>",
+            files: ["OEBPS/embedded.ttf": try hackFile()])
+        try await Task.sleep(for: .milliseconds(500))
+
+        #expect(try await family(reader, "m").hasPrefix("Menlo, "))
+        #expect(try await family(reader, "x").hasPrefix("Embedded, "))
+        #expect(try await hack(reader) != "loaded")
+    }
+
+    @Test func aListOfMissingFontsFallsThroughToHack() async throws {
+        let reader = try await openReader(
+            chapters: ["<code id=\"c\" style=\"font-family: 'No Such Font', monospace\">c</code>"])
+
+        #expect(try await family(reader, "c") == "No Such Font, Penta Hack, monospace")
+        #expect(try await hackIsLoaded(reader))
+    }
+
+    @Test func codeHasTheSizeItWouldHaveWithoutHack() async throws {
+        let reader = try await openReader(
+            chapters: [
+                """
+                <style>.m { font-family: monospace } .big { font-family: monospace; font-size: 20px }\
+                .em { font-family: monospace; font-size: 1em } .s { font-family: monospace, monospace }</style>\
+                <code id="c">c</code><p class="m" id="m">m</p><p class="big" id="b">b</p><p class="em" id="e">e</p>\
+                <p class="s" id="s">s</p><h1 style="font-size: 2em"><code id="h">h</code></h1>\
+                <p style="font-size: 20px"><code id="p">p</code></p><code id="n">n<span id="in" style="font-size: 2em">i</span></code>\
+                <div style="font-family: monospace"><span id="back" style="font-family: serif">z</span></div>
+                """
+            ])
+
+        // WebKit sets text in just `monospace` at 13 rather than 16 points unless a length sets it.
+        #expect(try await size(reader, "c") == "13px")
+        #expect(try await size(reader, "m") == "13px")
+        #expect(try await size(reader, "b") == "20px")
+        #expect(try await size(reader, "e") == "13px")
+        #expect(try await size(reader, "s") == "16px")
+        #expect(try await size(reader, "h") == "26px")
+        #expect(try await size(reader, "p") == "20px")
+        #expect(try await size(reader, "in") == "26px")
+        let back = try await size(reader, "back")
+        #expect(back == "16px", "\(back)")
+    }
+
+    @Test func codeKeepsItsSizeAtAnotherTextSize() async throws {
+        let reader = try await openReader(
+            book: importedBook(chapters: ["<p id=\"p\">w</p><code id=\"c\">c</code>"]), textSize: 1.5)
+
+        #expect(try await size(reader, "c") == "13px")
+        #expect(try await size(reader, "p") == "16px")
+        #expect(
+            try await reader.evaluate("frame(0).getElementById('c').getBoundingClientRect().height")
+                != (try await reader.evaluate("frame(0).getElementById('p').getBoundingClientRect().height")))
+    }
+
+    @Test func theTextOfAChapterIsTheCoresText() async throws {
+        let book = try await importedBook(chapters: ["<p>Words <code>x = 1</code> and <kbd>Ctrl</kbd></p>"])
+        let reader = try await openReader(book: book)
+        #expect(try await hackIsLoaded(reader))
+
+        #expect(try await reader.evaluateClient("penta.text(0)") == (try #require(book.text(index: 0))))
+    }
+
+    @Test func aBookFileCannotShadowHack() async throws {
+        let reader = try await openReader(
+            chapters: ["<code id=\"c\">c</code>"],
+            manifest: "<item id=\"f\" href=\"Hack-Regular.ttf\" media-type=\"font/ttf\"/>",
+            files: ["OEBPS/Hack-Regular.ttf": Data("not a font".utf8)])
+
+        #expect(try await hackIsLoaded(reader))
+    }
+
+    @Test func hackArrivingLateKeepsThePlace() async throws {
+        let code = (0..<30).map { "<p>Code <code>let value\($0) = compute(\($0))</code></p>" }.joined()
+        let book = try await longBook(extra: [9: code])
+        let place = try paragraph(6, of: 9, in: book)
+        let reader = try await openReader(book: book, place: place, onScreen: true)
+        try await expectParagraphAtTop(reader, 6, of: 9)
+
+        // The face is requested only now, as when a slow device gets it late.
+        _ = try await reader.evaluate("frame(9).fonts.load('16px \"Penta Hack\"')")
+        try await Task.sleep(for: .milliseconds(500))
+
+        try await expectParagraphAtTop(reader, 6, of: 9)
+        #expect(reader.topOfViewport == place)
+    }
+
+    private func hackFile() throws -> Data {
+        try Data(contentsOf: try #require(CodeFont.fileURL))
+    }
+}

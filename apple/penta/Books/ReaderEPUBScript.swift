@@ -32,6 +32,7 @@ enum ReaderEPUBScript {
         let startJSON: Any = if let start { [start.chapter, start.offset] } else { NSNull() }
         let configuration: [String: Any] = [
             "channel": channel,
+            "hackURL": EPUBSchemeHandler.hackURL.absoluteString,
             "lengths": lengths,
             "start": startJSON,
             "textSize": Double(textSize),

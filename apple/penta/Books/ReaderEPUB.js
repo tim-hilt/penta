@@ -54,6 +54,11 @@
 //
 // Raster images never grow past their pixels (`keepSharp`).
 //
+// Code is set in Hack where the book names no font (ADR-0048): `hackCode` puts Hack before the
+// generic `monospace` in every list that has it, so fonts the book names before it still win,
+// and gives every element the size it had. The Hack face is served by the scheme handler
+// (`config.hackURL`) and loads only if some text falls through to it. The DOM's text isn't touched.
+//
 // Light Pages leave the book's colors alone. Dark Pages override the text and background
 // of every chapter with the Page Colors, never touching images, and give the page behind
 // the chapters the paper. `penta.setAppearance` switches between them in place: colors
@@ -64,7 +69,8 @@
   // No text autosizing: on iOS it cancels most of the zoom, so the text size wouldn't change.
   // No scroll bar: the Reader's Scrubber stands in for it.
   const style = ':where(html) { padding: 0 24px; -webkit-text-size-adjust: none; scrollbar-width: none } '
-    + ':where(img, svg, video) { max-width: 100% }';
+    + ':where(img, svg, video) { max-width: 100% } '
+    + '@font-face { font-family: "Penta Hack"; src: url("' + config.hackURL + '") }';
   const lengths = config.lengths;
   const count = lengths.length;
   let textSize = config.textSize;
@@ -784,6 +790,27 @@
     scheduleUpdate();
   });
 
+  // Puts Hack in the font lists of chapter `doc` that name `monospace` (the book's own and the
+  // browser's defaults for code, whatever sets them), before it. WebKit sets text in just
+  // `monospace` smaller, and lists without it larger; so every element is given the size it had,
+  // wherever the lists changed it.
+  const monospace = /(^|,\s*)monospace(?=\s*(,|$))/g;
+  const hackCode = doc => {
+    const style = element => doc.defaultView.getComputedStyle(element);
+    const elements = [doc.documentElement, doc.body, ...doc.body.querySelectorAll('*')];
+    const families = elements.map(element => style(element).fontFamily);
+    const sizes = elements.map(element => style(element).fontSize);
+    const hacked = families.flatMap((family, i) => family.match(monospace) ? [i] : []);
+    if (!hacked.length) return;
+    hacked.forEach(i => elements[i].style.setProperty(
+      'font-family', families[i].replace(monospace, '$1"Penta Hack", monospace'), 'important'));
+    // Pinning an element moves those below it that inherit its size, so go on until none differs.
+    const moved = () => elements.flatMap((element, i) => style(element).fontSize !== sizes[i] ? [i] : []);
+    for (let pending = moved(); pending.length; pending = moved()) {
+      pending.forEach(i => elements[i].style.setProperty('font-size', sizes[i], 'important'));
+    }
+  };
+
   // A chapter has loaded: styles it, measures it, and draws what the page keeps over the text.
   document.addEventListener('load', event => {
     const frame = event.target;
@@ -796,6 +823,7 @@
     sheet.textContent = css();
     sheets.set(i, sheet);
     (doc.head || doc.documentElement).append(sheet);
+    hackCode(doc);
     keepSharp(doc);
     fit(i);
     const watcher = new ResizeObserver(() => { fit(i); scheduleLayout(); });

@@ -70,9 +70,12 @@ struct CodeFont {
 
     private final class BundleToken {}
 
+    /// The bundled Hack Regular file; nil only in a broken build.
+    static let fileURL = Bundle(for: BundleToken.self).url(forResource: name, withExtension: "ttf")
+
     /// Hack is registered with the process on first use; without the file, the system's monospaced font.
     private static let registered: Bool = {
-        guard let url = Bundle(for: BundleToken.self).url(forResource: name, withExtension: "ttf") else { return false }
+        guard let url = fileURL else { return false }
         return CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil)
     }()
 

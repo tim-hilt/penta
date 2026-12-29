@@ -8,9 +8,9 @@ import WebKit
 
 /// The system web view showing an EPUB as one continuous vertical column: all
 /// spine items stacked, each frame as tall as its content, so the page scrolls
-/// through every Chapter. The book's own CSS is kept; the Reader adds a fixed
-/// side margin and keeps images within the width. The text reflows when the
-/// view's size changes.
+/// through every Chapter. The book's own CSS is kept, but for the generic `monospace`, which
+/// Hack stands in for (ADR-0048); the Reader adds a fixed side margin and keeps images within
+/// the width. The text reflows when the view's size changes.
 ///
 /// Only the Chapters near the viewport are loaded, those within a viewport above and
 /// below it; a Chapter far away is released and keeps its height, and one never loaded
