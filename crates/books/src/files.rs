@@ -1,30 +1,11 @@
 //! Writing files so a crash never leaves a torn one, and their times.
 
+use penta_base::system::flush_ordered;
 use std::fs::{self, File};
 use std::io::{self, Write};
 use std::path::Path;
 use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
 use std::time::{SystemTime, UNIX_EPOCH};
-
-/// Makes the bytes written to `file` reach the disk before any later write
-/// does, e.g. the rename that puts it in place: a crash then leaves the old
-/// file or the new one, never a torn one. Doesn't wait for the disk itself,
-/// so the latest writes may be lost, which is far cheaper on Apple's
-/// platforms (`F_BARRIERFSYNC` rather than `F_FULLFSYNC`).
-pub(crate) fn flush_ordered(file: &File) -> io::Result<()> {
-    #[cfg(target_vendor = "apple")]
-    {
-        use std::os::fd::AsRawFd;
-        // SAFETY: `fcntl` with a command that takes no argument, on a
-        // descriptor `file` keeps open.
-        if unsafe { libc::fcntl(file.as_raw_fd(), libc::F_BARRIERFSYNC) } == -1 {
-            return Err(io::Error::last_os_error());
-        }
-        Ok(())
-    }
-    #[cfg(not(target_vendor = "apple"))]
-    file.sync_data()
-}
 
 /// `time` in milliseconds since the Unix epoch.
 pub(crate) fn millis(time: SystemTime) -> u64 {

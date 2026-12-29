@@ -7,12 +7,12 @@ Spec: .scratch/zero-dependencies/spec.md
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** in-review
 
-- [ ] No crate of the workspace depends on `libc` directly; it leaves the allowlist only with `uniffi` (ticket 28), whose generator still needs it
-- [ ] The declarations are checked against the SDK's headers (types, constants, variadic arguments, which arm64 passes differently), and each `unsafe` block states why it is sound
-- [ ] A failing barrier surfaces as the system's error, as before
-- [ ] What the write barrier falls back to where it isn't available is as before
-- [ ] Tests cover a durable write, the error of a bad descriptor and the lowered priority of a thread
-- [ ] The wasm build still works
-- [ ] `make check` passes
+- [x] No crate of the workspace depends on `libc` directly; it leaves the allowlist only with `uniffi` (ticket 28), whose generator still needs it
+- [x] The declarations are checked against the SDK's headers (types, constants, variadic arguments, which arm64 passes differently), and each `unsafe` block states why it is sound
+- [x] A failing barrier surfaces as the system's error, as before
+- [x] What the write barrier falls back to where it isn't available is as before
+- [x] Tests cover a durable write, the error of a bad descriptor and the lowered priority of a thread
+- [x] The wasm build still works
+- [x] `make check` passes

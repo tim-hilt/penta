@@ -4,6 +4,8 @@
 //! A storage is plain remote file storage: named blobs in one folder, no
 //! transactions, no server logic. Everything above it is in the Sync engine.
 
+#[cfg(feature = "native")]
+use penta_base::system::flush_ordered;
 use std::fmt;
 #[cfg(feature = "native")]
 use std::fs::{self, File};
@@ -105,26 +107,6 @@ pub(crate) fn check_name(name: &str) -> io::Result<()> {
 pub(crate) fn unique_name() -> String {
     static NEXT: AtomicU32 = AtomicU32::new(0);
     format!("{}-{}", std::process::id(), NEXT.fetch_add(1, Relaxed))
-}
-
-#[cfg(feature = "native")]
-/// Makes the bytes written to `file` reach the disk before any later write
-/// does, e.g. the rename that puts it in place: a crash then leaves the old
-/// file or the new one, never a torn one. Doesn't wait for the disk itself,
-/// which is far cheaper on Apple platforms (`F_BARRIERFSYNC`).
-pub(crate) fn flush_ordered(file: &File) -> io::Result<()> {
-    #[cfg(target_vendor = "apple")]
-    {
-        use std::os::fd::AsRawFd;
-        // SAFETY: `fcntl` with a command that takes no argument, on a
-        // descriptor `file` keeps open.
-        if unsafe { libc::fcntl(file.as_raw_fd(), libc::F_BARRIERFSYNC) } == -1 {
-            return Err(io::Error::last_os_error());
-        }
-        Ok(())
-    }
-    #[cfg(not(target_vendor = "apple"))]
-    file.sync_data()
 }
 
 #[cfg(feature = "native")]

@@ -18,6 +18,7 @@ pub mod pictures;
 pub mod random;
 pub mod set_merge;
 pub mod sha256;
+pub mod system;
 pub mod tag;
 pub mod tag_store;
 pub mod tags;

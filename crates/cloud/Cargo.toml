@@ -29,11 +29,10 @@ quick-xml = "0.42"
 # the blocking Sync runners. Without it the crate builds for
 # `wasm32-unknown-unknown` (ADR-0016).
 default = ["native"]
-native = ["dep:ureq", "dep:libc"]
+native = ["dep:ureq"]
 
 # TLS: the system's on Apple platforms, rustls elsewhere.
 [target.'cfg(target_vendor = "apple")'.dependencies]
-libc = { version = "0.2", optional = true }
 # "no-default": without ureq's own list of root certificates, which the system's
 # trust store makes needless. An agent without `http::tls_config` panics then.
 ureq = { version = "3.5", default-features = false, features = ["native-tls-no-default", "gzip"], optional = true }

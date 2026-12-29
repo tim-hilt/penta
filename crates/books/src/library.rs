@@ -16,7 +16,7 @@ use crate::book_cache::BookCache;
 pub use crate::details::format_of;
 use crate::details::{self, Details, Format, Size};
 use crate::epub::{self, Epub};
-use crate::files::{self, flush_ordered, ignore_not_found, unique_name, write_atomically};
+use crate::files::{self, ignore_not_found, unique_name, write_atomically};
 use crate::fraction;
 use crate::listing::{Listing, Sort, SortKey, progress_changes_gallery};
 use crate::markup::{Anchor, Highlight, Markup, PageComment, Rgb};
@@ -26,6 +26,7 @@ use crate::store::Folder;
 use penta_base::highlight_colors::{HighlightColor, HighlightColors, Preferences};
 use penta_base::item_id::ItemId;
 use penta_base::sha256::Sha256;
+use penta_base::system::flush_ordered;
 use std::collections::HashMap;
 use std::fs::{self, File};
 use std::io::{self, Read, Write};
@@ -220,13 +221,7 @@ impl DetailsPass {
                 let cancelled = cancelled.clone();
                 move || {
                     // Below the UI's priority, as work the user didn't ask for.
-                    #[cfg(target_vendor = "apple")]
-                    unsafe {
-                        libc::pthread_set_qos_class_self_np(
-                            libc::qos_class_t::QOS_CLASS_UTILITY,
-                            0,
-                        );
-                    }
+                    penta_base::system::lower_thread_priority();
                     run_pass(&library, reader.as_ref(), observer.as_ref(), &cancelled)
                 }
             })
