@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { TextAlign, type TextEditor } from "../../core/Core";
+import { Font, TextAlign, type TextEditor } from "../../core/Core";
 import { caretRoom, textViewStyle } from "./TextViewStyle";
 
 const editor = (over: Partial<TextEditor> = {}): TextEditor => ({
@@ -10,7 +10,7 @@ const editor = (over: Partial<TextEditor> = {}): TextEditor => ({
   height: 25,
   fontSize: 20,
   lineHeight: 1.25,
-  fontFamily: 5,
+  font: Font.HandDrawn,
   align: TextAlign.Left,
   color: 0x1e1e1eff,
   opacity: 1,

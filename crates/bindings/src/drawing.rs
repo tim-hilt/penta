@@ -8,7 +8,7 @@ use penta_drawing::palette::{self, ColorKind, ColorName};
 use penta_drawing::scene::{FillPattern, LineStyle};
 use penta_drawing::{
     Alignment, Command, ContextMenu, Cursor, DimensionLabel, Distribution, Edges, ExportScope,
-    FontSize, ImageAttempt, ImageFile, ImageImport, MagnifyEvent, Modifiers, PencilDoubleTap,
+    Font, FontSize, ImageAttempt, ImageFile, ImageImport, MagnifyEvent, Modifiers, PencilDoubleTap,
     PointerButton, PointerEvent, PointerKind, PointerPhase, Properties, Property, ScrollEvent,
     Sections, Shortcut, Sloppiness, StrokeWidth, TextAlign, TextEditor, Tool, ZOrder,
 };
@@ -300,6 +300,13 @@ pub enum FontSize {
 }
 
 #[uniffi::remote(Enum)]
+pub enum Font {
+    HandDrawn,
+    Normal,
+    Code,
+}
+
+#[uniffi::remote(Enum)]
 pub enum TextAlign {
     Left,
     Center,
@@ -447,7 +454,7 @@ pub struct TextEditor {
     pub height: f64,
     pub font_size: f64,
     pub line_height: f64,
-    pub font_family: u32,
+    pub font: Font,
     pub align: TextAlign,
     pub color: u32,
     pub opacity: f64,
@@ -1209,7 +1216,7 @@ mod tests {
     struct Monospace;
 
     impl TextMeasurer for Monospace {
-        fn line_width(&self, text: String, font_size: f64) -> f64 {
+        fn line_width(&self, text: String, _: Font, font_size: f64) -> f64 {
             text.chars().count() as f64 * font_size / 2.0
         }
     }

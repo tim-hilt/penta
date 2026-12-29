@@ -1,3 +1,4 @@
+import type { Font } from "../../../generated/penta_web.js";
 import { GeometryVerb } from "../rendering/GeometryBuffers";
 import { type GlyphOutline, TrueTypeFont } from "./TrueTypeFont";
 
@@ -5,8 +6,8 @@ export type { GlyphOutline };
 
 /** Measures text for the core; see the core's `TextMeasurer`. */
 export interface TextMeasurer {
-  /** The advance width in Scene units of `text`, a single line, set at `fontSize`. */
-  lineWidth(text: string, fontSize: number): number;
+  /** The advance width in Scene units of `text`, a single line, set in `font` at `fontSize`. */
+  lineWidth(text: string, font: Font, fontSize: number): number;
 }
 
 /** A line of text set in Excalifont at the design size: each glyph's outline and position, and the line's advance width. */
@@ -24,7 +25,7 @@ export interface LineLayout {
  * per glyph, so that text is drawn as filled paths that stay sharp at any
  * zoom (ADR-0008).
  *
- * Every font family of a Drawing is drawn in Excalifont; a character the font
+ * Every Font of a Drawing is drawn in Excalifont; a character the font
  * lacks shows as a box (proper fallback fonts come later).
  */
 export class Excalifont implements TextMeasurer {
@@ -50,7 +51,7 @@ export class Excalifont implements TextMeasurer {
     return this.glyphs.size;
   }
 
-  lineWidth(text: string, fontSize: number): number {
+  lineWidth(text: string, _font: Font, fontSize: number): number {
     return (this.advances(text).width * fontSize) / Excalifont.designSize;
   }
 

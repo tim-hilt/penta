@@ -79,7 +79,7 @@ export class TextEditorOverlay {
       lineHeight: editor.fontSize * editor.lineHeight,
       align: editor.align,
     };
-    const lineWidth = (text: string) => font.lineWidth(text, editor.fontSize);
+    const lineWidth = (text: string) => font.lineWidth(text, editor.font, editor.fontSize);
     return caretLine(box, view.value, view.selectionEnd, lineWidth);
   }
 

@@ -20,6 +20,7 @@ mod duplicate;
 mod edit_points;
 mod editor;
 mod erase;
+mod font;
 mod fractional_index;
 mod frame;
 mod freedraw;
@@ -77,6 +78,7 @@ pub use cursor::Cursor;
 pub use dimensions::{DimensionLabel, Dimensions};
 pub use disk_file::{DiskExchange, exchange as exchange_with_disk_file};
 pub use editor::{Editor, Export, ExportScope, MergeSyncedError};
+pub use font::Font;
 pub use geometry::{
     Dash, FillRule, FillStyle, Geometry, Image, ImageStatus, Part, PartKind, PartWriter,
     StrokeStyle, TextAlign, TextLine, TextStyle, Verb,

@@ -147,7 +147,7 @@ private enum RowMetrics {
     #if os(macOS)
         static let vertical: CGFloat = 4
         static let minHeight: CGFloat = 0
-        static let headingFont = Font.subheadline.bold()
+        static let headingFont = SwiftUI.Font.subheadline.bold()
         static let headingStyle = HierarchicalShapeStyle.secondary
         static let headingHeight: CGFloat = 21
         static let headingBottom: CGFloat = 8
@@ -156,7 +156,7 @@ private enum RowMetrics {
     #else
         static let vertical: CGFloat = 15
         static let minHeight: CGFloat = 44
-        static let headingFont = Font.headline
+        static let headingFont = SwiftUI.Font.headline
         static let headingStyle = HierarchicalShapeStyle.tertiary
         static let headingHeight: CGFloat = 52
         static let headingBottom: CGFloat = 10

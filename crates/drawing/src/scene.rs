@@ -17,6 +17,7 @@
 use std::fmt;
 use std::str::Utf8Error;
 
+use crate::font::Font;
 use crate::geometry::{ImageStatus, TextAlign};
 use crate::index_sync;
 use crate::linear;
@@ -1253,8 +1254,15 @@ impl Element<'_> {
         self.number("fontSize", 20.0)
     }
 
-    /// Excalidraw's font family number; 5 is Excalifont, the default.
-    pub fn font_family(&self) -> u32 {
+    /// The Font of the text; a missing `fontFamily` is Hand-drawn.
+    pub fn font(&self) -> Font {
+        Font::of_family(self.font_family())
+    }
+
+    /// Excalidraw's font family number; 5 is Excalifont, the default. Only
+    /// what the saved family fixes (metrics, line height) reads it: everything
+    /// else asks for the [`font`](Self::font).
+    pub(crate) fn font_family(&self) -> u32 {
         // Saturating float-to-int conversion is exactly what is wanted.
         self.number("fontFamily", 5.0) as u32
     }

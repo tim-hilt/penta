@@ -71,15 +71,15 @@ impl From<penta_drawing::LoadError> for LoadError {
 #[uniffi::export(with_foreign)]
 pub trait TextMeasurer: Send + Sync {
     /// The advance width in Scene units of `text`, a single line, set in
-    /// Excalifont at `font_size`.
-    fn line_width(&self, text: String, font_size: f64) -> f64;
+    /// `font` at `font_size`.
+    fn line_width(&self, text: String, font: penta_drawing::Font, font_size: f64) -> f64;
 }
 
 /// Lets the core call a client's measurer.
 pub(crate) struct Measurer(Arc<dyn TextMeasurer>);
 
 impl penta_drawing::TextMeasurer for Measurer {
-    fn line_width(&self, text: &str, font_size: f64) -> f64 {
-        self.0.line_width(text.to_owned(), font_size)
+    fn line_width(&self, text: &str, font: penta_drawing::Font, font_size: f64) -> f64 {
+        self.0.line_width(text.to_owned(), font, font_size)
     }
 }

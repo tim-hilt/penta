@@ -8,6 +8,7 @@ use std::cell::OnceCell;
 use std::collections::HashMap;
 
 use crate::color::parse_color;
+use crate::font::Font;
 use crate::frame::Frame;
 use crate::geometry::{Geometry, Hole, TextAlign, TextStyle};
 use crate::linear;
@@ -17,12 +18,11 @@ use penta_base::json::Value;
 
 /// Measures text for the core; supplied by the client, which owns the font.
 ///
-/// Every font family is drawn with Excalifont, the only bundled font, so the
-/// font is given by its size alone.
+/// The Font and size are all the client needs to know of a text's style.
 pub trait TextMeasurer: Send + Sync {
     /// The advance width in Scene units of `text`, a single line, set in
-    /// Excalifont at `font_size`.
-    fn line_width(&self, text: &str, font_size: f64) -> f64;
+    /// `font` at `font_size`.
+    fn line_width(&self, text: &str, font: Font, font_size: f64) -> f64;
 }
 
 /// Padding between a container and the text bound to it.
@@ -152,7 +152,7 @@ pub(crate) fn draw(
     let style = TextStyle {
         color: parse_color(element.stroke_color()),
         opacity: element.opacity() as f32,
-        font_family: element.font_family(),
+        font: element.font(),
         font_size: font_size as f32,
         align,
     };
@@ -251,6 +251,7 @@ fn layout(
     let wrapped = |max_width: f64| {
         wrap::wrap_text(
             &normalized(element.original_text()),
+            element.font(),
             font_size,
             max_width,
             measurer,
@@ -260,7 +261,7 @@ fn layout(
     match container {
         Some(container) => {
             let lines = wrapped(bound_max_width(container, element));
-            let width = wrap::widest(&lines, font_size, measurer);
+            let width = wrap::widest(&lines, element.font(), font_size, measurer);
             let height = lines.len() as f64 * line_height;
             let (x, y) = label_origin(element, container, (width, height));
             Block {
@@ -422,10 +423,10 @@ pub(crate) fn fit_typed(element: &Element, typed: &str, measurer: &dyn TextMeasu
     let typed = normalized(typed);
     let (lines, width) = if element.auto_resize() {
         let lines: Vec<String> = typed.split('\n').map(str::to_owned).collect();
-        let width = wrap::widest(&lines, font_size, measurer);
+        let width = wrap::widest(&lines, element.font(), font_size, measurer);
         (lines, width)
     } else {
-        let lines = wrap::wrap_text(&typed, font_size, element.width(), measurer);
+        let lines = wrap::wrap_text(&typed, element.font(), font_size, element.width(), measurer);
         (lines, element.width())
     };
     let height = lines.len() as f64 * font_size * element.line_height();
@@ -529,14 +530,16 @@ pub(crate) fn set_in_lines(
     measurer: &dyn TextMeasurer,
 ) -> Lines {
     let font_size = element.font_size();
+    let font = element.font();
     let lines = wrap::wrap_text(
         &normalized(element.original_text()),
+        font,
         font_size,
         max_width,
         measurer,
     );
     Lines {
-        width: wrap::widest(&lines, font_size, measurer),
+        width: wrap::widest(&lines, font, font_size, measurer),
         height: lines.len() as f64 * font_size * element.line_height(),
         text: lines.join("\n"),
     }
@@ -632,6 +635,7 @@ pub(crate) fn height_to_hold(
         Some(measurer) => {
             let lines = wrap::wrap_text(
                 &normalized(label.original_text()),
+                label.font(),
                 font_size,
                 label_max_width(kind, width),
                 measurer,
@@ -653,7 +657,7 @@ pub(crate) fn min_container_size(label: &Element, measurer: &dyn TextMeasurer) -
     let font_size = label.font_size();
     let widest_char = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
         .chars()
-        .map(|c| measurer.line_width(c.encode_utf8(&mut [0; 4]), font_size))
+        .map(|c| measurer.line_width(c.encode_utf8(&mut [0; 4]), label.font(), font_size))
         .fold(0.0, f64::max);
     (
         widest_char + BOUND_TEXT_PADDING * 2.0,
@@ -663,8 +667,8 @@ pub(crate) fn min_container_size(label: &Element, measurer: &dyn TextMeasurer) -
 
 /// How narrow a text of fixed width may be made (Excalidraw's
 /// `getMinTextElementWidth`).
-pub(crate) fn min_text_width(font_size: f64, measurer: &dyn TextMeasurer) -> f64 {
-    measurer.line_width(" ", font_size) + BOUND_TEXT_PADDING * 2.0
+pub(crate) fn min_text_width(font: Font, font_size: f64, measurer: &dyn TextMeasurer) -> f64 {
+    measurer.line_width(" ", font, font_size) + BOUND_TEXT_PADDING * 2.0
 }
 
 /// Line breaks as `\n`, and tabs as the eight spaces Excalidraw shows them as.
@@ -2265,7 +2269,7 @@ mod tests {
 
         use std::sync::Arc;
 
-        use crate::{Editor, Geometry, TextAlign, TextLine, TextMeasurer};
+        use crate::{Editor, Font, Geometry, TextAlign, TextLine, TextMeasurer};
         use common::{FixedWidth, editor_with_element, editor_with_fixture};
 
         fn measured(element: &str) -> Editor {
@@ -2302,7 +2306,7 @@ mod tests {
             let line = only_line(&geometry);
             assert_eq!(geometry.line_text(&line), "Hello");
             assert_eq!(line.font_size, 20.0);
-            assert_eq!(line.font_family, 5);
+            assert_eq!(line.font, Font::HandDrawn as u32);
             assert_eq!(line.align, TextAlign::Left as u32);
             assert_eq!(line.color, 0xe03131ff);
             assert_eq!(line.opacity, 0.5);
@@ -2411,18 +2415,55 @@ mod tests {
         }
 
         #[test]
-        fn other_font_families_are_drawn_as_excalifont_but_keep_their_family() {
+        fn a_text_carries_its_font_and_keeps_its_family() {
             let editor = editor_with_element(
                 r#""id":"t","type":"text","x":0,"y":0,"width":50,"height":23,
         "text":"Hi","fontSize":20,"fontFamily":2,"lineHeight":1.15"#,
             );
             let line = only_line(&editor.geometry());
-            assert_eq!(line.font_family, 2);
+            assert_eq!(line.font, Font::Normal as u32);
             assert!(
                 String::from_utf8(editor.save())
                     .unwrap()
                     .contains(r#""fontFamily": 2"#)
             );
+        }
+
+        #[test]
+        fn a_text_without_family_is_hand_drawn() {
+            let editor = editor_with_element(
+                r#""id":"t","type":"text","x":0,"y":0,"width":50,"height":25,"text":"Hi""#,
+            );
+            assert_eq!(only_line(&editor.geometry()).font, Font::HandDrawn as u32);
+        }
+
+        #[test]
+        fn the_measurer_gets_the_font_of_the_text_it_measures() {
+            /// Each Font has its own width per character.
+            struct PerFont;
+            impl TextMeasurer for PerFont {
+                fn line_width(&self, text: &str, font: Font, _: f64) -> f64 {
+                    let per_char = match font {
+                        Font::HandDrawn => 10.0,
+                        Font::Normal => 20.0,
+                        Font::Code => 30.0,
+                    };
+                    text.chars().count() as f64 * per_char
+                }
+            }
+            let line_count = |family: u32| {
+                let mut editor = editor_with_element(&format!(
+                    r#""id":"t","type":"text","x":0,"y":0,"width":100,"height":25,
+        "text":"aaaa bbbb","originalText":"aaaa bbbb","fontSize":20,"fontFamily":{family},
+        "autoResize":false,"textAlign":"left","verticalAlign":"top""#
+                ));
+                editor.set_text_measurer(Arc::new(PerFont));
+                editor.geometry().text_lines().len()
+            };
+            // Nine characters take 90, 180 and 270 of the 100 there are.
+            assert_eq!(line_count(5), 1, "Hand-drawn");
+            assert_eq!(line_count(2), 2, "Normal");
+            assert!(line_count(3) > 2, "Code");
         }
 
         // --- Wrapping and labels ----------------------------------------------------
@@ -2487,7 +2528,7 @@ mod tests {
             // The measurer is a choice of the client; replacing it changes the lines.
             struct Narrow;
             impl TextMeasurer for Narrow {
-                fn line_width(&self, text: &str, _: f64) -> f64 {
+                fn line_width(&self, text: &str, _: Font, _: f64) -> f64 {
                     text.chars().count() as f64 * 20.0
                 }
             }

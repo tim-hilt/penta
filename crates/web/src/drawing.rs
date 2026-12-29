@@ -51,6 +51,7 @@ mirror_enum!(FontSize {
     Large,
     ExtraLarge
 });
+mirror_enum!(Font in penta_drawing::Font { HandDrawn, Normal, Code });
 mirror_enum!(TextAlign in penta_drawing::TextAlign { Left, Center, Right });
 mirror_enum!(
     /// Where a layer command moves the Selection in the z-order.
@@ -167,7 +168,7 @@ impl Editor {
             height: e.height,
             font_size: e.font_size,
             line_height: e.line_height,
-            font_family: e.font_family,
+            font: e.font.into(),
             align: e.align.into(),
             color: e.color,
             opacity: e.opacity,
@@ -909,8 +910,7 @@ record!(
         pub font_size: f64,
         #[wasm_bindgen(js_name = lineHeight)]
         pub line_height: f64,
-        #[wasm_bindgen(js_name = fontFamily)]
-        pub font_family: u32,
+        pub font: Font,
         pub align: TextAlign,
         /// `0xRRGGBBAA`.
         pub color: u32,

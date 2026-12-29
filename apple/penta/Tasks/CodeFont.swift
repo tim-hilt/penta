@@ -42,7 +42,7 @@ struct CodeFont {
     /// its runs, not in a font.
     func swiftUI(bold: Bool, italic: Bool) -> AttributeContainer {
         var container = AttributeContainer()
-        let regular = Font.custom(
+        let regular = SwiftUI.Font.custom(
             Self.name, size: Self.bodySize * Self.scale(for: .bodyAtDefaultSize), relativeTo: .body)
         container.font = bold ? regular.bold() : regular
         if italic {

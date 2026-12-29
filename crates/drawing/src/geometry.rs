@@ -42,6 +42,8 @@
 //! Records are `#[repr(C)]` with only 4-byte fields, so clients can mirror
 //! them without padding surprises. Numbers are in the host's byte order.
 
+use crate::font::Font;
+
 /// What a [`Part`] is drawn as. Numbers are part of the client contract.
 #[repr(u32)]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -213,15 +215,13 @@ pub struct TextStyle {
     pub color: u32,
     /// See [`StrokeStyle::opacity`].
     pub opacity: f32,
-    /// The Element's `fontFamily`. Clients draw every family with Excalifont
-    /// (the only bundled font); the number is carried along so nothing is lost.
-    pub font_family: u32,
+    pub font: Font,
     /// Font size in Scene units.
     pub font_size: f32,
     pub align: TextAlign,
 }
 
-/// One line of text to draw, set in Excalifont: its style and where its
+/// One line of text to draw: its style and where its
 /// characters live in [`Geometry::text`].
 ///
 /// Like parts, lines of one Element share `element` and `version`, and
@@ -243,8 +243,8 @@ pub struct TextLine {
     pub opacity: f32,
     /// Font size in Scene units; glyphs scale with it from their design size.
     pub font_size: f32,
-    /// The Element's `fontFamily`; see [`TextStyle::font_family`].
-    pub font_family: u32,
+    /// A [`Font`] number.
+    pub font: u32,
     /// A [`TextAlign`] number.
     pub align: u32,
     /// Where the line is anchored on its baseline, in Scene coordinates
@@ -606,7 +606,7 @@ impl Geometry {
             color: style.color,
             opacity: style.opacity,
             font_size: style.font_size,
-            font_family: style.font_family,
+            font: style.font as u32,
             align: style.align as u32,
             x,
             y,

@@ -68,7 +68,7 @@ export function handBuiltBuffersWithText(
       color: 0x1e1e1eff,
       opacity: 1,
       fontSize: 20,
-      fontFamily: 5,
+      font: 0,
       align: 0,
       x: 0,
       y: 0,

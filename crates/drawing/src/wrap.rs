@@ -10,6 +10,7 @@
 
 use std::collections::HashMap;
 
+use crate::font::Font;
 use crate::text::TextMeasurer;
 
 /// Lays out `text` (hard line breaks as `\n`) in lines at most `max_width`
@@ -17,6 +18,7 @@ use crate::text::TextMeasurer;
 /// a number or is negative only keeps the hard breaks.
 pub(crate) fn wrap_text(
     text: &str,
+    font: Font,
     font_size: f64,
     max_width: f64,
     measurer: &dyn TextMeasurer,
@@ -24,7 +26,7 @@ pub(crate) fn wrap_text(
     if !max_width.is_finite() || max_width < 0.0 {
         return text.split('\n').map(str::to_owned).collect();
     }
-    let mut measure = Measure::new(measurer, font_size);
+    let mut measure = Measure::new(measurer, font, font_size);
     let mut lines = Vec::new();
     for line in text.split('\n') {
         if measure.width(line) <= max_width {
@@ -38,39 +40,46 @@ pub(crate) fn wrap_text(
 
 /// The width of the longest of `lines` (an empty one counting as a space, as
 /// Excalidraw measures it).
-pub(crate) fn widest(lines: &[String], font_size: f64, measurer: &dyn TextMeasurer) -> f64 {
+pub(crate) fn widest(
+    lines: &[String],
+    font: Font,
+    font_size: f64,
+    measurer: &dyn TextMeasurer,
+) -> f64 {
     lines
         .iter()
-        .map(|line| measurer.line_width(if line.is_empty() { " " } else { line }, font_size))
+        .map(|line| measurer.line_width(if line.is_empty() { " " } else { line }, font, font_size))
         .fold(0.0, f64::max)
 }
 
 /// Widths of lines and, remembered, of single characters.
 struct Measure<'a> {
     measurer: &'a dyn TextMeasurer,
+    font: Font,
     font_size: f64,
     chars: HashMap<char, f64>,
 }
 
 impl<'a> Measure<'a> {
-    fn new(measurer: &'a dyn TextMeasurer, font_size: f64) -> Self {
+    fn new(measurer: &'a dyn TextMeasurer, font: Font, font_size: f64) -> Self {
         Self {
             measurer,
+            font,
             font_size,
             chars: HashMap::new(),
         }
     }
 
     fn width(&self, text: &str) -> f64 {
-        self.measurer.line_width(text, self.font_size)
+        self.measurer.line_width(text, self.font, self.font_size)
     }
 
     fn char_width(&mut self, c: char) -> f64 {
-        let (measurer, font_size) = (self.measurer, self.font_size);
+        let (measurer, font, font_size) = (self.measurer, self.font, self.font_size);
         *self
             .chars
             .entry(c)
-            .or_insert_with(|| measurer.line_width(c.encode_utf8(&mut [0; 4]), font_size))
+            .or_insert_with(|| measurer.line_width(c.encode_utf8(&mut [0; 4]), font, font_size))
     }
 }
 

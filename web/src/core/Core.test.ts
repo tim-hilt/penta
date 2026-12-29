@@ -13,6 +13,7 @@ import {
   type Core,
   type Editor,
   ExportScope,
+  Font,
   PointerKind,
   PointerPhase,
   Tool,
@@ -137,7 +138,8 @@ describe("the core as wasm", () => {
       expect(lines.join(" ")).toBe("A label that wraps");
       expect(lines.length).toBeGreaterThan(1);
       // The container is 120 wide with 5 of padding on each side.
-      for (const line of lines) expect(font.lineWidth(line, 20)).toBeLessThanOrEqual(110);
+      for (const line of lines)
+        expect(font.lineWidth(line, Font.HandDrawn, 20)).toBeLessThanOrEqual(110);
     });
     geometry.free();
     editor.free();

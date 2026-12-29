@@ -28,7 +28,7 @@ struct LineLayout {
 /// that text is drawn as filled paths that stay sharp at any zoom
 /// (ADR-0008).
 ///
-/// Every font family of a Drawing is drawn in Excalifont; characters the
+/// Every Font of a Drawing is drawn in Excalifont; characters the
 /// font lacks come from the system's fallback fonts.
 final class Excalifont: TextMeasurer, @unchecked Sendable {
     /// The design size: units per em of the font, and the size every line is
@@ -84,7 +84,7 @@ final class Excalifont: TextMeasurer, @unchecked Sendable {
 
     // MARK: TextMeasurer
 
-    func lineWidth(text: String, fontSize: Double) -> Double {
+    func lineWidth(text: String, font: Font, fontSize: Double) -> Double {
         let line = ctLine(text)
         return CTLineGetTypographicBounds(line, nil, nil, nil) * fontSize / Self.designSize
     }

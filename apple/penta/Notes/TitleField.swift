@@ -56,7 +56,7 @@ struct TitleField: View {
         selected = selection?.utf16Range(in: text) ?? NSRange()
     }
 
-    private static let font = Font.largeTitle.bold()
+    private static let font = SwiftUI.Font.largeTitle.bold()
 
     /// Toggles Inline formatting on the selection, which stays selected.
     private func format(_ kind: Inline) {

@@ -8,7 +8,7 @@ use std::fs;
 use std::path::PathBuf;
 
 use crate::{
-    Editor, Geometry, Modifiers, Part, PartKind, PointerButton, PointerEvent, PointerKind,
+    Editor, Font, Geometry, Modifiers, Part, PartKind, PointerButton, PointerEvent, PointerKind,
     PointerPhase, TextMeasurer, Verb,
 };
 use penta_base::json::{Object, Value, parse};
@@ -19,7 +19,7 @@ use penta_base::json::{Object, Value, parse};
 pub struct FixedWidth;
 
 impl TextMeasurer for FixedWidth {
-    fn line_width(&self, text: &str, font_size: f64) -> f64 {
+    fn line_width(&self, text: &str, _: Font, font_size: f64) -> f64 {
         text.chars().count() as f64 * font_size / 2.0
     }
 }

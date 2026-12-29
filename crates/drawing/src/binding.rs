@@ -1598,7 +1598,7 @@ mod tests {
     fn a_bound_arrow_follows_a_text_whose_font_size_changes() {
         struct FixedWidth;
         impl crate::TextMeasurer for FixedWidth {
-            fn line_width(&self, text: &str, font_size: f64) -> f64 {
+            fn line_width(&self, text: &str, _: crate::Font, font_size: f64) -> f64 {
                 text.chars().count() as f64 * font_size / 2.0
             }
         }

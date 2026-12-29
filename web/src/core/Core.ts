@@ -14,6 +14,7 @@ import init, {
   ExportScope,
   FillPattern,
   FilterSortKey,
+  Font,
   FontSize,
   ImageFile as WasmImageFile,
   Images,
@@ -126,6 +127,7 @@ export {
   ExportScope,
   FillPattern,
   FilterSortKey,
+  Font,
   FontSize,
   Images,
   Inline,
@@ -292,7 +294,7 @@ export interface TextEditor {
   fontSize: number;
   /** Relative to the font size. */
   lineHeight: number;
-  fontFamily: number;
+  font: Font;
   align: TextAlign;
   /** `0xRRGGBBAA`. */
   color: number;
@@ -846,7 +848,7 @@ export class Editor {
       height: shown.height,
       fontSize: shown.fontSize,
       lineHeight: shown.lineHeight,
-      fontFamily: shown.fontFamily,
+      font: shown.font,
       align: shown.align,
       color: shown.color,
       opacity: shown.opacity,

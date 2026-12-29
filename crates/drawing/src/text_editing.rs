@@ -19,6 +19,7 @@
 use crate::binding::Attachments;
 use crate::color::parse_color;
 use crate::draw_shape::new_element;
+use crate::font::Font;
 use crate::geometry::TextAlign;
 use crate::history::Step;
 use crate::linear;
@@ -58,8 +59,7 @@ pub struct TextEditor {
     pub font_size: f64,
     /// The height of a line relative to the font size.
     pub line_height: f64,
-    /// The Element's `fontFamily`. Every family is drawn in Excalifont.
-    pub font_family: u32,
+    pub font: Font,
     pub align: TextAlign,
     /// `0xRRGGBBAA`.
     pub color: u32,
@@ -372,7 +372,7 @@ impl TextEditing {
             height: height * zoom,
             font_size: element.font_size() * zoom,
             line_height: element.line_height(),
-            font_family: element.font_family(),
+            font: element.font(),
             align: element.text_align(),
             color: parse_color(element.stroke_color()),
             opacity: element.opacity(),
@@ -436,7 +436,7 @@ impl Container {
 fn blank_size(style: &Style, measurer: &dyn TextMeasurer) -> (f64, f64) {
     let font_size = style.font_size.size();
     (
-        wrap::widest(&[String::new()], font_size, measurer),
+        wrap::widest(&[String::new()], Font::default(), font_size, measurer),
         font_size * LINE_HEIGHT,
     )
 }
@@ -1136,7 +1136,7 @@ mod tests {
         let shown = open(&editor);
         assert_eq!(shown.color, 0xe03131ff);
         assert_eq!(shown.opacity, 1.0);
-        assert_eq!(shown.font_family, 5);
+        assert_eq!(shown.font, crate::Font::HandDrawn);
         assert_eq!(shown.angle, 0.0);
     }
 

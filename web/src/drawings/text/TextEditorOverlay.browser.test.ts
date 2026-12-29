@@ -1,5 +1,5 @@
 import { expect, it, vi } from "vitest";
-import { TextAlign } from "../../core/Core";
+import { Font, TextAlign } from "../../core/Core";
 import { TextEditorOverlay } from "./TextEditorOverlay";
 
 it("ends the editing on Escape, but not on the Escape of an IME composition", () => {
@@ -13,7 +13,7 @@ it("ends the editing on Escape, but not on the Escape of an IME composition", ()
     height: 25,
     fontSize: 20,
     lineHeight: 1.25,
-    fontFamily: 5,
+    font: Font.HandDrawn,
     align: TextAlign.Left,
     color: 0xff,
     opacity: 1,

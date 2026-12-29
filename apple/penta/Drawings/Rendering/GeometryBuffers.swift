@@ -76,8 +76,8 @@ struct GeometryTextLine {
     /// Element opacity, 0...1.
     var opacity: Float
     var fontSize: Float
-    /// The Element's font family. Every family is drawn in Excalifont.
-    var fontFamily: UInt32
+    /// A `Font` number. Every Font is drawn in Excalifont.
+    var font: UInt32
     /// A `GeometryTextAlign` number.
     var align: UInt32
     /// Where the line is anchored on its baseline, in Scene units, already

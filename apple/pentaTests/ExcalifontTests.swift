@@ -19,17 +19,22 @@ import Testing
         let font = try font()
 
         // Advances in the font's 1000 units per em: space 400, "l" 225.
-        #expect(font.lineWidth(text: " ", fontSize: 1000) == 400)
-        #expect(font.lineWidth(text: "l", fontSize: 1000) == 225)
-        #expect(abs(font.lineWidth(text: "l", fontSize: 20) - 4.5) < 1e-6)
+        #expect(font.lineWidth(text: " ", font: .handDrawn, fontSize: 1000) == 400)
+        #expect(font.lineWidth(text: "l", font: .handDrawn, fontSize: 1000) == 225)
+        #expect(abs(font.lineWidth(text: "l", font: .handDrawn, fontSize: 20) - 4.5) < 1e-6)
     }
 
     @Test func widthGrowsWithTheLengthAndTheSizeOfTheText() throws {
         let font = try font()
 
-        #expect(font.lineWidth(text: "", fontSize: 20) == 0)
-        #expect(font.lineWidth(text: "ll", fontSize: 20) > font.lineWidth(text: "l", fontSize: 20))
-        let (small, large) = (font.lineWidth(text: "Hello", fontSize: 10), font.lineWidth(text: "Hello", fontSize: 40))
+        #expect(font.lineWidth(text: "", font: .handDrawn, fontSize: 20) == 0)
+        #expect(
+            font.lineWidth(text: "ll", font: .handDrawn, fontSize: 20)
+                > font.lineWidth(text: "l", font: .handDrawn, fontSize: 20))
+        let (small, large) = (
+            font.lineWidth(text: "Hello", font: .handDrawn, fontSize: 10),
+            font.lineWidth(text: "Hello", font: .handDrawn, fontSize: 40)
+        )
         #expect(abs(large - 4 * small) < 1e-6)
     }
 
@@ -80,7 +85,7 @@ import Testing
         // "l" at 100 units per em ... drawn at size 100 with its anchor at (500, 300),
         // left-aligned: x from 500 + 5.2 to 500 + 17.1 (design 52...171 / 10).
         let line = GeometryTextLine(
-            element: 0, version: 1, partIndex: 0, color: 0, opacity: 1, fontSize: 100, fontFamily: 5, align: 0,
+            element: 0, version: 1, partIndex: 0, color: 0, opacity: 1, fontSize: 100, font: 0, align: 0,
             x: 500, y: 300, angle: 0, textStart: 0, textLength: 1)
         let path = TextLineOutline.path(of: line, text: "l", font: font)
         let xs = stride(from: 0, to: path.coords.count, by: 2).map { path.coords[$0] }

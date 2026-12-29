@@ -754,7 +754,11 @@ fn resize_text(
         let Some(current) = scene.element(orig.handle()) else {
             return false;
         };
-        let width = next_width.max(text::min_text_width(current.font_size(), measurer));
+        let width = next_width.max(text::min_text_width(
+            current.font(),
+            current.font_size(),
+            measurer,
+        ));
         (width, text::set_in_lines(&current, width.abs(), measurer))
     };
     let (width, lines) = lines;

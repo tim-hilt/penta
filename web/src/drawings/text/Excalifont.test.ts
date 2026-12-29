@@ -1,6 +1,11 @@
 import { readFileSync } from "node:fs";
 import { beforeAll, describe, expect, it } from "vitest";
-import { type GeometryTextLine, GeometryTextAlign } from "../rendering/GeometryBuffers";
+import {
+  type GeometryTextLine,
+  GeometryFont,
+  GeometryTextAlign,
+} from "../rendering/GeometryBuffers";
+import { Font } from "../../core/Core";
 import { Excalifont } from "./Excalifont";
 import { textLineOutline } from "./TextLineOutline";
 
@@ -24,22 +29,30 @@ const ys = (coords: number[]) => coords.filter((_, i) => i % 2 === 1);
 describe("measuring", () => {
   it("is as wide as the font says a glyph's advance is", () => {
     // Advances in the font's 1000 units per em: space 400, "l" 225.
-    expect(font.lineWidth(" ", 1000)).toBe(400);
-    expect(font.lineWidth("l", 1000)).toBe(225);
-    expect(font.lineWidth("l", 20)).toBeCloseTo(4.5, 6);
+    expect(font.lineWidth(" ", Font.HandDrawn, 1000)).toBe(400);
+    expect(font.lineWidth("l", Font.HandDrawn, 1000)).toBe(225);
+    expect(font.lineWidth("l", Font.HandDrawn, 20)).toBeCloseTo(4.5, 6);
   });
 
   it("grows with the length and the size of the text", () => {
-    expect(font.lineWidth("", 20)).toBe(0);
-    expect(font.lineWidth("ll", 20)).toBeGreaterThan(font.lineWidth("l", 20));
-    expect(font.lineWidth("Hello", 40)).toBeCloseTo(4 * font.lineWidth("Hello", 10), 6);
+    expect(font.lineWidth("", Font.HandDrawn, 20)).toBe(0);
+    expect(font.lineWidth("ll", Font.HandDrawn, 20)).toBeGreaterThan(
+      font.lineWidth("l", Font.HandDrawn, 20),
+    );
+    expect(font.lineWidth("Hello", Font.HandDrawn, 40)).toBeCloseTo(
+      4 * font.lineWidth("Hello", Font.HandDrawn, 10),
+      6,
+    );
   });
 
   it("applies the font's pair kerning", () => {
     // GPOS kern: a comma followed by a quote is 60 units (of 1000) closer than their advances say.
-    const [comma, quote] = [font.lineWidth(",", 1000), font.lineWidth('"', 1000)];
-    expect(font.lineWidth(',"', 1000)).toBeCloseTo(comma + quote - 60, 6);
-    expect(font.lineWidth('"l', 1000), "a pair without kerning").toBe(quote + 225);
+    const [comma, quote] = [
+      font.lineWidth(",", Font.HandDrawn, 1000),
+      font.lineWidth('"', Font.HandDrawn, 1000),
+    ];
+    expect(font.lineWidth(',"', Font.HandDrawn, 1000)).toBeCloseTo(comma + quote - 60, 6);
+    expect(font.lineWidth('"l', Font.HandDrawn, 1000), "a pair without kerning").toBe(quote + 225);
   });
 });
 
@@ -116,7 +129,7 @@ describe("a line of text", () => {
     color: 0,
     opacity: 1,
     fontSize: 100,
-    fontFamily: 5,
+    font: GeometryFont.handDrawn,
     align: GeometryTextAlign.left,
     x: 500,
     y: 300,

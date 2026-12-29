@@ -16,9 +16,10 @@ extern "C" {
     /// machinery. See [`penta_drawing::TextMeasurer`].
     pub type TextMeasurer;
 
-    /// The advance width in Scene units of `text`, a single line, at `font_size`.
+    /// The advance width in Scene units of `text`, a single line, set in
+    /// `font` at `font_size`.
     #[wasm_bindgen(method, js_name = lineWidth)]
-    fn line_width(this: &TextMeasurer, text: &str, font_size: f64) -> f64;
+    fn line_width(this: &TextMeasurer, text: &str, font: drawing::Font, font_size: f64) -> f64;
 
     /// `Date.now()`: milliseconds since 1970.
     #[wasm_bindgen(js_namespace = Date, js_name = now)]
@@ -41,8 +42,8 @@ unsafe impl Send for Measurer {}
 unsafe impl Sync for Measurer {}
 
 impl penta_drawing::TextMeasurer for Measurer {
-    fn line_width(&self, text: &str, font_size: f64) -> f64 {
-        self.0.line_width(text, font_size)
+    fn line_width(&self, text: &str, font: penta_drawing::Font, font_size: f64) -> f64 {
+        self.0.line_width(text, font.into(), font_size)
     }
 }
 

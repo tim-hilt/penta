@@ -52,8 +52,8 @@ export interface GeometryTextLine {
   /** Element opacity, 0...1. */
   opacity: number;
   fontSize: number;
-  /** The Element's font family. Every family is drawn in Excalifont. */
-  fontFamily: number;
+  /** A `GeometryFont` number. Every Font is drawn in Excalifont. */
+  font: number;
   /** A `GeometryTextAlign` number. */
   align: number;
   /** Where the line is anchored on its baseline, in Scene units, already turned by `angle`. */
@@ -154,6 +154,9 @@ export function makeImage(fields: Partial<GeometryImage>): GeometryImage {
     ...fields,
   };
 }
+
+/** The look of a line of text, as in the core's `Font`. */
+export const GeometryFont = { handDrawn: 0, normal: 1, code: 2 } as const;
 
 /** Where a line of text sits relative to its anchor, as in the core's `TextAlign`. */
 export const GeometryTextAlign = { left: 0, center: 1, right: 2 } as const;
@@ -408,7 +411,7 @@ export function readGeometry<R>(
         color: words[o + 3],
         opacity: floats[o + 4],
         fontSize: floats[o + 5],
-        fontFamily: words[o + 6],
+        font: words[o + 6],
         align: words[o + 7],
         x: floats[o + 8],
         y: floats[o + 9],
