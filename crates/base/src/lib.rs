@@ -24,3 +24,4 @@ pub mod tag;
 pub mod tag_store;
 pub mod tags;
 pub mod unicode;
+pub mod xml;

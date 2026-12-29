@@ -570,7 +570,6 @@ dependencies = [
  "penta-drawing",
  "penta-notes",
  "penta-tasks",
- "quick-xml",
  "ureq",
 ]
 

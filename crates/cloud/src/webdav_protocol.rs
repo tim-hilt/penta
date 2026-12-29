@@ -17,8 +17,7 @@
 use crate::percent::{decode, encode};
 use crate::storage::{Blob, ConnectError};
 use penta_base::base64;
-use quick_xml::events::Event;
-use quick_xml::reader::Reader;
+use penta_base::xml::{Error as XmlError, Event, Reader};
 use std::io;
 
 /// The folder in the Server URL that holds everything the app stores.
@@ -470,7 +469,7 @@ fn unexpected(method: &str, status: u16) -> io::Error {
 /// The blobs in a `PROPFIND` answer: its files, but no directories (the
 /// listed one included) and no hidden files. The marker is the ETag, or the
 /// modified time and size for a server without ETags.
-pub(crate) fn parse_listing(xml: &str) -> Result<Vec<Blob>, quick_xml::Error> {
+pub(crate) fn parse_listing(xml: &str) -> Result<Vec<Blob>, XmlError> {
     #[derive(PartialEq, Clone, Copy)]
     enum Reading {
         Nothing,
@@ -487,15 +486,14 @@ pub(crate) fn parse_listing(xml: &str) -> Result<Vec<Blob>, quick_xml::Error> {
         modified: String,
         is_dir: bool,
     }
-    let mut reader = Reader::from_str(xml);
     let mut blobs = Vec::new();
     let mut entry = Entry::default();
     let mut reading = Reading::Nothing;
     let mut text = String::new();
-    loop {
-        match reader.read_event()? {
+    for event in Reader::new(xml) {
+        match event? {
             Event::Start(tag) | Event::Empty(tag) => {
-                let started = match tag.local_name().as_ref() {
+                let started = match tag.name.local() {
                     "response" => {
                         entry = Entry::default();
                         None
@@ -514,20 +512,9 @@ pub(crate) fn parse_listing(xml: &str) -> Result<Vec<Blob>, quick_xml::Error> {
                     (reading, text) = (started, String::new());
                 }
             }
-            Event::Text(t) if reading != Reading::Nothing => text.push_str(&t.xml10_content()),
-            Event::CData(t) if reading != Reading::Nothing => text.push_str(&t.xml10_content()),
-            Event::GeneralRef(r) if reading != Reading::Nothing => {
-                match (r.resolve_char_ref()?, &*r) {
-                    (Some(c), _) => text.push(c),
-                    (None, "amp") => text.push('&'),
-                    (None, "lt") => text.push('<'),
-                    (None, "gt") => text.push('>'),
-                    (None, "quot") => text.push('"'),
-                    (None, "apos") => text.push('\''),
-                    _ => {}
-                }
-            }
-            Event::End(tag) => match tag.local_name().as_ref() {
+            Event::Text(t) | Event::CData(t) if reading != Reading::Nothing => text.push_str(t),
+            Event::Char(c) if reading != Reading::Nothing => text.push(c),
+            Event::End(name) => match name.local() {
                 "href" | "getcontentlength" | "getetag" | "getlastmodified" => {
                     // A missing value (a 404 `propstat`) stays as it was.
                     let value = text.trim().to_owned();
@@ -557,10 +544,10 @@ pub(crate) fn parse_listing(xml: &str) -> Result<Vec<Blob>, quick_xml::Error> {
                 }
                 _ => {}
             },
-            Event::Eof => return Ok(blobs),
             _ => {}
         }
     }
+    Ok(blobs)
 }
 
 /// The `Authorization` header value for Basic auth (RFC 7617).
@@ -922,5 +909,73 @@ mod tests {
             .map(|b| (b.name.as_str(), b.marker.as_str()))
             .collect();
         assert_eq!(listed, expected);
+    }
+
+    /// Name and marker of every blob in `xml`.
+    fn listed(xml: &str) -> Vec<(String, String)> {
+        parse_listing(xml)
+            .unwrap()
+            .into_iter()
+            .map(|b| (b.name, b.marker))
+            .collect()
+    }
+
+    #[test]
+    fn listings_of_common_servers_give_the_same_blobs() {
+        let expected = vec![
+            ("a b.epub".to_owned(), "\"e1\"".to_owned()),
+            (
+                "c.md".to_owned(),
+                "Mon, 01 Jan 2024 10:00:00 GMT-7".to_owned(),
+            ),
+        ];
+        let listings = [
+            // rclone: `D:` prefix.
+            r#"<?xml version="1.0" encoding="UTF-8"?><D:multistatus xmlns:D="DAV:">
+            <D:response><D:href>/dav/</D:href><D:propstat><D:prop><D:resourcetype><D:collection xmlns:D="DAV:"/></D:resourcetype></D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response>
+            <D:response><D:href>/dav/a%20b.epub</D:href><D:propstat><D:prop><D:getetag>"e1"</D:getetag><D:resourcetype></D:resourcetype></D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response>
+            <D:response><D:href>/dav/c.md</D:href><D:propstat><D:prop><D:getlastmodified>Mon, 01 Jan 2024 10:00:00 GMT</D:getlastmodified><D:getcontentlength>7</D:getcontentlength></D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response>
+            </D:multistatus>"#,
+            // Nextcloud: `d:` prefix, more namespaces, ETag with entities.
+            r#"<?xml version="1.0"?>
+            <d:multistatus xmlns:d="DAV:" xmlns:s="http://sabredav.org/ns" xmlns:oc="http://owncloud.org/ns" xmlns:nc="http://nextcloud.org/ns">
+            <d:response><d:href>/remote.php/dav/files/u/a%20b.epub</d:href><d:propstat><d:prop><d:getetag>&quot;e1&quot;</d:getetag><oc:size>9</oc:size></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat></d:response>
+            <d:response><d:href>/remote.php/dav/files/u/c.md</d:href><d:propstat><d:prop><d:getlastmodified>Mon, 01 Jan 2024 10:00:00 GMT</d:getlastmodified><d:getcontentlength>7</d:getcontentlength><d:resourcetype/></d:prop><d:status>HTTP/1.1 200 OK</d:status></d:propstat><d:propstat><d:prop><d:getetag/></d:prop><d:status>HTTP/1.1 404 Not Found</d:status></d:propstat></d:response>
+            </d:multistatus>"#,
+            // Apache mod_dav: `lp1:` prefixes declared per response.
+            r#"<?xml version="1.0" encoding="utf-8"?>
+            <D:multistatus xmlns:D="DAV:" xmlns:ns0="DAV:">
+            <D:response xmlns:lp1="DAV:" xmlns:lp2="http://apache.org/dav/props/"><D:href>/dav/a%20b.epub</D:href><D:propstat><D:prop><lp1:resourcetype/><lp1:getetag>"e1"</lp1:getetag></D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response>
+            <D:response xmlns:lp1="DAV:"><D:href>/dav/c.md</D:href><D:propstat><D:prop><lp1:getcontentlength>7</lp1:getcontentlength><lp1:getlastmodified>Mon, 01 Jan 2024 10:00:00 GMT</lp1:getlastmodified></D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response>
+            </D:multistatus>"#,
+            // nginx dav-ext: no prefix, CDATA for the ETag.
+            r#"<?xml version="1.0" encoding="utf-8" ?>
+            <multistatus xmlns="DAV:">
+            <response><href>/dav/a%20b.epub</href><propstat><prop><getetag><![CDATA["e1"]]></getetag><resourcetype/></prop><status>HTTP/1.1 200 OK</status></propstat></response>
+            <response><href>/dav/c.md</href><propstat><prop><getcontentlength>7</getcontentlength><getlastmodified>Mon, 01 Jan 2024 10:00:00 GMT</getlastmodified></prop><status>HTTP/1.1 200 OK</status></propstat></response>
+            </multistatus>"#,
+        ];
+        for xml in listings {
+            assert_eq!(listed(xml), expected);
+        }
+    }
+
+    #[test]
+    fn character_references_and_unknown_entities_in_a_name_are_read() {
+        let xml = "<multistatus><response><href>/d/a&#38;&#x42;&lt;&unknown;.md</href></response></multistatus>";
+        assert_eq!(listed(xml)[0].0, "a&B<.md");
+    }
+
+    #[test]
+    fn malformed_answers_fail_naming_the_place() {
+        for xml in [
+            "<multistatus><response><href>/a</response></multistatus>",
+            "<multistatus><response><href>/a</href></response>",
+            "<multistatus><response><href>/a&b</href></response></multistatus>",
+            "<html><body>Login</body></htm",
+        ] {
+            let error = parse_listing(xml).unwrap_err().to_string();
+            assert!(error.starts_with("line 1, column "), "{error}");
+        }
     }
 }

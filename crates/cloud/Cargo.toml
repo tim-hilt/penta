@@ -20,8 +20,6 @@ penta-bookmarks = { path = "../bookmarks" }
 penta-tasks = { path = "../tasks" }
 # The merge of Note files.
 penta-notes = { path = "../notes" }
-# The PROPFIND answers of a WebDAV server.
-quick-xml = "0.42"
 
 [features]
 # Everything that needs the operating system or a blocking network: the
