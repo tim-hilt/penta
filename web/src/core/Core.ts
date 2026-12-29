@@ -220,6 +220,7 @@ export interface Properties {
   edges?: Edges;
   /** 0 to 100. */
   opacity?: number;
+  font?: Font;
   fontSize?: FontSize;
   textAlign?: TextAlign;
   sections: Sections;
@@ -235,6 +236,7 @@ export type Property =
   | { sloppiness: Sloppiness }
   | { edges: Edges }
   | { opacity: number }
+  | { font: Font }
   | { fontSize: FontSize }
   | { textAlign: TextAlign };
 
@@ -801,6 +803,7 @@ export class Editor {
       sloppiness: shown.sloppiness,
       edges: shown.edges,
       opacity: shown.opacity,
+      font: shown.font,
       fontSize: shown.fontSize,
       textAlign: shown.textAlign,
       sections: {
@@ -832,6 +835,7 @@ export class Editor {
     else if ("sloppiness" in property) this.inner.setSloppiness(property.sloppiness);
     else if ("edges" in property) this.inner.setEdges(property.edges);
     else if ("opacity" in property) this.inner.setOpacity(property.opacity);
+    else if ("font" in property) this.inner.setFont(property.font);
     else if ("fontSize" in property) this.inner.setFontSize(property.fontSize);
     else this.inner.setTextAlign(property.textAlign);
   }

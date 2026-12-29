@@ -171,7 +171,7 @@ export class PhoneChrome {
         );
         break;
       case "text":
-        content.append(...c.groupSections("Font size", "Text align"));
+        content.append(...c.groupSections("Font", "Font size", "Text align"));
         break;
       case "actions":
         this.offerActions();

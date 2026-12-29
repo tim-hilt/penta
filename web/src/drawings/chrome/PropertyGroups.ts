@@ -3,6 +3,7 @@ import {
   Distribution,
   Edges,
   FillPattern,
+  Font,
   FontSize,
   LineStyle,
   type Properties,
@@ -148,6 +149,24 @@ export const edgesGroup = group("Edges", "edges", "edges", (edges) => ({ edges }
   [Edges.Round, "Round", corner(7)],
 ]);
 
+export const fontGroup = group("Font", "text", "font", (font) => ({ font }), [
+  [
+    Font.HandDrawn,
+    "Hand-drawn",
+    svg(
+      `<path d="M3 17L4 13L14 3L17 6L7 16Z M12 5L15 8" ${stroke(' stroke-width="1.5" stroke-linejoin="round"')}/>`,
+    ),
+  ],
+  [Font.Normal, "Normal", { text: "A" }],
+  [
+    Font.Code,
+    "Code",
+    svg(
+      `<path d="M7 5L2 10L7 15M13 5L18 10L13 15" ${stroke(' stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"')}/>`,
+    ),
+  ],
+]);
+
 export const fontSizeGroup = group("Font size", "text", "fontSize", (fontSize) => ({ fontSize }), [
   [FontSize.Small, "Small", { text: "S" }],
   [FontSize.Medium, "Medium", { text: "M" }],
@@ -198,6 +217,7 @@ export const optionGroups: readonly OptionGroup[] = [
   strokeStyleGroup,
   sloppinessGroup,
   edgesGroup,
+  fontGroup,
   fontSizeGroup,
   textAlignGroup,
 ];

@@ -540,6 +540,7 @@ impl Editor {
             sloppiness: shown.sloppiness.map(Into::into),
             edges: shown.edges.map(Into::into),
             opacity: shown.opacity,
+            font: shown.font.map(Into::into),
             font_size: shown.font_size.map(Into::into),
             text_align: shown.text_align.map(Into::into),
             sections: Sections {
@@ -604,6 +605,11 @@ impl Editor {
     #[wasm_bindgen(js_name = setOpacity)]
     pub fn set_opacity(&self, value: f64) {
         self.set_property(penta_drawing::Property::Opacity(value));
+    }
+
+    #[wasm_bindgen(js_name = setFont)]
+    pub fn set_font(&self, value: Font) {
+        self.set_property(penta_drawing::Property::Font(value.into()));
     }
 
     #[wasm_bindgen(js_name = setFontSize)]
@@ -942,6 +948,7 @@ record!(
         pub edges: Option<Edges>,
         /// `0` to `100`.
         pub opacity: Option<f64>,
+        pub font: Option<Font>,
         #[wasm_bindgen(js_name = fontSize)]
         pub font_size: Option<FontSize>,
         #[wasm_bindgen(js_name = textAlign)]
