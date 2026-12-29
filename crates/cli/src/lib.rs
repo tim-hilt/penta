@@ -14,12 +14,16 @@ mod listing;
 mod new_task;
 mod schema;
 mod tasks;
+#[cfg(test)]
+mod test_host;
 
 use std::io::{Read, Write};
 
 use penta_base::json;
 
-pub use host::{Account, Host, StandaloneHost};
+pub use host::{Account, Host};
+#[cfg(test)]
+use test_host::TestHost;
 
 const HELP: &str = "\
 penta: Tasks from a terminal
@@ -290,7 +294,7 @@ mod tests {
     use penta_tasks::{NewTask, Tasks};
 
     /// A Host in a temporary folder that removes itself.
-    struct TempHost(StandaloneHost, std::path::PathBuf);
+    struct TempHost(TestHost, std::path::PathBuf);
 
     impl TempHost {
         fn new() -> Self {
@@ -298,13 +302,13 @@ mod tests {
                 "penta-cli-{}",
                 ItemId::new(&mut Entropy::from_system())
             ));
-            Self(StandaloneHost::at(&root), root)
+            Self(TestHost::at(&root), root)
         }
 
         /// One whose editor is the shell command `editor`.
         fn editing(editor: &str) -> Self {
             let mut host = Self::new();
-            host.0 = StandaloneHost::at(&host.1).with_editor(editor);
+            host.0 = TestHost::at(&host.1).with_editor(editor);
             host
         }
     }
@@ -316,8 +320,8 @@ mod tests {
     }
 
     impl std::ops::Deref for TempHost {
-        type Target = StandaloneHost;
-        fn deref(&self) -> &StandaloneHost {
+        type Target = TestHost;
+        fn deref(&self) -> &TestHost {
             &self.0
         }
     }

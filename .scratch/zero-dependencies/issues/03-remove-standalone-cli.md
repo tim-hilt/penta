@@ -7,11 +7,11 @@ Spec: .scratch/zero-dependencies/spec.md
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** in-review
 
-- [ ] The binary, its make targets, the archive script, the README's section and the `cargo-zigbuild` and zig requirements are gone
-- [ ] `penta-cli` is a library only; the app's CLI mode keeps every command, its output, JSON and exit codes
-- [ ] The host with its own folders and `0600` credentials file is compiled for tests only, under a name that says so
-- [ ] Code that only served the standalone build (reading its environment, prompting where only it did) is removed; nothing unused is left behind
-- [ ] The CLI's spec and tickets are left as history; the ADR carries the change
-- [ ] `make check` passes, as do `CLIModeTests` and `CLIInstallerTests`
+- [x] The binary, its make targets, the archive script, the README's section and the `cargo-zigbuild` and zig requirements are gone
+- [x] `penta-cli` is a library only; the app's CLI mode keeps every command, its output, JSON and exit codes
+- [x] The host with its own folders and `0600` credentials file is compiled for tests only, under a name that says so
+- [x] Code that only served the standalone build (reading its environment, prompting where only it did) is removed; nothing unused is left behind
+- [x] The CLI's spec and tickets are left as history; the ADR carries the change
+- [x] `make check` passes, as do `CLIModeTests` and `CLIInstallerTests`

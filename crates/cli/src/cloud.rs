@@ -318,7 +318,7 @@ fn status(host: &dyn Host, as_json: bool) -> Result<String, Failure> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{StandaloneHost, run};
+    use crate::{TestHost, run};
     use penta_base::item_id::ItemId;
     use penta_base::random::Entropy;
     use penta_cloud::{Blob, DirStorage};
@@ -335,7 +335,7 @@ mod tests {
     /// A Device whose WebDAV server is a directory, shared by the Devices
     /// made with the same `server`.
     struct Device {
-        local: StandaloneHost,
+        local: TestHost,
         root: PathBuf,
         server: PathBuf,
         /// What Connecting is refused with, if anything.
@@ -347,7 +347,7 @@ mod tests {
         fn new(server: &Path) -> Self {
             let root = scratch();
             Self {
-                local: StandaloneHost::at(&root),
+                local: TestHost::at(&root),
                 root,
                 server: server.to_owned(),
                 refuse: None,
@@ -494,7 +494,7 @@ mod tests {
         assert!(ran.err.contains("unknown option --password"), "{}", ran.err);
 
         // The real WebDAV storage refuses http before any request.
-        let real = StandaloneHost::at(scratch());
+        let real = TestHost::at(scratch());
         let http: Vec<_> = CONNECT
             .iter()
             .map(|a| {

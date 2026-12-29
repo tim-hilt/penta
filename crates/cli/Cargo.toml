@@ -1,4 +1,4 @@
-# The `penta` CLI over the Contexts (ADR-0043). No dependencies of its own;
+# The `penta` CLI over the Contexts, run by the app (ADR-0043). No dependencies of its own;
 # arguments are parsed by hand.
 [package]
 name = "penta-cli"
@@ -8,10 +8,6 @@ publish.workspace = true
 
 [lib]
 name = "penta_cli"
-
-[[bin]]
-name = "penta"
-path = "src/main.rs"
 
 [dependencies]
 # JSON output.
