@@ -6,10 +6,9 @@ import { drag } from "../testing/Gestures";
 import { CanvasClipboard, type SystemClipboard } from "./CanvasClipboard";
 
 const generated = new URL("../../../generated/", import.meta.url);
-const font = makeTestTypefaces();
 let core: Core;
 beforeAll(async () => {
-  core = await loadCore(readFileSync(new URL("penta_web_bg.wasm", generated)), font);
+  core = await loadCore(readFileSync(new URL("penta_web_bg.wasm", generated)), makeTestTypefaces());
 });
 
 const rectangle = new TextEncoder().encode(

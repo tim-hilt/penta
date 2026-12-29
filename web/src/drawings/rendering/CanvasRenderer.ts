@@ -141,7 +141,7 @@ export class CanvasRenderer {
     private readonly device: GPUDevice,
     readonly format: GPUTextureFormat,
     /** Draws the lines of text; without it text is left out. */
-    private readonly font?: Typefaces,
+    private readonly typefaces?: Typefaces,
     /** Bounds the longest side of the images' textures: what is drawn no larger needs no more pixels. */
     maxImagePixelSize = maxDecodedPixelSize,
   ) {
@@ -791,8 +791,8 @@ export class CanvasRenderer {
     buffers: GeometryBuffers,
     tolerance: number,
   ): FillDraw | undefined {
-    if (!this.font) return undefined;
-    const path = textLineOutline(line, stringOf(buffers, line), this.font);
+    if (!this.typefaces) return undefined;
+    const path = textLineOutline(line, stringOf(buffers, line), this.typefaces);
     const mesh = fillMeshOfPath(path.verbs, path.coords, tolerance);
     if (!mesh) return undefined;
     return this.uploadFill(

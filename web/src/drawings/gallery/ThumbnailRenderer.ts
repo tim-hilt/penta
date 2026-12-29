@@ -30,7 +30,7 @@ export class ThumbnailRenderer implements ThumbnailPainter {
   constructor(
     private readonly gpu: Gpu,
     private readonly core: Core,
-    private readonly font: Typefaces,
+    private readonly typefaces: Typefaces,
   ) {}
 
   /** `undefined` if `drawing` (a `.excalidraw` file's bytes) is no valid Drawing. */
@@ -49,7 +49,7 @@ export class ThumbnailRenderer implements ThumbnailPainter {
       this.renderer = new CanvasRenderer(
         device,
         offscreenFormat,
-        this.font,
+        this.typefaces,
         Math.max(thumbnailWidth, thumbnailHeight),
       );
       this.device = device;

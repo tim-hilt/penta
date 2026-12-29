@@ -24,7 +24,7 @@ export interface RenderHarness {
   scenes: TestScenes;
   /** The core, to load Drawings into. */
   core: Core;
-  font: Typefaces;
+  typefaces: Typefaces;
   /** A production renderer on the GPU. */
   makeRenderer(): CanvasRenderer;
   /**
@@ -56,15 +56,15 @@ export async function makeRenderHarness(): Promise<RenderHarness> {
   const gpu = await Gpu.acquire(navigator.gpu);
   if (!gpu) throw new Error("these tests need WebGPU");
   const { device } = gpu;
-  const font = await loadTypefaces();
-  const core = await loadCore(fetch(wasmUrl), font);
+  const typefaces = await loadTypefaces();
+  const core = await loadCore(fetch(wasmUrl), typefaces);
   const harness: RenderHarness = {
     gpu,
     device,
     core,
-    font,
+    typefaces,
     scenes: new TestScenes(core),
-    makeRenderer: () => new CanvasRenderer(device, offscreenFormat, font),
+    makeRenderer: () => new CanvasRenderer(device, offscreenFormat, typefaces),
     async render(geometry, viewport = defaultViewport, options) {
       const renderer = harness.makeRenderer();
       renderer.files = options?.files;

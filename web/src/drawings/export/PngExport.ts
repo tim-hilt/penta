@@ -27,7 +27,7 @@ const pixels = (length: number) => Math.max(1, Math.round(length * exportScale))
  */
 export async function renderExport(
   gpu: Gpu,
-  font: Typefaces,
+  typefaces: Typefaces,
   editor: Editor,
   scope: ExportScope,
 ): Promise<RenderedImage | undefined> {
@@ -35,7 +35,7 @@ export async function renderExport(
   if (!exported) return undefined;
   try {
     return await gpu.use(async (device) => {
-      const renderer = new CanvasRenderer(device, offscreenFormat, font);
+      const renderer = new CanvasRenderer(device, offscreenFormat, typefaces);
       try {
         renderer.files = editor;
         renderer.paperColor = paper;
@@ -60,18 +60,18 @@ export async function renderExport(
 /** The export as PNG file content; `undefined` as for `renderExport`. */
 export async function exportPng(
   gpu: Gpu,
-  font: Typefaces,
+  typefaces: Typefaces,
   editor: Editor,
   scope: ExportScope,
 ): Promise<Uint8Array | undefined> {
-  const image = await renderExport(gpu, font, editor, scope);
+  const image = await renderExport(gpu, typefaces, editor, scope);
   return image && encodePng(image);
 }
 
 /** The picture of the whole Drawing in `drawing`'s bytes, as for Export, without an open Editor; `undefined` if it is empty or invalid. */
 export async function exportDrawingPng(
   gpu: Gpu,
-  font: Typefaces,
+  typefaces: Typefaces,
   core: Core,
   drawing: Uint8Array,
 ): Promise<Uint8Array | undefined> {
@@ -82,7 +82,7 @@ export async function exportDrawingPng(
     } catch {
       return undefined;
     }
-    return await exportPng(gpu, font, editor, ExportScope.Scene);
+    return await exportPng(gpu, typefaces, editor, ExportScope.Scene);
   } finally {
     editor.free();
   }

@@ -5,8 +5,8 @@ Bundled in `apple/penta/Resources/Fonts` (web: `web/fonts`, which also holds Hac
 | Font | File | Licence | Used for |
 |---|---|---|---|
 | Excalifont | `Excalifont-Regular.ttf` | SIL OFL 1.1 (`OFL.txt`) | Hand-drawn texts in a Drawing; the `fontFamily` stays in the file |
-| Inter 4.1 | `Inter.ttf` (web only) | SIL OFL 1.1 (`Inter-LICENSE.txt`) | The web app's UI, all weights; `system-ui` is the fallback (`web/src/fonts.css`) |
-| Hack Regular 3.003 | `Hack-Regular.ttf` | MIT and Bitstream Vera (`Hack-LICENSE.md`) | Code in Notes, Descriptions, Articles, Titles, previews and Quick Add |
+| Inter 4.1 | `Inter.ttf` (web only) | SIL OFL 1.1 (`Inter-LICENSE.txt`) | The web app's UI, all weights, and Normal texts in a Drawing on the web; `system-ui` is the fallback (`web/src/fonts.css`) |
+| Hack Regular 3.003 | `Hack-Regular.ttf` | MIT and Bitstream Vera (`Hack-LICENSE.md`) | Code in Notes, Descriptions, Articles, Titles, previews and Quick Add, and Code texts in a Drawing |
 
 ## Hack
 

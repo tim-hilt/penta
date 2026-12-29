@@ -22,11 +22,11 @@ async function middle(canvas: HTMLCanvasElement): Promise<number[]> {
 
 describe("the Canvas", () => {
   it("draws again after the GPU device was lost", async () => {
-    const { gpu, core, font } = await makeRenderHarness();
+    const { gpu, core, typefaces } = await makeRenderHarness();
     const editor = core.makeEditor();
     editor.load(scene("#ff0000"));
     const root = document.body.appendChild(document.createElement("div"));
-    const shown = showCanvas(root, gpu, editor, font, {
+    const shown = showCanvas(root, gpu, editor, typefaces, {
       edited: () => {},
       back: () => {},
       drawingIn: async () => undefined,

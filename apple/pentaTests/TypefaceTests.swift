@@ -62,8 +62,7 @@ import Testing
     }
 
     @Test func normalTextIsSetInSanFranciscoAtTheSpacingOfBodyText() throws {
-        // 21 characters, 8.39 em at the body size of 17 points (CoreText's own layout of the
-        // system font there); looser at a larger optical size, which is not used.
+        // At the body size of 17 points, as wide as CoreText sets the system font there.
         let width = try typefaces().lineWidth(text: "Hello, world! Illegal", font: .normal, fontSize: 17)
         let system = CTFontCreateUIFontForLanguage(.system, 17, nil)!
         let line = CTLineCreateWithAttributedString(
@@ -102,13 +101,14 @@ import Testing
         #expect(abs(layout.width - 602.05) < 0.01)
     }
 
-    @Test func normalOutlinesAreScaledFromOneLayout() throws {
-        let normal = try typefaces().normal
-        let (small, large) = (normal.layout(of: "Hello"), normal.layout(of: "Hello"))
+    @Test func normalTextIsDrawnAsWideAsItIsMeasured() throws {
+        let typefaces = try typefaces()
+        let layout = typefaces.normal.layout(of: "Hello")
 
-        #expect(small.width == large.width)
-        #expect(small.glyphs.count == 5)
-        #expect(small.glyphs.last!.x < small.width)
+        #expect(layout.glyphs.count == 5)
+        #expect(layout.glyphs.last!.x < layout.width)
+        let measured = typefaces.lineWidth(text: "Hello", font: .normal, fontSize: Typeface.designSize)
+        #expect(abs(Double(layout.width) - measured) < 1e-3)
     }
 
     @Test func aGlyphsOutlineIsTheFontsOwnWithYPointingDown() throws {

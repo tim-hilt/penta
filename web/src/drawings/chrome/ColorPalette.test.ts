@@ -7,8 +7,7 @@ import { colorName, displayColor, isTransparent } from "./ColorPalette";
 // The palette is the core's, so the wasm is loaded.
 beforeAll(async () => {
   const generated = new URL("../../../generated/", import.meta.url);
-  const font = makeTestTypefaces();
-  await loadCore(readFileSync(new URL("penta_web_bg.wasm", generated)), font);
+  await loadCore(readFileSync(new URL("penta_web_bg.wasm", generated)), makeTestTypefaces());
 });
 
 describe("the colour palette", () => {

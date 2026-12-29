@@ -5,7 +5,7 @@ Spec: .scratch/fonts/spec.md
 
 **Blocked by:** 07, 08
 
-**Status:** in-review
+**Status:** done
 
 **What to build:** In the web app, the Properties panel has the same "Font" row as on Apple, and the phone layout has it in the `Tт` popover. It uses the core's property from ticket 08.
 

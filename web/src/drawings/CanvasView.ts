@@ -67,7 +67,7 @@ export interface CanvasHandlers {
 interface CanvasContext {
   root: HTMLElement;
   editor: Editor;
-  font: Typefaces;
+  typefaces: Typefaces;
   handlers: CanvasHandlers;
   canvas: HTMLCanvasElement;
   gpuContext: GPUCanvasContext;
@@ -116,10 +116,10 @@ export function showCanvas(
   root: HTMLElement,
   gpu: Gpu,
   editor: Editor,
-  font: Typefaces,
+  typefaces: Typefaces,
   handlers: CanvasHandlers,
 ): { stop: () => void; refresh: () => void } {
-  const ctx = setUpRenderer(root, gpu, editor, font, handlers);
+  const ctx = setUpRenderer(root, gpu, editor, typefaces, handlers);
   setUpTextView(ctx);
   const chrome = setUpChrome(ctx);
   setUpInput(ctx, chrome);
@@ -141,7 +141,7 @@ function setUpRenderer(
   root: HTMLElement,
   gpu: Gpu,
   editor: Editor,
-  font: Typefaces,
+  typefaces: Typefaces,
   handlers: CanvasHandlers,
 ): CanvasContext {
   const canvas = document.createElement("canvas");
@@ -150,11 +150,11 @@ function setUpRenderer(
   editor.setDarkMode(isDark());
 
   const dimensionLabels = new DimensionLabels();
-  const rendering = () => makeRendering(gpu.device, gpuContext, editor, font, dimensionLabels);
+  const rendering = () => makeRendering(gpu.device, gpuContext, editor, typefaces, dimensionLabels);
   const ctx: CanvasContext = {
     root,
     editor,
-    font,
+    typefaces,
     handlers,
     canvas,
     gpuContext,
@@ -197,12 +197,12 @@ function makeRendering(
   device: GPUDevice,
   gpuContext: GPUCanvasContext,
   editor: Editor,
-  font: Typefaces,
+  typefaces: Typefaces,
   dimensionLabels: DimensionLabels,
 ): Rendering {
   const format = navigator.gpu.getPreferredCanvasFormat();
   gpuContext.configure({ device, format, alphaMode: "opaque" });
-  const renderer = new CanvasRenderer(device, format, font);
+  const renderer = new CanvasRenderer(device, format, typefaces);
   renderer.files = editor;
 
   // On demand: one frame per request, however many changes asked for it.
@@ -245,7 +245,7 @@ function syncTextView(ctx: CanvasContext, followCaret: boolean): boolean {
   }
   textView.show(shown, ctx.root);
   const visual = window.visualViewport;
-  const caret = textView.caret(shown, ctx.font);
+  const caret = textView.caret(shown, ctx.typefaces);
   if (!visual || !caret) return false;
   const bounds = canvas.getBoundingClientRect();
   const keyboard = keyboardCovering(bounds, visual, document.documentElement.clientHeight);

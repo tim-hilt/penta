@@ -5,7 +5,7 @@ Spec: .scratch/fonts/spec.md
 
 **Blocked by:** 02, 03, 05
 
-**Status:** in-review
+**Status:** done
 
 **What to build:** In the web app, a Drawing's Normal texts are shown in Inter, the font of the UI, and its Code texts in Hack: on the Canvas, in the Text view, in thumbnails and in Image Files.
 

@@ -23,11 +23,11 @@ import {
 const generated = new URL("../../generated/", import.meta.url);
 const sample = readFileSync(new URL("sample.excalidraw", generated));
 
-const font = makeTestTypefaces();
+const typefaces = makeTestTypefaces();
 
 let core: Core;
 beforeAll(async () => {
-  core = await loadCore(readFileSync(new URL("penta_web_bg.wasm", generated)), font);
+  core = await loadCore(readFileSync(new URL("penta_web_bg.wasm", generated)), typefaces);
 });
 
 const drawing = (elements: string) =>
@@ -137,7 +137,7 @@ describe("the core as wasm", () => {
       expect(lines.length).toBeGreaterThan(1);
       // The container is 120 wide with 5 of padding on each side.
       for (const line of lines)
-        expect(font.lineWidth(line, Font.HandDrawn, 20)).toBeLessThanOrEqual(110);
+        expect(typefaces.lineWidth(line, Font.HandDrawn, 20)).toBeLessThanOrEqual(110);
     });
     geometry.free();
     editor.free();

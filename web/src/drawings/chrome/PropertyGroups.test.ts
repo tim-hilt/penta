@@ -8,8 +8,7 @@ import { optionGroups } from "./PropertyGroups";
 let core: Core;
 beforeAll(async () => {
   const generated = new URL("../../../generated/", import.meta.url);
-  const font = makeTestTypefaces();
-  core = await loadCore(readFileSync(new URL("penta_web_bg.wasm", generated)), font);
+  core = await loadCore(readFileSync(new URL("penta_web_bg.wasm", generated)), makeTestTypefaces());
 });
 
 describe("the option groups of the Properties panel", () => {

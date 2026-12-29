@@ -64,6 +64,7 @@ final class OpenDrawing {
         try editor.load(bytes: bytes)
         itemID = drawingItemId(bytes: bytes)
         if ProcessInfo.processInfo.arguments.contains("-UITestingHoldResize") { try SampleDrawing.holdResize(editor) }
+        if ProcessInfo.processInfo.arguments.contains("-UITestingSetInCode") { SampleDrawing.setInCode(editor) }
         savedStamp = stamp
         self.name = name
         self.editor = editor

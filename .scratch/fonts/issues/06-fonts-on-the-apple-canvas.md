@@ -5,7 +5,7 @@ Spec: .scratch/fonts/spec.md
 
 **Blocked by:** 01, 05
 
-**Status:** in-review
+**Status:** done
 
 **What to build:** On the Mac, iPad and iPhone, a Drawing whose texts carry another font, such as one from excalidraw.com, shows them in the nearest Font: Normal in San Francisco, Code in Hack. That holds on the Canvas, in the Text view, in thumbnails and in Image Files.
 

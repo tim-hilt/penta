@@ -14,10 +14,9 @@ import type { ImageCodec } from "./ImageImporter";
  */
 
 const generated = new URL("../../../generated/", import.meta.url);
-const font = makeTestTypefaces();
 let core: Core;
 beforeAll(async () => {
-  core = await loadCore(readFileSync(new URL("penta_web_bg.wasm", generated)), font);
+  core = await loadCore(readFileSync(new URL("penta_web_bg.wasm", generated)), makeTestTypefaces());
 });
 
 const png = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 7]);

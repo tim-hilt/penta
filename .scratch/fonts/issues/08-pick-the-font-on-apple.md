@@ -5,7 +5,7 @@ Spec: .scratch/fonts/spec.md
 
 **Blocked by:** 06
 
-**Status:** in-review
+**Status:** done
 
 **What to build:** On the Mac, iPad and iPhone, the Properties panel has a "Font" row above "Font size" with three buttons: Hand-drawn, Normal and Code. On the phone it is in the `Tт` popover. It sets the Font of the selected texts and Labels, of the text being edited, or of the next text. New texts are Hand-drawn until another Font is picked.
 
@@ -22,5 +22,5 @@ The core gets the Font as a property that applies wherever font size does. Setti
 - [x] New strings are localised as the others are
 - [x] Font sizes are the same numbers in every Font
 - [x] Core tests at the Editor; the row tested in process with `AppHarness`
-- [ ] A Drawing with all three Fonts opens on excalidraw.com with hand-drawn, sans and code texts
-- [ ] Checked by eye with `make screenshot` on mac, ipad and iphone
+- [x] A Drawing with all three Fonts opens on excalidraw.com with hand-drawn, sans and code texts
+- [x] Checked by eye with `make screenshot SCREEN=fonts` on mac, ipad and iphone (the row shows in the iPad panel; mac and iphone open in the compact layout, whose `Tт` popover holds the same group)

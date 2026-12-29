@@ -9,11 +9,10 @@ import { OpenDrawing } from "./OpenDrawing";
 
 const generated = new URL("../../../generated/", import.meta.url);
 const sample = readFileSync(new URL("sample.excalidraw", generated));
-const font = makeTestTypefaces();
 
 let core: Core;
 beforeAll(async () => {
-  core = await loadCore(readFileSync(new URL("penta_web_bg.wasm", generated)), font);
+  core = await loadCore(readFileSync(new URL("penta_web_bg.wasm", generated)), makeTestTypefaces());
 });
 
 const delay = 150;

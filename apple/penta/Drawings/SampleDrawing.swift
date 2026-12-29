@@ -40,4 +40,11 @@ enum SampleDrawing {
         editor.pointer(event: event(.move, handle.x + 10, handle.y + 5, at: 1.1))
         editor.pointer(event: event(.move, handle.x + 20, handle.y + 10, at: 1.2))
     }
+
+    /// For `make screenshot SCREEN=fonts` (`-UITestingSetInCode`): selects the whole Scene
+    /// and sets its text in Code, so that the panel's Font row is on show with Code chosen.
+    static func setInCode(_ editor: Editor) {
+        editor.perform(command: .selectAll)
+        editor.setProperty(property: .font(.code))
+    }
 }

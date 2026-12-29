@@ -20,8 +20,8 @@ import wasmUrl from "../../../generated/penta_web_bg.wasm?url";
 
 let core: Core;
 beforeAll(async () => {
-  const font = await loadTypefaces();
-  core = await loadCore(fetch(wasmUrl), font);
+  const typefaces = await loadTypefaces();
+  core = await loadCore(fetch(wasmUrl), typefaces);
 });
 
 /** The size of the picture in `bytes` as the browser decodes it, with no limit. */

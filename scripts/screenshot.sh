@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Usage: DEVICE=mac|ipad|iphone|web [SCREEN=canvas|dimensions|settings|books|reader|tasks|task|filters|filter|grouped|notes|note|bookmarks|article|bookmark|article-find|menu] [OUT=path] scripts/screenshot.sh
+# Usage: DEVICE=mac|ipad|iphone|web [SCREEN=canvas|dimensions|fonts|settings|books|reader|tasks|task|filters|filter|grouped|notes|note|bookmarks|article|bookmark|article-find|menu] [OUT=path] scripts/screenshot.sh
 # Builds the app, launches it with the sample Drawing already open
 # (-UITestingOpenSampleDrawing), or with the Settings sheet open (SCREEN=settings,
 # -UITestingOpenSettings), or with the Books Gallery over sample Books
@@ -16,7 +16,8 @@
 # Reader (SCREEN=article, -UITestingOpenArticle) or its Details (SCREEN=bookmark,
 # -UITestingOpenBookmarkDetails), or with the Command Menu open over sample Notes and
 # Tasks, "re" typed (SCREEN=menu, -UITestingOpenCommandMenu), or with one turned rectangle held mid-resize
-# with Dimensions on (SCREEN=dimensions), and saves a screenshot to $OUT
+# with Dimensions on (SCREEN=dimensions), or with the sample selected and set in
+# Code (SCREEN=fonts, -UITestingSetInCode), and saves a screenshot to $OUT
 # (default /tmp/wt-$DEVICE.png). DEVICE=web captures the web app (see
 # screenshot-web.sh); ACCENT=<#rrggbb> and APPEARANCE=light|dark launch with that Accent Color and Appearance. On Mac only the app's window is captured. NOBUILD=1
 # relaunches the last build.
@@ -31,6 +32,7 @@ DEVICE=${DEVICE:-iphone}
 case "${SCREEN:-canvas}" in
 canvas) LAUNCH_ARG=-UITestingOpenSampleDrawing WINDOW_NAME= ;;
 dimensions) LAUNCH_ARG='-UITestingOpenSampleDrawing -UITestingHoldResize -showDimensions YES' WINDOW_NAME= ;;
+fonts) LAUNCH_ARG='-UITestingOpenSampleDrawing -UITestingSetInCode' WINDOW_NAME= ;;
 settings) LAUNCH_ARG=-UITestingOpenSettings WINDOW_NAME=Settings ;;
 books) LAUNCH_ARG=-UITestingOpenBooks WINDOW_NAME= ;;
 reader) LAUNCH_ARG=-UITestingOpenReader WINDOW_NAME= ;;
@@ -46,7 +48,7 @@ bookmark) LAUNCH_ARG=-UITestingOpenBookmarkDetails WINDOW_NAME= ;;
 article) LAUNCH_ARG=-UITestingOpenArticle WINDOW_NAME= ;;
 article-find) LAUNCH_ARG=-UITestingFindInArticle WINDOW_NAME= ;;
 menu) LAUNCH_ARG='-UITestingOpenNotes -UITestingOpenTasks -UITestingOpenCommandMenu -UITestingCommandMenuQuery=re' WINDOW_NAME= ;;
-*) echo "SCREEN must be canvas, dimensions, settings, books, reader, tasks, task, filters, filter, grouped, notes, note, bookmarks, article, bookmark, article-find or menu" >&2; exit 2 ;;
+*) echo "SCREEN must be canvas, dimensions, fonts, settings, books, reader, tasks, task, filters, filter, grouped, notes, note, bookmarks, article, bookmark, article-find or menu" >&2; exit 2 ;;
 esac
 # ACCENT=<#rrggbb> and APPEARANCE=light|dark are the Accent Color and Appearance of this launch.
 [ -z "${ACCENT:-}" ] || LAUNCH_ARG="$LAUNCH_ARG -UITestingAccent=$ACCENT"
