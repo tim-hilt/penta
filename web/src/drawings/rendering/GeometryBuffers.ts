@@ -36,7 +36,7 @@ export interface GeometryPart {
 
 /**
  * Mirror of the core's `TextLine` record: one line of text to draw, set in
- * Excalifont, read straight out of wasm memory.
+ * its Font's typeface, read straight out of wasm memory.
  */
 export interface GeometryTextLine {
   /** Core-assigned Element handle; with `version` the cache key. */
@@ -52,7 +52,7 @@ export interface GeometryTextLine {
   /** Element opacity, 0...1. */
   opacity: number;
   fontSize: number;
-  /** A `GeometryFont` number. Every Font is drawn in Excalifont. */
+  /** A `GeometryFont` number. */
   font: number;
   /** A `GeometryTextAlign` number. */
   align: number;

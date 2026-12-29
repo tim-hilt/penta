@@ -1,15 +1,13 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { loadCore } from "../../core/Core";
-import { Excalifont } from "../text/Excalifont";
+import { makeTestTypefaces } from "../testing/TestTypefaces";
 import { colorName, displayColor, isTransparent } from "./ColorPalette";
 
 // The palette is the core's, so the wasm is loaded.
 beforeAll(async () => {
   const generated = new URL("../../../generated/", import.meta.url);
-  const font = new Excalifont(
-    new Uint8Array(readFileSync(new URL("Excalifont-Regular.ttf", generated))),
-  );
+  const font = makeTestTypefaces();
   await loadCore(readFileSync(new URL("penta_web_bg.wasm", generated)), font);
 });
 

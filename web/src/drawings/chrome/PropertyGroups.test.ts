@@ -1,16 +1,14 @@
 import { readFileSync } from "node:fs";
 import { beforeAll, describe, expect, it } from "vitest";
 import { type Core, Tool, loadCore } from "../../core/Core";
-import { Excalifont } from "../text/Excalifont";
+import { makeTestTypefaces } from "../testing/TestTypefaces";
 import { drag } from "../testing/Gestures";
 import { optionGroups } from "./PropertyGroups";
 
 let core: Core;
 beforeAll(async () => {
   const generated = new URL("../../../generated/", import.meta.url);
-  const font = new Excalifont(
-    new Uint8Array(readFileSync(new URL("Excalifont-Regular.ttf", generated))),
-  );
+  const font = makeTestTypefaces();
   core = await loadCore(readFileSync(new URL("penta_web_bg.wasm", generated)), font);
 });
 

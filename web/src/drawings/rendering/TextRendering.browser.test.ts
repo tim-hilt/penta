@@ -136,7 +136,14 @@ describe("text", () => {
 });
 
 describe("text reference images", () => {
-  /** Text in every alignment, size and family, rotated and translucent, and labels in shapes. */
+  /** Hand-drawn, Normal and Code texts, and the families that show as each. */
+  it("draws Hand-drawn, Normal and Code texts in their typefaces", async () => {
+    const image = await harness.render(harness.scenes.fonts(), undefined, { size: 420 });
+
+    await expectMatchesReference(image, "fonts");
+  });
+
+  /** Text in every alignment, size and font, rotated and translucent, and labels in shapes. */
   it("draws text", async () => {
     const image = await harness.render(
       harness.scenes.text(),

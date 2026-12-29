@@ -2,16 +2,14 @@ import { readFileSync } from "node:fs";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { type Core, type Editor, Tool, loadCore } from "../../core/Core";
 import { ReadCountingStorage } from "../../storage/ReadCountingStorage";
-import { Excalifont } from "../text/Excalifont";
+import { makeTestTypefaces } from "../testing/TestTypefaces";
 import { drag, tap } from "../testing/Gestures";
 import { DrawingStore } from "./DrawingStore";
 import { OpenDrawing } from "./OpenDrawing";
 
 const generated = new URL("../../../generated/", import.meta.url);
 const sample = readFileSync(new URL("sample.excalidraw", generated));
-const font = new Excalifont(
-  new Uint8Array(readFileSync(new URL("Excalifont-Regular.ttf", generated))),
-);
+const font = makeTestTypefaces();
 
 let core: Core;
 beforeAll(async () => {

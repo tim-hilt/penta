@@ -17,7 +17,7 @@ import {
   strokeKind,
   verbsOf,
 } from "./GeometryBuffers";
-import { type Excalifont } from "../text/Excalifont";
+import { type Typefaces } from "../text/Typeface";
 import { textLineOutline } from "../text/TextLineOutline";
 import { type ImageFileSource, ImageTextures } from "./ImageTextures";
 import { strokeSegments } from "./StrokeFlattener";
@@ -65,7 +65,7 @@ export interface Viewport {
  * stroke or fill sees what an earlier one did there.
  *
  * Text is filled too: each line of text becomes the outlines of its glyphs
- * (cached per glyph, see `Excalifont`) in one fill, so it stays sharp at any
+ * (cached per glyph, see `Typefaces`) in one fill, so it stays sharp at any
  * zoom.
  *
  * Images are textured quads (see `ImageTextures`): the core describes an image
@@ -141,7 +141,7 @@ export class CanvasRenderer {
     private readonly device: GPUDevice,
     readonly format: GPUTextureFormat,
     /** Draws the lines of text; without it text is left out. */
-    private readonly font?: Excalifont,
+    private readonly font?: Typefaces,
     /** Bounds the longest side of the images' textures: what is drawn no larger needs no more pixels. */
     maxImagePixelSize = maxDecodedPixelSize,
   ) {

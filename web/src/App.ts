@@ -31,7 +31,7 @@ import { Thumbnails } from "./drawings/gallery/Thumbnails";
 import { readDrawing } from "./drawings/imagefile/ImageFile";
 import type { FileStorage } from "./storage/FileStorage";
 import { requestPersistenceOnFirstCall } from "./storage/PersistentStorage";
-import type { Excalifont } from "./drawings/text/Excalifont";
+import type { Typefaces } from "./drawings/text/Typeface";
 import { browserHistory } from "./navigation/browserHistory";
 import { Navigation } from "./navigation/Navigation";
 import { BookmarkFiles } from "./bookmarks/BookmarkFiles";
@@ -67,7 +67,7 @@ export async function startApp(
   root: HTMLElement,
   gpu: Gpu,
   core: Core,
-  font: Excalifont,
+  font: Typefaces,
   storage: FileStorage,
 ): Promise<void> {
   const store = new DrawingStore(storage, core, requestPersistenceOnFirstCall(navigator.storage));
@@ -288,7 +288,7 @@ async function startBookmarks(
 interface CommandMenuParts {
   core: Core;
   gpu: Gpu;
-  font: Excalifont;
+  font: Typefaces;
   shell: Shell;
   navigation: Navigation;
   gallery: Gallery;
@@ -379,7 +379,7 @@ function startCommandMenu(p: CommandMenuParts): void {
 interface DrawingsParts {
   core: Core;
   gpu: Gpu;
-  font: Excalifont;
+  font: Typefaces;
   shell: Shell;
   navigation: Navigation;
   gallery: Gallery;
@@ -388,7 +388,7 @@ interface DrawingsParts {
 }
 
 /** What the browser does with the files of `drawing`'s Save a Copy and Export. */
-function exportOf(core: Core, gpu: Gpu, font: Excalifont, drawing: OpenDrawing): DrawingExport {
+function exportOf(core: Core, gpu: Gpu, font: Typefaces, drawing: OpenDrawing): DrawingExport {
   return new DrawingExport(drawing, core, {
     save: downloadInBrowser,
     saveCopy: saveCopyInBrowser,

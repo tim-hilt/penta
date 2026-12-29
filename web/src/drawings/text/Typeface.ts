@@ -10,7 +10,7 @@ export interface TextMeasurer {
   lineWidth(text: string, font: Font, fontSize: number): number;
 }
 
-/** A line of text set in Excalifont at the design size: each glyph's outline and position, and the line's advance width. */
+/** A line of text set in a typeface at the design size: each glyph's outline and position, and the line's advance width. */
 export interface LineLayout {
   glyphs: {
     outline: GlyphOutline;
@@ -20,15 +20,16 @@ export interface LineLayout {
 }
 
 /**
- * Excalifont, the only bundled font, a port of the Swift `Excalifont`. It
- * measures text for the core and hands the renderer glyph outlines, cached
- * per glyph, so that text is drawn as filled paths that stay sharp at any
- * zoom (ADR-0008).
+ * One typeface (Excalifont, Inter or Hack) with its own glyph cache, a port of
+ * the Swift `Typeface`. It measures text and hands the renderer glyph
+ * outlines, cached per glyph, so that text is drawn as filled paths that stay
+ * sharp at any zoom (ADR-0008).
  *
- * Every Font of a Drawing is drawn in Excalifont; a character the font
- * lacks shows as a box (proper fallback fonts come later).
+ * Lines are laid out once at the design size and scaled: widths grow linearly
+ * with the font size. A character the typeface lacks shows as a box, its
+ * `.notdef` if that has an outline.
  */
-export class Excalifont implements TextMeasurer {
+export class Typeface {
   /**
    * The design size: units per em, and the size every line is set at so that
    * advances and outlines are in design units.
@@ -43,7 +44,7 @@ export class Excalifont implements TextMeasurer {
   /** Throws if `bytes` is not a font this app can read. */
   constructor(bytes: Uint8Array) {
     this.font = new TrueTypeFont(bytes);
-    this.scale = Excalifont.designSize / this.font.unitsPerEm;
+    this.scale = Typeface.designSize / this.font.unitsPerEm;
   }
 
   /** Number of distinct glyph outlines made so far; a glyph is made once, however often and wherever it is drawn. */
@@ -51,8 +52,9 @@ export class Excalifont implements TextMeasurer {
     return this.glyphs.size;
   }
 
-  lineWidth(text: string, _font: Font, fontSize: number): number {
-    return (this.advances(text).width * fontSize) / Excalifont.designSize;
+  /** The advance width of `text`, a single line, at `fontSize`, in the units of that size. */
+  lineWidth(text: string, fontSize: number): number {
+    return (this.advances(text).width * fontSize) / Typeface.designSize;
   }
 
   /** `text`, a single line, laid out at the design size. */
@@ -93,7 +95,7 @@ export class Excalifont implements TextMeasurer {
 
   /**
    * A hollow box in font units, 0.7 em tall and inset in the missing
-   * glyph's advance: Excalifont's own missing glyph is blank. The inner
+   * glyph's advance, for a typeface whose own missing glyph is blank (Excalifont's). The inner
    * rectangle runs the other way round, so the nonzero rule leaves it empty.
    */
   private missingGlyphBox(): GlyphOutline {
@@ -117,3 +119,37 @@ export class Excalifont implements TextMeasurer {
 
 /** The glyph a font maps every character it lacks to (`.notdef`). */
 const missingGlyph = 0;
+
+/** The files of the three typefaces, in the order of `Font`. */
+export interface TypefaceFiles {
+  handDrawn: Uint8Array;
+  normal: Uint8Array;
+  code: Uint8Array;
+}
+
+/**
+ * The three typefaces, one per `Font`: Excalifont, Inter and Hack. The object
+ * the core measures with; it picks the typeface by Font. A port of the Swift
+ * `Typefaces`.
+ */
+export class Typefaces implements TextMeasurer {
+  readonly handDrawn: Typeface;
+  readonly normal: Typeface;
+  readonly code: Typeface;
+
+  /** Throws if a file is not a font this app can read. */
+  constructor(files: TypefaceFiles) {
+    this.handDrawn = new Typeface(files.handDrawn);
+    this.normal = new Typeface(files.normal);
+    this.code = new Typeface(files.code);
+  }
+
+  /** The typeface of `font`: a `Font`'s number, which `GeometryFont` shares. */
+  typeface(font: number): Typeface {
+    return [this.handDrawn, this.normal, this.code][font] ?? this.handDrawn;
+  }
+
+  lineWidth(text: string, font: Font, fontSize: number): number {
+    return this.typeface(font).lineWidth(text, fontSize);
+  }
+}

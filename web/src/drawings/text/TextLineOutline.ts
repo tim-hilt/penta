@@ -1,5 +1,5 @@
 import { type GeometryTextLine, GeometryTextAlign } from "../rendering/GeometryBuffers";
-import { Excalifont } from "./Excalifont";
+import { Typeface, type Typefaces } from "./Typeface";
 
 /** A path in the format of the core's geometry. */
 export interface OutlinePath {
@@ -9,7 +9,7 @@ export interface OutlinePath {
 
 /**
  * A line of text as one filled path in Scene coordinates: the outlines of its
- * glyphs, scaled, aligned and turned as the core's `TextLine` says. Drawn with
+ * glyphs, in the typeface of its Font, scaled, aligned and turned as the core's `TextLine` says. Drawn with
  * the nonzero rule like any glyph outline. A port of the Swift `TextLineOutline`.
  *
  * @param text The characters of `line`.
@@ -17,10 +17,10 @@ export interface OutlinePath {
 export function textLineOutline(
   line: GeometryTextLine,
   text: string,
-  font: Excalifont,
+  typefaces: Typefaces,
 ): OutlinePath {
-  const layout = font.layout(text);
-  const scale = line.fontSize / Excalifont.designSize;
+  const layout = typefaces.typeface(line.font).layout(text);
+  const scale = line.fontSize / Typeface.designSize;
   const shift =
     line.align === GeometryTextAlign.center
       ? -layout.width / 2

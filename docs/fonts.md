@@ -78,3 +78,16 @@ the file's `hhea` table.
 - `Editor.withTypefaces()` creates an editor that measures with them.
 - Text is drawn as filled paths through the stencil fill, so it is sharp at
   every zoom; characters the font lacks come from the system's fallback fonts.
+
+### On the web
+
+- `Typeface` (`web/src/drawings/text/Typeface.ts`) is the same on the web: one
+  typeface with its own glyph cache, read by `TrueTypeFont` (`cmap`, `hmtx`, `GPOS`
+  `kern` and `glyf`; for the variable Inter its default instance, Regular).
+  `Typefaces` picks one by `Font` and is the core's `TextMeasurer`. A character a
+  typeface lacks shows its `.notdef`, or a box where that is blank (Excalifont).
+- `loadTypefaces` fetches the three files by the URLs `fonts.css` gives Inter and
+  Hack, so the browser (offline: the precache) serves the UI and the Canvas from one
+  download; Excalifont's bytes also make the "Excalifont" CSS family.
+- The Text view sets kerning on and ligatures off (`textViewStyle`): the outline
+  reader applies pair kerning only, no `calt` or `liga`.

@@ -4,7 +4,7 @@ import { type Core, type Editor, ExportScope, Tool, loadCore } from "../../core/
 import { MemoryStorage } from "../../storage/MemoryStorage";
 import { encodePng } from "./PngEncoder";
 import { makeImageFile, readDrawing } from "../imagefile/ImageFile";
-import { Excalifont } from "../text/Excalifont";
+import { makeTestTypefaces } from "../testing/TestTypefaces";
 import { drag } from "../testing/Gestures";
 import {
   DiskFiles,
@@ -18,9 +18,7 @@ import { Gallery } from "./Gallery";
 import { Thumbnails } from "./Thumbnails";
 
 const generated = new URL("../../../generated/", import.meta.url);
-const font = new Excalifont(
-  new Uint8Array(readFileSync(new URL("Excalifont-Regular.ttf", generated))),
-);
+const font = makeTestTypefaces();
 
 let core: Core;
 beforeAll(async () => {

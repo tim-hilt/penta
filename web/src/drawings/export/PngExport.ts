@@ -3,7 +3,7 @@ import type { Gpu } from "../../WebGPUSupport";
 import { CanvasRenderer } from "../rendering/CanvasRenderer";
 import { offscreenFormat, renderOffscreen } from "../rendering/OffscreenFrame";
 import type { RenderedImage } from "../rendering/RenderedImage";
-import type { Excalifont } from "../text/Excalifont";
+import type { Typefaces } from "../text/Typeface";
 import { encodePng } from "../gallery/PngEncoder";
 
 /** Device pixels per Scene unit, like Excalidraw's 2x export. */
@@ -27,7 +27,7 @@ const pixels = (length: number) => Math.max(1, Math.round(length * exportScale))
  */
 export async function renderExport(
   gpu: Gpu,
-  font: Excalifont,
+  font: Typefaces,
   editor: Editor,
   scope: ExportScope,
 ): Promise<RenderedImage | undefined> {
@@ -60,7 +60,7 @@ export async function renderExport(
 /** The export as PNG file content; `undefined` as for `renderExport`. */
 export async function exportPng(
   gpu: Gpu,
-  font: Excalifont,
+  font: Typefaces,
   editor: Editor,
   scope: ExportScope,
 ): Promise<Uint8Array | undefined> {
@@ -71,7 +71,7 @@ export async function exportPng(
 /** The picture of the whole Drawing in `drawing`'s bytes, as for Export, without an open Editor; `undefined` if it is empty or invalid. */
 export async function exportDrawingPng(
   gpu: Gpu,
-  font: Excalifont,
+  font: Typefaces,
   core: Core,
   drawing: Uint8Array,
 ): Promise<Uint8Array | undefined> {

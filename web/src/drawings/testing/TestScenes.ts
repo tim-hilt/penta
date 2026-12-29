@@ -197,6 +197,29 @@ export class TestScenes {
     );
   }
 
+  /** The same words in each Font, the Excalidraw families of each, and the families that fall back. */
+  fonts(): Geometry {
+    const line = (id: string, y: number, family: number, words: string, size = 24) =>
+      textElement(
+        id,
+        20,
+        y,
+        [300, 30],
+        words,
+        `,"fontSize":${size},"fontFamily":${family},"lineHeight":1.25`,
+      );
+    return this.geometryOf(
+      drawing(
+        line("hand", 20, 5, "Hand-drawn: Hello, World!"),
+        line("normal", 70, 6, "Normal: Hello, World! fi AV"),
+        line("code", 120, 8, "Code: Hello, World! {}"),
+        line("helvetica", 170, 2, "Helvetica shows as Normal", 20),
+        line("cascadia", 210, 3, "Cascadia shows as Code", 20),
+        line("unknown", 250, 42, "Unknown shows hand-drawn", 20),
+      ),
+    );
+  }
+
   /**
    * Text in every alignment, size and font family, rotated, translucent, and
    * labels wrapped to a rectangle, an ellipse and a diamond.

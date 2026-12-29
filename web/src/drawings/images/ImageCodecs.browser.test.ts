@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { type Core, type Editor, loadCore } from "../../core/Core";
 import { decodeImage } from "../rendering/ImageDecoder";
-import { Excalifont } from "../text/Excalifont";
+import { loadTypefaces } from "../text/LoadTypefaces";
 import { blue, green, noise, png, quadrants, red, reencoded } from "../testing/TestImages";
 import { browserImageCodec } from "./BrowserImageCodec";
 import { fileIdFor, prepareImage } from "./ImageImporter";
@@ -11,7 +11,6 @@ const maxImportFileSize = 4 << 20;
 const maxImportPixelSize = 1440;
 import { insertImages } from "./ImageInsertion";
 import wasmUrl from "../../../generated/penta_web_bg.wasm?url";
-import fontUrl from "../../../generated/Excalifont-Regular.ttf?url";
 
 /**
  * The browser's own decoders and encoders behind `decodeImage`,
@@ -21,7 +20,7 @@ import fontUrl from "../../../generated/Excalifont-Regular.ttf?url";
 
 let core: Core;
 beforeAll(async () => {
-  const font = new Excalifont(new Uint8Array(await (await fetch(fontUrl)).arrayBuffer()));
+  const font = await loadTypefaces();
   core = await loadCore(fetch(wasmUrl), font);
 });
 

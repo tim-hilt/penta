@@ -7,8 +7,7 @@ import { DrawingStore } from "./DrawingStore";
 import { Gallery } from "./Gallery";
 import { ThumbnailRenderer, thumbnailHeight, thumbnailWidth } from "./ThumbnailRenderer";
 import { Thumbnails } from "./Thumbnails";
-import { Excalifont } from "../text/Excalifont";
-import fontUrl from "../../../generated/Excalifont-Regular.ttf?url";
+import { loadTypefaces } from "../text/LoadTypefaces";
 import wasmUrl from "../../../generated/penta_web_bg.wasm?url";
 import sampleUrl from "../../../generated/sample.excalidraw?url";
 
@@ -101,7 +100,7 @@ describe("thumbnails from the production renderer", () => {
   beforeAll(async () => {
     harness = await makeRenderHarness();
     sample = new Uint8Array(await (await fetch(sampleUrl)).arrayBuffer());
-    const font = new Excalifont(new Uint8Array(await (await fetch(fontUrl)).arrayBuffer()));
+    const font = await loadTypefaces();
     painter = new ThumbnailRenderer(harness.gpu, harness.core, font);
   });
 

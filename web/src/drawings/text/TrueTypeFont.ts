@@ -147,9 +147,10 @@ export class TrueTypeFont {
       .sort((a, b) => a - b)
       .map((index) => {
         const lookup = lookups + view.getUint16(lookups + 2 + 2 * index);
-        let type = view.getUint16(lookup);
+        const lookupType = view.getUint16(lookup);
         const subtables: number[] = [];
         for (let k = 0; k < view.getUint16(lookup + 4); k++) {
+          let type = lookupType;
           let subtable = lookup + view.getUint16(lookup + 6 + 2 * k);
           if (type === 9) {
             // Extension: the real subtable and its type are behind an offset.

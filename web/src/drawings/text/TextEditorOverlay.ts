@@ -1,6 +1,6 @@
 import { isComposing } from "../../Dom";
 import type { TextEditor } from "../../core/Core";
-import type { TextMeasurer } from "./Excalifont";
+import type { TextMeasurer } from "./Typeface";
 import { caretLine, type Rect } from "./KeyboardAvoidance";
 import { caretRoom, textViewStyle } from "./TextViewStyle";
 

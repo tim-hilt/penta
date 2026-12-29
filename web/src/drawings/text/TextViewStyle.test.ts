@@ -29,9 +29,22 @@ describe("the style of the Text view", () => {
     expect(style.height).toBe("25px");
   });
 
-  it("sets the text in Excalifont at the font size and the exact line height", () => {
+  it("sets the text in the typeface of its Font", () => {
+    expect(textViewStyle(editor()).fontFamily).toBe("Excalifont");
+    expect(textViewStyle(editor({ font: Font.Normal })).fontFamily).toMatch(/^Inter, /);
+    expect(textViewStyle(editor({ font: Font.Code })).fontFamily).toMatch(/^Hack, /);
+  });
+
+  it("applies kerning but no ligatures, as the outline reader does", () => {
+    for (const font of [Font.HandDrawn, Font.Normal, Font.Code]) {
+      const style = textViewStyle(editor({ font }));
+      expect(style.fontKerning).toBe("normal");
+      expect(style.fontVariantLigatures).toBe("none");
+    }
+  });
+
+  it("sets the text at the font size and the exact line height", () => {
     const style = textViewStyle(editor({ fontSize: 28 }));
-    expect(style.fontFamily).toBe("Excalifont");
     expect(style.fontSize).toBe("28px");
     // 28 points at a line height of 1.25.
     expect(style.lineHeight).toBe("35px");

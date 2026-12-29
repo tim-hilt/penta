@@ -4,11 +4,11 @@ import { type GeometrySource } from "../rendering/GeometryBuffers";
 import { type ImageFileSource } from "../rendering/ImageTextures";
 import { offscreenFormat, renderOffscreen } from "../rendering/OffscreenFrame";
 import { type RenderedImage } from "../rendering/RenderedImage";
-import { Excalifont } from "../text/Excalifont";
+import { type Typefaces } from "../text/Typeface";
+import { loadTypefaces } from "../text/LoadTypefaces";
 import { Gpu } from "../../WebGPUSupport";
 import { TestScenes } from "./TestScenes";
 import wasmUrl from "../../../generated/penta_web_bg.wasm?url";
-import fontUrl from "../../../generated/Excalifont-Regular.ttf?url";
 
 /** The default viewport: the Scene's origin at the top left, no zoom. */
 export const defaultViewport: Viewport = { originX: 0, originY: 0, zoom: 1 };
@@ -24,7 +24,7 @@ export interface RenderHarness {
   scenes: TestScenes;
   /** The core, to load Drawings into. */
   core: Core;
-  font: Excalifont;
+  font: Typefaces;
   /** A production renderer on the GPU. */
   makeRenderer(): CanvasRenderer;
   /**
@@ -56,7 +56,7 @@ export async function makeRenderHarness(): Promise<RenderHarness> {
   const gpu = await Gpu.acquire(navigator.gpu);
   if (!gpu) throw new Error("these tests need WebGPU");
   const { device } = gpu;
-  const font = new Excalifont(new Uint8Array(await (await fetch(fontUrl)).arrayBuffer()));
+  const font = await loadTypefaces();
   const core = await loadCore(fetch(wasmUrl), font);
   const harness: RenderHarness = {
     gpu,

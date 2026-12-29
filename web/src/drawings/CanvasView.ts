@@ -26,7 +26,7 @@ import type { DrawingSettings } from "./chrome/DrawingSettings";
 import type { DrawingExport } from "./export/DrawingExport";
 import type { Editor } from "../core/Core";
 import { LostFileNotice } from "./chrome/LostFileNotice";
-import type { Excalifont } from "./text/Excalifont";
+import type { Typefaces } from "./text/Typeface";
 import type { Gpu } from "../WebGPUSupport";
 
 /** The Disk File of the shown Drawing, as the main menu and the notice need it. */
@@ -67,7 +67,7 @@ export interface CanvasHandlers {
 interface CanvasContext {
   root: HTMLElement;
   editor: Editor;
-  font: Excalifont;
+  font: Typefaces;
   handlers: CanvasHandlers;
   canvas: HTMLCanvasElement;
   gpuContext: GPUCanvasContext;
@@ -116,7 +116,7 @@ export function showCanvas(
   root: HTMLElement,
   gpu: Gpu,
   editor: Editor,
-  font: Excalifont,
+  font: Typefaces,
   handlers: CanvasHandlers,
 ): { stop: () => void; refresh: () => void } {
   const ctx = setUpRenderer(root, gpu, editor, font, handlers);
@@ -141,7 +141,7 @@ function setUpRenderer(
   root: HTMLElement,
   gpu: Gpu,
   editor: Editor,
-  font: Excalifont,
+  font: Typefaces,
   handlers: CanvasHandlers,
 ): CanvasContext {
   const canvas = document.createElement("canvas");
@@ -197,7 +197,7 @@ function makeRendering(
   device: GPUDevice,
   gpuContext: GPUCanvasContext,
   editor: Editor,
-  font: Excalifont,
+  font: Typefaces,
   dimensionLabels: DimensionLabels,
 ): Rendering {
   const format = navigator.gpu.getPreferredCanvasFormat();

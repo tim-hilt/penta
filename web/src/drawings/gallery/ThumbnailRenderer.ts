@@ -2,7 +2,7 @@ import type { Core, Geometry } from "../../core/Core";
 import { CanvasRenderer } from "../rendering/CanvasRenderer";
 import { offscreenFormat, renderOffscreen } from "../rendering/OffscreenFrame";
 import type { RenderedImage } from "../rendering/RenderedImage";
-import type { Excalifont } from "../text/Excalifont";
+import type { Typefaces } from "../text/Typeface";
 import type { ThumbnailPainter } from "./Thumbnails";
 import type { Gpu } from "../../WebGPUSupport";
 
@@ -30,7 +30,7 @@ export class ThumbnailRenderer implements ThumbnailPainter {
   constructor(
     private readonly gpu: Gpu,
     private readonly core: Core,
-    private readonly font: Excalifont,
+    private readonly font: Typefaces,
   ) {}
 
   /** `undefined` if `drawing` (a `.excalidraw` file's bytes) is no valid Drawing. */

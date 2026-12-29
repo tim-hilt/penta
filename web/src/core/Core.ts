@@ -95,7 +95,7 @@ import init, {
   SyncSchedule,
   syncFolders,
 } from "../../generated/penta_web.js";
-import { type TextMeasurer } from "../drawings/text/Excalifont";
+import { type TextMeasurer } from "../drawings/text/Typeface";
 import {
   type GeometryBuffers,
   type GeometrySource,

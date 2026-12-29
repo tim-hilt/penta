@@ -7,7 +7,7 @@ import {
   strokeKind,
   verbsOf,
 } from "../drawings/rendering/GeometryBuffers";
-import { Excalifont } from "../drawings/text/Excalifont";
+import { makeTestTypefaces } from "../drawings/testing/TestTypefaces";
 import { drag, press, step, tap } from "../drawings/testing/Gestures";
 import {
   type Core,
@@ -23,9 +23,7 @@ import {
 const generated = new URL("../../generated/", import.meta.url);
 const sample = readFileSync(new URL("sample.excalidraw", generated));
 
-const font = new Excalifont(
-  new Uint8Array(readFileSync(new URL("Excalifont-Regular.ttf", generated))),
-);
+const font = makeTestTypefaces();
 
 let core: Core;
 beforeAll(async () => {
