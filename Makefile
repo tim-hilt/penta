@@ -14,7 +14,7 @@ SIM ?= $(SIM_IPHONE)
 CORE_XCFRAMEWORK := apple/Generated/pentaCoreFFI.xcframework
 CORE_SOURCES := Cargo.toml Cargo.lock scripts/build-core-apple.sh $(shell find crates -type f)
 
-.PHONY: web-wasm web-install web-lint web-test web-cgi-test web-test-browser web-record-references web-fmt web-dev core-apple apple-project build ipa test test-ios test-ui test-ipad record-references lint fmt check release-notes sim run clean golden-fixtures bench visual-parity visual-parity-app screenshot cli cli-archives
+.PHONY: web-wasm web-install web-lint web-test web-cgi-test web-test-browser web-record-references web-fmt web-dev core-apple apple-project build ipa test test-ios test-ui test-ipad record-references lint fmt check release-notes sim run clean golden-fixtures bench visual-parity visual-parity-app screenshot cli cli-archives sizes
 
 # The web app (web/): the core as wasm in web/generated (rebuilt only when the
 # Rust sources change), Bun for packages and the dev server.
@@ -153,6 +153,7 @@ record-references: apple-project
 # The pre-commit hook runs this (enable: git config core.hooksPath .githooks).
 lint:
 	swift format lint --strict -r $(SWIFT_SRC)
+	scripts/check-dependencies.sh
 	cargo fmt --all --check
 	cargo clippy --workspace --all-targets --locked -q -- -D warnings
 	@# ADR-0009, ADR-0017: penta-base has no dependencies, penta-drawing only penta-base, penta-tasks only penta-base and penta-search, penta-command-menu only the Contexts' crates and penta-search, penta-cli only penta-base and penta-tasks (ADR-0043), penta-search only unicode-normalization (Search folds accents; Books has it already), penta-notes and penta-bookmarks only penta-base and penta-search.
@@ -227,6 +228,11 @@ bench:
 		cargo test --release --locked -q -p $$crate --lib -- --ignored --nocapture --test-threads=1 benchmarks:: || failed=1; \
 	done; \
 	exit $$failed
+
+# Release sizes in bytes of what ships (Mac, Share extension, iOS, .ipa, web),
+# built as the releases are; the baseline is in docs/performance-benchmarks.md.
+sizes:
+	scripts/sizes.sh
 
 clean:
 	rm -rf apple/penta.xcodeproj apple/build apple/Generated target web/generated web/dist

@@ -1,5 +1,7 @@
 # The Sync logic does no I/O, so the web app runs the same code
 
+Amended by ADR-0048: the `native` feature (`ureq`, TLS, `libc`) goes; sending is behind an HTTP interface.
+
 Cloud Backing in the web app (WebDAV only) reuses `crates/cloud` instead of porting it to TypeScript. The browser has no blocking file or network calls and no threads, so the crate's logic is separated from its I/O: the Sync engine becomes a step machine that asks its caller to list the cloud folder, read, write, rename or delete a Drawing, download or upload a blob, or save Sync state, and is handed the results; the Sync loop's schedule and status were already pure; the WebDAV storage splits into the protocol (requests to send, the `.incoming` upload-then-move, reading the `PROPFIND` listing with quick-xml, mapping answers to errors) and sending. Each platform supplies only the I/O: the native apps blocking file access and ureq, the web app the Origin Private File System and `fetch`. ureq, TLS and `libc` sit behind a default `native` feature, and `crates/web` depends on `crates/cloud` without it, amending ADR-0014 ("depends on the core only"). How a client tells that a local file changed (the native app's inode, modification time and size) becomes an opaque stamp the client supplies.
 
 ## Considered Options

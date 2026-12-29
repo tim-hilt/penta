@@ -67,3 +67,19 @@ each Element was, for the gesture and its undo) still takes more than a frame,
 and `geometry()` regenerates every moved Element at each step (issue 56 caches
 only unchanged ones). File a ticket under `.scratch/` for any other target a later run
 misses.
+
+## Release sizes
+
+`make sizes` builds what ships as the releases do and prints these, in bytes (ADR-0048). Every ticket of `.scratch/zero-dependencies` reports the same numbers.
+
+Baseline, 2026-12-29 (88c90108, MacBook Air M1, 141 external crates in `Cargo.lock`):
+
+| What | Raw | Gzipped |
+| --- | --- | --- |
+| Mac executable | 6,930,232 | |
+| Mac Share extension | 1,045,032 | |
+| iOS executable | 6,905,440 | |
+| iOS Share extension | 1,042,064 | |
+| iOS `.ipa` | 4,120,342 | |
+| Web `.wasm` | 1,760,257 | 600,982 |
+| Web JavaScript (`chunk-*.js`) | 396,928 | 105,160 |

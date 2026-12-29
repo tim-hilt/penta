@@ -2,6 +2,8 @@
 
 Builds on ADR-0001, ADR-0012 and ADR-0020.
 
+Amended by ADR-0048: the standalone build is removed; the CLI exists only as a mode of the app.
+
 The `penta` CLI is written once, in a Rust crate over the Contexts and `penta-cloud`. On desktop it is not a binary of its own: the app's executable runs it when its first argument is a subcommand (`tasks`, `sync`, `cloud`, `help`, `--help`, `--version`), and starts the app otherwise, as Finder, the Dock and Xcode launch it without arguments. Run from Terminal, that executable gets the app's own sandbox, container and Keychain items. So the CLI reads and writes the Device's own Context folders, Sync state and credentials, and nothing moves for it. A standalone build of the same crate exists only where no desktop app runs (Linux, headless servers). It is a Device of its own, with its data in `$XDG_DATA_HOME/penta`.
 
 ## Considered Options
