@@ -3,9 +3,8 @@
 //! (Markdown markers included). Positions are UTF-16 units, which is what
 //! Swift and JavaScript count in.
 
+use penta_base::unicode::{is_combining_mark, nfd};
 use std::ops::Range;
-use unicode_normalization::UnicodeNormalization;
-use unicode_normalization::char::is_combining_mark;
 
 /// How much text a snippet keeps before its match and after it, in UTF-16 units.
 const BEFORE: usize = 40;
@@ -123,7 +122,8 @@ fn fold(text: &str) -> Vec<char> {
 /// What `c` folds to: its base letters, uppercased and lowercased again so
 /// that "ß" is "ss".
 fn fold_char(c: char) -> impl Iterator<Item = char> {
-    (c.nfd().filter(|c| !is_combining_mark(*c)))
+    nfd([c])
+        .filter(|c| !is_combining_mark(*c))
         .flat_map(char::to_uppercase)
         .flat_map(char::to_lowercase)
 }

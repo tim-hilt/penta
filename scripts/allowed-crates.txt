@@ -94,13 +94,11 @@ tempfile
 textwrap
 thiserror
 thiserror-impl
-tinyvec
 toml
 toml_datetime
 toml_parser
 toml_writer
 unicode-ident
-unicode-normalization
 unicode-width
 uniffi
 uniffi_bindgen

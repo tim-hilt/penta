@@ -2,8 +2,8 @@
 //! works on a text in UTF-16 units, the units positions count in (ADR-0006), so
 //! a PDF page's text and an EPUB spine item's are matched alike.
 
+use penta_base::unicode::is_combining_mark;
 use std::ops::Range;
-use unicode_normalization::char::is_combining_mark;
 
 /// Which occurrences of a query's text are matches, by word boundaries.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

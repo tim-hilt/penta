@@ -145,15 +145,15 @@ lint:
 	scripts/check-dependencies.sh
 	cargo fmt --all --check
 	cargo clippy --workspace --all-targets --locked -q -- -D warnings
-	@# ADR-0009, ADR-0017: penta-base has no dependencies, penta-drawing only penta-base, penta-tasks only penta-base and penta-search, penta-command-menu only the Contexts' crates and penta-search, penta-cli only penta-base and penta-tasks (ADR-0043), penta-search only unicode-normalization (Search folds accents; Books has it already), penta-notes and penta-bookmarks only penta-base and penta-search.
+	@# ADR-0009, ADR-0017: penta-base has no dependencies, penta-drawing only penta-base, penta-tasks only penta-base and penta-search, penta-command-menu only the Contexts' crates and penta-search, penta-cli only penta-base and penta-tasks (ADR-0043), penta-search only penta-base, penta-notes and penta-bookmarks only penta-base and penta-search.
 	@test "$$(cargo tree -p penta-base -e normal --depth 1 --prefix none --locked | wc -l)" -eq 1 \
 		|| { echo 'error: crates/base must not have dependencies (ADR-0009)'; exit 1; }
 	@test "$$(cargo tree -p penta-drawing -e normal --depth 1 --prefix none --locked | cut -d' ' -f1 | sort | tr '\n' ' ')" = "penta-base penta-drawing " \
 		|| { echo 'error: crates/drawing may only depend on penta-base (ADR-0009)'; exit 1; }
 	@test "$$(cargo tree -p penta-tasks -e normal --depth 1 --prefix none --locked | cut -d' ' -f1 | sort | tr '\n' ' ')" = "penta-base penta-search penta-tasks " \
 		|| { echo 'error: crates/tasks may only depend on penta-base and penta-search (ADR-0017)'; exit 1; }
-	@test "$$(cargo tree -p penta-search -e normal --depth 1 --prefix none --locked | cut -d' ' -f1 | sort | tr '\n' ' ')" = "penta-search unicode-normalization " \
-		|| { echo 'error: crates/search may only depend on unicode-normalization (ADR-0017)'; exit 1; }
+	@test "$$(cargo tree -p penta-search -e normal --depth 1 --prefix none --locked | cut -d' ' -f1 | sort | tr '\n' ' ')" = "penta-base penta-search " \
+		|| { echo 'error: crates/search may only depend on penta-base (ADR-0017)'; exit 1; }
 	@test "$$(cargo tree -p penta-notes -e normal --depth 1 --prefix none --locked | cut -d' ' -f1 | sort | tr '\n' ' ')" = "penta-base penta-notes penta-search " \
 		|| { echo 'error: crates/notes may only depend on penta-base and penta-search (ADR-0017)'; exit 1; }
 	@test "$$(cargo tree -p penta-bookmarks -e normal --depth 1 --prefix none --locked | cut -d' ' -f1 | sort | tr '\n' ' ')" = "penta-base penta-bookmarks penta-search " \
@@ -223,6 +223,10 @@ bench:
 # built as the releases are; the baseline is in docs/performance-benchmarks.md.
 sizes:
 	scripts/sizes.sh
+
+# Regenerates the Unicode tables of penta-base from the Unicode Character Database (needs network).
+unicode-tables:
+	scripts/unicode-tables.py
 
 clean:
 	rm -rf apple/penta.xcodeproj apple/build apple/Generated target web/generated web/dist

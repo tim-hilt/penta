@@ -2,9 +2,9 @@
 //! Library looks the same on every Device.
 
 use crate::library::Book;
+use penta_base::unicode::{is_combining_mark, nfd};
 use std::cmp::{Ordering, Reverse};
 use std::iter::Peekable;
-use unicode_normalization::{UnicodeNormalization, char::is_combining_mark};
 
 /// What Books are ordered by.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -133,7 +133,7 @@ pub(crate) fn progress_changes_gallery(
 
 /// `text` as sorting compares it: lowercase, without accents.
 fn fold(text: &str) -> String {
-    text.nfd()
+    nfd(text.chars())
         .filter(|&c| !is_combining_mark(c))
         .flat_map(char::to_lowercase)
         .collect()

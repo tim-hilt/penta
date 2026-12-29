@@ -22,3 +22,4 @@ pub mod system;
 pub mod tag;
 pub mod tag_store;
 pub mod tags;
+pub mod unicode;

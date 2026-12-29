@@ -6,11 +6,9 @@ edition.workspace = true
 publish.workspace = true
 
 [dependencies]
-# JSON, SHA-256 and the random generator.
+# JSON, SHA-256, the random generator and Unicode decomposition.
 penta-base = { path = "../base" }
 # Inflate only: reads the zip of an EPUB.
 miniz_oxide = { version = "0.9", default-features = false, features = ["with-alloc"] }
 # Reads the XML of an EPUB.
 quick-xml = "0.42"
-# Normalizes the text Book Search matches.
-unicode-normalization = "0.1"
