@@ -27,3 +27,6 @@ pub mod search;
 pub(crate) mod state;
 pub(crate) mod store;
 pub mod sync;
+
+#[cfg(test)]
+mod benchmarks;

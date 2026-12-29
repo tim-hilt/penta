@@ -1008,6 +1008,8 @@ pub(crate) mod fixtures {
         pub chapters: Vec<String>,
         /// More files, by path in the zip.
         pub files: Vec<(String, Vec<u8>)>,
+        /// Whether the chapters are DEFLATEd, as in EPUBs found in the wild.
+        pub deflated: bool,
     }
 
     impl Fixture {
@@ -1031,6 +1033,12 @@ pub(crate) mod fixtures {
 
         pub fn file(mut self, path: &str, content: &[u8]) -> Self {
             self.files.push((path.to_owned(), content.to_vec()));
+            self
+        }
+
+        /// Has the chapters DEFLATEd.
+        pub fn deflated(mut self) -> Self {
+            self.deflated = true;
             self
         }
 
@@ -1063,7 +1071,12 @@ pub(crate) mod fixtures {
             ];
             entries.extend(chapters.iter().map(|(n, c)| (n.as_str(), c.as_slice())));
             entries.extend(self.files.iter().map(|(n, c)| (n.as_str(), c.as_slice())));
-            zip(&entries, &[])
+            let deflated: Vec<&str> = if self.deflated {
+                chapters.iter().map(|(name, _)| name.as_str()).collect()
+            } else {
+                Vec::new()
+            };
+            zip(&entries, &deflated)
         }
     }
 

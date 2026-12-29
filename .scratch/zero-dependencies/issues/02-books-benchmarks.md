@@ -7,9 +7,9 @@ Spec: .scratch/zero-dependencies/spec.md
 
 **Blocked by:** None (can start immediately)
 
-**Status:** ready-for-agent
+**Status:** in-review
 
-- [ ] Measured, best of several runs as in the existing benchmarks: opening a large EPUB, reading the text of all its chapters, a Book Search over it, listing a large Library, and reading a large WebDAV listing
-- [ ] The EPUB is generated deterministically and holds real DEFLATE data of realistic size; no large fixture is committed without need
-- [ ] `make bench` runs them, and the results are recorded in the performance benchmarks doc
-- [ ] `make check` passes
+- [x] Measured, best of several runs as in the existing benchmarks: opening a large EPUB, reading the text of all its chapters, a Book Search over it, listing a large Library, and reading a large WebDAV listing
+- [x] The EPUB is generated deterministically and holds real DEFLATE data of realistic size; no large fixture is committed without need
+- [x] `make bench` runs them, and the results are recorded in the performance benchmarks doc
+- [x] `make check` passes

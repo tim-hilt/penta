@@ -30,6 +30,9 @@ mod sync_loop;
 pub mod webdav;
 pub mod webdav_protocol;
 
+#[cfg(test)]
+mod benchmarks;
+
 #[cfg(all(test, feature = "native"))]
 mod fake_google;
 #[cfg(all(test, feature = "native"))]

@@ -219,12 +219,13 @@ visual-parity-app: apple-project
 
 # Measures the core's open time for the 1,000-Element Benchmark Scene and its
 # share of one input event in the 5,000-Element one, and the core's time for
-# a Tasks screen over 1,000 Tasks, and a Command Menu query over 4,500 Items.
+# a Tasks screen over 1,000 Tasks, a Command Menu query over 4,500 Items, and
+# what reads Books: a large EPUB, a Library and a WebDAV listing.
 # See docs/performance-benchmarks.md for the full procedure.
 # Every Context's benchmarks run; the target fails at the end if any missed.
 bench:
 	@failed=0; \
-	for crate in penta-drawing penta-tasks penta-command-menu; do \
+	for crate in penta-drawing penta-tasks penta-command-menu penta-books penta-cloud; do \
 		cargo test --release --locked -q -p $$crate --lib -- --ignored --nocapture --test-threads=1 benchmarks:: || failed=1; \
 	done; \
 	exit $$failed
