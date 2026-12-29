@@ -92,12 +92,16 @@ _Avoid_: Text editor (that is the core's description of the view), textarea, inp
 The text bound to a rectangle, diamond or ellipse (its container), as Excalidraw's bound text: made and edited in the Text view by a double-tap on the shape (or Enter on a selected shape on Mac), wrapped to the width the shape leaves it, centred in it, growing the shape when it does not fit, and moving, resizing, turning and erasing with it. Saved as a text Element with `containerId`, listed in the shape's `boundElements`.
 _Avoid_: Caption, bound text (Excalidraw's name for it)
 
+**Font**:
+Which of three looks a text has: Hand-drawn (the default), Normal or Code. On excalidraw.com it has the same look, though not in the same typeface.
+_Avoid_: Font family, typeface (when meaning the look), monospace, sans
+
 **Context menu**:
 The platform's menu (on the web, the app's own) opened by a long-press with a finger (or a secondary click) with the selection Tool, never by itself: on an Element (selecting it first, unless it is already selected) it offers cut, copy, paste, duplicate, group, ungroup, arrange (z-order) and delete; on empty Canvas, paste and select all, and the Selection stays. Paste puts the Elements where it was opened. VoiceOver and Switch Control reach the Element menu's actions as custom actions on the Canvas while there is a Selection. Offered on iPhone and iPad and in the web app, where it replaces the browser's own menu on the Canvas; the Mac has the Edit and Arrange menus.
 _Avoid_: Action Bar (the removed floating bar), popover, popup, long-press menu
 
 **Properties panel**:
-The panel that sets stroke colour, background colour, fill style, stroke width, stroke style, sloppiness, edges and opacity (and, for text, font size and text alignment) on the Selection, and, with an empty Selection, as the style of the next Element. It shows the Selection's current values, or none chosen where they are mixed. With a Selection it also has layer (z-order), align (two or more groups or Elements) and distribute (three or more) buttons. Shown as a panel beside the Canvas on wide screens; on a phone it is split by concern into popovers opened from the Action row.
+The panel that sets stroke colour, background colour, fill style, stroke width, stroke style, sloppiness, edges and opacity (and, for text, Font, font size and text alignment) on the Selection, and, with an empty Selection, as the style of the next Element. It shows the Selection's current values, or none chosen where they are mixed. With a Selection it also has layer (z-order), align (two or more groups or Elements) and distribute (three or more) buttons. Shown as a panel beside the Canvas on wide screens; on a phone it is split by concern into popovers opened from the Action row.
 _Avoid_: Inspector, style bar, sidebar, property popover
 
 **Dimensions**:
