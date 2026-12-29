@@ -1478,9 +1478,10 @@
         overflow-wrap: anywhere;
       }
       /* Inline formatting of a Title (Markdown): rows show it without its markers; the Title field only while unfocused. */
-      .md-code {
-        font-family: ui-monospace, monospace;
-        font-size: 0.9em;
+      /* Code, here and in Articles: Hack at the size of its text (docs/fonts.md). */
+      .md-code,
+      .md-fence {
+        font-family: var(--font-code);
       }
       .md-marker {
         color: var(--secondary-ink);
@@ -2335,7 +2336,6 @@
       }
       .tasks-description .md-fence,
       .tasks-description .md-code {
-        font-family: ui-monospace, monospace;
         background: var(--subtle-fill);
       }
       /* An Image line: its reference is hidden unless raw, the picture shows at most the editor's width. */

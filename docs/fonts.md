@@ -1,6 +1,6 @@
 # Fonts
 
-Bundled in `apple/penta/Resources/Fonts` (Inter: `web/fonts`), each with its licence next to it:
+Bundled in `apple/penta/Resources/Fonts` (web: `web/fonts`, which also holds Hack), each with its licence next to it:
 
 | Font | File | Licence | Used for |
 |---|---|---|---|
@@ -16,6 +16,11 @@ Unchanged from the `Hack-v3.003-ttf.zip` release of
 (`Tasks/CodeFont.swift`) registers it with the process, sizes it to the x-height of the
 text font around it (about 95 % next to San Francisco) and synthesises bold and
 italic with stroke and obliqueness.
+
+On the web the same file is `web/fonts/Hack-Regular.ttf`, declared with the
+`--font-code` stack (`ui-monospace, monospace` as fallback) in `web/src/fonts.css`.
+Inline and fenced code have the size of their text, as Hack and Inter share an
+x-height; the browser synthesises bold and italic. The build hashes and precaches it.
 
 ## Inter
 
