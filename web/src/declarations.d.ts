@@ -27,3 +27,5 @@ declare module "*.html?raw" {
   const text: string;
   export default text;
 }
+// Stylesheets imported for their effect.
+declare module "*.css" {}

@@ -39,6 +39,7 @@ COPY web/index.html web/tsconfig.json ./
 COPY web/scripts scripts
 COPY web/src src
 COPY web/static static
+COPY web/fonts fonts
 COPY --from=wasm /src/web/generated generated
 RUN bun run build
 

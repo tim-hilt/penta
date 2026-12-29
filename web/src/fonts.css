@@ -1,0 +1,14 @@
+/* The UI's font: Inter, bundled so that it works offline and matches the
+   Canvas's Normal text (docs/fonts.md). One variable file serves every weight.
+   Scripts it lacks fall through to the system's font. */
+@font-face {
+  font-family: "Inter";
+  src: url("../fonts/Inter.ttf") format("truetype");
+  font-weight: 100 900;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  --font-ui: "Inter", system-ui, sans-serif;
+}

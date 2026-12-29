@@ -7,6 +7,7 @@
       content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
     />
     <title>Penta</title>
+    <link rel="stylesheet" href="./src/fonts.css" />
     <style>
       html,
       body,
@@ -20,7 +21,7 @@
       body {
         overflow: hidden;
         overscroll-behavior: none;
-        font-family: system-ui, sans-serif;
+        font-family: var(--font-ui);
         background: canvas;
         color: canvastext;
       }
@@ -41,16 +42,14 @@
       }
       /* The Text view (TextEditorOverlay): the box of the text, nothing else.
          Placement and look come from the core, inline. */
-      /* The numbers of Dimensions (DimensionLabels): over the Canvas, the system
+      /* The numbers of Dimensions (DimensionLabels): over the Canvas, the UI
          font at a constant size, never in the way of a pointer. */
       .dimension-labels {
         position: absolute;
         inset: 0;
         overflow: hidden;
         pointer-events: none;
-        font:
-          11px system-ui,
-          sans-serif;
+        font: 11px var(--font-ui);
         font-variant-numeric: tabular-nums;
         white-space: nowrap;
       }

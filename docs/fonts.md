@@ -1,10 +1,11 @@
 # Fonts
 
-Bundled in `apple/penta/Resources/Fonts`, each with its licence next to it:
+Bundled in `apple/penta/Resources/Fonts` (Inter: `web/fonts`), each with its licence next to it:
 
 | Font | File | Licence | Used for |
 |---|---|---|---|
 | Excalifont | `Excalifont-Regular.ttf` | SIL OFL 1.1 (`OFL.txt`) | Every text in a Drawing, whatever `fontFamily` the Element has; the family stays in the file |
+| Inter 4.1 | `Inter.ttf` (web only) | SIL OFL 1.1 (`Inter-LICENSE.txt`) | The web app's UI, all weights; `system-ui` is the fallback (`web/src/fonts.css`) |
 | Hack Regular 3.003 | `Hack-Regular.ttf` | MIT and Bitstream Vera (`Hack-LICENSE.md`) | Code in Notes, Descriptions, Articles, Titles, previews and Quick Add |
 
 ## Hack
@@ -15,6 +16,24 @@ Unchanged from the `Hack-v3.003-ttf.zip` release of
 (`Tasks/CodeFont.swift`) registers it with the process, sizes it to the x-height of the
 text font around it (about 95 % next to San Francisco) and synthesises bold and
 italic with stroke and obliqueness.
+
+## Inter
+
+A variable font with the weight axis (100 to 900), the optical size fixed at 14
+and Regular as the default instance, cut down to Latin, punctuation, arrows and
+maths with kerning kept (230 kB, 105 kB gzipped). Made from `InterVariable.ttf`
+of <https://github.com/rsms/Inter/releases/tag/v4.1> (`Inter-4.1.zip`):
+
+```sh
+python3 -m venv /tmp/fvenv && /tmp/fvenv/bin/pip install fonttools brotli
+/tmp/fvenv/bin/fonttools varLib.instancer InterVariable.ttf opsz=14 -o inter-opsz.ttf
+/tmp/fvenv/bin/pyftsubset inter-opsz.ttf --output-file=Inter.ttf --no-hinting \
+  --unicodes="U+0020-007E,U+00A0-017F,U+0218-021B,U+02C6,U+02DA,U+02DC,U+2000-206F,U+20AC,U+2190-21FF,U+2200-22FF,U+2100-214F,U+25A0-25FF" \
+  --layout-features='*' --glyph-names --notdef-outline
+```
+
+`web/src/fonts.css` declares it and the `--font-ui` stack; the build hashes and
+precaches it.
 
 ## Excalifont
 
