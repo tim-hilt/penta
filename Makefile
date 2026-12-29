@@ -14,7 +14,7 @@ SIM ?= $(SIM_IPHONE)
 CORE_XCFRAMEWORK := apple/Generated/pentaCoreFFI.xcframework
 CORE_SOURCES := Cargo.toml Cargo.lock scripts/build-core-apple.sh $(shell find crates -type f)
 
-.PHONY: web-wasm web-install web-lint web-test web-cgi-test web-test-browser web-record-references web-fmt web-dev core-apple apple-project build ipa test test-ios test-ui test-ipad record-references lint fmt check release-notes sim run clean golden-fixtures bench visual-parity visual-parity-app screenshot sizes
+.PHONY: web-wasm web-install web-lint web-test web-cgi-test web-test-browser web-record-references web-fmt web-dev core-apple apple-project build ipa test test-ios test-ui test-ipad record-references lint fmt check release-notes sim run clean golden-fixtures bench visual-parity visual-parity-app screenshot sizes unicode-tables
 
 # The web app (web/): the core as wasm in web/generated (rebuilt only when the
 # Rust sources change), Bun for packages and the dev server.
@@ -145,7 +145,7 @@ lint:
 	scripts/check-dependencies.sh
 	cargo fmt --all --check
 	cargo clippy --workspace --all-targets --locked -q -- -D warnings
-	@# ADR-0009, ADR-0017: penta-base has no dependencies, penta-drawing only penta-base, penta-tasks only penta-base and penta-search, penta-command-menu only the Contexts' crates and penta-search, penta-cli only penta-base and penta-tasks (ADR-0043), penta-search only penta-base, penta-notes and penta-bookmarks only penta-base and penta-search.
+	@# ADR-0009, ADR-0017: penta-base has no dependencies, penta-drawing only penta-base, penta-tasks only penta-base and penta-search, penta-command-menu only the Contexts' crates and penta-search, penta-cli only penta-base, penta-cloud and penta-tasks (ADR-0043), penta-search only penta-base, penta-notes and penta-bookmarks only penta-base and penta-search.
 	@test "$$(cargo tree -p penta-base -e normal --depth 1 --prefix none --locked | wc -l)" -eq 1 \
 		|| { echo 'error: crates/base must not have dependencies (ADR-0009)'; exit 1; }
 	@test "$$(cargo tree -p penta-drawing -e normal --depth 1 --prefix none --locked | cut -d' ' -f1 | sort | tr '\n' ' ')" = "penta-base penta-drawing " \

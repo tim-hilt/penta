@@ -7,7 +7,7 @@ Spec: .scratch/zero-dependencies/spec.md
 
 **Blocked by:** 01, 02
 
-**Status:** in-review
+**Status:** done
 
 - [x] Full canonical decomposition: recursive mappings, algorithmic Hangul and canonical ordering of combining marks, lazily over an iterator, without allocating for ordinary text
 - [x] A committed script generates the compact tables from the Unicode Character Database, at the version of the replaced crate; running it again changes nothing

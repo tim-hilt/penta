@@ -61,7 +61,7 @@ pub fn is_combining_mark(c: char) -> bool {
 
 /// `chars` in Normalization Form D: every char fully decomposed, and the
 /// marks of each run put in canonical order. Lazy, and it allocates only for a
-/// run of more than `RUN_INLINE` marks.
+/// run (a char and the marks after it) of more than `RUN_INLINE` chars.
 pub fn nfd<I: IntoIterator<Item = char>>(chars: I) -> Nfd<I::IntoIter> {
     Nfd {
         chars: chars.into_iter(),

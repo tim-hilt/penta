@@ -9,6 +9,7 @@ use crate::book_text::BookText;
 use crate::contents::TableOfContents;
 use crate::epub::Epub;
 use crate::epub::fixtures::Fixture;
+use crate::files::unique_name;
 use crate::library::fixtures::one_page;
 use crate::library::{Library, PdfReader};
 use crate::listing::{Sort, SortKey};
@@ -60,16 +61,12 @@ const VOCABULARY: [&str; 32] = [
     "cafe\u{301}",
 ];
 
-/// A file that removes itself.
+/// A folder that removes itself.
 struct Scratch(PathBuf);
 
 impl Scratch {
     fn new() -> Self {
-        let nanos = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_nanos();
-        let dir = std::env::temp_dir().join(format!("penta-books-bench-{nanos}"));
+        let dir = std::env::temp_dir().join(format!("penta-books-bench-{}", unique_name()));
         fs::create_dir_all(&dir).unwrap();
         Self(dir)
     }

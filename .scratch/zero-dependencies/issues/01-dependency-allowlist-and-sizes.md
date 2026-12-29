@@ -7,7 +7,7 @@ Spec: .scratch/zero-dependencies/spec.md
 
 **Blocked by:** None (can start immediately)
 
-**Status:** in-review
+**Status:** done
 
 - [x] The ADR is written (next free number, 0048 today) and ADR-0012, ADR-0016, ADR-0017 and ADR-0043 say that they are amended by it
 - [x] `make lint` fails when `Cargo.lock` has an external crate that is not on the list, and also when the list names one that is gone, so the list can only shrink; both messages name the crate

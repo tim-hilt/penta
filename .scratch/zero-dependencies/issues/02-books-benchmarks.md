@@ -7,7 +7,7 @@ Spec: .scratch/zero-dependencies/spec.md
 
 **Blocked by:** None (can start immediately)
 
-**Status:** in-review
+**Status:** done
 
 - [x] Measured, best of several runs as in the existing benchmarks: opening a large EPUB, reading the text of all its chapters, a Book Search over it, listing a large Library, and reading a large WebDAV listing
 - [x] The EPUB is generated deterministically and holds real DEFLATE data of realistic size; no large fixture is committed without need

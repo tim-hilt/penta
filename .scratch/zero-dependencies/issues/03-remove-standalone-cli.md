@@ -7,7 +7,7 @@ Spec: .scratch/zero-dependencies/spec.md
 
 **Blocked by:** 01
 
-**Status:** in-review
+**Status:** done
 
 - [x] The binary, its make targets, the archive script, the README's section and the `cargo-zigbuild` and zig requirements are gone
 - [x] `penta-cli` is a library only; the app's CLI mode keeps every command, its output, JSON and exit codes

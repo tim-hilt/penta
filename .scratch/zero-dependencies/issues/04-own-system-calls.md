@@ -7,7 +7,7 @@ Spec: .scratch/zero-dependencies/spec.md
 
 **Blocked by:** 01
 
-**Status:** in-review
+**Status:** done
 
 - [x] No crate of the workspace depends on `libc` directly; it leaves the allowlist only with `uniffi` (ticket 28), whose generator still needs it
 - [x] The declarations are checked against the SDK's headers (types, constants, variadic arguments, which arm64 passes differently), and each `unsafe` block states why it is sound
