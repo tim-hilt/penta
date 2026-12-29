@@ -1,6 +1,7 @@
 //! The current style: what new Elements look like (Excalidraw's
 //! `currentItem...` app state), and the option sets of the properties panel.
 
+use crate::font::Font;
 use crate::geometry::TextAlign;
 use crate::scene::{ElementType, FillPattern, LineStyle};
 
@@ -121,6 +122,7 @@ pub(crate) struct Style {
     pub edges: Edges,
     /// `0.0..=100.0`.
     pub opacity: f64,
+    pub font: Font,
     pub font_size: FontSize,
     pub text_align: TextAlign,
 }
@@ -136,6 +138,7 @@ impl Default for Style {
             sloppiness: Sloppiness::Artist,
             edges: Edges::Round,
             opacity: 100.0,
+            font: Font::HandDrawn,
             font_size: FontSize::Medium,
             text_align: TextAlign::Left,
         }

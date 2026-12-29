@@ -33,11 +33,6 @@ use crate::wrap;
 use penta_base::json::{Object, Value};
 use penta_base::random::Entropy;
 
-/// Excalifont, the font family of every new text.
-const FONT_FAMILY: f64 = 5.0;
-/// The line height of Excalifont, relative to the font size.
-const LINE_HEIGHT: f64 = 1.25;
-
 /// The text view a client shows over the Canvas while a text is edited: where
 /// it is, what it says and how it looks. In view coordinates, so it follows
 /// the Canvas through panning and zooming: clients read it with the viewport
@@ -436,8 +431,8 @@ impl Container {
 fn blank_size(style: &Style, measurer: &dyn TextMeasurer) -> (f64, f64) {
     let font_size = style.font_size.size();
     (
-        wrap::widest(&[String::new()], Font::default(), font_size, measurer),
-        font_size * LINE_HEIGHT,
+        wrap::widest(&[String::new()], style.font, font_size, measurer),
+        font_size * style.font.line_height(),
     )
 }
 
@@ -457,13 +452,13 @@ fn blank_text(
         ("text", text("")),
         ("fontSize", Value::Number(style.font_size.size())),
         ("baseFontSize", Value::Null),
-        ("fontFamily", Value::Number(FONT_FAMILY)),
+        ("fontFamily", Value::Number(f64::from(style.font.family()))),
         ("textAlign", text(align_name(style.text_align))),
         ("verticalAlign", text("top")),
         ("containerId", Value::Null),
         ("originalText", text("")),
         ("autoResize", Value::Bool(true)),
-        ("lineHeight", Value::Number(LINE_HEIGHT)),
+        ("lineHeight", Value::Number(style.font.line_height())),
         ("labelPosition", Value::Null),
     ] {
         element.insert(key.into(), value);
@@ -562,7 +557,7 @@ mod tests {
     use std::sync::Arc;
 
     use crate::scene::LineStyle;
-    use crate::{Editor, FontSize, Property, TextAlign, TextEditor, Tool};
+    use crate::{Editor, Font, FontSize, Property, TextAlign, TextEditor, Tool};
     use penta_base::json::Value;
 
     use crate::test_support as common;
@@ -1293,6 +1288,132 @@ mod tests {
         let text = only_text(&editor);
         assert_eq!(number(&text, "fontSize"), 20.0);
         assert_eq!(number(&text, "width"), 50.0);
+    }
+
+    // --- Font ----------------------------------------------------------------------------
+
+    #[test]
+    fn the_next_text_is_hand_drawn_until_another_font_is_picked_and_then_has_it() {
+        let mut editor = with_text_tool();
+        assert_eq!(editor.properties().font, Some(Font::HandDrawn));
+        tap(&mut editor, "finger", (100.0, 200.0), 1.0);
+        assert_eq!(open(&editor).font, Font::HandDrawn);
+        editor.set_editing_text("Hi");
+        editor.commit_text();
+        assert_eq!(number(&only_text(&editor), "fontFamily"), 5.0);
+
+        editor.set_property(Property::Font(Font::Code));
+        editor.set_tool(Tool::Text);
+        tap(&mut editor, "finger", (300.0, 200.0), 2.0);
+        assert_eq!(open(&editor).font, Font::Code);
+        editor.set_editing_text("Yo");
+        editor.commit_text();
+        // And it stays for the text after it.
+        editor.set_tool(Tool::Text);
+        tap(&mut editor, "finger", (500.0, 200.0), 3.0);
+        assert_eq!(open(&editor).font, Font::Code);
+        assert_eq!(editor.properties().font, Some(Font::Code));
+    }
+
+    #[test]
+    fn the_font_applies_to_the_selected_text_and_refits_it() {
+        let mut editor = with_hello();
+        tap(&mut editor, "finger", (120.0, 60.0), 1.0);
+
+        editor.set_property(Property::Font(Font::Code));
+
+        let text = only_text(&editor);
+        assert_eq!(number(&text, "fontFamily"), 8.0);
+        assert_eq!(number(&text, "lineHeight"), 1.25);
+        // Five characters of 16 at font size 20: the Font has its own widths.
+        assert_eq!(
+            (number(&text, "width"), number(&text, "fontSize")),
+            (80.0, 20.0)
+        );
+        assert_eq!(editor.properties().font, Some(Font::Code));
+
+        editor.set_property(Property::Font(Font::Normal));
+        let text = only_text(&editor);
+        assert_eq!(number(&text, "fontFamily"), 6.0);
+        assert_eq!(number(&text, "width"), 60.0);
+        assert_eq!(drawn_fonts(&editor), [Font::Normal as u32]);
+    }
+
+    fn drawn_fonts(editor: &Editor) -> Vec<u32> {
+        editor
+            .geometry()
+            .text_lines()
+            .iter()
+            .map(|l| l.font)
+            .collect()
+    }
+
+    #[test]
+    fn a_text_that_already_has_the_font_is_left_alone() {
+        let cascadia = HELLO.replace(r#""fontFamily":5"#, r#""fontFamily":3"#);
+        let mut editor = measured(editor_with(&[&cascadia]));
+        tap(&mut editor, "finger", (120.0, 60.0), 1.0);
+        assert_eq!(editor.properties().font, Some(Font::Code));
+
+        editor.set_property(Property::Font(Font::Code));
+
+        let text = only_text(&editor);
+        assert_eq!(number(&text, "fontFamily"), 3.0);
+        assert_eq!(number(&text, "version"), 3.0);
+        // Nothing changed, so nothing to undo.
+        editor.undo();
+        assert_eq!(number(&only_text(&editor), "version"), 3.0);
+    }
+
+    #[test]
+    fn the_panel_shows_the_font_of_the_selection_or_none_where_it_is_mixed() {
+        let code = HELLO
+            .replace(r#""id":"t""#, r#""id":"u""#)
+            .replace(r#""fontFamily":5"#, r#""fontFamily":8"#)
+            .replace(r#""y":50"#, r#""y":300"#);
+        let mut editor = measured(editor_with(&[HELLO, &code]));
+        editor.select_all();
+        assert_eq!(editor.properties().font, None);
+
+        let mut editor = measured(editor_with(&[HELLO, &code]));
+        tap(&mut editor, "finger", (120.0, 60.0), 1.0);
+        assert_eq!(editor.properties().font, Some(Font::HandDrawn));
+    }
+
+    #[test]
+    fn the_font_applies_to_the_text_being_edited_and_is_seen_at_once() {
+        let mut editor = typing("Hi", (100.0, 200.0));
+
+        editor.set_property(Property::Font(Font::Code));
+
+        let shown = open(&editor);
+        assert_eq!(shown.font, Font::Code);
+        assert_eq!((shown.width, shown.height), (32.0, 25.0));
+        editor.commit_text();
+        assert_eq!(number(&only_text(&editor), "fontFamily"), 8.0);
+        assert_eq!(editor.properties().font, Some(Font::Code));
+    }
+
+    #[test]
+    fn the_font_is_one_undo_step() {
+        let mut editor = with_hello();
+        tap(&mut editor, "finger", (120.0, 60.0), 1.0);
+        editor.set_property(Property::Font(Font::Code));
+
+        editor.undo();
+
+        let text = only_text(&editor);
+        assert_eq!(number(&text, "fontFamily"), 5.0);
+        assert_eq!(number(&text, "width"), 50.0);
+    }
+
+    #[test]
+    fn a_blank_text_has_the_width_and_line_height_of_its_font() {
+        let mut editor = with_text_tool();
+        editor.set_property(Property::Font(Font::Code));
+        tap(&mut editor, "finger", (100.0, 200.0), 1.0);
+        // A space of 16.
+        assert_eq!(open(&editor).width, 16.0);
     }
 
     #[test]

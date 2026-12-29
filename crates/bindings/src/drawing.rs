@@ -323,6 +323,7 @@ pub enum Property {
     Sloppiness(Sloppiness),
     Edges(Edges),
     Opacity(f64),
+    Font(Font),
     FontSize(FontSize),
     TextAlign(TextAlign),
 }
@@ -423,6 +424,7 @@ pub struct Properties {
     pub sloppiness: Option<Sloppiness>,
     pub edges: Option<Edges>,
     pub opacity: Option<f64>,
+    pub font: Option<Font>,
     pub font_size: Option<FontSize>,
     pub text_align: Option<TextAlign>,
     pub sections: Sections,

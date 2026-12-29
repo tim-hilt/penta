@@ -10,6 +10,7 @@
 
 use crate::color::parse_color;
 use crate::draw_shape::{ADAPTIVE_RADIUS, PROPORTIONAL_RADIUS};
+use crate::font::Font;
 use crate::geometry::TextAlign;
 use crate::scene::{Element, ElementType, FillPattern, LineStyle, Scene};
 use crate::style::{Edges, FontSize, Sloppiness, StrokeWidth, Style, fill_name, line_name};
@@ -30,6 +31,8 @@ pub enum Property {
     Edges(Edges),
     /// `0.0` (invisible) to `100.0`; anything outside is brought within.
     Opacity(f64),
+    /// Of texts only.
+    Font(Font),
     /// Of texts only.
     FontSize(FontSize),
     /// Of texts only.
@@ -53,6 +56,7 @@ pub struct Properties {
     pub edges: Option<Edges>,
     /// `0.0..=100.0`.
     pub opacity: Option<f64>,
+    pub font: Option<Font>,
     pub font_size: Option<FontSize>,
     pub text_align: Option<TextAlign>,
     /// Which sections the panel shows; the values of a section that applies
@@ -74,7 +78,7 @@ pub struct Sections {
     pub sloppiness: bool,
     pub edges: bool,
     pub opacity: bool,
-    /// Font size and alignment: for a text, a labelled shape (its label is
+    /// Font, font size and alignment: for a text, a labelled shape (its label is
     /// covered) and the text Tool.
     pub text: bool,
     /// Align: two or more groups or Elements are selected (see
@@ -132,7 +136,9 @@ impl Property {
             Property::StrokeStyle(_) | Property::Sloppiness(_) => has_stroke_style(kind),
             Property::Edges(_) => takes_edges(kind),
             Property::Opacity(_) => true,
-            Property::FontSize(_) | Property::TextAlign(_) => kind == ElementType::Text,
+            Property::Font(_) | Property::FontSize(_) | Property::TextAlign(_) => {
+                kind == ElementType::Text
+            }
         }
     }
 
@@ -179,6 +185,13 @@ impl Property {
                 let opacity = clamp_opacity(*opacity);
                 (opacity_of(element) != opacity).then(|| vec![("opacity", Value::Number(opacity))])
             }
+            // Compared as a Font, so that a Cascadia text already is Code.
+            Property::Font(font) => (element.font() != *font).then(|| {
+                vec![
+                    ("fontFamily", Value::Number(f64::from(font.family()))),
+                    ("lineHeight", Value::Number(font.line_height())),
+                ]
+            }),
             Property::FontSize(size) => (element.font_size() != size.size())
                 .then(|| vec![("fontSize", Value::Number(size.size()))]),
             Property::TextAlign(align) => (element.text_align() != *align)
@@ -199,6 +212,7 @@ impl Style {
             Property::Sloppiness(sloppiness) => self.sloppiness = *sloppiness,
             Property::Edges(edges) => self.edges = *edges,
             Property::Opacity(opacity) => self.opacity = clamp_opacity(*opacity),
+            Property::Font(font) => self.font = *font,
             Property::FontSize(size) => self.font_size = *size,
             Property::TextAlign(align) => self.text_align = *align,
         }
@@ -218,6 +232,7 @@ impl Properties {
             sloppiness: Some(style.sloppiness),
             edges: Some(style.edges),
             opacity: Some(style.opacity),
+            font: Some(style.font),
             font_size: Some(style.font_size),
             text_align: Some(style.text_align),
             sections: Sections::new(tool, &[], &style.background_color),
@@ -247,6 +262,7 @@ impl Properties {
             }),
             edges: common(selected, takes_edges, edges_of),
             opacity: common(selected, |_| true, |e| Some(opacity_of(e))),
+            font: common(selected, has_font, |e| Some(e.font())),
             font_size: common(selected, has_font, |e| FontSize::from_size(e.font_size())),
             text_align: common(selected, has_font, |e| Some(e.text_align())),
             sections: Sections::new(tool, selected, &style.background_color),

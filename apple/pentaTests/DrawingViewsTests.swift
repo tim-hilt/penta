@@ -61,6 +61,20 @@
             await eventually { !app.shows(.text(text)) }
         }
 
+        // MARK: The Font row
+
+        @Test func theFontRowShowsAndSetsTheFontOfTheNextText() async throws {
+            let app = try openDrawing(CGSize(width: 1100, height: 800))
+            try await app.press("Text")
+            #expect(try await app.find("Hand-drawn").isSelected)
+
+            try await app.press("Code")
+
+            #expect(await eventually { app.screen.first("Code")?.isSelected == true })
+            #expect(app.drawingsWindow.open?.editor.properties().font == .code)
+            #expect(app.screen.first("Hand-drawn")?.isSelected == false)
+        }
+
         // MARK: The phone's Action row
 
         @Test func withAnElementSelectedTriggersSwitchInOneTapAndACanvasTouchKeepsTheSelection() async throws {

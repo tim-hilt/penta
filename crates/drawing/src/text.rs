@@ -1191,7 +1191,7 @@ mod tests {
 
         use std::sync::Arc;
 
-        use crate::{Editor, FontSize, Property, TextAlign, TextEditor, Tool};
+        use crate::{Editor, Font, FontSize, Property, TextAlign, TextEditor, Tool};
         use penta_base::json::Value;
 
         use crate::test_support as common;
@@ -1746,6 +1746,31 @@ mod tests {
             assert!(shown.sections.text);
             assert_eq!(shown.font_size, Some(FontSize::Medium));
             assert_eq!(shown.text_align, Some(TextAlign::Center));
+        }
+
+        #[test]
+        fn a_wider_font_wraps_the_label_of_the_selected_shape_again_and_grows_it() {
+            let mut editor = labelled("rectangle", 100.0, "hello world foo");
+            assert_eq!(lines(&editor), ["hello", "world foo"]);
+            editor.select_all();
+            assert_eq!(editor.properties().font, Some(Font::HandDrawn));
+
+            // 90 inside the shape: five characters of 16.
+            editor.set_property(Property::Font(Font::Code));
+            assert_eq!(lines(&editor), ["hello", "world", "foo"]);
+            assert_eq!(number(&label(&editor), "fontFamily"), 8.0);
+            assert_eq!(editor.properties().font, Some(Font::Code));
+            assert_eq!(height_of(&editor, "s"), 100.0);
+
+            // Three characters of 28.8 to a line: five lines of 45 and padding.
+            editor.set_property(Property::FontSize(FontSize::ExtraLarge));
+            assert_eq!(lines(&editor), ["hel", "lo", "wor", "ld", "foo"]);
+            assert_eq!(height_of(&editor, "s"), 235.0);
+
+            editor.undo();
+            editor.undo();
+            assert_eq!(number(&label(&editor), "fontFamily"), 5.0);
+            assert_eq!(height_of(&editor, "s"), 100.0);
         }
 
         #[test]

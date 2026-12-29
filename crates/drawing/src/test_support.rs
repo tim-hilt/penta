@@ -14,13 +14,19 @@ use crate::{
 use penta_base::json::{Object, Value, parse};
 
 /// The only `TextMeasurer` of the tests (spec, Testing Decisions): every
-/// character is half as wide as the font is high, so at font size 20 a
-/// character is 10 wide.
+/// character is as wide as a fixed share of the font size, which each Font
+/// has its own of: Hand-drawn half, Normal 0.6, Code 0.8. At font size 20 a
+/// Hand-drawn character is 10 wide.
 pub struct FixedWidth;
 
 impl TextMeasurer for FixedWidth {
-    fn line_width(&self, text: &str, _: Font, font_size: f64) -> f64 {
-        text.chars().count() as f64 * font_size / 2.0
+    fn line_width(&self, text: &str, font: Font, font_size: f64) -> f64 {
+        let share = match font {
+            Font::HandDrawn => 0.5,
+            Font::Normal => 0.6,
+            Font::Code => 0.8,
+        };
+        text.chars().count() as f64 * font_size * share
     }
 }
 

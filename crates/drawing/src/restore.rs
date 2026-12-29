@@ -18,6 +18,7 @@
 
 use std::collections::HashSet;
 
+use crate::font::line_height_of_family;
 use crate::linear;
 use crate::scene::{Element, ElementType};
 use penta_base::json::{self, Object, Value};
@@ -144,23 +145,13 @@ fn fill_text(element: &mut Object) {
     fill(element, &[("autoResize", "true")]);
     if element.get("lineHeight").is_none() {
         let family = element.get("fontFamily").and_then(Value::as_f64);
-        let line_height = font_line_height(family.unwrap_or(DEFAULT_FONT_FAMILY));
+        let line_height = line_height_of_family(family.unwrap_or(DEFAULT_FONT_FAMILY) as u32);
         element.insert("lineHeight".into(), Value::Number(line_height));
     }
     fill(
         element,
         &[("labelPosition", "null"), ("baseFontSize", "null")],
     );
-}
-
-/// `FONT_METADATA[family].metrics.lineHeight`; unknown families use
-/// Excalifont's.
-fn font_line_height(family: f64) -> f64 {
-    match family as u32 {
-        2 | 7 | 9 => 1.15, // Helvetica, Lilita One, Liberation Sans
-        3 => 1.2,          // Cascadia
-        _ => 1.25,         // Excalifont, Virgil, Nunito, Comic Shanns, Assistant
-    }
 }
 
 fn fill_linear(element: &mut Object, kind: ElementType) {

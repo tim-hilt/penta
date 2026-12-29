@@ -769,7 +769,10 @@ impl Editor {
             .filter(|(_, kind, _)| *kind == ElementType::Text)
             .map(|(id, _, version)| (id, version))
             .collect();
-        let refits = matches!(property, Property::FontSize(_) | Property::TextAlign(_));
+        let refits = matches!(
+            property,
+            Property::Font(_) | Property::FontSize(_) | Property::TextAlign(_)
+        );
         // A text that is laid out again may change size, and a label its
         // container: the arrows bound to them follow, as `changeFontSize`
         // has them do.

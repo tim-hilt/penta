@@ -158,13 +158,22 @@ struct EdgesGroup: View {
     }
 }
 
-/// Font size and text alignment.
+/// Font, font size and text alignment.
 struct TextGroup: View {
     let controller: CanvasController
     let shown: Properties
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
+            PanelSection(title: "Font") {
+                OptionRow(
+                    options: [
+                        (.handDrawn, .symbol("pencil"), "Hand-drawn"),
+                        (.normal, .symbol("textformat"), "Normal"),
+                        (.code, .symbol("chevron.left.forwardslash.chevron.right"), "Code"),
+                    ], selected: shown.font
+                ) { controller.setProperty(.font($0)) }
+            }
             PanelSection(title: "Font size") {
                 OptionRow(
                     options: [
