@@ -9,6 +9,7 @@ pub mod files;
 pub mod folder_cache;
 pub mod front_matter;
 pub mod highlight_colors;
+pub mod inflate;
 pub mod item_id;
 pub mod json;
 pub mod line_merge;

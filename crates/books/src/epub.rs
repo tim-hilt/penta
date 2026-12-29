@@ -20,7 +20,7 @@ use crate::contents::ContentsEntry;
 use crate::markup::EpubPosition;
 use crate::percent::decode as percent_decode;
 use crate::progress::Place;
-use miniz_oxide::inflate::decompress_to_vec_with_limit;
+use penta_base::inflate::inflate;
 use quick_xml::XmlVersion;
 use quick_xml::events::{BytesRef, BytesStart, Event};
 use quick_xml::reader::Reader;
@@ -933,7 +933,7 @@ impl Zip {
         read_at(&self.file, &mut raw, data)?;
         let content = match entry.method {
             0 => raw,
-            8 => decompress_to_vec_with_limit(&raw, usize::try_from(entry.size).ok()?).ok()?,
+            8 => inflate(&raw, usize::try_from(entry.size).ok()?).ok()?,
             _ => return None,
         };
         (content.len() as u64 == entry.size).then_some(content)
@@ -944,13 +944,157 @@ impl Zip {
 /// readers here don't check.
 #[cfg(test)]
 pub(crate) mod fixtures {
+    /// `data` as one DEFLATE block with the fixed Huffman codes and matches
+    /// found through a table of the last place each three bytes were seen:
+    /// the least that exercises what an EPUB's chapters do, with no crate.
+    fn deflate(data: &[u8]) -> Vec<u8> {
+        #[derive(Default)]
+        struct Bits {
+            bytes: Vec<u8>,
+            used: u32,
+        }
+        impl Bits {
+            fn bit(&mut self, bit: u32) {
+                if self.used.is_multiple_of(8) {
+                    self.bytes.push(0);
+                }
+                *self.bytes.last_mut().expect("just pushed") |= (bit as u8) << (self.used % 8);
+                self.used += 1;
+            }
+            /// Numbers go low bit first.
+            fn number(&mut self, value: u32, count: u32) {
+                (0..count).for_each(|at| self.bit(value >> at & 1));
+            }
+            /// Huffman codes go high bit first.
+            fn code(&mut self, value: u32, count: u32) {
+                (0..count).rev().for_each(|at| self.bit(value >> at & 1));
+            }
+            fn literal_or_length(&mut self, symbol: u32) {
+                match symbol {
+                    0..=143 => self.code(0x30 + symbol, 8),
+                    144..=255 => self.code(0x190 + symbol - 144, 9),
+                    256..=279 => self.code(symbol - 256, 7),
+                    _ => self.code(0xC0 + symbol - 280, 8),
+                }
+            }
+        }
+        const LENGTHS: [(u32, u32); 29] = [
+            (3, 0),
+            (4, 0),
+            (5, 0),
+            (6, 0),
+            (7, 0),
+            (8, 0),
+            (9, 0),
+            (10, 0),
+            (11, 1),
+            (13, 1),
+            (15, 1),
+            (17, 1),
+            (19, 2),
+            (23, 2),
+            (27, 2),
+            (31, 2),
+            (35, 3),
+            (43, 3),
+            (51, 3),
+            (59, 3),
+            (67, 4),
+            (83, 4),
+            (99, 4),
+            (115, 4),
+            (131, 5),
+            (163, 5),
+            (195, 5),
+            (227, 5),
+            (258, 0),
+        ];
+        const DISTANCES: [(u32, u32); 30] = [
+            (1, 0),
+            (2, 0),
+            (3, 0),
+            (4, 0),
+            (5, 1),
+            (7, 1),
+            (9, 2),
+            (13, 2),
+            (17, 3),
+            (25, 3),
+            (33, 4),
+            (49, 4),
+            (65, 5),
+            (97, 5),
+            (129, 6),
+            (193, 6),
+            (257, 7),
+            (385, 7),
+            (513, 8),
+            (769, 8),
+            (1025, 9),
+            (1537, 9),
+            (2049, 10),
+            (3073, 10),
+            (4097, 11),
+            (6145, 11),
+            (8193, 12),
+            (12289, 12),
+            (16385, 13),
+            (24577, 13),
+        ];
+        // The last symbol whose base is at most the value.
+        let slot = |table: &[(u32, u32)], value: u32| {
+            table
+                .iter()
+                .rposition(|&(base, _)| base <= value)
+                .expect("in range")
+        };
+
+        let mut out = Bits::default();
+        out.number(1, 1); // the last block,
+        out.number(1, 2); // with fixed codes
+        let mut seen = std::collections::HashMap::new();
+        let mut at = 0;
+        while at < data.len() {
+            let key = data.get(at..at + 3);
+            let candidate = key
+                .and_then(|key| seen.insert(key, at))
+                .filter(|&earlier| at - earlier <= 32768);
+            let matched = candidate.map(|earlier| {
+                let most = (data.len() - at).min(258);
+                (
+                    earlier,
+                    (0..most)
+                        .take_while(|&i| data[earlier + i] == data[at + i])
+                        .count(),
+                )
+            });
+            match matched {
+                Some((earlier, length)) if length >= 3 => {
+                    let (index, distance) = (slot(&LENGTHS, length as u32), (at - earlier) as u32);
+                    out.literal_or_length(257 + index as u32);
+                    out.number(length as u32 - LENGTHS[index].0, LENGTHS[index].1);
+                    let index = slot(&DISTANCES, distance);
+                    out.code(index as u32, 5);
+                    out.number(distance - DISTANCES[index].0, DISTANCES[index].1);
+                    at += length;
+                }
+                _ => {
+                    out.literal_or_length(u32::from(data[at]));
+                    at += 1;
+                }
+            }
+        }
+        out.literal_or_length(256);
+        out.bytes
+    }
+
     /// A zip of `entries`, each stored uncompressed, except those named in
     /// `deflated`.
     pub fn zip(entries: &[(&str, &[u8])], deflated: &[&str]) -> Vec<u8> {
         let (mut body, mut directory) = (Vec::new(), Vec::new());
         for (name, content) in entries {
             let packed = if deflated.contains(name) {
-                (8u16, miniz_oxide::deflate::compress_to_vec(content, 6))
+                (8u16, deflate(content))
             } else {
                 (0, content.to_vec())
             };
