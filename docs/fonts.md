@@ -15,7 +15,8 @@ Unchanged from the `Hack-v3.003-ttf.zip` release of
 `LICENSE.md`). Only Regular is bundled: `CodeFont`
 (`Tasks/CodeFont.swift`) registers it with the process, sizes it to the x-height of the
 text font around it (about 95 % next to San Francisco) and synthesises bold and
-italic with stroke and obliqueness.
+italic: with stroke and obliqueness in attributed strings, and with its `Renderer` in
+SwiftUI `Text` (`TitleText`), which draws neither.
 
 On the web the same file is `web/fonts/Hack-Regular.ttf`, declared with the
 `--font-code` stack (`ui-monospace, monospace` as fallback) in `web/src/fonts.css`.

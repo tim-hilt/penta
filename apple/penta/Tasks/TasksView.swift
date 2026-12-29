@@ -368,7 +368,7 @@ struct ClosedToast: View {
 }
 
 /// A symbol and a text, close together and secondary grey, for the line of Tags.
-private func marker(_ text: Text, symbol: String) -> some View {
+private func marker(_ text: some View, symbol: String) -> some View {
     HStack(spacing: 3) {
         Image(systemName: symbol).imageScale(.small)
         text
@@ -397,12 +397,12 @@ struct TaskRow: View {
             .buttonStyle(.plain)
             .accessibilityLabel("Done")
             VStack(alignment: .leading, spacing: 2) {
-                Text(AttributedString(title: task.title, links: .clickable))
+                TitleText(title: task.title, links: .clickable)
                     .tint(.primary)
                     .anchorPreference(key: TitleLeading.self, value: .leading) { $0 }
                 let preview = rowPreview(text: task.description)
                 if !preview.isEmpty {
-                    Text(AttributedString(title: preview, links: .plain))
+                    TitleText(title: preview)
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
@@ -416,7 +416,7 @@ struct TaskRow: View {
                         }
                         if showsParent, let parentTitle = task.parentTitle {
                             marker(
-                                Text(AttributedString(title: parentTitle, links: .plain)),
+                                TitleText(title: parentTitle),
                                 symbol: "arrow.turn.down.right"
                             )
                             .lineLimit(1)

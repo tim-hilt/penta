@@ -5,7 +5,7 @@ Spec: .scratch/fonts/spec.md
 
 **Blocked by:** None (can start immediately)
 
-**Status:** in-review
+**Status:** done
 
 **What to build:** On the Mac, iPad and iPhone, code is set in Hack wherever the app shows it: Notes, Task Descriptions, Articles, Titles and previews, and the Quick Add field. Its lowercase letters are as tall as those of the text around it, and it looks bold in bold text or a heading and slanted in italic text.
 

@@ -5,8 +5,12 @@ extension AttributedString {
     /// and ligatures (`->` as →) when markers are removed.
     /// Markers are removed, or with `markers: .hidden` kept but made too small to see, so that the
     /// text keeps its length for an editor; `.shown` keeps them as typed, and then the links are plain
-    /// text too, so that a tap places the caret. Otherwise `links` says how they are drawn.
-    init(title: String, markers: Markers = .removed, links: Links = .plain) {
+    /// text too, so that a tap places the caret. Otherwise `links` says how they are drawn. Code is
+    /// matched to `font`, the one the Title is drawn in (`TitleText` passes it).
+    init(
+        title: String, markers: Markers = .removed, links: Links = .plain,
+        font: PlatformFont = .preferredFont(forTextStyle: .body)
+    ) {
         self.init(title)
         let parsed = parseTitle(text: title)
         let spans = parsed.inlines
@@ -14,12 +18,15 @@ extension AttributedString {
             guard let range = Range(span.nsRange, in: self) else { continue }
             if span.kind == .code {
                 // Not the `.code` intent, which `Text` draws in the text font. Hack has no bold or
-                // italic of its own, so the outer spans' emphasis is drawn by synthesis.
-                let code = CodeFont(for: .preferredFont(forTextStyle: .body))
+                // italic of its own, so the outer spans' emphasis is drawn by synthesis instead of
+                // their intents, which would make `Text` look for a bold or italic Hack.
                 for run in self[range].runs {
                     let intent = run.inlinePresentationIntent ?? []
+                    self[run.range].inlinePresentationIntent = nil
                     self[run.range].mergeAttributes(
-                        code.swiftUI(bold: intent.contains(.stronglyEmphasized), italic: intent.contains(.emphasized)))
+                        CodeFont.swiftUI(
+                            for: font, bold: intent.contains(.stronglyEmphasized),
+                            italic: intent.contains(.emphasized)))
                 }
                 continue
             }
@@ -57,6 +64,26 @@ extension AttributedString {
     /// How a Title draws its links: `plain` as their text, or `clickable`, underlined and opening the
     /// page, in the text's own colour. Only links a tap opens are underlined.
     enum Links { case plain, clickable }
+}
+
+/// A Title drawn with its Inline formatting (`AttributedString(title:)`), its code matched to the
+/// font of the environment.
+struct TitleText: View {
+    let title: String
+    var links: AttributedString.Links = .plain
+    @Environment(\.font) private var font
+    @Environment(\.fontResolutionContext) private var context
+
+    var body: some View {
+        CodeFont.text(AttributedString(title: title, links: links, font: resolvedFont(font, in: context)))
+            .textRenderer(CodeFont.Renderer())
+    }
+}
+
+/// `font` (the environment's; nil is `.body`) as the platform font it is drawn in, at the
+/// Dynamic Type size of `context`.
+func resolvedFont(_ font: SwiftUI.Font?, in context: SwiftUI.Font.Context) -> PlatformFont {
+    (font ?? .body).resolve(in: context).ctFont as PlatformFont
 }
 
 extension LinkSpan {

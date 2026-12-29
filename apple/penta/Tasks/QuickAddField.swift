@@ -7,6 +7,9 @@ import SwiftUI
 struct QuickAddField: View {
     @Environment(TasksModel.self) private var model
     @Environment(\.palette) private var palette
+    /// The font the field is drawn in, which code is matched to.
+    @Environment(\.font) private var font
+    @Environment(\.fontResolutionContext) private var fontContext
     let quickAdd: TaskQuickAdd
     /// Quick Add's Title (the text without Shortcuts), kept up to date.
     @Binding var title: String
@@ -117,6 +120,7 @@ struct QuickAddField: View {
                 draw()
                 if !isFocused && suggestions.isEmpty { onBlur() }
             }
+            .onChange(of: resolvedFont(font, in: fontContext)) { draw() }
             .onChange(of: revision) {
                 if refocusOnRevision { isFocused = true }
                 draw(placingCursor: true)
@@ -275,7 +279,8 @@ struct QuickAddField: View {
         highlighted = quickAdd.highlights(now: .current)
         onShortcutsChange()
         // Raw markers while focused; unfocused, formatted with the markers too small to see.
-        var drawn = AttributedString(title: plain, markers: isFocused ? .shown : .hidden)
+        var drawn = AttributedString(
+            title: plain, markers: isFocused ? .shown : .hidden, font: resolvedFont(font, in: fontContext))
         for shortcut in highlighted {
             let range = NSRange(location: Int(shortcut.start), length: Int(shortcut.end - shortcut.start))
             if let range = Range(range, in: drawn) {

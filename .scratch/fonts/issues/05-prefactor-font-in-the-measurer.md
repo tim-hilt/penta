@@ -5,7 +5,7 @@ Spec: .scratch/fonts/spec.md
 
 **Blocked by:** None (can start immediately)
 
-**Status:** in-review
+**Status:** done
 
 **What to build:** Nothing changes for the user. The core gets a `Font` (Hand-drawn, Normal, Code), read from `fontFamily`: 2, 6, 7, 9 and 10 are Normal, 3 and 8 Code, all others Hand-drawn. The `TextMeasurer` port takes the Font as well as the size. Text lines in the geometry and the Text view's description carry the Font instead of the family number, so clients never see Excalidraw's numbers.
 

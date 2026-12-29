@@ -5,7 +5,7 @@ Spec: .scratch/fonts/spec.md
 
 **Blocked by:** 01
 
-**Status:** in-review
+**Status:** done
 
 **What to build:** In the Reader, code in an EPUB is set in Hack where the book names no font for it, or only the generic `monospace`. Every font a book does name is kept, monospaced or not, and so are its sizes, weights and colors.
 

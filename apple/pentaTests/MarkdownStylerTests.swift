@@ -142,7 +142,7 @@ import Testing
     @Test func codeFollowsTheSizeOfTheTextAsDynamicTypeChangesIt() {
         let small = PlatformFont.systemFont(ofSize: 15)
         let large = PlatformFont.systemFont(ofSize: 30)
-        let ratio = CodeFont(for: large).font.pointSize / CodeFont(for: small).font.pointSize
+        let ratio = CodeFont.font(for: large).pointSize / CodeFont.font(for: small).pointSize
         // Not exactly 2: San Francisco's shapes change with size, and the x-heights follow.
         #expect(abs(ratio - 2) < 0.1)
     }

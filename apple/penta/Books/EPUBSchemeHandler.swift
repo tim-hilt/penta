@@ -44,11 +44,9 @@ final class EPUBSchemeHandler: NSObject, WKURLSchemeHandler {
             // Stopped meanwhile: the web view no longer wants the answer.
             guard running[key] === urlSchemeTask else { return }
             running[key] = nil
+            var headers = ["Content-Type": reply.mediaType, "Content-Length": String(reply.data.count)]
             // A font is fetched across origins: from the chapter's host to Hack's.
-            let headers = [
-                "Content-Type": reply.mediaType, "Content-Length": String(reply.data.count),
-                "Access-Control-Allow-Origin": "*",
-            ]
+            if isHack { headers["Access-Control-Allow-Origin"] = "*" }
             let response = HTTPURLResponse(
                 url: url, statusCode: reply.status, httpVersion: "HTTP/1.1", headerFields: headers)!
             urlSchemeTask.didReceive(response)

@@ -23,7 +23,7 @@ struct TitleField: View {
             .foregroundStyle(isFocused ? .primary : Color.clear)
             .overlay(alignment: .topLeading) {
                 if !isFocused && !text.isEmpty {
-                    Text(AttributedString(title: text)).font(Self.font).multilineTextAlignment(.leading)
+                    TitleText(title: text).font(Self.font).multilineTextAlignment(.leading)
                         .allowsHitTesting(false)
                 }
             }

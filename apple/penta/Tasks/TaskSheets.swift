@@ -284,7 +284,7 @@ private struct EditTaskForm: View {
             if let parent = task.parent {
                 Section("Parent") {
                     NavigationLink(value: parent) {
-                        Text(AttributedString(title: task.parentTitle ?? "", links: .plain))
+                        TitleText(title: task.parentTitle ?? "")
                     }
                     .disabled(!hasTitle)
                     .accessibilityIdentifier("task-parent")
@@ -394,7 +394,7 @@ private struct BlockedBySection: View {
         let candidates = window.blockerCandidates(for: task).filter { !chosen.contains($0.id) }
         Section("Blocked by") {
             ForEach(blockedBy, id: \.id) { blocker in
-                NavigationLink(value: blocker.id) { Text(AttributedString(title: blocker.title, links: .plain)) }
+                NavigationLink(value: blocker.id) { TitleText(title: blocker.title) }
                     .disabled(!canOpen)
                     .swipeActions(edge: .trailing) {
                         SwipeAction("Remove", systemImage: "minus", role: .destructive) {

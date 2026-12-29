@@ -5,7 +5,7 @@ Spec: .scratch/fonts/spec.md
 
 **Blocked by:** 01, 02
 
-**Status:** in-review
+**Status:** done
 
 **What to build:** In the web app, code is set in Hack wherever it is shown: Notes, Descriptions, Articles, Titles and previews, and Quick Add. It has the size of the text around it, as Hack and Inter have the same x-height.
 

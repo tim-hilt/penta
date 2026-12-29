@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 import Testing
 
 @testable import penta
@@ -76,23 +77,37 @@ import Testing
         #expect(String(title.characters) == "[a](u)")
     }
 
-    @Test func codeIsDrawnInHackAndEmphasisOfItsOuterSpansIsSynthesised() {
-        let title = AttributedString(title: "a `b` **`c`** *`d`* ***`e`***")
-        let code = CodeFont(for: .preferredFont(forTextStyle: .body))
-        let runs = title.runs.filter { "bcde".contains(String(title[$0.range].characters)) }
-        func slant(_ run: AttributedString.Runs.Run) -> CGFloat? {
-            #if canImport(UIKit)
-                run.uiKit.obliqueness
-            #else
-                run.appKit.obliqueness
-            #endif
-        }
-        let regular = code.swiftUI(bold: false, italic: false).font
-        let bold = code.swiftUI(bold: true, italic: false).font
-        #expect(runs.count == 4)
-        #expect(regular != nil && bold != nil && regular != bold)
-        #expect(runs.map(\.font) == [regular, bold, regular, bold])
-        #expect(runs.map { slant($0) != nil } == [false, false, true, true])
+    @Test func codeIsDrawnInHackMatchedToTheTitlesFont() {
+        let large = PlatformFont.boldSystemFont(ofSize: 34)
+        let title = AttributedString(title: "a `b`", font: large)
+        let code = title.runs.first { String(title[$0.range].characters) == "b" }
+        #expect(code?.font == CodeFont.swiftUI(for: large, bold: false, italic: false).font)
+        #expect(CodeFont.font(for: large).fontName == "Hack-Regular")
+        #expect(CodeFont.font(for: large).pointSize > 30)
         #expect(title.runs.first?.font == nil)  // the text before keeps the text font
+    }
+
+    /// What `view` draws, as pixels.
+    @MainActor private func drawn(_ view: some View) throws -> [UInt8] {
+        let renderer = ImageRenderer(content: view.foregroundStyle(.black).padding().background(.white))
+        let image = try #require(renderer.cgImage)
+        let context = try #require(
+            CGContext(
+                data: nil, width: image.width, height: image.height, bitsPerComponent: 8,
+                bytesPerRow: image.width * 4, space: CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        let data = try #require(context.data).assumingMemoryBound(to: UInt8.self)
+        return Array(UnsafeBufferPointer(start: data, count: image.width * image.height * 4))
+    }
+
+    @MainActor @Test func boldItalicAndBoldItalicCodeLookApartFromRegularCode() throws {
+        let titles = ["`abc`", "**`abc`**", "*`abc`*", "***`abc`***"]
+        let looks = try titles.map { try drawn(TitleText(title: $0)) }
+        #expect(Set(looks).count == 4)
+    }
+
+    @MainActor @Test func codeInABoldTitleIsBold() throws {
+        #expect(try drawn(TitleText(title: "`abc`").font(.body.bold())) != drawn(TitleText(title: "`abc`")))
     }
 }

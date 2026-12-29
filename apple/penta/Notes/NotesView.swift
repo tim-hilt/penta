@@ -148,13 +148,13 @@ private struct NoteRow: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             if !row.title.isEmpty {
-                Text(AttributedString(title: row.title, links: .clickable)).tint(.primary)
+                TitleText(title: row.title, links: .clickable).tint(.primary)
                 if !row.preview.isEmpty {
-                    Text(AttributedString(title: row.preview, links: .plain)).lineLimit(1).font(.subheadline)
+                    TitleText(title: row.preview).lineLimit(1).font(.subheadline)
                         .foregroundStyle(.secondary)
                 }
             } else if !row.preview.isEmpty {
-                Text(AttributedString(title: row.preview, links: .plain)).lineLimit(1)
+                TitleText(title: row.preview).lineLimit(1)
             } else {
                 Text("New Note").foregroundStyle(.secondary)
             }

@@ -116,7 +116,7 @@ enum MarkdownStyler {
                 style.headIndent = prefix.size(withAttributes: [.font: baseFont]).width
                 text.addAttribute(.paragraphStyle, value: style, range: line)
             case .codeFence:
-                text.addAttributes(CodeFont(for: baseFont).attributes, range: line)
+                text.addAttributes(CodeFont.attributes(for: baseFont), range: line)
                 text.addAttribute(.backgroundColor, value: PlatformColor.fenceTint, range: line)
                 // Each fence line's marker holds its line break, so hiding it hides the line.
                 fade(marker, hidden: hidden)
@@ -132,7 +132,7 @@ enum MarkdownStyler {
             case .code:
                 text.enumerateAttribute(.font, in: range) { value, run, _ in
                     let font = (value as? PlatformFont) ?? baseFont
-                    text.addAttributes(CodeFont(for: font).attributes, range: run)
+                    text.addAttributes(CodeFont.attributes(for: font), range: run)
                 }
                 text.addAttribute(.backgroundColor, value: PlatformColor.fenceTint, range: range)
             }

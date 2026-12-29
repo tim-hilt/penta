@@ -5,7 +5,7 @@ Spec: .scratch/fonts/spec.md
 
 **Blocked by:** 01
 
-**Status:** in-review
+**Status:** done
 
 **What to build:** The whole web app is set in a bundled Inter instead of the browser's `system-ui`, so that the Canvas can use the same font later. It works offline. Text in scripts Inter lacks shows in the system's font.
 
@@ -17,4 +17,4 @@ The file is a variable font with the weight axis, the optical size fixed at 14 a
 - [x] The web build, the Docker image and the offline precache include it
 - [x] The file is at most about 260 KB (130 KB gzipped)
 - [x] A browser test checks that the UI's text is in Inter once loaded
-- [ ] Checked by eye at desktop and phone widths, in Light and Dark mode
+- [x] Checked by eye at desktop and phone widths, in Light and Dark mode
