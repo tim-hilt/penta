@@ -1,3 +1,4 @@
+import CoreText
 import Foundation
 import Testing
 
@@ -24,7 +25,7 @@ import Testing
 
     @MainActor private struct Setup {
         let canvas = CanvasMetalView()
-        let editor = Editor.withExcalifont()
+        let editor = Editor.withTypefaces()
         let controller = CanvasController(settings: .isolated())
         var overlay: TextEditorOverlay { canvas.textOverlay }
     }
@@ -71,7 +72,7 @@ import Testing
         #expect(shown.y == 187.5)
     }
 
-    @Test func theTextViewIsSetInExcalifontAtTheFontSizeAndLineHeightOfTheText() throws {
+    @Test func theTextViewIsSetInTheFontAtTheFontSizeAndLineHeightOfTheText() throws {
         let setup = try makeSetup()
         setup.controller.setTool(.text)
         setup.controller.setProperty(.fontSize(.large))
@@ -83,10 +84,28 @@ import Testing
         let paragraph = try #require(attributes[.paragraphStyle] as? NSParagraphStyle)
 
         #expect(font.pointSize == 28)
-        #expect(font.fontName == Excalifont.shared?.postScriptName)
+        #expect(font.fontName.hasPrefix("Excalifont"))
         // 28 points at a line height of 1.25.
         #expect(paragraph.minimumLineHeight == 35)
         #expect(paragraph.maximumLineHeight == 35)
+    }
+
+    @Test func theTextViewIsSetInTheTypefaceOfTheFontAtEveryZoom() {
+        for font in [Font.normal, .code] {
+            for fontSize in [10.0, 20, 40, 160] {
+                let editor = TextEditor(
+                    text: "Hello", x: 0, y: 0, width: 0, height: 0, fontSize: fontSize, lineHeight: 1.25, font: font,
+                    align: .left, color: 0x1E1E_1EFF, opacity: 1, angle: 0, zoom: 1, fixedWidth: false)
+                let attributes = TextEditorOverlay.attributes(of: editor)
+                let platformFont = attributes[.font] as? PlatformFont
+                let line = CTLineCreateWithAttributedString(NSAttributedString(string: "Hello", attributes: attributes))
+
+                #expect(platformFont?.pointSize == CGFloat(fontSize))
+                #expect(platformFont?.fontName.hasPrefix("Hack") == (font == .code), "\(font)")
+                let canvas = Typefaces.shared?.lineWidth(text: "Hello", font: font, fontSize: fontSize) ?? 0
+                #expect(abs(CTLineGetTypographicBounds(line, nil, nil, nil) - canvas) < 1e-3 * fontSize)
+            }
+        }
     }
 
     @Test func whatIsTypedReachesTheCoreAndTheTextViewFollowsItsSize() throws {

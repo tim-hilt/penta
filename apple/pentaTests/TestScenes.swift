@@ -21,7 +21,7 @@ enum TestScenes {
     /// A Drawing with the image `files` (by id) and `elements`, loaded into an
     /// editor, which is also what the renderer reads the files from.
     static func scene(withImages files: [String: Data], _ elements: [String]) -> (editor: Editor, geometry: Geometry) {
-        let editor = Editor.withExcalifont()
+        let editor = Editor.withTypefaces()
         try! editor.load(
             bytes: Data(
                 """
@@ -64,7 +64,7 @@ enum TestScenes {
     }
 
     static func geometry(of drawing: String) -> Geometry {
-        let editor = Editor.withExcalifont()
+        let editor = Editor.withTypefaces()
         try! editor.load(bytes: Data(drawing.utf8))
         return editor.geometry()
     }
@@ -265,6 +265,26 @@ enum TestScenes {
                         + labelled("ellipse", 260, 160, (220, 140), label)
                         + labelled("diamond", 260, 330, (220, 160), "A diamond label")
                 ).joined(separator: ","))
+                ]}
+                """)
+    }
+
+    /// The same words in each Font, the Excalidraw families of each, and a label in each.
+    static func fonts() -> Geometry {
+        func line(_ id: String, _ y: Int, _ family: Int, _ words: String, _ size: Int = 24) -> String {
+            text(id, 20, y, (300, 30), words, #","fontSize":\#(size),"fontFamily":\#(family),"lineHeight":1.25"#)
+        }
+        return geometry(
+            of: """
+                {"type":"excalidraw","version":2,"elements":[
+                \([
+                    line("hand", 20, 5, "Hand-drawn: Hello, World!"),
+                    line("normal", 70, 6, "Normal: Hello, World! fi"),
+                    line("code", 120, 8, "Code: Hello, World! {}"),
+                    line("helvetica", 170, 2, "Helvetica shows as Normal", 20),
+                    line("cascadia", 210, 3, "Cascadia shows as Code", 20),
+                    line("unknown", 250, 42, "Unknown shows hand-drawn", 20),
+                ].joined(separator: ","))
                 ]}
                 """)
     }

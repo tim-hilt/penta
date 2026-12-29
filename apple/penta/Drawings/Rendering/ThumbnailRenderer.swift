@@ -14,7 +14,7 @@ struct ThumbnailScene: Sendable {
     /// Nil if `drawing` (a `.excalidraw` file's bytes) is not a valid Drawing.
     /// With `dark`, the Scene is shown as the dark Canvas shows it (ADR-0010).
     init?(drawing: Data, dark: Bool = false) {
-        let editor = Editor.withExcalifont()
+        let editor = Editor.withTypefaces()
         editor.setDarkMode(on: dark)
         guard (try? editor.load(bytes: drawing)) != nil else { return nil }
         // The core frames the Scene in a view as big as the thumbnail less its

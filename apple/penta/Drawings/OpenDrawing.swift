@@ -57,7 +57,7 @@ final class OpenDrawing {
     /// Throws if the Drawing cannot be read or is not a valid Drawing; it is
     /// never overwritten then.
     init(name: String, store: DrawingStore, autosaveDelay: Duration = .seconds(1)) throws {
-        let editor = Editor.withExcalifont()
+        let editor = Editor.withTypefaces()
         let exchanged = store.exchangeWithDiskFile(name)
         let stamp = store.stamp(of: name)
         let bytes = try store.open(name)

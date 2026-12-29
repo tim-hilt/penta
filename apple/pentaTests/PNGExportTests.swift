@@ -8,7 +8,7 @@ import Testing
 @MainActor @Suite struct PNGExportTests {
     /// Two 100 x 50 rectangles at (100, 100) and (300, 100).
     private func twoRectangles() throws -> Editor {
-        let editor = Editor.withExcalifont()
+        let editor = Editor.withTypefaces()
         let rectangle = { (id: String, x: Int) in
             #"{"id":"\#(id)","type":"rectangle","x":\#(x),"y":100,"width":100,"height":50,"backgroundColor":"transparent","roundness":null}"#
         }
@@ -37,7 +37,7 @@ import Testing
     }
 
     @Test func thePixelSizeIsRoundedAsExcalidrawRoundsIt() throws {
-        let editor = Editor.withExcalifont()
+        let editor = Editor.withTypefaces()
         let drawing =
             #"{"type":"excalidraw","version":2,"elements":[{"id":"a","type":"rectangle","x":0,"y":0,"width":100.2,"height":50.3,"roundness":null}]}"#
         try editor.load(bytes: Data(drawing.utf8))
@@ -104,6 +104,6 @@ import Testing
     }
 
     @Test func exportHasNothingOnAnEmptyScene() {
-        #expect(ExportedImage(Editor.withExcalifont(), name: "Plan") == nil)
+        #expect(ExportedImage(Editor.withTypefaces(), name: "Plan") == nil)
     }
 }

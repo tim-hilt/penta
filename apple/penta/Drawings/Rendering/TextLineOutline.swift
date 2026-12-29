@@ -11,9 +11,9 @@ enum TextLineOutline {
     }
 
     /// The path for `line`, whose characters are `text`.
-    static func path(of line: GeometryTextLine, text: String, font: Excalifont) -> Path {
-        let layout = font.layout(of: text)
-        let scale = line.fontSize / Float(Excalifont.designSize)
+    static func path(of line: GeometryTextLine, text: String, typeface: Typeface) -> Path {
+        let layout = typeface.layout(of: text)
+        let scale = line.fontSize / Float(Typeface.designSize)
         let shift: Float =
             switch line.alignment {
             case .left: 0

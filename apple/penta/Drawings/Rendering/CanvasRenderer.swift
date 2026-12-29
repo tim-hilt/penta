@@ -46,7 +46,7 @@ struct Viewport: Equatable {
 /// and far more for a large PNG export.
 ///
 /// Text is filled too: each line of text becomes the outlines of its glyphs
-/// (cached per glyph, see `Excalifont`) in one fill, so it stays sharp at any
+/// (cached per glyph, see `Typeface`) in one fill, so it stays sharp at any
 /// zoom.
 ///
 /// Images are textured quads (see `ImageTextures`): the core describes an
@@ -156,8 +156,8 @@ final class CanvasRenderer: NSObject, MTKViewDelegate {
     /// Elements whose draws were built (flattened and uploaded) so far; a
     /// cache hit does not count. Tests use it to see what was rebuilt.
     private(set) var elementsBuilt = 0
-    /// Draws the lines of text; nil if the font is missing, which leaves text out.
-    private let font = Excalifont.shared
+    /// Draws the lines of text; nil if a font is missing, which leaves text out.
+    private let typefaces = Typefaces.shared
     /// The memoryless multisampled colour and stencil of the last frame,
     /// reused while the frame size stays.
     private var frameTargets: (color: any MTLTexture, stencil: any MTLTexture)?
@@ -672,8 +672,9 @@ final class CanvasRenderer: NSObject, MTKViewDelegate {
     }
 
     private func makeDraw(for line: GeometryTextLine, in buffers: GeometryBuffers, tolerance: Float) -> Draw? {
-        guard let font else { return nil }
-        let path = TextLineOutline.path(of: line, text: buffers.string(of: line), font: font)
+        guard let typefaces else { return nil }
+        let path = TextLineOutline.path(
+            of: line, text: buffers.string(of: line), typeface: typefaces.typeface(for: line.textFont))
         guard let mesh = FillMesh.mesh(verbs: path.verbs, coords: path.coords, tolerance: tolerance) else {
             return nil
         }

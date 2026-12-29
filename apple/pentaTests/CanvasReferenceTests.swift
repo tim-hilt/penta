@@ -63,9 +63,14 @@ import Testing
         expectMatchesReference(try render(Viewport(), of: TestScenes.freedraw(), size: 400), named: "freedraw")
     }
 
-    /// Text in every alignment, size and family, rotated and translucent, and labels in shapes.
+    /// Text in every alignment, size and font, rotated and translucent, and labels in shapes.
     @Test func text() throws {
         expectMatchesReference(try render(Viewport(), of: TestScenes.text(), size: 520), named: "text")
+    }
+
+    /// Hand-drawn, Normal and Code texts, and the families that show as each.
+    @Test func fonts() throws {
+        expectMatchesReference(try render(Viewport(), of: TestScenes.fonts(), size: 420), named: "fonts")
     }
 
     /// The same text four times as large: glyph outlines, not bitmaps.

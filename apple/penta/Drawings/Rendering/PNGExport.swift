@@ -36,7 +36,7 @@ enum PNGExport {
 
     /// Nil if `drawing` (a `.excalidraw` file's bytes) is no Drawing or has nothing to export.
     nonisolated static func frame(ofDrawing drawing: Data, scope: ExportScope) -> Frame? {
-        let editor = Editor.withExcalifont()
+        let editor = Editor.withTypefaces()
         guard (try? editor.load(bytes: drawing)) != nil else { return nil }
         return frame(of: editor, scope: scope)
     }

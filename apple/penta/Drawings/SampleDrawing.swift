@@ -10,7 +10,7 @@ enum SampleDrawing {
 
     /// An `Editor` with the sample loaded.
     static func makeEditor() throws -> Editor {
-        let editor = Editor.withExcalifont()
+        let editor = Editor.withTypefaces()
         try editor.load(bytes: Data(contentsOf: url))
         return editor
     }

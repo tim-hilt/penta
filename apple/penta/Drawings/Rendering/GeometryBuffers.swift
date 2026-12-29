@@ -63,7 +63,7 @@ struct GeometryPart {
 }
 
 /// Mirror of the core's `TextLine` record: one line of text to draw, set in
-/// Excalifont. Field order and sizes must match.
+/// its Font. Field order and sizes must match.
 struct GeometryTextLine {
     /// Core-assigned Element handle; with `version` the cache key.
     var element: UInt32
@@ -76,7 +76,7 @@ struct GeometryTextLine {
     /// Element opacity, 0...1.
     var opacity: Float
     var fontSize: Float
-    /// A `Font` number. Every Font is drawn in Excalifont.
+    /// A `Font` number: 0 Hand-drawn, 1 Normal, 2 Code.
     var font: UInt32
     /// A `GeometryTextAlign` number.
     var align: UInt32
@@ -91,6 +91,14 @@ struct GeometryTextLine {
     var textLength: UInt32
 
     var alignment: GeometryTextAlign { GeometryTextAlign(rawValue: align) ?? .left }
+
+    var textFont: Font {
+        switch font {
+        case 1: .normal
+        case 2: .code
+        default: .handDrawn
+        }
+    }
 }
 
 /// Mirror of the core's `Image` record: one image to draw. Field order and

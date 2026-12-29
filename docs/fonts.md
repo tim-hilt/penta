@@ -4,7 +4,7 @@ Bundled in `apple/penta/Resources/Fonts` (web: `web/fonts`, which also holds Hac
 
 | Font | File | Licence | Used for |
 |---|---|---|---|
-| Excalifont | `Excalifont-Regular.ttf` | SIL OFL 1.1 (`OFL.txt`) | Every text in a Drawing, whatever `fontFamily` the Element has; the family stays in the file |
+| Excalifont | `Excalifont-Regular.ttf` | SIL OFL 1.1 (`OFL.txt`) | Hand-drawn texts in a Drawing; the `fontFamily` stays in the file |
 | Inter 4.1 | `Inter.ttf` (web only) | SIL OFL 1.1 (`Inter-LICENSE.txt`) | The web app's UI, all weights; `system-ui` is the fallback (`web/src/fonts.css`) |
 | Hack Regular 3.003 | `Hack-Regular.ttf` | MIT and Bitstream Vera (`Hack-LICENSE.md`) | Code in Notes, Descriptions, Articles, Titles, previews and Quick Add |
 
@@ -66,9 +66,15 @@ the file's `hhea` table.
 
 ### Where it is used
 
-- `Excalifont` (`Drawings/Rendering/Excalifont.swift`) implements the core's
-  `TextMeasurer` with CoreText and turns lines of text into glyph outlines,
-  cached per glyph (ADR-0008).
-- `Editor.withExcalifont()` creates an editor that measures with it.
+- `Typeface` (`Drawings/Rendering/Typeface.swift`) is one typeface, Excalifont, Hack
+  or San Francisco, with its own glyph cache; it turns lines of text into glyph
+  outlines (ADR-0008). `Typefaces` picks one by `Font` and is the core's
+  `TextMeasurer`, measuring with CoreText.
+- San Francisco changes shape and spacing with size, so it is laid out at one
+  size, with the optical size and tracking of 17 pt body text, and scaled: widths
+  grow linearly. `Typeface.textAttributes(size:)` sets a text view the same way
+  (font plus the `kern` the platform's own tracking lacks), so the Text view and the
+  Canvas agree at every zoom.
+- `Editor.withTypefaces()` creates an editor that measures with them.
 - Text is drawn as filled paths through the stencil fill, so it is sharp at
   every zoom; characters the font lacks come from the system's fallback fonts.

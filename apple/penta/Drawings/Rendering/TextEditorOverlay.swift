@@ -67,7 +67,7 @@ import Foundation
 /// there, and reports what is typed and when the editing ends.
 ///
 /// The view is the box of the text, so the text sits where the core draws it
-/// once the editing is over: the same Excalifont at the font size times the
+/// once the editing is over: the same typeface at the font size times the
 /// zoom, lines of the same height, no padding. It has a little room beside
 /// the text for the caret at the end of a line.
 @MainActor
@@ -132,8 +132,6 @@ final class TextEditorOverlay: NSObject {
     // MARK: Opening
 
     private func open(with text: String, in host: PlatformView) -> TextEditorTextView {
-        // The text views need the font by name, which only a registered font has.
-        Excalifont.shared?.registerForTextViews()
         #if os(macOS)
             let view = TextEditorTextView(frame: .zero)
             view.delegate = self
@@ -196,24 +194,19 @@ final class TextEditorOverlay: NSObject {
         #endif
     }
 
-    /// How the text of `editor` looks: Excalifont at the font size, lines of
-    /// exactly the line height, aligned and coloured as the Element is.
+    /// How the text of `editor` looks: its typeface at the font size, laid out as the Canvas
+    /// does, lines of exactly the line height, aligned and coloured as the Element is.
     static func attributes(of editor: TextEditor) -> [NSAttributedString.Key: Any] {
         let paragraph = NSMutableParagraphStyle()
         paragraph.alignment = Self.alignment(of: editor.align)
         paragraph.minimumLineHeight = editor.fontSize * editor.lineHeight
         paragraph.maximumLineHeight = editor.fontSize * editor.lineHeight
-        return [
-            .font: font(size: editor.fontSize),
-            .foregroundColor: color(of: editor),
-            .paragraphStyle: paragraph,
-        ]
-    }
-
-    /// Excalifont, or the system font should the app lack it.
-    static func font(size: CGFloat) -> PlatformFont {
-        Excalifont.shared.flatMap { PlatformFont(name: $0.postScriptName, size: size) }
-            ?? PlatformFont.systemFont(ofSize: size)
+        var attributes: [NSAttributedString.Key: Any] =
+            Typefaces.shared?.typeface(for: editor.font).textAttributes(size: editor.fontSize)
+            ?? [.font: PlatformFont.systemFont(ofSize: editor.fontSize)]
+        attributes[.foregroundColor] = color(of: editor)
+        attributes[.paragraphStyle] = paragraph
+        return attributes
     }
 
     private static func alignment(of align: TextAlign) -> NSTextAlignment {

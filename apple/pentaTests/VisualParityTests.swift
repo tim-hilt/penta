@@ -22,7 +22,7 @@ import Testing
     nonisolated private static let names = fixtureSizes.map(\.0)
 
     @Test(arguments: names) func theFixtureExportsAsPNG(name: String) throws {
-        let editor = Editor.withExcalifont()
+        let editor = Editor.withTypefaces()
         try editor.load(bytes: Data(contentsOf: Self.fixtures.appending(path: "\(name).excalidraw")))
         let image = try #require(PNGExport.render(editor, scope: .scene))
 
