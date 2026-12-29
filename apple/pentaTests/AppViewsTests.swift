@@ -23,7 +23,8 @@
             let app = try phoneNotes()
             try await app.press(.starting("Reading list, "))
             _ = try await app.find(.id("note-body"))
-            #expect(!app.shows(.id("add-note")), "a pushed Note has no \"+\"")
+            // The list is still in the tree while the push slides in.
+            #expect(await eventually { !app.shows(.id("add-note")) }, "a pushed Note has no \"+\"")
         }
 
         // MARK: The Command Menu
