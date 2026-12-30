@@ -17,3 +17,5 @@ if ! pgrep -xq xcodebuild; then
 fi
 xcrun simctl bootstatus "$id" -b >/dev/null
 xcrun simctl spawn "$id" defaults write com.apple.keyboard.preferences AutomaticMinimizationEnabled -bool false
+# The root of the sender tests' server, so that the simulator trusts it as a Device would.
+xcrun simctl keychain "$id" add-root-cert "$(dirname "$0")/../apple/pentaTests/Fixtures/tls/root.cer"

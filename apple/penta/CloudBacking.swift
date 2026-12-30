@@ -217,7 +217,7 @@ final class CloudBackingModel {
     init(
         credentials: CloudCredentials = .forLaunch(),
         checkWebDAV: @escaping @Sendable (String, String, String) throws -> Void = {
-            try connectWebdav(url: $0, username: $1, password: $2)
+            try connectWebdav(url: $0, username: $1, password: $2, transport: URLSessionSender.shared)
         },
         showSignInPage: @escaping @MainActor (URL, String) async throws -> URL = {
             try await penta.showSignInPage(url: $0, callbackScheme: $1)
@@ -363,7 +363,10 @@ final class CloudBackingModel {
             url: url.trimmingCharacters(in: .whitespaces), username: username, password: password)
         try adopt(
             CloudConnection(provider: .webDAV, detail: account.url),
-            resume: { try? $0.reconnectWebdav(url: account.url, username: username, password: password) },
+            resume: {
+                try? $0.reconnectWebdav(
+                    url: account.url, username: username, password: password, transport: URLSessionSender.shared)
+            },
             save: { credentials.save(account) })
     }
 
@@ -481,7 +484,7 @@ final class CloudBackingModel {
     private func startWebDAVSync(account: WebDAVAccount, target: SyncTarget) -> CloudSync? {
         try? CloudSync.startWebdav(
             url: account.url, username: account.username, password: account.password,
-            directories: target.directories,
+            directories: target.directories, transport: URLSessionSender.shared,
             observer: observer(for: target))
     }
 

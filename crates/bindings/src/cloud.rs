@@ -6,6 +6,7 @@ use std::fmt;
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 
+use crate::transport::{HttpTransport, TransportSender};
 use penta_cloud::folders;
 use penta_cloud::{
     ConnectError, DirStorage, GoogleDriveStorage, HttpSender, Observer, OneDriveStorage, Progress,
@@ -26,7 +27,7 @@ pub enum ConnectError {
     UnsupportedAccount,
 }
 
-/// What every Cloud Provider sends its HTTP with.
+/// What every Cloud Provider but WebDAV sends its HTTP with.
 fn sender() -> Arc<dyn HttpSender> {
     Arc::new(UreqSender::new())
 }
@@ -36,8 +37,13 @@ fn sender() -> Arc<dyn HttpSender> {
 /// folders of Drawings, Books, Bookmarks, Tasks, Notes, Tags, Colors and Filters in it, if they are missing. Blocks while it talks to the
 /// server, so call it off the main thread. Keeps nothing: the client keeps the credentials.
 #[uniffi::export]
-pub fn connect_webdav(url: String, username: String, password: String) -> Result<(), ConnectError> {
-    let sender = sender();
+pub fn connect_webdav(
+    url: String,
+    username: String,
+    password: String,
+    transport: Arc<dyn HttpTransport>,
+) -> Result<(), ConnectError> {
+    let sender: Arc<dyn HttpSender> = Arc::new(TransportSender(transport));
     for folder in folders::cloud_folders() {
         WebDavStorage::connect(&url, &username, &password, folder, sender.clone())?;
     }
@@ -368,10 +374,12 @@ impl CloudSync {
         username: String,
         password: String,
         directories: SyncDirectories,
+        transport: Arc<dyn HttpTransport>,
         observer: Arc<dyn SyncObserver>,
     ) -> Result<Arc<Self>, SyncStartError> {
-        let storages =
-            folders::open_storages(|folder| webdav_storage(&url, &username, &password, folder))?;
+        let storages = folders::open_storages(|folder| {
+            webdav_storage(&url, &username, &password, folder, &transport)
+        })?;
         Self::start_contexts(directories, storages, observer)
     }
 
@@ -501,9 +509,11 @@ impl CloudSync {
         url: String,
         username: String,
         password: String,
+        transport: Arc<dyn HttpTransport>,
     ) -> Result<(), SyncStartError> {
-        let storages =
-            folders::open_storages(|folder| webdav_storage(&url, &username, &password, folder))?;
+        let storages = folders::open_storages(|folder| {
+            webdav_storage(&url, &username, &password, folder, &transport)
+        })?;
         self.sync_loop.reconnect(storages);
         Ok(())
     }
@@ -515,8 +525,10 @@ fn webdav_storage(
     username: &str,
     password: &str,
     context: &str,
+    transport: &Arc<dyn HttpTransport>,
 ) -> Result<Arc<dyn Storage>, SyncStartError> {
-    let storage = WebDavStorage::resume(url, username, password, context, sender())
+    let sender = Arc::new(TransportSender(transport.clone()));
+    let storage = WebDavStorage::resume(url, username, password, context, sender)
         .map_err(|_| SyncStartError::NotHttps)?;
     Ok(Arc::new(storage))
 }
@@ -564,10 +576,25 @@ pub fn forget_sync_state(state_directory: String) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::transport::{TransportAnswer, TransportError, TransportRequest};
+
+    /// A transport that must not be used.
+    struct Unreachable;
+
+    impl HttpTransport for Unreachable {
+        fn send(&self, _: TransportRequest) -> Result<TransportAnswer, TransportError> {
+            panic!("sent a request");
+        }
+    }
 
     #[test]
     fn connecting_to_an_http_url_is_refused_before_any_request() {
-        let result = connect_webdav("http://example.com".into(), "u".into(), "p".into());
+        let result = connect_webdav(
+            "http://example.com".into(),
+            "u".into(),
+            "p".into(),
+            Arc::new(Unreachable),
+        );
 
         assert_eq!(result.unwrap_err(), ConnectError::NotHttps);
     }

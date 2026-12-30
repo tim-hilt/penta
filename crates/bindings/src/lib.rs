@@ -15,6 +15,7 @@ mod markdown;
 mod notes;
 mod pictures;
 mod tasks;
+mod transport;
 
 use std::fmt;
 use std::sync::Arc;

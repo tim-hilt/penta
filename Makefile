@@ -74,6 +74,7 @@ $(CORE_XCFRAMEWORK): $(CORE_SOURCES)
 
 # The project references the generated files, so they must exist first.
 apple-project: core-apple
+	scripts/make-test-certs.sh >/dev/null 2>&1
 	cd apple && MARKETING_VERSION=$$(../scripts/version.sh) xcodegen generate --quiet
 
 # Regenerates the project first, so new Swift files are picked up.

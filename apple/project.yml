@@ -111,6 +111,9 @@ targets:
         # Apple silicon only: smaller binary, no x86_64 slice.
         ARCHS: arm64
       configs:
+        # The sender tests' server (the tests run inside the app) listens on the loopback.
+        Debug:
+          ENABLE_INCOMING_NETWORK_CONNECTIONS: YES
         Release:
           SWIFT_OPTIMIZATION_LEVEL: -Osize
           DEAD_CODE_STRIPPING: YES
