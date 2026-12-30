@@ -1,9 +1,8 @@
 //! The one interface the Cloud Providers send HTTP through (ADR-0012,
 //! ADR-0016): WebDAV, Google Drive, OneDrive and the OAuth sign-ins build an
 //! `HttpRequest`, and an `HttpSender` turns it into an `HttpAnswer`. The
-//! sender is passed in where a storage or sign-in is made. WebDAV on Apple
-//! platforms sends through the client's `URLSession`; `UreqSender` is the
-//! other that ships, and the only place that knows `ureq`; the tests send with
+//! sender is passed in where a storage or sign-in is made. Each client brings
+//! its own (`URLSession` on Apple platforms, ADR-0048); the tests send with
 //! `test_sender::TcpSender`.
 //!
 //! Every sender must keep these promises:
@@ -28,10 +27,9 @@
 //! https is not up to the sender: `Http` refuses any other URL before the
 //! sender sees it.
 
-use crate::webdav_protocol::{Body, HttpAnswer, HttpRequest, is_https};
+use crate::webdav_protocol::{HttpAnswer, HttpRequest, is_https};
 use std::io;
 use std::sync::Arc;
-use std::time::Duration;
 
 /// Sends one request over the network; see the module for what it must keep.
 pub trait HttpSender: Send + Sync {
@@ -70,86 +68,6 @@ impl Http {
         }
         self.sender.send(request)
     }
-}
-
-/// Sends with `ureq`, on the platform's TLS: the Security framework and the
-/// Device's trust store on Apple platforms, rustls with the bundled public
-/// roots elsewhere.
-pub struct UreqSender {
-    following: ureq::Agent,
-    not_following: ureq::Agent,
-}
-
-impl UreqSender {
-    pub fn new() -> Self {
-        let tls = tls_config();
-        let agent = |redirects: u32| {
-            let config = ureq::Agent::config_builder()
-                // Redirects to http are refused whatever the first URL was.
-                .https_only(true)
-                // PROPFIND, MKCOL and MOVE.
-                .allow_non_standard_methods(true)
-                .http_status_as_error(false)
-                .max_redirects(redirects)
-                .max_redirects_will_error(false)
-                .tls_config(tls.clone())
-                .timeout_connect(Some(Duration::from_secs(10)))
-                .timeout_recv_response(Some(Duration::from_secs(30)))
-                .build();
-            ureq::Agent::new_with_config(config)
-        };
-        Self {
-            following: agent(10),
-            not_following: agent(0),
-        }
-    }
-}
-
-impl Default for UreqSender {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
-impl HttpSender for UreqSender {
-    fn send(&self, request: &HttpRequest) -> io::Result<HttpAnswer> {
-        let mut builder = ureq::http::Request::builder()
-            .method(request.method)
-            .uri(&request.url);
-        for (name, value) in &request.headers {
-            builder = builder.header(*name, value);
-        }
-        let mut body = request.body.as_slice();
-        let built = builder
-            .body(ureq::SendBody::from_reader(&mut body))
-            .map_err(io::Error::other)?;
-        let agent = if request.follow_redirects {
-            &self.following
-        } else {
-            &self.not_following
-        };
-        let response = agent.run(built).map_err(ureq::Error::into_io)?;
-        let headers = response
-            .headers()
-            .iter()
-            .filter_map(|(name, value)| Some((name.to_string(), value.to_str().ok()?.to_owned())))
-            .collect();
-        Ok(HttpAnswer {
-            status: response.status().as_u16(),
-            headers,
-            body: Body::new(response.into_body().into_reader()),
-        })
-    }
-}
-
-fn tls_config() -> ureq::tls::TlsConfig {
-    #[cfg(target_vendor = "apple")]
-    return ureq::tls::TlsConfig::builder()
-        .provider(ureq::tls::TlsProvider::NativeTls)
-        .root_certs(ureq::tls::RootCerts::PlatformVerifier)
-        .build();
-    #[cfg(not(target_vendor = "apple"))]
-    ureq::tls::TlsConfig::default()
 }
 
 /// An `Http` for the fake servers on localhost, which speak plain http.

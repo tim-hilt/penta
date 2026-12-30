@@ -7,10 +7,10 @@ Spec: .scratch/zero-dependencies/spec.md
 
 **Blocked by:** 04, 05, 06, 08, 10, 12, 13
 
-**Status:** ready-for-agent
+**Status:** in-review
 
-- [ ] `ureq`, `miniz_oxide` and all crates only they needed are gone from `Cargo.lock` and the allowlist, which now holds only what `uniffi` (`libc` among it) and `wasm-bindgen` need
-- [ ] Code for native builds that aren't Apple's is gone where nothing uses it; the `native` feature is renamed or removed if it no longer describes a real difference
-- [ ] ADR-0012's numbers are followed up with the sizes now
-- [ ] `make bench` shows no regression; `make sizes` is recorded, and the Mac app is clearly smaller than the baseline
-- [ ] `make check`, `make test` and the affected tests of `make test-ios` pass
+- [x] `ureq`, `miniz_oxide` and all crates only they needed are gone from `Cargo.lock` and the allowlist, which now holds only what `uniffi` (`libc` among it) and `wasm-bindgen` need
+- [x] Code for native builds that aren't Apple's is gone where nothing uses it; the `native` feature is renamed or removed if it no longer describes a real difference
+- [x] ADR-0012's numbers are followed up with the sizes now
+- [x] `make bench` shows no regression; `make sizes` is recorded, and the Mac app is clearly smaller than the baseline
+- [x] `make check`, `make test` and the affected tests of `make test-ios` pass

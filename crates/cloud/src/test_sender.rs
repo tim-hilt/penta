@@ -1,6 +1,6 @@
 //! A sender over `TcpStream` for tests (ADR-0012): it implements `HttpSender`
 //! for plain `http://` URLs, so the tests of WebDAV against `rclone`, of the
-//! fake provider servers and of the CLI need neither `ureq` nor TLS. It keeps
+//! fake provider servers and of the CLI need no TLS. It keeps
 //! the promises of the `http` module except https: TLS is tested with the
 //! real senders. Compiled for the tests of this crate and, through the
 //! `test-sender` feature, for the tests of other crates; never for a release.
@@ -16,7 +16,7 @@ use std::io::{self, BufRead, BufReader, Read, Write};
 use std::net::{TcpStream, ToSocketAddrs};
 use std::time::Duration;
 
-/// Redirects followed per request, as in `UreqSender`.
+/// Redirects followed per request, as the `http` module promises.
 const MAX_REDIRECTS: usize = 10;
 /// The longest line of an answer's head; more is malformed.
 const MAX_LINE: u64 = 64 * 1024;

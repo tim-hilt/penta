@@ -28,8 +28,6 @@ penta-notes = { opt-level = "s" }
 penta-bookmarks = { opt-level = "s" }
 penta-command-menu = { opt-level = "s" }
 uniffi_core = { opt-level = "z" }
-ureq = { opt-level = "z" }
-ureq-proto = { opt-level = "z" }
 
 # The web app's wasm: smallest rather than fastest (ADR-0014). The native apps
 # keep `release` above.

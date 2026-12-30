@@ -47,7 +47,7 @@ mod fake_onedrive;
 #[cfg(feature = "native")]
 pub use gdrive::GoogleDriveStorage;
 #[cfg(feature = "native")]
-pub use http::{HttpSender, UreqSender};
+pub use http::HttpSender;
 pub use merge::{
     BookStates, BookmarkStates, Bookmarks, Books, ColorsFile, Drawings, Filters, Merge, Notes,
     TagsFile, Tasks,

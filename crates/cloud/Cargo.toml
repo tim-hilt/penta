@@ -23,20 +23,11 @@ penta-notes = { path = "../notes" }
 
 [features]
 # Everything that needs the operating system or a blocking network: the
-# directory storage, WebDAV over ureq, iCloud Drive, Google Drive, OneDrive and
-# the blocking Sync runners. Without it the crate builds for
+# directory storage, WebDAV, iCloud Drive, Google Drive, OneDrive and the
+# blocking Sync runners. Without it the crate builds for
 # `wasm32-unknown-unknown` (ADR-0016).
 default = ["native"]
-native = ["dep:ureq"]
+native = []
 # `test_sender::TcpSender`, for the tests of other crates (ADR-0012). Only
 # dev-dependencies turn it on, so a release build can't reach it.
 test-sender = ["native"]
-
-# TLS: the system's on Apple platforms, rustls elsewhere.
-[target.'cfg(target_vendor = "apple")'.dependencies]
-# "no-default": without ureq's own list of root certificates, which the system's
-# trust store makes needless. An agent without `http::tls_config` panics then.
-ureq = { version = "3.5", default-features = false, features = ["native-tls-no-default", "gzip"], optional = true }
-
-[target.'cfg(not(target_vendor = "apple"))'.dependencies]
-ureq = { version = "3.1", default-features = false, features = ["rustls", "gzip"], optional = true }

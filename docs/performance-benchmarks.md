@@ -85,3 +85,15 @@ Baseline, 2026-12-29 (88c90108, MacBook Air M1, 141 external crates in `Cargo.lo
 | iOS `.ipa` | 4,120,342 | |
 | Web `.wasm` | 1,760,257 | 600,982 |
 | Web JavaScript (`chunk-*.js`) | 396,928 | 105,160 |
+
+After `ureq` and its TLS went (`zero-dependencies` 14, 2026-12-30, 86 external crates in `Cargo.lock`, all of them `uniffi`'s and `wasm-bindgen`'s): `make bench` unchanged.
+
+| What | Raw | Gzipped |
+| --- | --- | --- |
+| Mac executable | 6,530,936 | |
+| Mac Share extension | 1,061,944 | |
+| iOS executable | 6,508,656 | |
+| iOS Share extension | 1,075,296 | |
+| iOS `.ipa` | 3,892,500 | |
+| Web `.wasm` | 1,671,785 | 548,963 |
+| Web JavaScript (`chunk-*.js`) | 396,928 | 105,155 |
