@@ -14,7 +14,7 @@ SIM ?= $(SIM_IPHONE)
 CORE_XCFRAMEWORK := apple/Generated/pentaCoreFFI.xcframework
 CORE_SOURCES := Cargo.toml Cargo.lock scripts/build-core-apple.sh $(shell find crates -type f)
 
-.PHONY: web-wasm web-install web-lint web-test web-cgi-test web-test-browser web-record-references web-fmt web-dev core-apple apple-project build ipa test test-ios test-ui test-ipad record-references lint fmt check release-notes sim run clean golden-fixtures bench visual-parity visual-parity-app screenshot sizes unicode-tables
+.PHONY: web-wasm web-install web-lint web-test web-cgi-test web-test-browser web-record-references web-fmt web-dev core-apple apple-project build ipa test test-ios test-ui test-ipad record-references lint fmt check release-notes sim run clean golden-fixtures bench visual-parity visual-parity-app screenshot sizes unicode-tables bindings-test bindings-bench
 
 # The web app (web/): the core as wasm in web/generated (rebuilt only when the
 # Rust sources change), Bun for packages and the dev server.
@@ -173,6 +173,7 @@ fmt: web-fmt
 # failure first. Run this before committing.
 check: web-lint web-test fmt lint
 	cargo test --workspace --locked -q
+	@$(MAKE) --no-print-directory bindings-test
 	@$(MAKE) --no-print-directory web-cgi-test
 
 # Prints the next version and the changelog since the last tag (cliff.toml);
@@ -210,7 +211,8 @@ visual-parity-app: apple-project
 # Measures the core's open time for the 1,000-Element Benchmark Scene and its
 # share of one input event in the 5,000-Element one, and the core's time for
 # a Tasks screen over 1,000 Tasks, a Command Menu query over 4,500 Items, and
-# what reads Books: a large EPUB, a Library and a WebDAV listing.
+# what reads Books: a large EPUB, a Library and a WebDAV listing, and the
+# bindings against uniffi.
 # See docs/performance-benchmarks.md for the full procedure.
 # Every Context's benchmarks run; the target fails at the end if any missed.
 bench:
@@ -218,7 +220,19 @@ bench:
 	for crate in penta-drawing penta-tasks penta-command-menu penta-books penta-cloud; do \
 		cargo test --release --locked -q -p $$crate --lib -- --ignored --nocapture --test-threads=1 benchmarks:: || failed=1; \
 	done; \
+	$(MAKE) --no-print-directory bindings-bench || failed=1; \
 	exit $$failed
+
+# The Swift backend of the bindings generator outside the app (ADR-0049):
+# round-trips every kind of value between Rust and Swift under Address
+# Sanitizer and counts allocations to find leaks.
+bindings-test:
+	scripts/bindings-test.sh test
+
+# Compares the generator's bindings with those of uniffi for small values,
+# long strings and large lists of records; fails if ours are more than 10 % slower.
+bindings-bench:
+	scripts/bindings-test.sh bench
 
 # Release sizes in bytes of what ships (Mac, Share extension, iOS, .ipa, web),
 # built as the releases are; the baseline is in docs/performance-benchmarks.md.

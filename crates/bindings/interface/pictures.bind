@@ -1,0 +1,16 @@
+// The pictures surface (ADR-0007); the rules live in `penta_base::pictures`.
+
+/// What a picture is encoded as.
+record PictureEncoding = penta_base::pictures::Encoding {
+    /// `image/png` or `image/jpeg`.
+    mime_type: string,
+    /// 0 to 1; it matters to a JPEG only.
+    quality: f64,
+}
+
+/// How many first bytes of a picture the functions that take a `header` need.
+fn picture_header_length() -> u32 = crate::pictures::header_length
+
+/// What to encode the picture starting with `header` as before it is kept as an
+/// Attachment; none for one that is kept as it is.
+fn attachment_encoding(header: bytes) -> PictureEncoding? = penta_base::pictures::attachment_encoding

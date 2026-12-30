@@ -1,7 +1,7 @@
 //! Checker: declarations to the model. Finds unknown types, duplicates,
 //! reserved words and what no backend generates yet, and reports all of them.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use crate::diagnostic::{Diagnostic, Pos};
 use crate::model::{self, Interface, Scalar};
@@ -116,6 +116,25 @@ const RESERVED: &[&str] = &[
     "where",
     "some",
     "any",
+    // The types that generated Swift names.
+    "Array",
+    "Bool",
+    "Data",
+    "Double",
+    "Error",
+    "Float",
+    "Int8",
+    "Int16",
+    "Int32",
+    "Int64",
+    "Optional",
+    "Result",
+    "String",
+    "UInt8",
+    "UInt16",
+    "UInt32",
+    "UInt64",
+    "Wire",
     // C.
     "auto",
     "char",
@@ -157,6 +176,15 @@ pub fn check(files: &[File]) -> Result<Interface, Vec<Diagnostic>> {
     }
 }
 
+/// What a declared name stands for.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Kind {
+    Record,
+    Enum,
+    Error,
+    Other,
+}
+
 #[derive(Default)]
 struct Checker {
     errors: Vec<Diagnostic>,
@@ -164,7 +192,7 @@ struct Checker {
     /// Where each type, and each function, is declared first.
     types: HashMap<String, String>,
     functions: HashMap<String, String>,
-    records: HashSet<String>,
+    kinds: HashMap<String, Kind>,
 }
 
 impl Checker {
@@ -175,9 +203,6 @@ impl Checker {
     /// Enters the name of `item`, so that later references find it wherever it is declared.
     fn declare(&mut self, file: &File, item: &Item) {
         let name = item.name();
-        if matches!(item, Item::Record(_)) {
-            self.records.insert(name.text.clone());
-        }
         let known = match item {
             Item::Function(_) => &mut self.functions,
             _ => &mut self.types,
@@ -188,6 +213,13 @@ impl Checker {
             self.error(file, name.pos, message);
         } else {
             known.insert(name.text.clone(), here);
+            let kind = match item {
+                Item::Record(_) => Kind::Record,
+                Item::Enum(_) => Kind::Enum,
+                Item::Error(_) => Kind::Error,
+                _ => Kind::Other,
+            };
+            self.kinds.insert(name.text.clone(), kind);
         }
     }
 
@@ -195,7 +227,15 @@ impl Checker {
         match item {
             Item::Function(function) => self.function(file, function),
             Item::Record(record) => self.record(file, record),
-            _ => {
+            Item::Enum(enumeration) => {
+                let checked = self.enumeration(file, enumeration);
+                self.interface.enums.push(checked);
+            }
+            Item::Error(enumeration) => {
+                let checked = self.enumeration(file, enumeration);
+                self.interface.errors.push(checked);
+            }
+            Item::Object(_) | Item::Callback(_) => {
                 let name = item.name();
                 let message = format!(
                     "`{}`: {} declarations are not generated yet",
@@ -209,7 +249,7 @@ impl Checker {
 
     fn record(&mut self, file: &File, record: &syntax::Record) {
         self.type_name(file, &record.name);
-        let fields = self.fields(file, &record.fields, false);
+        let fields = self.fields(file, &record.fields);
         self.interface.records.push(model::Record {
             docs: record.docs.clone(),
             name: record.name.text.clone(),
@@ -218,33 +258,76 @@ impl Checker {
         });
     }
 
+    fn enumeration(
+        &mut self,
+        file: &File,
+        enumeration: &syntax::Enumeration,
+    ) -> model::Enumeration {
+        self.type_name(file, &enumeration.name);
+        let mut seen: Vec<&str> = Vec::new();
+        let mut variants = Vec::new();
+        for variant in &enumeration.variants {
+            self.type_name(file, &variant.name);
+            // Swift writes a variant with a lower case first letter.
+            let swift = syntax::Name {
+                text: lower_first(&variant.name.text),
+                pos: variant.name.pos,
+            };
+            if !RESERVED.contains(&variant.name.text.as_str()) {
+                self.not_reserved(file, &swift);
+            }
+            if seen.contains(&variant.name.text.as_str()) {
+                let message = format!("`{}` is declared twice", variant.name.text);
+                self.error(file, variant.name.pos, message);
+            }
+            seen.push(&variant.name.text);
+            variants.push(model::Variant {
+                docs: variant.docs.clone(),
+                name: variant.name.text.clone(),
+                fields: self.fields(file, &variant.fields),
+            });
+        }
+        model::Enumeration {
+            docs: enumeration.docs.clone(),
+            name: enumeration.name.text.clone(),
+            rust: enumeration.rust.text.clone(),
+            variants,
+        }
+    }
+
     fn function(&mut self, file: &File, function: &syntax::Function) {
         let signature = &function.signature;
         self.lower_name(file, &signature.name);
-        let params = self.fields(file, &signature.params, true);
-        let returns = signature
-            .returns
-            .as_ref()
-            .and_then(|ty| self.ty(file, ty, true));
-        if let Some(error) = &signature.throws {
-            let message = "functions that throw are not generated yet";
-            self.error(file, error.pos, message);
-        }
+        let params = self.fields(file, &signature.params);
+        let returns = signature.returns.as_ref().and_then(|ty| self.ty(file, ty));
+        let throws =
+            signature
+                .throws
+                .as_ref()
+                .and_then(|error| match self.kinds.get(&error.text) {
+                    Some(Kind::Error) => Some(error.text.clone()),
+                    Some(_) => {
+                        let message = format!("`{}` is not an error", error.text);
+                        self.error(file, error.pos, message);
+                        None
+                    }
+                    None => {
+                        let message = format!("unknown error `{}`", error.text);
+                        self.error(file, error.pos, message);
+                        None
+                    }
+                });
         self.interface.functions.push(model::Function {
             docs: function.docs.clone(),
             name: signature.name.text.clone(),
             rust: function.rust.text.clone(),
             params,
             returns,
+            throws,
         });
     }
 
-    fn fields(
-        &mut self,
-        file: &File,
-        fields: &[syntax::Field],
-        records_allowed: bool,
-    ) -> Vec<model::Field> {
+    fn fields(&mut self, file: &File, fields: &[syntax::Field]) -> Vec<model::Field> {
         let mut seen: Vec<&str> = Vec::new();
         let mut checked = Vec::new();
         for field in fields {
@@ -254,7 +337,7 @@ impl Checker {
                 self.error(file, field.name.pos, message);
             }
             seen.push(&field.name.text);
-            if let Some(ty) = self.ty(file, &field.ty, records_allowed) {
+            if let Some(ty) = self.ty(file, &field.ty) {
                 checked.push(model::Field {
                     docs: field.docs.clone(),
                     name: field.name.text.clone(),
@@ -265,31 +348,40 @@ impl Checker {
         checked
     }
 
-    /// The type, or `None` after reporting why it cannot be used here. Records
-    /// are not generated inside records yet.
-    fn ty(&mut self, file: &File, ty: &syntax::Type, records_allowed: bool) -> Option<model::Type> {
-        let TypeKind::Named(name) = &ty.kind else {
-            let message = "optional and list types are not generated yet";
-            self.error(file, ty.pos, message);
-            return None;
+    /// The type, or `None` after reporting why it cannot be used here.
+    fn ty(&mut self, file: &File, ty: &syntax::Type) -> Option<model::Type> {
+        let name = match &ty.kind {
+            TypeKind::Optional(inner) => {
+                return Some(model::Type::Optional(Box::new(self.ty(file, inner)?)));
+            }
+            TypeKind::List(inner) => {
+                return Some(model::Type::List(Box::new(self.ty(file, inner)?)));
+            }
+            TypeKind::Named(name) => name,
         };
         if let Some(scalar) = Scalar::named(name) {
             return Some(model::Type::Scalar(scalar));
         }
-        if name == "string" || name == "bytes" {
-            self.error(file, ty.pos, format!("type `{name}` is not generated yet"));
-            return None;
+        match (name.as_str(), self.kinds.get(name)) {
+            ("string", _) => Some(model::Type::String),
+            ("bytes", _) => Some(model::Type::Bytes),
+            (_, Some(Kind::Record)) => Some(model::Type::Record(name.clone())),
+            (_, Some(Kind::Enum)) => Some(model::Type::Enum(name.clone())),
+            (_, Some(Kind::Error)) => {
+                let message = format!("`{name}` is an error: it can only be thrown");
+                self.error(file, ty.pos, message);
+                None
+            }
+            (_, Some(Kind::Other)) => {
+                let message = format!("type `{name}` is not generated here yet");
+                self.error(file, ty.pos, message);
+                None
+            }
+            (_, None) => {
+                self.error(file, ty.pos, format!("unknown type `{name}`"));
+                None
+            }
         }
-        if !self.types.contains_key(name) {
-            self.error(file, ty.pos, format!("unknown type `{name}`"));
-            return None;
-        }
-        if !records_allowed || !self.records.contains(name) {
-            let message = format!("type `{name}` is not generated here yet");
-            self.error(file, ty.pos, message);
-            return None;
-        }
-        Some(model::Type::Record(name.clone()))
     }
 
     /// A name of a function, parameter or field: lower snake case, and not reserved.
@@ -330,6 +422,14 @@ impl Checker {
             self.error(file, name.pos, message);
         }
     }
+}
+
+/// `Name` as `name`.
+pub fn lower_first(name: &str) -> String {
+    let mut chars = name.chars();
+    chars.next().map_or(String::new(), |c| {
+        c.to_ascii_lowercase().to_string() + chars.as_str()
+    })
 }
 
 #[cfg(test)]
@@ -427,20 +527,76 @@ mod tests {
     }
 
     #[test]
-    fn what_is_not_generated_yet_is_refused_with_a_message() {
+    fn strings_bytes_optionals_lists_enums_and_errors_are_resolved() {
+        let interface = checked(&[(
+            "t.bind",
+            "enum Mode = c::Mode { Plain, Fancy { size: u8 } }
+             error Failure = c::Failure { Missing, Invalid { message: string } }
+             record R = c::R { name: string, data: bytes, modes: [Mode?]?, }
+             fn f(r: R?, m: Mode) -> [R] throws Failure = c::f",
+        )])
+        .unwrap();
+        let record = &interface.records[0];
+        assert_eq!(record.fields[0].ty, model::Type::String);
+        assert_eq!(record.fields[1].ty, model::Type::Bytes);
+        assert_eq!(
+            record.fields[2].ty,
+            model::Type::Optional(Box::new(model::Type::List(Box::new(
+                model::Type::Optional(Box::new(model::Type::Enum("Mode".into())))
+            ))))
+        );
+        assert_eq!(interface.enums[0].variants[1].fields.len(), 1);
+        assert_eq!(interface.errors[0].variants.len(), 2);
+        assert_eq!(interface.functions[0].throws.as_deref(), Some("Failure"));
+        assert_eq!(interface.rust_path("Failure"), "c::Failure");
+    }
+
+    #[test]
+    fn errors_are_only_thrown_and_only_errors_are_thrown() {
         let found = problems(
-            "enum E = c::E { A }
-             fn f(s: string, l: [u8], o: u8?, e: E) throws E = c::f",
+            "error E = c::E { A }
+             record R = c::R { }
+             fn f(e: E) = c::f
+             fn g() throws R = c::g
+             fn h() throws Nope = c::h",
         );
         assert_eq!(
             found,
             [
-                "t.bind:1:6: `E`: enum declarations are not generated yet",
-                "t.bind:2:22: type `string` is not generated yet",
-                "t.bind:2:33: optional and list types are not generated yet",
-                "t.bind:2:42: optional and list types are not generated yet",
-                "t.bind:2:50: type `E` is not generated here yet",
-                "t.bind:2:60: functions that throw are not generated yet",
+                "t.bind:3:22: `E` is an error: it can only be thrown",
+                "t.bind:4:28: `R` is not an error",
+                "t.bind:5:28: unknown error `Nope`",
+            ]
+        );
+    }
+
+    #[test]
+    fn variants_are_unique_upper_camel_and_not_reserved_in_swift() {
+        let found = problems("enum E = c::E { A, A, snake, Default, Type }");
+        assert_eq!(
+            found,
+            [
+                "t.bind:1:20: `A` is declared twice",
+                "t.bind:1:23: `snake` must be upper camel case, like `SomeName`",
+                "t.bind:1:30: `default` is a reserved word",
+                "t.bind:1:39: `Type` is a reserved word",
+            ]
+        );
+    }
+
+    #[test]
+    fn what_is_not_generated_yet_is_refused_with_a_message() {
+        let found = problems(
+            "object O = c::O { }
+             callback C = c::C { }
+             fn f(o: O) = c::f",
+        );
+        assert_eq!(
+            found,
+            [
+                "t.bind:1:8: `O`: object declarations are not generated yet",
+                "t.bind:2:23: `C`: callback declarations are not generated yet",
+                "t.bind:3:22: type `O` is not generated here yet",
             ]
         );
     }

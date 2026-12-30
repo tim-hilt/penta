@@ -1,0 +1,119 @@
+// Every kind of value, to round-trip between Rust and Swift.
+
+/// Every number and a boolean.
+record Scalars = crate::Scalars {
+    flag: bool,
+    tiny: u8,
+    small: u16,
+    medium: u32,
+    large: u64,
+    signed_tiny: i8,
+    signed_small: i16,
+    signed_medium: i32,
+    signed_large: i64,
+    narrow: f32,
+    wide: f64,
+}
+
+/// No fields at all.
+record Unit = crate::Unit {}
+
+/// Text, bytes and a list of text.
+record Inner = crate::Inner {
+    name: string,
+    data: bytes,
+    tags: [string],
+}
+
+/// Records, enums and lists nested in each other.
+record Outer = crate::Outer {
+    id: u64,
+    inner: Inner,
+    maybe: Inner?,
+    items: [Inner?],
+    shape: Shape,
+    shapes: [Shape],
+    matrix: [[u32]],
+}
+
+/// An optional of every kind of type.
+record Optionals = crate::Optionals {
+    flag: bool?,
+    tiny: u8?,
+    small: u16?,
+    medium: u32?,
+    large: u64?,
+    signed_tiny: i8?,
+    signed_small: i16?,
+    signed_medium: i32?,
+    signed_large: i64?,
+    narrow: f32?,
+    wide: f64?,
+    text: string?,
+    data: bytes?,
+    inner: Inner?,
+    shape: Shape?,
+    list: [string]?,
+    twice: u8??,
+}
+
+/// Variants without and with fields, and one that holds more of its own kind.
+enum Shape = crate::Shape {
+    Empty,
+    /// A round one.
+    Circle { radius: f64 },
+    Labeled { label: string, tags: [string?] },
+    Group { members: [Shape] },
+}
+
+/// Why a function failed.
+error Failure = crate::Failure {
+    NotFound,
+    Invalid { message: string, code: i32 },
+    Nested { inner: Inner? },
+}
+
+fn echo_bool(v: bool) -> bool = crate::echo
+fn echo_u8(v: u8) -> u8 = crate::echo
+fn echo_u16(v: u16) -> u16 = crate::echo
+fn echo_u32(v: u32) -> u32 = crate::echo
+fn echo_u64(v: u64) -> u64 = crate::echo
+fn echo_i8(v: i8) -> i8 = crate::echo
+fn echo_i16(v: i16) -> i16 = crate::echo
+fn echo_i32(v: i32) -> i32 = crate::echo
+fn echo_i64(v: i64) -> i64 = crate::echo
+fn echo_f32(v: f32) -> f32 = crate::echo
+fn echo_f64(v: f64) -> f64 = crate::echo
+fn echo_string(v: string) -> string = crate::echo_str
+fn echo_bytes(v: bytes) -> bytes = crate::echo_slice
+fn echo_list_u8(v: [u8]) -> [u8] = crate::echo
+fn echo_list_f64(v: [f64]) -> [f64] = crate::echo
+fn echo_list_strings(v: [string]) -> [string] = crate::echo_strs
+fn echo_nested_lists(v: [[string?]?]) -> [[string?]?] = crate::echo_nested
+fn echo_scalars(v: Scalars) -> Scalars = crate::echo
+fn echo_unit(v: Unit) -> Unit = crate::echo
+fn echo_inner(v: Inner) -> Inner = crate::echo
+fn echo_inners(v: [Inner]) -> [Inner] = crate::echo
+fn echo_outer(v: Outer) -> Outer = crate::echo
+fn echo_shape(v: Shape) -> Shape = crate::echo
+fn echo_optionals(v: Optionals) -> Optionals = crate::echo
+fn echo_optional_string(v: string?) -> string? = crate::echo_optional_str
+fn echo_optional_f64(v: f64?) -> f64? = crate::echo
+
+/// Numbers and other values together, in a different order than they are passed.
+fn mixed(a: u8, text: string, b: i64, data: bytes, c: bool) -> string = crate::mixed
+
+/// Nothing in, nothing out.
+fn nothing() = crate::nothing
+
+/// `message` if `ok`, else an error that holds it.
+fn fail_unless(ok: bool, message: string) -> string throws Failure = crate::fail_unless
+
+/// Fails with the error that `which` selects (0: not found, 1: invalid, 2: nested), or doesn't for another number.
+fn fail_with(which: u8) throws Failure = crate::fail_with
+
+/// A number or an error.
+fn fail_number(ok: bool) -> u32 throws Failure = crate::fail_number
+
+/// How many allocations of Rust are alive now.
+fn live_allocations() -> u64 = crate::live_allocations

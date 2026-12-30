@@ -1,76 +1,181 @@
-//! The Rust side: `extern "C"` functions that call the core's real functions.
+//! The Rust side: encoding and decoding of the core's types, and `extern "C"`
+//! functions that call the core's real functions.
 
-use super::{GENERATED, c_function, rust_scalar};
-use crate::model::{Function, Interface, Record, Type};
+use super::{GENERATED, RUNTIME_RUST, c_function, rust_scalar, rust_type};
+use crate::model::{Enumeration, Field, Function, Interface, Record, Type, Variant};
 
-/// The source of the module that `penta-bindings` includes.
+/// The source of the module that `penta-bindings` includes: the runtime, then the glue.
 pub fn rust_glue(interface: &Interface) -> String {
-    let mut out = format!("// {GENERATED}\n");
+    let mut out = format!(
+        "// {GENERATED}\n\n#[allow(dead_code, clippy::not_unsafe_ptr_arg_deref)]\npub mod runtime {{\n{RUNTIME_RUST}}}\n\n\
+         #[allow(unused_imports)]\nuse runtime::{{Decode, Encode, Malformed, Reader, Writer}};\n"
+    );
     for record in &interface.records {
         out.push('\n');
-        out.push_str(&raw_record(record));
+        out.push_str(&record_impls(record));
+    }
+    for enumeration in interface.enums.iter().chain(&interface.errors) {
+        out.push('\n');
+        out.push_str(&enum_impls(enumeration));
     }
     for function in &interface.functions {
         out.push('\n');
-        out.push_str(&extern_function(function));
+        out.push_str(&extern_function(interface, function));
     }
     out
 }
 
-fn rust_type(ty: &Type) -> String {
+/// Encoding and decoding of the core's struct. Written with every field named,
+/// so that the core's struct and the interface must agree.
+fn record_impls(record: &Record) -> String {
+    let core = &record.rust;
+    let names = names(&record.fields);
+    let reads = reads(&record.fields);
+    let writes = writes(&record.fields, "        ");
+    format!(
+        "impl Encode for {core} {{\n    #[allow(unused_variables)]\n    fn encode(&self, writer: &mut Writer) {{\n\
+         \x20       let {core} {{ {names} }} = self;\n{writes}    }}\n}}\n\n\
+         impl<'a> Decode<'a> for {core} {{\n    #[allow(unused_variables)]\n    fn decode(reader: &mut Reader<'a>) -> Result<Self, Malformed> {{\n\
+         \x20       Ok({core} {{ {reads} }})\n    }}\n}}\n",
+    )
+}
+
+/// An enum's variants are numbered in the order of declaration.
+fn enum_impls(enumeration: &Enumeration) -> String {
+    let core = &enumeration.rust;
+    let count = enumeration.variants.len();
+    let encodes: String = (enumeration.variants.iter().enumerate())
+        .map(|(index, variant)| encode_arm(core, index, variant))
+        .collect();
+    let decodes: String = (enumeration.variants.iter().enumerate())
+        .map(|(index, variant)| {
+            let path = format!("{core}::{}", variant.name);
+            let value = if variant.fields.is_empty() {
+                path
+            } else {
+                format!("{path} {{ {} }}", reads(&variant.fields))
+            };
+            format!("            {index} => {value},\n")
+        })
+        .collect();
+    format!(
+        "impl Encode for {core} {{\n    #[allow(unused_variables)]\n    fn encode(&self, writer: &mut Writer) {{\n        match self {{\n{encodes}        }}\n    }}\n}}\n\n\
+         impl<'a> Decode<'a> for {core} {{\n    #[allow(unused_variables)]\n    fn decode(reader: &mut Reader<'a>) -> Result<Self, Malformed> {{\n\
+         \x20       Ok(match reader.variant({count})? {{\n{decodes}\
+         \x20           _ => unreachable!(\"`variant` checks the index\"),\n        }})\n    }}\n}}\n",
+    )
+}
+
+fn encode_arm(core: &str, index: usize, variant: &Variant) -> String {
+    let path = format!("{core}::{}", variant.name);
+    if variant.fields.is_empty() {
+        return format!("            {path} => writer.variant({index}),\n");
+    }
+    format!(
+        "            {path} {{ {} }} => {{\n                writer.variant({index});\n{}            }}\n",
+        names(&variant.fields),
+        writes(&variant.fields, "                "),
+    )
+}
+
+fn names(fields: &[Field]) -> String {
+    let names: Vec<&str> = fields.iter().map(|f| f.name.as_str()).collect();
+    names.join(", ")
+}
+
+fn reads(fields: &[Field]) -> String {
+    let reads: Vec<String> = (fields.iter())
+        .map(|f| format!("{}: reader.read()?", f.name))
+        .collect();
+    reads.join(", ")
+}
+
+/// Statements that write the fields, bound by name, in order.
+fn writes(fields: &[Field], indent: &str) -> String {
+    (fields.iter())
+        .map(|f| format!("{indent}Encode::encode({}, writer);\n", f.name))
+        .collect()
+}
+
+fn extern_function(interface: &Interface, function: &Function) -> String {
+    let mut params: Vec<String> = (function.params.iter())
+        .filter(|p| p.ty.is_scalar())
+        .map(|p| format!("{}: {}", p.name, rust_type(interface, &p.ty)))
+        .collect();
+    let mut body = String::new();
+    if function.takes_buffer() {
+        params.push("__wire: *const u8".to_owned());
+        params.push("__wire_len: u64".to_owned());
+        body.push_str("    let mut __args = Reader::from_raw(__wire, __wire_len);\n");
+    }
+    for param in function.params.iter().filter(|p| !p.ty.is_scalar()) {
+        body.push_str(&format!(
+            "    let {}: {} = __args.arg();\n",
+            param.name,
+            param_type(interface, &param.ty)
+        ));
+    }
+    let arguments: Vec<&str> = function.params.iter().map(|p| p.name.as_str()).collect();
+    let value = function
+        .returns
+        .as_ref()
+        .map_or("()".to_owned(), |ty| rust_type(interface, ty));
+    let call = format!("{}({})", function.rust, arguments.join(", "));
+    let (returns, finish) = match (&function.throws, &function.returns) {
+        (Some(error), _) => {
+            body.push_str(&format!(
+                "    let __value: Result<{value}, {}> = {call};\n",
+                interface.rust_path(error)
+            ));
+            ("runtime::Buffer", throwing())
+        }
+        (None, Some(ty)) if !ty.is_scalar() => {
+            body.push_str(&format!("    let __value: {value} = {call};\n"));
+            ("runtime::Buffer", encoding(ty))
+        }
+        (None, returns) => {
+            body.push_str(&format!("    let __value: {value} = {call};\n"));
+            let ty = returns.as_ref().map_or(String::new(), |ty| match ty {
+                Type::Scalar(scalar) => format!(" -> {}", rust_scalar(*scalar)),
+                _ => unreachable!("a buffer was handled above"),
+            });
+            return format!(
+                "#[unsafe(no_mangle)]\npub extern \"C\" fn {}({}){ty} {{\n{body}    __value\n}}\n",
+                c_function(&function.name),
+                params.join(", "),
+            );
+        }
+    };
+    format!(
+        "#[unsafe(no_mangle)]\npub extern \"C\" fn {}({}) -> {returns} {{\n{body}{finish}}}\n",
+        c_function(&function.name),
+        params.join(", "),
+    )
+}
+
+/// What a function gives back that is not a scalar. Text and bytes are the whole buffer.
+fn encoding(ty: &Type) -> &'static str {
     match ty {
-        Type::Scalar(scalar) => rust_scalar(*scalar).to_owned(),
-        Type::Record(name) => raw_name(name),
+        Type::String => "    runtime::Buffer::of(__value.into_bytes())\n",
+        Type::Bytes => "    runtime::Buffer::of(__value)\n",
+        _ => {
+            "    let mut __out = Writer::new();\n    Encode::encode(&__value, &mut __out);\n    __out.finish()\n"
+        }
     }
 }
 
-/// The struct that crosses the boundary, as opposed to the core's own.
-fn raw_name(record: &str) -> String {
-    format!("{record}Raw")
+/// A parameter's type: text and bytes are borrowed, also in optionals and lists.
+fn param_type(interface: &Interface, ty: &Type) -> String {
+    match ty {
+        Type::String => "&str".to_owned(),
+        Type::Bytes => "&[u8]".to_owned(),
+        Type::Optional(inner) => format!("Option<{}>", param_type(interface, inner)),
+        Type::List(inner) => format!("Vec<{}>", param_type(interface, inner)),
+        _ => rust_type(interface, ty),
+    }
 }
 
-/// The C-compatible struct of `record`, and its conversions from and into the
-/// core's struct. Written with every field named, so that the core's struct
-/// and the interface must agree.
-fn raw_record(record: &Record) -> String {
-    let raw = raw_name(&record.name);
-    let core = &record.rust;
-    let names: Vec<&str> = record.fields.iter().map(|f| f.name.as_str()).collect();
-    let fields: String = (record.fields.iter())
-        .map(|f| format!("    pub {}: {},\n", f.name, rust_type(&f.ty)))
-        .collect();
-    let take: String = (names.iter())
-        .map(|name| format!("            {name}: raw.{name},\n"))
-        .collect();
-    format!(
-        "#[repr(C)]\npub struct {raw} {{\n{fields}}}\n\n\
-         impl From<{core}> for {raw} {{\n    fn from(core: {core}) -> Self {{\n\
-         \x20       let {core} {{ {names} }} = core;\n        Self {{ {names} }}\n    }}\n}}\n\n\
-         impl From<{raw}> for {core} {{\n    fn from(raw: {raw}) -> Self {{\n        Self {{\n{take}        }}\n    }}\n}}\n",
-        names = names.join(", "),
-    )
-}
-
-fn extern_function(function: &Function) -> String {
-    let params: Vec<String> = (function.params.iter())
-        .map(|p| format!("{}: {}", p.name, rust_type(&p.ty)))
-        .collect();
-    let arguments: Vec<String> = (function.params.iter())
-        .map(|p| match p.ty {
-            Type::Scalar(_) => p.name.clone(),
-            Type::Record(_) => format!("{}.into()", p.name),
-        })
-        .collect();
-    let (returns, convert) = match &function.returns {
-        None => (String::new(), ""),
-        Some(ty @ Type::Scalar(_)) => (format!(" -> {}", rust_type(ty)), ""),
-        Some(ty @ Type::Record(_)) => (format!(" -> {}", rust_type(ty)), ".into()"),
-    };
-    format!(
-        "#[unsafe(no_mangle)]\npub extern \"C\" fn {}({}){returns} {{\n    {}({}){convert}\n}}\n",
-        c_function(&function.name),
-        params.join(", "),
-        function.rust,
-        arguments.join(", "),
-    )
+/// A result starts with 0 and the value, or 1 and the error.
+fn throwing() -> &'static str {
+    "    let mut __out = Writer::new();\n    match &__value {\n        Ok(value) => {\n            Encode::encode(&0u8, &mut __out);\n            Encode::encode(value, &mut __out);\n        }\n        Err(error) => {\n            Encode::encode(&1u8, &mut __out);\n            Encode::encode(error, &mut __out);\n        }\n    }\n    __out.finish()\n"
 }

@@ -16,8 +16,8 @@ mod pictures;
 mod tasks;
 mod transport;
 
-/// What `penta-bindgen` generates from `interface/` (ADR-0049); its `extern "C"`
-/// functions are linked by name.
+/// What `penta-bindgen` generates from `interface/` (ADR-0049), with its runtime;
+/// its `extern "C"` functions are linked by name.
 mod generated {
     include!(concat!(env!("OUT_DIR"), "/generated.rs"));
 }
@@ -92,6 +92,7 @@ impl penta_drawing::TextMeasurer for Measurer {
 
 #[cfg(test)]
 mod tests {
+    use super::generated::runtime::{Decode, Reader};
     use super::generated::*;
     use penta_base::accent;
 
@@ -100,9 +101,10 @@ mod tests {
         assert_eq!(penta_default_accent(), accent::DEFAULT);
         for dark in [false, true] {
             let shades = accent::shades(0xFFCC00, dark);
-            let through = penta_accent_shades(0xFFCC00, dark);
-            let through = accent::Shades::from(through);
-            assert_eq!(through, shades);
+            let bytes = penta_accent_shades(0xFFCC00, dark).into_bytes();
+            let mut reader = Reader::new(&bytes);
+            assert_eq!(accent::Shades::decode(&mut reader), Ok(shades));
+            assert_eq!(reader.remaining(), 0);
         }
     }
 }

@@ -340,6 +340,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "penta-bindings-test"
+version = "0.1.0"
+dependencies = [
+ "penta-bindgen",
+ "uniffi",
+]
+
+[[package]]
 name = "penta-bookmarks"
 version = "0.1.0"
 dependencies = [
