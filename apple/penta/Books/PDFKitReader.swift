@@ -4,9 +4,9 @@ import PDFKit
 /// Author and page count, which the core keeps as the Book's details. A PDF
 /// PDFKit can't open is unreadable; one that needs a password is locked.
 final class PDFKitReader: PdfReader {
-    func read(path: String) throws -> PdfDetails {
-        guard let pdf = PDFDocument(url: URL(fileURLWithPath: path)) else { throw PdfProblem.Unreadable }
-        guard !pdf.isLocked else { throw PdfProblem.Locked }
+    func read(path: String) throws(PdfProblem) -> PdfDetails {
+        guard let pdf = PDFDocument(url: URL(fileURLWithPath: path)) else { throw .unreadable }
+        guard !pdf.isLocked else { throw .locked }
         let attributes = pdf.documentAttributes
         return PdfDetails(
             title: attributes?[PDFDocumentAttribute.titleAttribute] as? String,

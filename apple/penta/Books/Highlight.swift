@@ -69,17 +69,9 @@ extension RGB {
 
     /// The UI color of the core's byte color.
     init(_ stored: Rgb) { self.init(Double(stored.r) / 255, Double(stored.g) / 255, Double(stored.b) / 255) }
-
-    /// The UI color of the Article's byte color.
-    init(_ stored: ArticleColor) { self.init(Double(stored.r) / 255, Double(stored.g) / 255, Double(stored.b) / 255) }
 }
 
 extension Rgb {
-    /// The core's byte color of the UI color.
-    init(_ color: RGB) { self.init(r: color.r.colorByte, g: color.g.colorByte, b: color.b.colorByte) }
-}
-
-extension ArticleColor {
     /// The core's byte color of the UI color.
     init(_ color: RGB) { self.init(r: color.r.colorByte, g: color.g.colorByte, b: color.b.colorByte) }
 }

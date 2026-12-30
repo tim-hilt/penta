@@ -68,7 +68,7 @@ fn proxy(interface: &Interface, callback: &Callback) -> String {
         .collect::<Vec<_>>()
         .join("\n");
     format!(
-        "mod {module} {{\n    use super::runtime::{{self, Decode, Encode, Malformed, Reader, Writer}};\n\n\
+        "mod {module} {{\n    #[allow(unused_imports)]\n    use super::runtime::{{self, Decode, Encode, Malformed, Reader, Writer}};\n\n\
          \x20   /// The functions that Swift gives for the callback; see the C header.\n\
          \x20   #[repr(C)]\n    struct VTable {{\n        release: extern \"C\" fn(handle: u64),\n{fields}    }}\n\n\
          \x20   /// Swift's object, for as long as Rust holds a reference.\n\

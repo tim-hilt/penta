@@ -1,0 +1,475 @@
+// The Books (ADR-0007): the Library, the Reader's helpers (Book Search, Table of Contents,
+// Jump) and Markup; the rules live in `penta_books`.
+
+/// The error crossing the boundary: the system's message for what failed, or, for
+/// an Import, why the File isn't one the app reads.
+error LibraryError = crate::books::LibraryError {
+    Failed { message: string },
+    InvalidEpub,
+    DrmProtectedEpub,
+    FixedLayoutEpub,
+    UnsupportedFormat,
+    UnreadablePdf,
+    LockedPdf,
+}
+
+/// A spot in a Book, in the terms of its Format.
+enum Place = penta_books::progress::Place {
+    /// A point on a page of a PDF, in PDF page space (points, origin at the page's bottom-left).
+    Pdf { page_index: u32, x: f64, y: f64 },
+    Epub { spine_index: u32, offset: u64 },
+}
+
+/// A Table of Contents entry as the client reads it, before it has an id.
+record ContentsEntry = penta_books::contents::ContentsEntry {
+    title: string,
+    page_label: string?,
+    place: Place?,
+    sections: [ContentsEntry],
+}
+
+/// A Chapter or Section of a Table of Contents.
+record Entry = penta_books::contents::Entry {
+    id: u32,
+    title: string,
+    page_label: string?,
+    place: Place?,
+    sections: [Entry],
+}
+
+/// Where a Place is in a Table of Contents.
+record Position = penta_books::contents::Position {
+    current: Entry,
+    containing: [Entry],
+}
+
+/// Where in a Book the user last left off, and when.
+record ReadingProgress = penta_books::progress::ReadingProgress {
+    place: Place,
+    /// When the Reader showed the Book, in milliseconds since the Unix epoch.
+    last_read: u64,
+}
+
+record Rect = penta_books::markup::Rect {
+    x: f64,
+    y: f64,
+    width: f64,
+    height: f64,
+}
+
+record PageRects = penta_books::markup::PageRects {
+    page_index: u32,
+    rects: [Rect],
+}
+
+record EpubPosition = penta_books::markup::EpubPosition {
+    spine_index: u32,
+    offset: u64,
+}
+
+/// What a Highlight covers.
+enum Anchor = penta_books::markup::Anchor {
+    Pdf([PageRects]),
+    Epub { start: EpubPosition, end: EpubPosition },
+}
+
+/// A color in sRGB, 8 bits per channel.
+record Rgb = penta_base::markup::Rgb {
+    r: u8,
+    g: u8,
+    b: u8,
+}
+
+record HighlightColor = penta_base::highlight_colors::HighlightColor {
+    id: string,
+    rgb: Rgb,
+    is_custom: bool,
+}
+
+record HighlightColors = penta_base::highlight_colors::HighlightColors {
+    colors: [HighlightColor],
+    default_color: HighlightColor,
+}
+
+record Highlight = penta_books::markup::Highlight {
+    id: string,
+    anchor: Anchor,
+    quoted_text: string,
+    color: Rgb,
+    created: u64,
+    comment: string?,
+}
+
+record PageComment = penta_books::markup::PageComment {
+    id: string,
+    place: Place,
+    created: u64,
+    text: string,
+}
+
+record Markup = penta_books::markup::Markup {
+    highlights: [Highlight],
+    page_comments: [PageComment],
+}
+
+enum Format = penta_books::details::Format {
+    Pdf,
+    Epub,
+}
+
+/// What Books are ordered by.
+enum SortKey = penta_books::listing::SortKey {
+    DateImported,
+    Title,
+    RecentlyRead,
+}
+
+/// How a Gallery orders its Books.
+record Sort = penta_books::listing::Sort {
+    key: SortKey,
+    reversed: bool,
+}
+
+/// A Book in the Library, see `penta_books::library::Book`. Author and page count
+/// are none until they are read from its PDF; an EPUB's come with its Import,
+/// and its page count is always none.
+record Book = crate::books::Book {
+    id: string,
+    path: string,
+    /// The SHA-256 of the File, lowercase hex: a Cover made from the File
+    /// holds as long as it does.
+    sha256: string,
+    format: Format,
+    /// Date Imported, in milliseconds since the Unix epoch.
+    imported: u64,
+    progress: ReadingProgress?,
+    title: string,
+    author: string?,
+    page_count: u32?,
+    percent_read: u8?,
+}
+
+enum WordMatch = penta_books::search::WordMatch {
+    Contains,
+    StartsWith,
+    EndsWith,
+    FullWord,
+}
+
+/// What Book Search looks for, see `penta_books::search::Query`.
+record Query = penta_books::search::Query {
+    text: string,
+    case_sensitive: bool,
+    word_match: WordMatch,
+}
+
+/// The text around a match, see `penta_books::search::Excerpt`.
+record SearchExcerpt = crate::books::SearchExcerpt {
+    text: string,
+    /// The match in `text`, in UTF-16 units.
+    matched_start: u64,
+    matched_end: u64,
+}
+
+/// A chunk of a Book's text, see `penta_books::book_text::Chunk`.
+record TextChunk = penta_books::book_text::Chunk {
+    index: u32,
+    /// Where its text starts in the whole text, in UTF-16 units.
+    start: u64,
+    /// The length of its text, in UTF-16 units.
+    length: u64,
+}
+
+/// A match of a Book Search over a whole Book's text, see
+/// `penta_books::book_text::Found`.
+record FoundMatch = crate::books::FoundMatch {
+    /// The match's number, from 0 in reading order.
+    number: u64,
+    /// The chunk the match is in: a page's index, or a spine item's.
+    chunk: u32,
+    /// Its range in the chunk's text, in UTF-16 units.
+    start: u64,
+    end: u64,
+    /// Its range in the whole text, in UTF-16 units.
+    text_start: u64,
+    text_end: u64,
+    excerpt: SearchExcerpt,
+    /// The Chapter or Section the match is in; none if the Book has no
+    /// Table of Contents or the match is before its first entry.
+    section: Entry?,
+}
+
+/// What a client's PDF engine reads out of an open PDF's pages (ADR-0003) for
+/// the Book Search, see `penta_books::book_text::PdfPages`. Implemented
+/// by the client and called from the thread that searches, not the main one.
+callback PdfPages = crate::books::PdfPages {
+    /// The text of the page at `index`; none if it has none.
+    fn page_text(index: u32) -> string?
+    /// The number printed on the page at `index`, or its position in the File.
+    fn page_number(index: u32) -> string
+    /// Where a match on the page at `index`, from `start` to `end` units into
+    /// its text, sits, for the Table of Contents; none if the text isn't on the
+    /// page. Called once per match, in reading order.
+    fn place_of_match(index: u32, start: u64, end: u64) -> Place?
+}
+
+/// A Book's text as the Book Search searches it, see
+/// `penta_books::book_text::BookText`.
+object BookText = crate::books::BookText {
+    /// The text of `book`'s spine items, which the core reads itself (ADR-0021).
+    constructor epub(book: EpubBook)
+
+    /// The text of a PDF of `pages` pages, which `reader` reads out (ADR-0003)
+    /// as they are asked for, and the core keeps.
+    constructor pdf(pages: u32, reader: PdfPages)
+
+    /// The length of the whole text, in UTF-16 units. Reads every chunk of a
+    /// PDF, which are then kept.
+    fn length(self) -> u64
+
+    /// The chunk at `index`; none beyond the chunks. Reads every chunk of a
+    /// PDF, as `length` does.
+    fn chunk(self, index: u32) -> TextChunk?
+
+    /// The chunk holding the character at `offset` in the whole text; none
+    /// without chunks. Reads every chunk of a PDF, as `length` does.
+    fn chunk_containing(self, offset: u64) -> TextChunk?
+
+    /// The text of the chunk at `index`; none beyond the chunks.
+    fn text(self, index: u32) -> string?
+
+    /// The number printed on the chunk at `index`; none in a Format without pages.
+    fn page_number(self, index: u32) -> string?
+
+    /// Begins a Book Search for `query` over the whole text, which places
+    /// each match in `contents`, the Book's Table of Contents.
+    fn search(self, query: Query, contents: TableOfContents) -> SearchSession
+}
+
+/// One Book Search over a `BookText`, see `penta_books::book_text::Search`. The
+/// client asks it for the next chunk's matches until there are none; stopping
+/// earlier cancels the search.
+object SearchSession = crate::books::SearchSession {
+    /// The matches in the next chunk of the text, in reading order; none once
+    /// the whole text has been searched. A `next` meanwhile waits its turn.
+    fn next(self) -> [FoundMatch]?
+
+    /// The number of the match that starts at `offset` in the whole text, if
+    /// one has been found so far. Answers while `next` searches.
+    fn number_at(self, offset: u64) -> u64?
+}
+
+/// A file of an EPUB, see `penta_books::epub::Resource`.
+record EpubResource = crate::books::EpubResource {
+    bytes: bytes,
+    media_type: string,
+}
+
+/// An EPUB opened for reading, see `penta_books::epub::Epub`. Clients keep it
+/// open while the Reader shows the book, instead of opening it per file.
+object EpubBook = crate::books::EpubBook {
+    /// The paths of the spine items, in reading order.
+    fn spine(self) -> [string]
+
+    /// The text of the spine item at `index`, which positions count into
+    /// (ADR-0022); none beyond the spine.
+    fn text(self, index: u32) -> string?
+
+    /// The length of each spine item's text in UTF-16 units, in spine order:
+    /// the counts positions are measured in (ADR-0022), 0 for an unreadable item.
+    /// Known from the Import, so asking for them parses no spine item.
+    fn text_lengths(self) -> [u64]
+
+    /// How far through the text `place` is, from 0 to 1, see
+    /// `penta_books::fraction`; none for a PDF Place.
+    fn fraction(self, place: Place) -> f64?
+
+    /// The Place `fraction` of the way through the text, see `penta_books::fraction`.
+    fn place_at(self, fraction: f64) -> Place
+
+    /// The Table of Contents: Chapters with their nested Sections.
+    fn table_of_contents(self) -> TableOfContents
+
+    /// Where a link to `fragment` in the file at `path` points; none if `path`
+    /// isn't a spine item.
+    fn locate(self, path: string, fragment: string?) -> Place?
+
+    /// Where the passage `quoted_text` of a Highlight from `start` to `end` is
+    /// now: there if the text still matches, else where the text occurs nearest;
+    /// none if it occurs nowhere.
+    fn relocate(self, start: EpubPosition, end: EpubPosition, quoted_text: string) -> Anchor?
+
+    /// The file at `path` (a spine item or what it uses), if the EPUB has it.
+    fn resource(self, path: string) -> EpubResource?
+}
+
+/// A Table of Contents, see `penta_books::contents::TableOfContents`. Its entries
+/// come from an EPUB (`EpubBook.table_of_contents`) or, for a PDF, from its outline.
+object TableOfContents = crate::books::TableOfContents {
+    /// The Table of Contents of `entries`, the Chapters with their Sections.
+    constructor new(entries: [ContentsEntry])
+
+    fn is_empty(self) -> bool
+
+    /// The Chapters, with their Sections nested, in reading order.
+    fn chapters(self) -> [Entry]
+
+    /// Where `place` is; none before the first entry with a place.
+    fn position(self, place: Place) -> Position?
+
+    /// The title of the Chapter `place` is in, as Back names it; none before the
+    /// first entry with a place.
+    fn chapter_title(self, place: Place) -> string?
+}
+
+/// Told when the JumpHistory's Back place changes. Implemented by the client;
+/// called from the thread that changed it, which is the main thread for the book views.
+callback BackObserver = crate::books::BackObserver {
+    /// The Back place now; none when it went.
+    fn back_place_changed(place: Place?)
+}
+
+/// Where Back returns to and where a session (Book Search or Scrub) started, for one
+/// book view, see `penta_books::jump::JumpHistory`. Behind a lock, so each
+/// call is cheap enough for every scroll, and the observer is told about Back
+/// place changes outside it.
+object JumpHistory = crate::books::JumpHistory {
+    constructor new(observer: BackObserver)
+
+    /// The top of the viewport before the latest Jump; none before any and after Back.
+    fn back_place(self) -> Place?
+
+    /// Jump: remembers `from`, the top of the viewport, for Back. Returns false,
+    /// changing nothing, if there is no top or `place` is already at it.
+    fn jump(self, place: Place, from: Place?) -> bool
+
+    /// Back: the Back place, which is forgotten; none without one.
+    fn go_back(self) -> Place?
+
+    /// Starts a session (Book Search or Scrub) at `at`, the top of the viewport.
+    fn begin_session(self, at: Place?)
+
+    fn end_session(self)
+
+    /// The session moved the viewport: to a Book Search match, or by Scrubbing.
+    fn did_move(self)
+
+    /// The viewport moved to `to`, the top of it.
+    fn did_scroll(self, to: Place)
+}
+
+/// The Library as `Library.listing` lists it: the Books, newest Import
+/// first, and their order in a `Sort`. One call makes both, so they can't
+/// disagree.
+record ListedLibrary = crate::books::ListedLibrary {
+    /// The Books, newest Import first.
+    books: [Book],
+    /// Positions in `books`, in Sort order.
+    order: [u32],
+}
+
+/// What an Import did.
+enum ImportResult = crate::books::ImportResult {
+    /// The File was copied into the Library as a new Book.
+    Imported(Book),
+    /// The Library already held a File with the same content, possibly under
+    /// another name: this is the existing Book.
+    AlreadyImported(Book),
+}
+
+/// Receives the progress of an Import. Implemented by the client and called
+/// from the thread that runs the Import, not the main thread.
+callback ImportProgress = crate::books::ImportProgress {
+    /// `copied` bytes of the File's `total` are processed.
+    fn report(copied: u64, total: u64)
+}
+
+/// Why a `PdfReader` refuses a PDF, see `penta_books::library::PdfProblem`.
+error PdfProblem = penta_books::library::PdfProblem {
+    Unreadable,
+    Locked,
+}
+
+/// What a PDF says about itself, as a `PdfReader` reads it.
+record PdfDetails = crate::books::PdfDetails {
+    title: string?,
+    author: string?,
+    page_count: u32,
+}
+
+/// Reads what a PDF says about itself, with the client's PDF engine (ADR-0003).
+/// Implemented by the client and called by the core from the thread of the
+/// Import or of the details pass, not the main thread.
+callback PdfReader = crate::books::PdfReader {
+    /// The details of the PDF at `path`, or why it is refused.
+    fn read(path: string) -> PdfDetails throws PdfProblem
+}
+
+/// Told when the Gallery should list the Library again. Implemented by the
+/// client and called from the details pass's thread, not the main thread.
+callback GalleryObserver = crate::books::GalleryObserver {
+    /// The pass read details: the Gallery should list the Library again.
+    fn gallery_changed()
+}
+
+/// The Library folder, see `penta_books::library::Library`.
+object Library = crate::books::Library {
+    constructor open(root: string) throws LibraryError
+
+    /// Imports the File at `source`, reading a PDF with `reader`, see
+    /// `penta_books::library::Library::import`.
+    fn import_file(self, source: string, reader: PdfReader, progress: ImportProgress) -> ImportResult throws LibraryError
+
+    /// Reads the details of the Books that lack them on a background thread,
+    /// one at a time (PDFs with `reader`), and tells `observer` when the
+    /// Gallery should list again; the core coalesces the callbacks. A File that
+    /// can't be read is retried by a later pass. Details are kept on this
+    /// Device only.
+    fn read_missing_details(self, reader: PdfReader, observer: GalleryObserver)
+
+    /// Gives Book `id` the Title `title`; blank restores the File's own.
+    fn rename(self, id: string, title: string) throws LibraryError
+
+    fn delete(self, id: string) throws LibraryError
+
+    /// EPUB `id`, opened for reading; none for a PDF, or an EPUB that can't be read.
+    fn open_epub(self, id: string) -> EpubBook? throws LibraryError
+
+    /// The bytes of the Cover image of EPUB `id`, if it has one.
+    fn epub_cover(self, id: string) -> bytes? throws LibraryError
+
+    /// Stores `progress` as the Reading Progress of Book `id`, and says
+    /// whether that changes what the Gallery for `sort` shows, see
+    /// `penta_books::library::Library::save_progress`.
+    fn save_progress(self, id: string, progress: ReadingProgress, sort: Sort) -> bool throws LibraryError
+
+    fn markup(self, id: string) -> Markup throws LibraryError
+
+    fn add_highlight(self, id: string, anchor: Anchor, quoted_text: string, color: Rgb, created: u64) -> Highlight? throws LibraryError
+
+    fn set_highlight_color(self, id: string, highlight: string, color: Rgb) throws LibraryError
+
+    fn set_highlight_comment(self, id: string, highlight: string, comment: string) throws LibraryError
+
+    fn remove_highlight(self, id: string, highlight: string) throws LibraryError
+
+    fn add_page_comment(self, id: string, place: Place, created: u64) -> PageComment? throws LibraryError
+
+    fn set_page_comment_text(self, id: string, comment: string, text: string) throws LibraryError
+
+    fn remove_page_comment(self, id: string, comment: string) throws LibraryError
+
+    fn highlight_colors(self) -> HighlightColors
+
+    fn set_default_highlight_color(self, id: string) throws LibraryError
+
+    fn add_custom_color(self, rgb: Rgb, added: u64) -> HighlightColor throws LibraryError
+
+    fn remove_custom_color(self, id: string) throws LibraryError
+
+    /// The Books, newest Import first, and their order in `sort`. One call
+    /// makes both, so they can't disagree.
+    fn listing(self, sort: Sort) -> ListedLibrary throws LibraryError
+
+    fn book(self, id: string) -> Book? throws LibraryError
+}

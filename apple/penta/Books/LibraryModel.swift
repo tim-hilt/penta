@@ -265,7 +265,7 @@ final class LibraryModel {
         do {
             let (stored, isNew) = try await Task.detached {
                 let (stored, isNew) =
-                    switch try core.import(source: path, reader: PDFKitReader(), progress: relay) {
+                    switch try core.importFile(source: path, reader: PDFKitReader(), progress: relay) {
                     case .imported(let stored): (stored, true)
                     case .alreadyImported(let stored): (stored, false)
                     }
@@ -276,14 +276,14 @@ final class LibraryModel {
             let id = stored.id
             // Listed with the Book, so the Gallery shows it too.
             guard let listed = await relist(after: { try? $0.book(id: id) }) else {
-                return .failed(.Failed(message: "The imported file couldn't be opened."))
+                return .failed(.failed(message: "The imported file couldn't be opened."))
             }
             runningImport?.title = listed.title
             return isNew ? .imported(listed) : .existing(listed)
         } catch let error as LibraryError {
             return .failed(error)
         } catch {
-            return .failed(.Failed(message: error.localizedDescription))
+            return .failed(.failed(message: error.localizedDescription))
         }
     }
 

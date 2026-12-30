@@ -22,7 +22,7 @@ enum SampleBooks {
         for book in books {
             let url = folder.appending(path: "\(book.title).pdf")
             guard write(book.title, author: book.author, to: url),
-                case .imported(let imported)? = try? core.import(
+                case .imported(let imported)? = try? core.importFile(
                     source: url.path, reader: PDFKitReader(), progress: Silent())
             else { continue }
             if let pageIndex = book.pageIndex {

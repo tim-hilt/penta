@@ -64,7 +64,7 @@ import Testing
         let range = NSRange(location: start, length: 20)
         let highlight = ArticleHighlight(
             id: "h", start: UInt64(range.location), end: UInt64(NSMaxRange(range)), quotedText: "",
-            color: ArticleColor(r: 255, g: 255, b: 0), created: 0, comment: nil)
+            color: Rgb(r: 255, g: 255, b: 0), created: 0, comment: nil)
         let (layout, _) = try await open(markup: ArticleMarkup(highlights: [highlight], pageComments: []))
         layout.scroll(toOffset: range.location)
 
@@ -175,7 +175,7 @@ import Testing
     private static func highlight(_ range: NSRange) -> ArticleHighlight {
         ArticleHighlight(
             id: "h", start: UInt64(range.location), end: UInt64(NSMaxRange(range)), quotedText: "",
-            color: ArticleColor(r: 255, g: 255, b: 0), created: 0, comment: nil)
+            color: Rgb(r: 255, g: 255, b: 0), created: 0, comment: nil)
     }
 
     private static let codeArticle = ArticleText(article: "Before.\n\n```\nlet x = 1\nlet y = 2\n```\n\nAfter.\n")

@@ -33,7 +33,7 @@ import UniformTypeIdentifiers
     /// file name until its background pass reads them. Call it before `openLibrary`.
     func importWithoutDetails(_ source: URL) throws {
         let core = try Library.open(root: root.path)
-        _ = try core.import(source: source.path, reader: PDFKitReader(), progress: NoProgress())
+        _ = try core.importFile(source: source.path, reader: PDFKitReader(), progress: NoProgress())
         for book in try core.listing(sort: Sort(key: .dateImported, reversed: false)).books {
             // Import kept the details here; a Device that got the File by Sync has none.
             try? FileManager.default.removeItem(at: root.appending(path: ".details/\(book.id)"))
@@ -131,8 +131,8 @@ import UniformTypeIdentifiers
             return
         }
         #expect(problems[0].file == garbage)
-        guard case .UnsupportedFormat = problems[0].error else {
-            Issue.record("expected .UnsupportedFormat, got \(problems[0].error)")
+        guard case .unsupportedFormat = problems[0].error else {
+            Issue.record("expected .unsupportedFormat, got \(problems[0].error)")
             return
         }
         #expect(library.books.isEmpty)
@@ -145,7 +145,7 @@ import UniformTypeIdentifiers
         let result = await library.importFiles([missing])
 
         guard case .problems(let problems) = result, problems.count == 1,
-            case .Failed(let message) = problems[0].error
+            case .failed(let message) = problems[0].error
         else {
             Issue.record("expected one failed problem, got \(result)")
             return
@@ -278,7 +278,7 @@ import UniformTypeIdentifiers
 
         let outcome = await library.import(missing)
 
-        guard case .failed(.Failed(let message)) = outcome else {
+        guard case .failed(.failed(let message)) = outcome else {
             Issue.record("expected .failed, got \(outcome)")
             return
         }
@@ -292,8 +292,8 @@ import UniformTypeIdentifiers
 
         let outcome = await library.import(garbage)
 
-        guard case .failed(.UnsupportedFormat) = outcome else {
-            Issue.record("expected .failed(.UnsupportedFormat), got \(outcome)")
+        guard case .failed(.unsupportedFormat) = outcome else {
+            Issue.record("expected .failed(.unsupportedFormat), got \(outcome)")
             return
         }
         #expect(library.books.isEmpty)
@@ -305,8 +305,8 @@ import UniformTypeIdentifiers
 
         let outcome = await library.import(damaged)
 
-        guard case .failed(.UnreadablePdf) = outcome else {
-            Issue.record("expected .failed(.UnreadablePdf), got \(outcome)")
+        guard case .failed(.unreadablePdf) = outcome else {
+            Issue.record("expected .failed(.unreadablePdf), got \(outcome)")
             return
         }
         #expect(library.books.isEmpty)
@@ -318,8 +318,8 @@ import UniformTypeIdentifiers
 
         let outcome = await library.import(locked)
 
-        guard case .failed(.LockedPdf) = outcome else {
-            Issue.record("expected .failed(.LockedPdf), got \(outcome)")
+        guard case .failed(.lockedPdf) = outcome else {
+            Issue.record("expected .failed(.lockedPdf), got \(outcome)")
             return
         }
         #expect(library.books.isEmpty)
@@ -670,8 +670,8 @@ import UniformTypeIdentifiers
             [await library.import(drm), await library.import(fixed)]
             + [await library.import(invalid), await library.import(otherZip)]
 
-        guard case .failed(.DrmProtectedEpub) = outcomes[0], case .failed(.FixedLayoutEpub) = outcomes[1],
-            case .failed(.InvalidEpub) = outcomes[2], case .failed(.InvalidEpub) = outcomes[3]
+        guard case .failed(.drmProtectedEpub) = outcomes[0], case .failed(.fixedLayoutEpub) = outcomes[1],
+            case .failed(.invalidEpub) = outcomes[2], case .failed(.invalidEpub) = outcomes[3]
         else {
             Issue.record("expected DRM, fixed layout, invalid and invalid, got \(outcomes)")
             return

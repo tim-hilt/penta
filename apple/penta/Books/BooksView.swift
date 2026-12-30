@@ -250,25 +250,25 @@ private struct ImportAlert {
     private init(file url: URL, error: LibraryError) {
         let name = url.lastPathComponent
         switch error {
-        case .Failed(let message):
+        case .failed(let message):
             title = "Couldn't import “\(name)”"
             self.message = message
-        case .UnsupportedFormat:
+        case .unsupportedFormat:
             title = "Not a PDF or EPUB"
             message = "“\(name)” isn't a PDF or an EPUB."
-        case .UnreadablePdf:
+        case .unreadablePdf:
             title = "Couldn't read PDF"
             message = "“\(name)” can't be opened. The file may be damaged."
-        case .LockedPdf:
+        case .lockedPdf:
             title = "Password-protected"
             message = "Password-protected PDFs aren't supported yet."
-        case .InvalidEpub:
+        case .invalidEpub:
             title = "Couldn't read EPUB"
             message = "“\(name)” isn't a valid EPUB."
-        case .DrmProtectedEpub:
+        case .drmProtectedEpub:
             title = "DRM-protected"
             message = "This EPUB is DRM-protected."
-        case .FixedLayoutEpub:
+        case .fixedLayoutEpub:
             title = "Fixed-layout EPUB"
             message = "“\(name)” has a fixed layout, which isn't supported."
         }
@@ -279,13 +279,13 @@ extension LibraryError {
     /// Why the File wasn't Imported, for a list.
     fileprivate var reason: String {
         switch self {
-        case .Failed(let message): message
-        case .UnsupportedFormat: "Not a PDF or EPUB."
-        case .UnreadablePdf: "Can't be opened. The file may be damaged."
-        case .LockedPdf: "Password-protected PDFs aren't supported yet."
-        case .InvalidEpub: "Isn't a valid EPUB."
-        case .DrmProtectedEpub: "This EPUB is DRM-protected."
-        case .FixedLayoutEpub: "Fixed-layout EPUBs aren't supported."
+        case .failed(let message): message
+        case .unsupportedFormat: "Not a PDF or EPUB."
+        case .unreadablePdf: "Can't be opened. The file may be damaged."
+        case .lockedPdf: "Password-protected PDFs aren't supported yet."
+        case .invalidEpub: "Isn't a valid EPUB."
+        case .drmProtectedEpub: "This EPUB is DRM-protected."
+        case .fixedLayoutEpub: "Fixed-layout EPUBs aren't supported."
         }
     }
 }

@@ -293,7 +293,7 @@ final class BookmarksModel {
 
     /// Highlights the UTF-16 `range` of the Article Text `text` in `color`, quoting the Article's own
     /// text; nil if the core refuses it, as for an empty range.
-    func highlight(_ range: NSRange, of text: ArticleText, in id: String, color: ArticleColor) -> ArticleHighlight? {
+    func highlight(_ range: NSRange, of text: ArticleText, in id: String, color: Rgb) -> ArticleHighlight? {
         let (start, end) = (UInt64(range.location), UInt64(range.upperBound))
         let article = text.articleRange(start: start, end: end)
         return try? store.addHighlight(
@@ -301,7 +301,7 @@ final class BookmarksModel {
             color: color, created: Self.now)
     }
 
-    func setColor(_ color: ArticleColor, ofHighlight highlight: String, in id: String) {
+    func setColor(_ color: Rgb, ofHighlight highlight: String, in id: String) {
         try? store.setHighlightColor(id: id, highlight: highlight, color: color)
     }
 

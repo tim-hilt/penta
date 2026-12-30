@@ -115,7 +115,7 @@ struct ArticleReader: View {
 
     private func highlight(_ range: NSRange) {
         guard let text,
-            model.highlight(range, of: text, in: id, color: ArticleColor(library.defaultHighlightColor.tint)) != nil
+            model.highlight(range, of: text, in: id, color: Rgb(library.defaultHighlightColor.tint)) != nil
         else { return }
         reloadMarkup()
     }
@@ -163,7 +163,7 @@ struct ArticleReader: View {
                 HighlightPopover(
                     colors: library.highlightColors, color: RGB(found.color), comment: found.comment,
                     onColor: { color in
-                        model.setColor(ArticleColor(color), ofHighlight: highlight, in: id)
+                        model.setColor(Rgb(color), ofHighlight: highlight, in: id)
                         reloadMarkup()
                     },
                     onComment: { text in
@@ -654,7 +654,7 @@ final class ArticleLayout: Scrubbable {
 }
 
 extension PlatformColor {
-    fileprivate convenience init(_ color: ArticleColor) {
+    fileprivate convenience init(_ color: Rgb) {
         self.init(
             red: CGFloat(color.r) / 255, green: CGFloat(color.g) / 255, blue: CGFloat(color.b) / 255, alpha: 1)
     }
