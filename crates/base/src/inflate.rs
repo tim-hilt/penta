@@ -314,7 +314,6 @@ fn fixed_codes() -> (Code, Code) {
     let mut lengths = [8u8; 288];
     lengths[144..256].fill(9);
     lengths[256..280].fill(7);
-    // Both are complete by construction.
     (
         Code::new(&lengths).expect("complete by construction"),
         Code::new(&[5; 32]).expect("complete by construction"),

@@ -7,7 +7,7 @@ Spec: .scratch/zero-dependencies/spec.md
 
 **Blocked by:** 01
 
-**Status:** in-review
+**Status:** done
 
 - [x] A request has method, URL, headers, body, and whether redirects are followed; an answer has status, headers and a body to read. The types the WebDAV protocol already has are extended, not duplicated
 - [x] The body is read as a stream, so a large Book is never in memory whole

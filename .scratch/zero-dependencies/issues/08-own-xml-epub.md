@@ -7,7 +7,7 @@ Spec: .scratch/zero-dependencies/spec.md
 
 **Blocked by:** 07
 
-**Status:** in-review
+**Status:** done
 
 - [x] Same leniency as today: unclosed and mismatched tags, stray `&`, unknown entities, HTML's named entities, attributes with entities and line breaks, byte order marks and the encodings accepted today
 - [x] Before the crate goes, a comparison over all test EPUBs and a set of deliberately sloppy ones shows identical details, Table of Contents, text, anchors and offsets; it is also run over any EPUBs this Mac has in folders readable without a permission prompt, and the outcome noted without naming them

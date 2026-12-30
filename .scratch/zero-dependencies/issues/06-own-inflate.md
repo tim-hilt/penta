@@ -7,7 +7,7 @@ Spec: .scratch/zero-dependencies/spec.md
 
 **Blocked by:** 01, 02
 
-**Status:** in-review
+**Status:** done
 
 - [x] All block types, the full window and overlapping copies; table-driven Huffman decoding, fast enough to meet the benchmark, not a bit-by-bit loop
 - [x] The output limit holds before memory is allocated for more; a size claimed by the File is never trusted for a large allocation up front

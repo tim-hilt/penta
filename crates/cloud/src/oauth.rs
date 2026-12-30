@@ -291,11 +291,15 @@ impl Session {
         method: &'static str,
         url: &str,
         headers: &[(&'static str, &str)],
-        body: &[u8],
+        body: Vec<u8>,
     ) -> io::Result<HttpAnswer> {
+        let mut request = request(method, url, headers, body);
         for attempt in 0..2 {
-            let token = self.access_token()?;
-            let response = self.send_with(Some(&token), method, url, headers, body)?;
+            // The same request goes again, with a fresh token.
+            let token = format!("Bearer {}", self.access_token()?);
+            request.headers.retain(|(name, _)| *name != "Authorization");
+            request.headers.push(("Authorization", token));
+            let response = self.http.send(&request)?;
             match response.status {
                 401 if attempt == 0 => self.expire(),
                 401 => {
@@ -318,36 +322,30 @@ impl Session {
         method: &'static str,
         url: &str,
         headers: &[(&'static str, &str)],
-        body: &[u8],
+        body: Vec<u8>,
     ) -> io::Result<HttpAnswer> {
-        self.send_with(None, method, url, headers, body)
+        self.http.send(&request(method, url, headers, body))
     }
+}
 
-    fn send_with(
-        &self,
-        token: Option<&str>,
-        method: &'static str,
-        url: &str,
-        headers: &[(&'static str, &str)],
-        body: &[u8],
-    ) -> io::Result<HttpAnswer> {
-        let mut all = Vec::new();
-        if let Some(token) = token {
-            all.push(("Authorization", format!("Bearer {token}")));
-        }
-        all.extend(
-            headers
-                .iter()
-                .map(|(name, value)| (*name, (*value).to_owned())),
-        );
-        self.http.send(&HttpRequest {
-            method,
-            url: url.to_owned(),
-            headers: all,
-            body: body.to_vec(),
-            // A redirect is an answer too, see `http`.
-            follow_redirects: false,
-        })
+/// A request to a provider's API. The body is moved, not copied: it may be a
+/// whole Book.
+fn request(
+    method: &'static str,
+    url: &str,
+    headers: &[(&'static str, &str)],
+    body: Vec<u8>,
+) -> HttpRequest {
+    HttpRequest {
+        method,
+        url: url.to_owned(),
+        headers: headers
+            .iter()
+            .map(|&(name, value)| (name, value.to_owned()))
+            .collect(),
+        body,
+        // A redirect is an answer too, see `http`.
+        follow_redirects: false,
     }
 }
 

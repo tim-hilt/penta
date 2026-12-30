@@ -214,7 +214,7 @@ impl GoogleDriveStorage {
         method: &'static str,
         url: &str,
         content_type: Option<&str>,
-        body: &[u8],
+        body: Vec<u8>,
     ) -> io::Result<HttpAnswer> {
         let headers: Vec<_> = content_type
             .map(|t| ("Content-Type", t))
@@ -232,7 +232,7 @@ impl GoogleDriveStorage {
     fn json(&self, method: &'static str, url: &str, body: Option<&Value>) -> io::Result<Value> {
         let body = body.map(Value::to_json).unwrap_or_default();
         let content_type = (!body.is_empty()).then_some("application/json");
-        let response = self.send(method, url, content_type, body.as_bytes())?;
+        let response = self.send(method, url, content_type, body.into_bytes())?;
         let status = response.status;
         if !(200..300).contains(&status) {
             return Err(unexpected(method, status));
@@ -362,7 +362,7 @@ impl GoogleDriveStorage {
         body.extend_from_slice(format!("\r\n--{boundary}--").as_bytes());
         let url = format!("{}/files?uploadType=multipart&fields=id", self.hosts.upload);
         let content_type = format!("multipart/related; boundary={boundary}");
-        let response = self.send("POST", &url, Some(&content_type), &body)?;
+        let response = self.send("POST", &url, Some(&content_type), body)?;
         Ok(response.status)
     }
 }
@@ -415,7 +415,7 @@ impl Storage for GoogleDriveStorage {
         let status = match self.file_id(name)? {
             Some(id) => {
                 let url = format!("{}/files/{id}?uploadType=media", self.hosts.upload);
-                self.send("PATCH", &url, Some(DRAWING_TYPE), &content)?
+                self.send("PATCH", &url, Some(DRAWING_TYPE), content)?
                     .status
             }
             None => self.create(name, &content)?,
@@ -436,7 +436,7 @@ impl Storage for GoogleDriveStorage {
             return Ok(None);
         };
         let url = format!("{}/files/{id}?alt=media", self.hosts.api);
-        let response = self.send("GET", &url, None, &[])?;
+        let response = self.send("GET", &url, None, Vec::new())?;
         match response.status {
             200..=299 => Ok(Some(Box::new(response.body))),
             404 => Ok(None),
@@ -470,7 +470,7 @@ impl Storage for GoogleDriveStorage {
             "DELETE",
             &format!("{}/files/{id}", self.hosts.api),
             None,
-            &[],
+            Vec::new(),
         )?;
         match response.status {
             200..=299 | 404 => Ok(()),

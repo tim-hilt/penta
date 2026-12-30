@@ -7,7 +7,7 @@ Spec: .scratch/zero-dependencies/spec.md
 
 **Blocked by:** 09
 
-**Status:** in-review
+**Status:** done
 
 - [x] It speaks HTTP/1.1 properly: `Content-Length`, chunked and until-close bodies, answers without a body, interim 1xx answers, both redirect policies, dropping `Authorization` for another host, and timeouts
 - [x] It is tested itself against a server that sends each of these, and malformed answers

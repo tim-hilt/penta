@@ -7,7 +7,7 @@ Spec: .scratch/zero-dependencies/spec.md
 
 **Blocked by:** 01, 02
 
-**Status:** in-review
+**Status:** done
 
 - [x] It yields start, end and empty elements, attributes, text, CDATA, character and entity references, comments, processing instructions and the XML declaration, borrowing from the input
 - [x] Its interface hides the syntax: callers don't deal with quotes, whitespace or positions, and errors say what is wrong and where

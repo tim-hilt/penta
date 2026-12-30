@@ -277,7 +277,7 @@ impl<'a> Reader<'a> {
             return self.fail(problem);
         }
         self.pos = base + end + 2;
-        let data = inner[target_len..].trim_matches(|c| is_space(c as u8));
+        let data = inner[target_len..].trim_matches(SPACES);
         if target != "xml" || at != 0 {
             return Ok(Event::ProcessingInstruction { target, data });
         }
@@ -286,12 +286,10 @@ impl<'a> Reader<'a> {
             attributes: &inner[target_len..],
             lenient: self.lenient,
         };
-        if !self.lenient {
-            for attribute in checked_attributes(inner, target_len, base) {
-                if let Err(problem) = attribute {
-                    return self.fail(problem);
-                }
-            }
+        if !self.lenient
+            && let Err((offset, message)) = strict_tag_end(inner, target_len)
+        {
+            return self.error(base + offset, message);
         }
         Ok(Event::Declaration(element))
     }
@@ -302,7 +300,7 @@ impl<'a> Reader<'a> {
         let Some(close) = rest.find('>') else {
             return self.error(at, "a closing tag is never finished");
         };
-        let name = &rest[..close].trim_end_matches(|c| is_space(c as u8));
+        let name = &rest[..close].trim_end_matches(SPACES);
         if let Err(problem) = check_name(self.src, start, name.len()) {
             return self.fail(problem);
         }
@@ -416,6 +414,9 @@ enum Resolved<'a> {
     Char(char),
     Entity(&'a str),
 }
+
+/// XML's white space, for `trim_matches`.
+const SPACES: [char; 4] = [' ', '\t', '\r', '\n'];
 
 fn is_space(b: u8) -> bool {
     matches!(b, b' ' | b'\t' | b'\r' | b'\n')
@@ -557,35 +558,6 @@ fn next_attribute(src: &str, mut pos: usize, lenient: bool) -> Result<Step<'_>, 
         return Err((end, "attributes must be separated by white space"));
     }
     Ok(Step::Attribute(Attribute { name, value }, end))
-}
-
-/// Declaration pseudo-attributes of `inner[from..]`, at `base` in the source.
-fn checked_attributes(
-    inner: &str,
-    from: usize,
-    base: usize,
-) -> impl Iterator<Item = Result<(), Problem>> {
-    let mut pos = from;
-    let mut done = false;
-    std::iter::from_fn(move || {
-        if done {
-            return None;
-        }
-        match next_attribute(inner, pos, false) {
-            Ok(Step::Attribute(_, next)) => {
-                pos = next;
-                Some(Ok(()))
-            }
-            Ok(_) => {
-                done = true;
-                None
-            }
-            Err((at, message)) => {
-                done = true;
-                Some(Err((base + at, message)))
-            }
-        }
-    })
 }
 
 /// The text of `raw` as an attribute value: references resolved, a tab or line
@@ -807,6 +779,15 @@ mod tests {
         assert_eq!(element.attribute("d").unwrap(), "DAV:");
         assert_eq!(element.attribute("nope"), None);
         assert!(reader.next().is_none());
+    }
+
+    #[test]
+    fn names_and_data_may_end_in_any_character() {
+        // U+0120 and U+010A end in the bytes of a space and a line break.
+        assert_eq!(
+            events("<a\u{120}>x</a\u{120} ><?p \u{10a}?>").unwrap(),
+            ["<a\u{120}", "text \"x\"", "</a\u{120}", "pi p \"\u{10a}\""]
+        );
     }
 
     #[test]

@@ -231,7 +231,7 @@ impl OneDriveStorage {
         method: &'static str,
         url: &str,
         headers: &[(&'static str, &str)],
-        body: &[u8],
+        body: Vec<u8>,
     ) -> io::Result<HttpAnswer> {
         refuse(self.session.send(method, url, headers, body)?)
     }
@@ -244,7 +244,7 @@ impl OneDriveStorage {
         } else {
             &[("Content-Type", "application/json")]
         };
-        read_json(self.send(method, url, headers, body.as_bytes())?, method)
+        read_json(self.send(method, url, headers, body.into_bytes())?, method)
     }
 
     /// Whose OneDrive it is: asking for the app folder needs no scope beyond
@@ -296,7 +296,7 @@ impl OneDriveStorage {
                 "PUT",
                 upload,
                 &[("Content-Range", &range)],
-                &content[start..end],
+                content[start..end].to_vec(),
             )?;
             match (response.status, end == total) {
                 (202, false) | (200 | 201, true) => {}
@@ -361,7 +361,7 @@ impl Storage for OneDriveStorage {
             return self.upload_in_parts(name, &content);
         }
         let headers = [("Content-Type", "application/octet-stream")];
-        let response = self.send("PUT", &self.blob_url(name, "/content"), &headers, &content)?;
+        let response = self.send("PUT", &self.blob_url(name, "/content"), &headers, content)?;
         match response.status {
             200..=299 => Ok(()),
             status => Err(unexpected("PUT", status)),
@@ -370,7 +370,7 @@ impl Storage for OneDriveStorage {
 
     fn get(&self, name: &str) -> io::Result<Option<Box<dyn Read + Send>>> {
         check_name(name)?;
-        let mut response = self.send("GET", &self.blob_url(name, "/content"), &[], &[])?;
+        let mut response = self.send("GET", &self.blob_url(name, "/content"), &[], Vec::new())?;
         if matches!(response.status, 301 | 302 | 303 | 307 | 308) {
             // To a download URL that is authorized already, and refuses a token.
             let location = response
@@ -379,7 +379,7 @@ impl Storage for OneDriveStorage {
                 .to_owned();
             response = self
                 .session
-                .send_to_handed_out_url("GET", &location, &[], &[])?;
+                .send_to_handed_out_url("GET", &location, &[], Vec::new())?;
         }
         match response.status {
             200..=299 => Ok(Some(Box::new(response.body))),
@@ -396,7 +396,7 @@ impl Storage for OneDriveStorage {
         ));
         let mut blobs = Vec::new();
         while let Some(url) = next {
-            let response = self.send("GET", &url, &[], &[])?;
+            let response = self.send("GET", &url, &[], Vec::new())?;
             // Graph makes the folder with the first upload.
             if response.status == 404 {
                 return Ok(blobs);
@@ -425,7 +425,7 @@ impl Storage for OneDriveStorage {
 
     fn delete(&self, name: &str) -> io::Result<()> {
         check_name(name)?;
-        let response = self.send("DELETE", &self.blob_url(name, ""), &[], &[])?;
+        let response = self.send("DELETE", &self.blob_url(name, ""), &[], Vec::new())?;
         match response.status {
             200..=299 | 404 => Ok(()),
             status => Err(unexpected("DELETE", status)),

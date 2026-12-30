@@ -2,7 +2,8 @@
 //! ADR-0016): WebDAV, Google Drive, OneDrive and the OAuth sign-ins build an
 //! `HttpRequest`, and an `HttpSender` turns it into an `HttpAnswer`. The
 //! sender is passed in where a storage or sign-in is made. `UreqSender` is the
-//! only implementation; it is the only place that knows `ureq`.
+//! only one that ships, and the only place that knows `ureq`; the tests send
+//! with `test_sender::TcpSender`.
 //!
 //! Every sender must keep these promises:
 //!
