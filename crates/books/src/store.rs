@@ -11,8 +11,9 @@
 //! The root shows nothing but Books. Hidden entries are the app's.
 
 use crate::details::format_of;
-use crate::files::{ignore_not_found, millis, write_atomically};
+use crate::files::{ignore_not_found, millis};
 use crate::state::{BookState, new_id};
+use penta_base::files::{replace_file_with, unique_name};
 use penta_base::highlight_colors::Preferences;
 use penta_base::sha256::Sha256;
 use std::collections::{BTreeMap, HashMap};
@@ -43,6 +44,13 @@ impl Folder {
             fs::create_dir_all(dir)?;
         }
         Ok(folder)
+    }
+
+    /// Replaces the file at `path`, here or beside the folder, with one holding
+    /// `bytes`: it is the old file or the new one, never a torn one.
+    pub(crate) fn replace(&self, path: &Path, bytes: &[u8]) -> io::Result<()> {
+        let staged = self.staging().join(unique_name());
+        replace_file_with(&staged, path, |staged| fs::write(staged, bytes))
     }
 
     pub(crate) fn staging(&self) -> PathBuf {
@@ -85,11 +93,7 @@ impl Folder {
 
     /// Stores `state`, replacing the one of its Book.
     pub(crate) fn write_state(&self, state: &BookState) -> io::Result<()> {
-        write_atomically(
-            &self.staging(),
-            &self.state_file(&state.id),
-            &state.encode(),
-        )
+        self.replace(&self.state_file(&state.id), &state.encode())
     }
 
     /// The name to store a File that is called `wanted` under: `wanted` itself,
@@ -315,7 +319,6 @@ fn hash_file(path: &Path) -> io::Result<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::files::unique_name;
     use crate::markup::Markup;
 
     /// A fresh Books folder under the system temp dir, removed on drop.

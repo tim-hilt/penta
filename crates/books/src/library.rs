@@ -16,13 +16,14 @@ use crate::book_cache::BookCache;
 pub use crate::details::format_of;
 use crate::details::{self, Details, Format, Size};
 use crate::epub::{self, Epub};
-use crate::files::{self, ignore_not_found, unique_name, write_atomically};
+use crate::files::{self, ignore_not_found};
 use crate::fraction;
 use crate::listing::{Listing, Sort, SortKey, progress_changes_gallery};
 use crate::markup::{Anchor, Highlight, Markup, PageComment, Rgb};
 use crate::progress::{Place, ReadingProgress};
 use crate::state::{self, BookState};
 use crate::store::Folder;
+use penta_base::files::unique_name;
 use penta_base::highlight_colors::{HighlightColor, HighlightColors, Preferences};
 use penta_base::item_id::ItemId;
 use penta_base::sha256::Sha256;
@@ -565,7 +566,7 @@ impl Library {
         if !self.catalog().contains_key(id) {
             return Ok(());
         }
-        write_atomically(&self.folder.staging(), &self.folder.details(id), &bytes)?;
+        self.folder.replace(&self.folder.details(id), &bytes)?;
         // As stored, i.e. normalized.
         self.details.set(id, details::decode(&bytes));
         Ok(())
@@ -777,7 +778,7 @@ impl Library {
         if let Some(dir) = path.parent() {
             fs::create_dir_all(dir)?;
         }
-        write_atomically(&self.folder.staging(), &path, &preferences.encode())
+        self.folder.replace(&path, &preferences.encode())
     }
 
     fn edit_preferences(&self, change: impl FnOnce(&mut Preferences)) -> io::Result<()> {

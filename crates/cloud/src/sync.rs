@@ -16,7 +16,8 @@ use crate::round::Round;
 use crate::step::{
     LocalFile, Marks, Next, Progress, Request, Response, StepOutcome, SyncStep, Synced,
 };
-use crate::storage::{Storage, write_file_atomically};
+use crate::storage::Storage;
+use penta_base::files::replace_file;
 
 /// What this Device remembers of each Item of one Context folder at its last
 /// Sync, in a folder of its own: never inside the Context folder, never
@@ -80,7 +81,7 @@ impl SyncState {
     /// Remembers that the local file with `stamp` holds the remembered bytes.
     /// `stamp` must have been taken before the read that showed it.
     fn set_stamp(&self, file: &str, stamp: &str) -> io::Result<()> {
-        write_file_atomically(&self.dir.join("stamps").join(file), stamp.as_bytes())
+        replace_file(&self.dir.join("stamps").join(file), stamp.as_bytes())
     }
 
     fn remove_stamp(&self, file: &str) -> io::Result<()> {
@@ -95,8 +96,8 @@ impl SyncState {
     /// other bytes.
     fn set(&self, file: &str, bytes: &[u8], marker: &str) -> io::Result<()> {
         self.remove_stamp(file)?;
-        write_file_atomically(&self.dir.join("bytes").join(file), bytes)?;
-        write_file_atomically(&self.dir.join("markers").join(file), marker.as_bytes())
+        replace_file(&self.dir.join("bytes").join(file), bytes)?;
+        replace_file(&self.dir.join("markers").join(file), marker.as_bytes())
     }
 
     fn remove(&self, file: &str) -> io::Result<()> {
@@ -441,7 +442,7 @@ impl Runner<'_> {
                 expected,
             } => Response::Happened(
                 if self.read_local(&file)?.as_deref() == expected.as_deref() {
-                    write_file_atomically(&self.dir.join(&file), &bytes)?;
+                    replace_file(&self.dir.join(&file), &bytes)?;
                     true
                 } else {
                     false

@@ -4,11 +4,14 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Debug;
-use std::fs;
+use std::fs::{self, File};
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
 use std::sync::{Mutex, PoisonError};
 use std::time::UNIX_EPOCH;
+
+use crate::system::flush_ordered;
 
 #[cfg(target_vendor = "apple")]
 mod apple;
@@ -79,15 +82,16 @@ impl Files for DiskFiles {
         fs::read(path)
     }
 
-    /// Goes through a hidden scratch file, so a crash leaves no torn file and
-    /// Sync never sees half of one.
     fn write_bytes(&self, path: &Path, bytes: &[u8]) -> io::Result<()> {
-        replace(path, |scratch| fs::write(scratch, bytes))
+        make_folder_of(path)?;
+        replace_file(path, bytes)
     }
 
-    /// Through a hidden scratch file, like `write_bytes`.
     fn copy_from(&self, source: &Path, path: &Path) -> io::Result<()> {
-        replace(path, |scratch| fs::copy(source, scratch).map(drop))
+        make_folder_of(path)?;
+        replace_file_with(&scratch_beside(path), path, |scratch| {
+            fs::copy(source, scratch).map(drop)
+        })
     }
 
     fn exists(&self, path: &Path) -> bool {
@@ -160,17 +164,43 @@ fn list_one_by_one(folder: &Path) -> io::Result<Vec<Listed>> {
     Ok(listed)
 }
 
-/// Replaces the file at `path` with what `fill` writes to a hidden scratch file
-/// beside it, making its folders; the scratch file goes if that fails.
-fn replace(path: &Path, fill: impl FnOnce(&Path) -> io::Result<()>) -> io::Result<()> {
-    let name = path.file_name().unwrap_or_default().to_string_lossy();
-    let scratch = path.with_file_name(format!(".{name}.tmp"));
-    if let Some(folder) = path.parent() {
-        fs::create_dir_all(folder)?;
-    }
-    fill(&scratch)
-        .and_then(|()| fs::rename(&scratch, path))
-        .inspect_err(|_| drop(fs::remove_file(&scratch)))
+fn make_folder_of(path: &Path) -> io::Result<()> {
+    path.parent().map_or(Ok(()), fs::create_dir_all)
+}
+
+/// A name no other call in this process, or a process running beside it, uses
+/// for a scratch file or folder. Starts with the process ID and a `-`.
+pub fn unique_name() -> String {
+    static NEXT: AtomicU32 = AtomicU32::new(0);
+    format!("{}-{}", std::process::id(), NEXT.fetch_add(1, Relaxed))
+}
+
+/// Replaces the file at `path`, whose folder exists, with one holding `bytes`,
+/// as `replace_file_with` does, by a hidden scratch file beside it.
+pub fn replace_file(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    replace_file_with(&scratch_beside(path), path, |scratch| {
+        fs::write(scratch, bytes)
+    })
+}
+
+/// Replaces the file at `path` with the one `fill` makes at `scratch`, a path on
+/// the same volume no other write uses (`unique_name`). `path` is the old file
+/// or the new one whatever happens part-way, a power cut included, and never a
+/// torn one. If it fails, the scratch file goes.
+pub fn replace_file_with(
+    scratch: &Path,
+    path: &Path,
+    fill: impl FnOnce(&Path) -> io::Result<()>,
+) -> io::Result<()> {
+    fill(scratch)
+        // Else the rename could reach the disk before the bytes do.
+        .and_then(|()| flush_ordered(&File::open(scratch)?))
+        .and_then(|()| fs::rename(scratch, path))
+        .inspect_err(|_| drop(fs::remove_file(scratch)))
+}
+
+fn scratch_beside(path: &Path) -> PathBuf {
+    path.with_file_name(format!(".{}.tmp", unique_name()))
 }
 
 /// Where `path`, in or at `from`, is after `from` is renamed to `to`.
@@ -371,6 +401,37 @@ mod tests {
 
         fs::remove_dir_all(&folder).unwrap();
         assert!(DiskFiles.list(&folder).unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_replaced_file_is_never_torn_and_leaves_no_scratch_file() {
+        let folder = std::env::temp_dir().join(format!("penta-replace-{}", unique_name()));
+        let path = folder.join("a.md");
+        // At once, as the app's saves and Sync may: each write is whole.
+        let texts = ["a", "b"].map(|text| text.repeat(100_000));
+        std::thread::scope(|scope| {
+            for text in &texts {
+                scope.spawn(|| {
+                    for _ in 0..50 {
+                        DiskFiles.write(&path, text).unwrap();
+                        let read = DiskFiles.read(&path).unwrap();
+                        assert!(texts.contains(&read));
+                    }
+                });
+            }
+        });
+        let source = folder.join("a.md");
+        DiskFiles.copy_from(&source, &folder.join("b.md")).unwrap();
+        assert!(DiskFiles.copy_from(&folder.join("no"), &path).is_err());
+        assert!(replace_file(&folder.join("no/a.md"), b"x").is_err());
+
+        let mut names: Vec<_> = fs::read_dir(&folder)
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name())
+            .collect();
+        names.sort();
+        assert_eq!(names, ["a.md", "b.md"]);
+        fs::remove_dir_all(&folder).unwrap();
     }
 
     #[test]

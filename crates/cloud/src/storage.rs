@@ -5,7 +5,7 @@
 //! transactions, no server logic. Everything above it is in the Sync engine.
 
 #[cfg(feature = "native")]
-use penta_base::system::flush_ordered;
+use penta_base::files::{replace_file_with, unique_name};
 use std::fmt;
 #[cfg(feature = "native")]
 use std::fs::{self, File};
@@ -14,8 +14,6 @@ use std::io::{self, Read};
 use std::path::{Path, PathBuf};
 #[cfg(feature = "native")]
 use std::sync::Arc;
-#[cfg(feature = "native")]
-use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
 #[cfg(feature = "native")]
 use std::time::UNIX_EPOCH;
 
@@ -101,32 +99,6 @@ pub(crate) fn check_name(name: &str) -> io::Result<()> {
             format!("{name:?} is not a blob name"),
         ))
     }
-}
-
-#[cfg(feature = "native")]
-/// A name no other call in this process, or an earlier one, has used for a
-/// scratch file. Starts with the process ID.
-pub(crate) fn unique_name() -> String {
-    static NEXT: AtomicU32 = AtomicU32::new(0);
-    format!("{}-{}", std::process::id(), NEXT.fetch_add(1, Relaxed))
-}
-
-#[cfg(feature = "native")]
-/// Writes `bytes` to `path` so that it is whole with either its old or its new
-/// content whatever happens part-way: into a hidden sibling first, then renamed
-/// over `path`. A failure leaves no sibling.
-pub(crate) fn write_file_atomically(path: &Path, bytes: &[u8]) -> io::Result<()> {
-    let staged = path.with_file_name(format!(".{}.tmp", unique_name()));
-    let written = (|| {
-        let mut file = File::create_new(&staged)?;
-        io::Write::write_all(&mut file, bytes)?;
-        flush_ordered(&file)?;
-        fs::rename(&staged, path)
-    })();
-    if written.is_err() {
-        let _ = fs::remove_file(&staged);
-    }
-    written
 }
 
 #[cfg(feature = "native")]
@@ -257,16 +229,9 @@ impl DirStorage {
         self.check_mount()?;
         fs::create_dir_all(self.root.join(INCOMING))?;
         let staged = self.root.join(INCOMING).join(unique_name());
-        let written = (|| {
-            let mut file = File::create_new(&staged)?;
-            io::copy(data, &mut file)?;
-            flush_ordered(&file)?;
-            fs::rename(&staged, path)
-        })();
-        if written.is_err() {
-            let _ = fs::remove_file(&staged);
-        }
-        written
+        replace_file_with(&staged, path, |staged| {
+            io::copy(data, &mut File::create_new(staged)?).map(drop)
+        })
     }
 }
 
@@ -352,6 +317,7 @@ pub(crate) fn get_bytes(storage: &dyn Storage, name: &str) -> io::Result<Option<
 #[cfg(all(test, feature = "native"))]
 pub(crate) mod contract {
     use super::*;
+    use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
     use std::time::Duration;
 
     /// A fresh directory under the system temp dir, removed on drop.

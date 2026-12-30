@@ -15,8 +15,9 @@ use penta_base::json::{self, Object, Value};
 use crate::http::{Http, HttpSender};
 use crate::oauth::{OAuthConfig, OnRotate, Session, SignIn as OAuthSignIn};
 use crate::percent::encode;
-use crate::storage::{Blob, ConnectError, Storage, check_name, unique_name};
+use crate::storage::{Blob, ConnectError, Storage, check_name};
 use crate::webdav_protocol::HttpAnswer;
+use penta_base::files::unique_name;
 
 /// The folder in My Drive that holds everything the app stores, a folder per
 /// Context in it.

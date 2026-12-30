@@ -6,8 +6,9 @@
 //! runtime).
 
 use crate::http::{Http, HttpSender};
-use crate::storage::{Blob, ConnectError, Storage, check_name, unique_name};
+use crate::storage::{Blob, ConnectError, Storage, check_name};
 use crate::webdav_protocol::{Exchange, Turn, WebDav};
+use penta_base::files::unique_name;
 use std::fmt;
 use std::io::{self, Read};
 use std::sync::Arc;
