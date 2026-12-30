@@ -1,1 +1,0 @@
-# External crates that Cargo.lock may hold (ADR-0048). It may only shrink; scripts/check-dependencies.sh

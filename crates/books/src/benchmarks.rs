@@ -1,8 +1,7 @@
 //! Benchmarks for what reads an EPUB and lists a Library (`make bench`;
 //! procedure and results: docs/performance-benchmarks.md): opening a large
 //! EPUB, reading the text of its chapters, a Book Search over it, and listing
-//! a large Library. They are the baseline for replacing the inflate, XML and
-//! Unicode code. No fixture is committed: the EPUB is generated, with
+//! a large Library. No fixture is committed: the EPUB is generated, with
 //! DEFLATEd chapters.
 
 use crate::book_text::BookText;

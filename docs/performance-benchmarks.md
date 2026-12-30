@@ -101,3 +101,17 @@ After `ureq` and its TLS went (`zero-dependencies` 14, 2026-12-30, 86 external c
 `make web-bindings-bench` (`zero-dependencies` 30, 2026-12-30, Node 26 on the MacBook Air M1): the web backend of the bindings generator over `wasm-bindgen` on the same functions in one wasm module. Ratios of ours over theirs: scalar calls 1.00, enum calls 0.70, records of numbers 0.62, short strings 0.90, 10 MB ASCII 1.01, 3M non-ASCII characters 1.00, 200,000 records with text 0.31. It went with `wasm-bindgen` (`zero-dependencies` 39), as did its `make` target.
 
 After `wasm-bindgen` went (`zero-dependencies` 39, 2026-12-30, no external crates in `Cargo.lock`): the web `.wasm` is 1,692,998 bytes raw and 576,277 gzipped, the JavaScript (`chunk-*.js`) 350,015 and 100,199.
+
+Zero (`zero-dependencies` 40, 2026-12-30, MacBook Air M1, no external crates in `Cargo.lock`), against the baseline above:
+
+| What | Raw | Gzipped |
+| --- | --- | --- |
+| Mac executable | 6,328,744 | |
+| Mac Share extension | 1,111,064 | |
+| iOS executable | 6,307,776 | |
+| iOS Share extension | 1,107,664 | |
+| iOS `.ipa` | 3,806,722 | |
+| Web `.wasm` | 1,692,998 | 576,277 |
+| Web JavaScript (`chunk-*.js`) | 350,015 | 100,199 |
+
+The Mac executable is 602,000 bytes (8.7%) under the baseline, the `.ipa` 313,000 (7.6%), the web JavaScript 47,000 (11.8%); the `.wasm` is 67,000 (3.8%) smaller, the gzipped one 25,000 (4.1%) smaller. The Share extensions are 6-7% larger (the generated bindings' runtime). A clean release build of `penta-bindings` and `penta-web` takes 17 s, 32 s at the baseline. `make bench`: Tasks screen 68 ms, Command Menu query 77 ms, open a 1.4 MB EPUB 0.22 ms, text of its chapters 27.8 ms, Book Search 66 ms, Library of 500 EPUBs 16.2 ms, WebDAV listing 8.1 ms (miniz_oxide, quick-xml and unicode-normalization at the baseline: 0.23, 25, 62, 17 and 11 ms; the EPUB is compressed with fixed codes only since ticket 08, so the text and search times differ from the old one's by noise and that).

@@ -115,7 +115,7 @@ describe("text and bytes", () => {
     }
   });
 
-  it("replace a lone surrogate with U+FFFD, as the string conversion of wasm-bindgen did", () => {
+  it("replace a lone surrogate with U+FFFD", () => {
     expect(echoString("a\ud800b")).toBe("a\ufffdb");
     expect(echoString("\udc00")).toBe("\ufffd");
     expect(echoString("😀\ud83d")).toBe("😀\ufffd");

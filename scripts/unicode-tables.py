@@ -5,8 +5,7 @@ Generates crates/base/src/unicode/tables.rs, the canonical decompositions,
 combining classes and combining marks `penta-base` folds accents with
 (ADR-0017), and crates/base/src/unicode/nfd-tests.txt, the part of Unicode's
 NormalizationTest.txt about NFD. Both come from the Unicode Character Database
-at UNICODE_VERSION, the version of the `unicode-normalization` crate this
-replaced. Output is deterministic: running it again changes nothing.
+at UNICODE_VERSION. Output is deterministic: running it again changes nothing.
 Needs network access, or a directory of the two UCD files as the first argument.
 """
 import os
