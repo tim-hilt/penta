@@ -7,7 +7,7 @@ Spec: .scratch/zero-dependencies/spec.md
 
 **Blocked by:** 32, 33
 
-**Status:** in-review
+**Status:** done
 
 - [x] All of Tasks moves, including renaming a Tag, which takes the stores directly; its `wasm-bindgen` declarations and needless `free()` calls are gone
 - [x] Listing 1,000 Tasks from TypeScript is measured before and after and no slower

@@ -144,9 +144,8 @@ export class NotesModel {
   /** The Note `id` as last saved. */
   note(id: string): NoteText | undefined {
     try {
-      const note = this.store.read(id);
-      const text = { title: note.title, body: note.body, tags: note.tags };
-      return text;
+      const { title, body, tags } = this.store.read(id);
+      return { title, body, tags };
     } catch {
       return undefined;
     }
@@ -262,9 +261,6 @@ export class NotesModel {
     const { store } = this;
     const tag = this.tagFilter;
     const rows = tag === undefined ? store.notes() : store.notesTagged(tag);
-    return rows.map((note) => {
-      const row = { id: note.id, title: note.title, preview: note.preview, tags: note.tags };
-      return row;
-    });
+    return rows.map(({ id, title, preview, tags }) => ({ id, title, preview, tags }));
   }
 }

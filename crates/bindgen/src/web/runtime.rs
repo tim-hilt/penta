@@ -27,7 +27,8 @@
 // An object is an `Arc<T>` of the core. The runtime keeps the `Arc`s in a table and
 // JavaScript holds a handle: a `u32` of the slot (counted from 1, so that 0 is no
 // handle) and the generation of the slot, which changes whenever the slot is
-// reused. A handle that was given up, or of another type, is refused with a panic,
+// reused (counting in 12 bits, so a stale handle is caught unless its slot was
+// reused a multiple of 4096 times; even then the type is checked). A handle that was given up, or of another type, is refused with a panic,
 // which ends the app like any bug in the core, and never reaches memory: nothing here
 // is `unsafe`. An object that crosses to JavaScript, as a result, in a field or in a
 // list, is a new handle (the `Arc` is cloned), which JavaScript gives up with the

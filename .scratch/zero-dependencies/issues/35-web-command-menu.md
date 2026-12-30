@@ -7,7 +7,7 @@ Spec: .scratch/zero-dependencies/spec.md
 
 **Blocked by:** 34
 
-**Status:** in-review
+**Status:** done
 
 - [x] All of the Command Menu moves; its `wasm-bindgen` declarations are gone
 - [x] The bridge from ticket 31 and its tests are removed; no trace of it is left

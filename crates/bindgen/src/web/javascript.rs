@@ -299,16 +299,75 @@ fn variant_declaration(variant: &Variant) -> String {
     out
 }
 
-/// JavaScript's reserved words, which a parameter can't be named.
-const RESERVED: [&str; 11] = [
-    "new", "with", "delete", "default", "function", "class", "var", "in", "typeof", "yield", "void",
+/// What a parameter can't be named: the words that strict JavaScript reserves, and the names that a
+/// generated function body uses besides its parameters (and the `kind…` constants of the classes).
+const RESERVED: &[&str] = &[
+    "arguments",
+    "await",
+    "break",
+    "case",
+    "catch",
+    "class",
+    "const",
+    "continue",
+    "debugger",
+    "default",
+    "delete",
+    "do",
+    "else",
+    "enum",
+    "eval",
+    "export",
+    "extends",
+    "false",
+    "finally",
+    "for",
+    "function",
+    "if",
+    "implements",
+    "import",
+    "in",
+    "instanceof",
+    "interface",
+    "let",
+    "new",
+    "null",
+    "package",
+    "private",
+    "protected",
+    "public",
+    "return",
+    "static",
+    "super",
+    "switch",
+    "this",
+    "throw",
+    "true",
+    "try",
+    "typeof",
+    "var",
+    "void",
+    "while",
+    "with",
+    "yield",
+    // The generated code's own.
+    "wasm",
+    "writer",
+    "handle",
+    "take",
+    "takeText",
+    "adopt",
+    "enter",
+    "leave",
 ];
 
-/// The JavaScript name of a parameter: its camel case, with `_` behind it where a reserved word
-/// would be.
+/// The JavaScript name of a parameter: its camel case, with `_` behind it where that is reserved
+/// (`RESERVED`); names from the interface never end in `_`.
 fn param_name(name: &str) -> String {
     let name = camel_case(name);
-    if RESERVED.contains(&name.as_str()) {
+    let kind_constant = (name.strip_prefix("kind"))
+        .is_some_and(|rest| rest.starts_with(|c: char| c.is_ascii_uppercase()));
+    if RESERVED.contains(&name.as_str()) || kind_constant {
         format!("{name}_")
     } else {
         name

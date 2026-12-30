@@ -7,7 +7,7 @@ Spec: .scratch/zero-dependencies/spec.md
 
 **Blocked by:** 31
 
-**Status:** in-review
+**Status:** done
 
 - [x] All of Bookmarks moves, including its images and the Highlight palette; its `wasm-bindgen` declarations and needless `free()` calls are gone
 - [x] The stores' bridge from ticket 31 covers the Bookmark store

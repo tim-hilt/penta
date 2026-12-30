@@ -7,7 +7,7 @@ Spec: .scratch/zero-dependencies/spec.md
 
 **Blocked by:** 30
 
-**Status:** in-review
+**Status:** done
 
 - [x] All Markdown functions and types, the Item ID functions and the attachment file check move; their `wasm-bindgen` declarations are gone, and needless `free()` calls with them
 - [x] Ranges mean the same as today, also around emoji

@@ -7,7 +7,7 @@ Spec: .scratch/zero-dependencies/spec.md
 
 **Blocked by:** 30
 
-**Status:** in-review
+**Status:** done
 
 - [x] Classes with constructors, static constructors that may throw, methods and getters; objects as arguments and results
 - [x] `free()` works as today, with `FinalizationRegistry` as the fallback; using a freed object or freeing it twice throws a clear error instead of touching memory
