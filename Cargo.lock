@@ -136,7 +136,6 @@ dependencies = [
  "penta-notes",
  "penta-search",
  "penta-tasks",
- "wasm-bindgen",
 ]
 
 [[package]]

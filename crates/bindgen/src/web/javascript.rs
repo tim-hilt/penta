@@ -249,10 +249,12 @@ fn loader(interface: &Interface, loading: Loading) -> String {
         Loading::Standalone => format!(
             "/** Loads the wasm module, once. */\n\
              export default async function load(module) {{\n  \
+               if (wasm) return wasm;\n  \
                const instantiated = await WebAssembly.instantiate(module, {imports});\n  \
                return loaded((instantiated.instance ?? instantiated).exports);\n}}\n\n\
              /** Loads the wasm module from bytes or a compiled module, at once. */\n\
              export function initSync(module) {{\n  \
+               if (wasm) return wasm;\n  \
                const compiled = module instanceof WebAssembly.Module ? module : new WebAssembly.Module(module);\n  \
                return loaded(new WebAssembly.Instance(compiled, {imports}).exports);\n}}\n"
         ),

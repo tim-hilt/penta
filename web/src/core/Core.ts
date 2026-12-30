@@ -1,4 +1,4 @@
-import init, {
+import load, {
   Alignment,
   Block,
   BookmarkStore,
@@ -95,13 +95,12 @@ import init, {
   type DiskExchange,
   type EmbeddedDrawing,
   type DimensionLabel,
-  type InitInput,
   type ImageFile,
   type Properties,
   type Property as WasmProperty,
   type TextEditor,
   type ViewportState as Viewport,
-  SyncFolder,
+  type SyncFolder,
   SyncRound,
   SyncSchedule,
   syncFolders,
@@ -360,8 +359,7 @@ export interface Core {
   /**
    * Every Sync folder of the server, in the order a step Syncs them, each with
    * its protocol and a step starting at `nowMs` (milliseconds since the epoch).
-   * Throws if the URL is not https. Free the folders, and what they hand
-   * over, when done.
+   * Throws if the URL is not https. Free each folder's `dav` and `run` when done.
    */
   syncFolders(url: string, username: string, password: string, nowMs: number): SyncFolder[];
   /** The steps of all Sync folders together. Free it when done. */
@@ -370,18 +368,33 @@ export interface Core {
   syncSchedule(now: number): SyncSchedule;
 }
 
+/** Where the wasm comes from: its URL, a response for it, its bytes or a compiled module. */
+export type WasmSource = string | URL | Request | Response | BufferSource | WebAssembly.Module;
+
+/** Streams a response that says it is wasm into a module; reads any other as bytes. */
+async function compile(source: WasmSource): Promise<BufferSource | WebAssembly.Module> {
+  if (typeof source === "string" || source instanceof URL || source instanceof Request) {
+    source = await fetch(source);
+  }
+  if (!(source instanceof Response)) return source;
+  return source.headers.get("Content-Type") === "application/wasm"
+    ? WebAssembly.compileStreaming(source)
+    : source.arrayBuffer();
+}
+
 /**
  * Loads the wasm from a URL, bytes or a compiled module. Editors measure text
  * with `measurer`; without one, labels keep the lines saved in the file.
  */
 export async function loadCore(
-  source: InitInput | Promise<InitInput>,
+  source: WasmSource | Promise<WasmSource>,
   measurer?: TextMeasurer,
 ): Promise<Core> {
-  const exports = await init({ module_or_path: source });
-  const views = new MemoryViews(exports.memory);
+  const exports = await load(await compile(await source));
+  const memory = exports.memory as WebAssembly.Memory;
+  const views = new MemoryViews(memory);
   return {
-    memory: exports.memory,
+    memory,
     makeEditor() {
       const editor = new WasmEditor();
       if (measurer) editor.setTextMeasurer(measurer);

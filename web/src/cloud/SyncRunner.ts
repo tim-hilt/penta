@@ -34,14 +34,9 @@ export async function runSyncStep(context: StepContext): Promise<boolean> {
   let request = run.start();
   while (request) {
     if (context.cancelled()) return false;
-    const current = request;
-    try {
-      request = await answer(run, current, context).catch((error) =>
-        run.fail("failed", String(error)),
-      );
-    } finally {
-      current.free();
-    }
+    request = await answer(run, request, context).catch((error) =>
+      run.fail("failed", String(error)),
+    );
     context.onAnswered?.();
   }
   return true;
@@ -68,7 +63,7 @@ async function answer(
       return run.answerLocal(
         listed.map((f) => f.file),
         listed.map((f) => `${f.modified} ${f.size}`),
-        Float64Array.from(listed, (f) => f.modified),
+        listed.map((f) => f.modified),
       );
     }
     case "readLocal":
@@ -84,7 +79,7 @@ async function answer(
     case "listSynced":
       return run.answerNames(await state.names());
     case "writeSynced":
-      await state.remember(file, request.takeBytes(), request.marker);
+      await state.remember(file, run.takeBytes(), request.marker);
       return run.answerDone();
     case "writeStamp":
       await state.rememberStamp(file, request.stamp);
@@ -93,13 +88,13 @@ async function answer(
       await state.forget(file);
       return run.answerDone();
     case "download": {
-      const result = await runExchange(protocol.get(file), send);
+      const result = await runExchange(protocol.fetch(file), send);
       if (result.error) return run.fail(result.error, result.message);
       return run.answerBytes(result.data);
     }
     case "upload": {
       const result = await runExchange(
-        protocol.put(file, crypto.randomUUID(), request.takeBytes(), incoming.known),
+        protocol.put(file, crypto.randomUUID(), run.takeBytes(), incoming.known),
         send,
       );
       incoming.known = !result.error;
@@ -113,14 +108,12 @@ async function answer(
     }
     case "writeLocal":
       return run.answerHappened(
-        await files.writeIfHolding(file, request.takeBytes(), request.takeExpected()),
+        await files.writeIfHolding(file, run.takeBytes(), run.takeExpected()),
       );
     case "renameLocal":
-      return run.answerHappened(
-        await files.renameIfHolding(file, request.to, request.takeExpected()!),
-      );
+      return run.answerHappened(await files.renameIfHolding(file, request.to, run.takeExpected()!));
     case "deleteLocal":
-      return run.answerHappened(await files.deleteIfHolding(file, request.takeExpected()!));
+      return run.answerHappened(await files.deleteIfHolding(file, run.takeExpected()!));
     default:
       return run.fail("failed", `unknown request ${kind}`);
   }

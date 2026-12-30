@@ -1,7 +1,7 @@
-# The core as WebAssembly for the web app (ADR-0014): generated exports (ADR-0049), and hand-written
-# `wasm-bindgen` ones (the cloud module, until ticket 38), mirroring the Apple surface of `crates/bindings`.
+# The core as WebAssembly for the web app (ADR-0014): exports generated from `interface/` (ADR-0049),
+# mirroring the Apple surface of `crates/bindings`.
 # Depends on the core, on the Tasks, on the Notes, on the Bookmarks, on the Command Menu, on Search, on the cloud crate without its `native` feature (ADR-0016)
-# and on `wasm-bindgen`; its build runs `penta-bindgen` on `interface/` (ADR-0049).
+# its build runs `penta-bindgen` on `interface/` (ADR-0049).
 [package]
 name = "penta-web"
 version.workspace = true
@@ -23,4 +23,3 @@ penta-notes = { path = "../notes" }
 penta-bookmarks = { path = "../bookmarks" }
 penta-command-menu = { path = "../command-menu" }
 penta-search = { path = "../search" }
-wasm-bindgen = "0.2"

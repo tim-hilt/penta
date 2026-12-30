@@ -36,16 +36,14 @@
 //! A file that can't be parsed never replaces a Drawing on the other side: it
 //! is skipped, and left as it is on both sides.
 //!
-use std::cell::{RefCell, RefMut};
 use std::collections::{BTreeSet, HashMap};
 use std::future::Future;
 use std::hash::{DefaultHasher, Hasher};
 use std::io;
 use std::pin::Pin;
-use std::rc::Rc;
 use std::task::{Context, Poll, Waker};
 
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, MutexGuard};
 
 use crate::merge::Merge;
 use crate::storage::Blob;
@@ -196,8 +194,32 @@ pub enum Next {
 /// One Sync step. Start it with `resume(None)`, then hand each result to
 /// `resume` until it is `Done`.
 pub struct SyncStep {
-    engine: Option<Pin<Box<dyn Future<Output = ()>>>>,
-    shared: Rc<RefCell<Shared>>,
+    engine: Option<Pin<Box<dyn Future<Output = ()> + Send>>>,
+    shared: Arc<Mutex<Shared>>,
+}
+
+/// Locks what the engine and its driver share; they never hold it across an `await`.
+fn lock(shared: &Mutex<Shared>) -> MutexGuard<'_, Shared> {
+    shared
+        .lock()
+        .expect("nothing panics while holding the lock")
+}
+
+/// Gives access to the `outcome` of what is shared, for as long as it is held.
+struct OutcomeGuard<'a>(MutexGuard<'a, Shared>);
+
+impl std::ops::Deref for OutcomeGuard<'_> {
+    type Target = StepOutcome;
+
+    fn deref(&self) -> &StepOutcome {
+        &self.0.outcome
+    }
+}
+
+impl std::ops::DerefMut for OutcomeGuard<'_> {
+    fn deref_mut(&mut self) -> &mut StepOutcome {
+        &mut self.0.outcome
+    }
 }
 
 /// What the engine and its driver pass to each other.
@@ -213,9 +235,9 @@ impl SyncStep {
     /// A step starting at `now_ms` (milliseconds since the epoch), which tells
     /// whether a file has been left alone long enough for its stamp to count.
     pub fn new(now_ms: u64, merge: Arc<dyn Merge>) -> Self {
-        let shared = Rc::new(RefCell::new(Shared::default()));
+        let shared = Arc::new(Mutex::new(Shared::default()));
         let mut engine = Engine {
-            shared: Rc::clone(&shared),
+            shared: Arc::clone(&shared),
             now_ms,
             merge,
             done: 0,
@@ -236,7 +258,7 @@ impl SyncStep {
             return Next::Done(StepOutcome::default());
         };
         if let Some(reply) = reply {
-            self.shared.borrow_mut().reply = Some(reply);
+            lock(&self.shared).reply = Some(reply);
         }
         match engine
             .as_mut()
@@ -244,10 +266,10 @@ impl SyncStep {
         {
             Poll::Ready(()) => {
                 self.engine = None;
-                Next::Done(std::mem::take(&mut self.shared.borrow_mut().outcome))
+                Next::Done(std::mem::take(&mut lock(&self.shared).outcome))
             }
             Poll::Pending => {
-                let request = self.shared.borrow_mut().request.take();
+                let request = lock(&self.shared).request.take();
                 Next::Request(request.expect("a pending step has asked for something"))
             }
         }
@@ -255,13 +277,13 @@ impl SyncStep {
 
     /// How far the transfers are, once their number is known.
     pub fn progress(&self) -> Option<Progress> {
-        self.shared.borrow().progress
+        lock(&self.shared).progress
     }
 
     /// Stops the step here, with what it had done so far and `Interrupted` as
     /// its error.
     pub fn cancel(self) -> StepOutcome {
-        let mut outcome = std::mem::take(&mut self.shared.borrow_mut().outcome);
+        let mut outcome = std::mem::take(&mut lock(&self.shared).outcome);
         outcome
             .error
             .get_or_insert_with(|| io::Error::from(io::ErrorKind::Interrupted));
@@ -271,7 +293,7 @@ impl SyncStep {
 
 /// Asks the client for something and waits for the result.
 struct Exchange<'a> {
-    shared: &'a RefCell<Shared>,
+    shared: &'a Mutex<Shared>,
     request: Option<Request>,
 }
 
@@ -280,10 +302,10 @@ impl Future for Exchange<'_> {
 
     fn poll(mut self: Pin<&mut Self>, _: &mut Context<'_>) -> Poll<Self::Output> {
         if let Some(request) = self.request.take() {
-            self.shared.borrow_mut().request = Some(request);
+            lock(self.shared).request = Some(request);
             return Poll::Pending;
         }
-        match self.shared.borrow_mut().reply.take() {
+        match lock(self.shared).reply.take() {
             Some(reply) => Poll::Ready(reply),
             None => Poll::Pending,
         }
@@ -295,7 +317,7 @@ fn unexpected() -> io::Error {
 }
 
 struct Engine {
-    shared: Rc<RefCell<Shared>>,
+    shared: Arc<Mutex<Shared>>,
     now_ms: u64,
     merge: Arc<dyn Merge>,
     /// Drawings to transfer in this step, and how many are done.
@@ -333,8 +355,9 @@ impl Engine {
         }
     }
 
-    fn outcome(&self) -> RefMut<'_, StepOutcome> {
-        RefMut::map(self.shared.borrow_mut(), |s| &mut s.outcome)
+    /// The step's outcome so far. Not held across an `await`.
+    fn outcome(&self) -> OutcomeGuard<'_> {
+        OutcomeGuard(lock(&self.shared))
     }
 
     async fn ask(&self, request: Request) -> io::Result<Response> {
@@ -437,7 +460,7 @@ impl Engine {
 
     fn report(&self) {
         if self.total > 0 {
-            self.shared.borrow_mut().progress = Some(Progress {
+            lock(&self.shared).progress = Some(Progress {
                 done: self.done,
                 total: self.total,
             });

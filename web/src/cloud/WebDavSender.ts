@@ -32,8 +32,7 @@ export async function runExchange(exchange: DavExchange, send: Fetch): Promise<D
         const flat = request.headers;
         for (let i = 0; i < flat.length; i += 2) headers.set(flat[i], flat[i + 1]);
         const { url, method } = request;
-        const content = request.takeBody();
-        request.free();
+        const content = exchange.takeBody();
         response = await send(url, {
           method,
           headers,
@@ -54,14 +53,12 @@ export async function runExchange(exchange: DavExchange, send: Fetch): Promise<D
       request = next;
     }
     const outcome = exchange.outcome();
-    const result: DavResult = {
+    return {
       error: outcome.error,
       message: outcome.message,
-      data: outcome.takeData(),
+      data: exchange.takeData(),
       blobs: outcome.names.map((name, i) => ({ name, marker: outcome.markers[i] })),
     };
-    outcome.free();
-    return result;
   } finally {
     exchange.free();
   }

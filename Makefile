@@ -18,7 +18,7 @@ CORE_SOURCES := Cargo.toml Cargo.lock scripts/build-core-apple.sh $(shell find c
 
 # The web app (web/): the core as wasm in web/generated (rebuilt only when the
 # Rust sources change), Bun for packages and the dev server.
-WEB_WASM := web/generated/penta_web.js
+WEB_WASM := web/generated/penta.js
 
 web-wasm: $(WEB_WASM)
 

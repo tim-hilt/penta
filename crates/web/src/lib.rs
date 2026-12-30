@@ -29,28 +29,11 @@ fn start() {
     penta_drawing::set_clock(generated::date_now);
 }
 
-/// A plain copy of what the core gives, for the client to read: its public
-/// fields are read-only in JS. (`wasm-bindgen` would export a setter for each,
-/// which nobody calls and every visitor downloads.) All fields must be public.
-/// Only the cloud module is left with it (ticket 38).
-macro_rules! record {
-    ($(#[$meta:meta])* pub struct $name:ident {
-        $($(#[$field_meta:meta])* pub $field:ident: $type:ty),* $(,)?
-    }) => {
-        $(#[$meta])*
-        #[wasm_bindgen(getter_with_clone)]
-        pub struct $name {
-            $($(#[$field_meta])* #[wasm_bindgen(readonly)] pub $field: $type),*
-        }
-    };
-}
-
 /// `strings` as the core takes them.
 fn owned(strings: Vec<&str>) -> Vec<String> {
     strings.into_iter().map(str::to_owned).collect()
 }
 
-// Declared after the macro: a `macro_rules!` is only in scope below it.
 mod bookmarks;
 mod cloud;
 mod command_menu;

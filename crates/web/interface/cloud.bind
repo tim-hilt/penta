@@ -1,0 +1,218 @@
+// Cloud Sync of the web app (ADR-0016, ADR-0049), mirroring the WebDAV and Sync parts of
+// `crates/bindings/interface/cloud.bind`: the core knows what to ask, the client sends with `fetch`
+// and answers. Nothing here talks to the network.
+
+/// Why Connecting to a Cloud Provider failed; the client words the message.
+error ConnectError = penta_cloud::ConnectError {
+    /// WebDAV: the server rejected the username or password.
+    WrongCredentials,
+    /// No answer: wrong host, no network, an untrusted certificate or a server that is down.
+    Unreachable,
+    /// WebDAV: the URL doesn't start with `https://`.
+    NotHttps,
+    /// WebDAV: the server answers, but not as a WebDAV server.
+    NotWebDav,
+    /// iCloud Drive: it is off, or the Device is not signed in.
+    ICloudDriveUnavailable,
+    /// iCloud Drive: the folder granted is not iCloud Drive's root.
+    WrongFolder,
+    /// OAuth: the user refused consent on the sign-in page.
+    AccessDenied,
+    /// OAuth: the sign-in did not go through.
+    SignInFailed,
+    /// OneDrive: a work or school account, which is not supported.
+    UnsupportedAccount,
+}
+
+/// A request for the client to send with `fetch`; its body is `DavExchange.takeBody`.
+record DavRequest = crate::cloud::DavRequest {
+    /// `PROPFIND`, `GET`, `PUT`, `MKCOL`, `MOVE` or `DELETE`.
+    method: string,
+    url: string,
+    /// Name, value, name, value, …
+    headers: [string],
+}
+
+/// How an operation ended.
+record DavOutcome = crate::cloud::DavOutcome {
+    /// Nothing if it worked; else one of `wrongCredentials`, `unreachable`, `notHttps`, `notWebDav`
+    /// (connecting), `accessLost`, `full`, `offline` (the request could not be sent) or `failed`.
+    error: string?,
+    message: string,
+    /// The names of the blobs a `list` found.
+    names: [string],
+    /// Their markers, in the order of `names`.
+    markers: [string],
+}
+
+/// One operation against the server: `start` gives the first request, `answer` the next one until it
+/// gives none, `failed` ends it when a request could not be sent, and `outcome` says how it ended.
+object DavExchange = crate::cloud::DavExchange {
+    fn start(self) -> DavRequest
+
+    /// The next request, or nothing when the operation is over.
+    fn answer(self, status: u16, body: bytes) -> DavRequest?
+
+    fn failed(self)
+
+    /// The body of the request last given, handed over once: nothing keeps a second copy of a file.
+    fn take_body(self) -> bytes
+
+    /// How the operation ended; call it once it is over.
+    fn outcome(self) -> DavOutcome
+
+    /// The content of a `get`, handed over once; nothing if there is no such blob.
+    fn take_data(self) -> bytes?
+}
+
+/// The requests for one cloud folder of a WebDAV server.
+object WebDavProtocol = crate::cloud::WebDavProtocol {
+    /// Checks the server and makes its `penta/<folder>` folder.
+    fn connect(self) -> DavExchange
+
+    fn list(self) -> DavExchange
+
+    fn fetch(self, name: string) -> DavExchange
+
+    fn delete(self, name: string) -> DavExchange
+
+    /// `temp` is a name no other upload uses; `incoming_exists` says the folder for uploads is known
+    /// to be there.
+    fn put(self, name: string, temp: string, data: bytes, incoming_exists: bool) -> DavExchange
+}
+
+/// What a Sync step asks the client to do; `kind` says which request it is and the other fields are
+/// the ones it uses (the others stay empty). Bytes are `SyncRun.takeBytes`, and the content a local
+/// file must hold `SyncRun.takeExpected`.
+///
+/// Kinds: `listCloud`, `listLocal`, `readLocal` (file), `readMarks` (file), `readSynced` (file),
+/// `listSynced`, `writeSynced` (file, bytes, marker), `writeStamp` (file, stamp), `forgetSynced`
+/// (file), `download` (file), `upload` (file, bytes), `deleteCloud` (file), `writeLocal` (file,
+/// bytes, expected: none means only if absent), `renameLocal` (file, to, expected) and `deleteLocal`
+/// (file, expected). Names are file names.
+record SyncRequest = crate::cloud::SyncRequest {
+    kind: string,
+    file: string,
+    to: string,
+    marker: string,
+    stamp: string,
+}
+
+/// How far a step is through the Drawings it transfers.
+record SyncProgress = penta_cloud::Progress {
+    done: u32,
+    total: u32,
+}
+
+/// One Sync step: `start` gives its first request, each `answer…` hands back the result of the last
+/// one and gives the next, until there is none and `changed` says what the step did here. A failed
+/// request is told with `fail`.
+object SyncRun = crate::cloud::SyncRun {
+    fn start(self) -> SyncRequest?
+
+    /// The blobs of the cloud folder: names and markers in the same order.
+    fn answer_cloud(self, names: [string], markers: [string]) -> SyncRequest?
+
+    /// The local Drawings: file names, stamps and modification times (ms) in the same order.
+    fn answer_local(self, files: [string], stamps: [string], mtimes: [f64]) -> SyncRequest?
+
+    fn answer_names(self, names: [string]) -> SyncRequest?
+
+    /// For reads and downloads: none if there is nothing.
+    fn answer_bytes(self, bytes: bytes?) -> SyncRequest?
+
+    fn answer_marks(self, marker: string?, stamp: string?) -> SyncRequest?
+
+    /// The remembered bytes with their marker; none unless both are there.
+    fn answer_synced(self, bytes: bytes?, marker: string?) -> SyncRequest?
+
+    /// Whether a guarded write, rename or delete took place.
+    fn answer_happened(self, happened: bool) -> SyncRequest?
+
+    fn answer_done(self) -> SyncRequest?
+
+    /// The request failed: `accessLost` (rejected credentials), `full` (no space) or anything else,
+    /// which reads as being offline.
+    fn fail(self, reason: string, message: string) -> SyncRequest?
+
+    /// The bytes of the request last given, handed over once.
+    fn take_bytes(self) -> bytes
+
+    /// What the local file must hold, for the request last given; handed over once.
+    fn take_expected(self) -> bytes?
+
+    /// How far the transfers are, once their number is known.
+    fn progress(self) -> SyncProgress?
+
+    /// The Items whose local file the step wrote or deleted (a rename as the old and the new name);
+    /// none before it is over.
+    fn changed(self) -> [string]
+}
+
+/// One Sync folder, in the order a step Syncs them.
+record SyncFolder = crate::cloud::SyncFolder {
+    /// The `penta/<name>` folder on the server. Folders may share one.
+    cloud: string,
+    /// Where its files sit, relative to the local root.
+    local: string,
+    /// The name of what Sync remembers of it.
+    state: string,
+    /// The Contexts that hear about its changes: `drawings`, `books`, `bookmarks`, `tasks` or `notes`.
+    tells: [string],
+    /// Its requests.
+    dav: WebDavProtocol,
+    /// Its Sync step.
+    run: SyncRun,
+}
+
+/// Every Sync folder of a server, in the order a step Syncs them, each with its requests and a step
+/// starting at `now_ms` (milliseconds since the epoch). Fails with `NotHttps` for a URL that is not
+/// https.
+fn sync_folders(url: string, username: string, password: string, now_ms: f64) -> [SyncFolder] throws ConnectError = crate::cloud::sync_folders
+
+/// The steps of all Sync folders together, see `penta_cloud::Round`.
+object SyncRound = crate::cloud::SyncRound {
+    constructor new()
+
+    /// How far all folders are together, `run` being the step under way; none while it has nothing
+    /// to transfer.
+    fn progress(self, run: SyncRun) -> SyncProgress?
+
+    /// The step `run` is over. Whether the next folder is to be Synced.
+    fn folder_ended(self, run: SyncRun) -> bool
+
+    /// Something broke in the client: the round counts as failed.
+    fn failed(self, message: string)
+
+    /// Whether every step went through, so that a Context may settle what arrived.
+    fn went_through(self) -> bool
+
+    /// What the user is told: `upToDate`, `offline`, `accessLost` or `full`.
+    fn status(self) -> string
+}
+
+/// When Sync steps run (default timing: a step 3 s after the last change, a poll every 10 s while in
+/// front). Times are milliseconds on any clock the client keeps to.
+object SyncSchedule = crate::cloud::SyncSchedule {
+    /// In front, with a step due at once.
+    constructor new(now: f64)
+
+    fn came_to_front(self, now: f64)
+
+    fn went_to_background(self)
+
+    fn local_change(self, now: f64)
+
+    fn set_online(self, online: bool, now: f64)
+
+    fn reconnected(self, now: f64)
+
+    /// Milliseconds until the next step; none if there won't be one.
+    fn wait(self, now: f64) -> f64?
+
+    /// Whether a step runs now; if so the schedule counts it as running.
+    fn take_due(self, now: f64) -> bool
+
+    /// The round is over; lost access stops the schedule until `reconnected`.
+    fn round_ended(self, now: f64, round: SyncRound)
+}

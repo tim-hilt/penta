@@ -1,5 +1,6 @@
 import { playwright } from "@vitest/browser-playwright";
 import { defineConfig } from "vitest/config";
+import { webDavCommands } from "./src/cloud/webDavCommands.ts";
 import { referenceCommands } from "./src/drawings/testing/referenceCommands.ts";
 
 // Renderer tests in Chromium with WebGPU (`make web-test-browser`), outside
@@ -18,7 +19,7 @@ export default defineConfig({
         },
       }),
       instances: [{ browser: "chromium" }],
-      commands: referenceCommands,
+      commands: { ...referenceCommands, ...webDavCommands },
     },
   },
 });

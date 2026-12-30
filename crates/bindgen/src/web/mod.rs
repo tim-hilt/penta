@@ -632,6 +632,9 @@ fn run(m: Measure, n: u8) -> f64 = c::run";
         let js = web.javascript(Loading::Standalone);
         assert!(js.contains("WebAssembly.instantiate(module, {})"));
         assert!(!js.contains("penta_web.js"));
+        // Loading twice gives the module that is there, as `wasm-bindgen`'s `init` does: a second
+        // instance would leave the objects of the first on memory the module no longer looks at.
+        assert_eq!(js.matches("if (wasm) return wasm;").count(), 2);
         let dts = web.declarations(Loading::Standalone);
         assert!(dts.contains("export default function load("));
         assert!(!dts.contains("penta_web.js"));

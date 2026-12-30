@@ -79,6 +79,14 @@ interface Credentials {
 
 // Outside the Drawings folder, so the Drawing store never lists it. The
 // password sits beside the Drawings: browsers have no keychain (ADR-0016).
+/** Gives up what the folders hold in the core. */
+const freeFolders = (folders: SyncFolder[]): void => {
+  for (const { dav, run } of folders) {
+    dav.free();
+    run.free();
+  }
+};
+
 const credentialsFile = "Cloud/connection.json";
 
 /**
@@ -161,16 +169,11 @@ export class CloudBacking {
       for (const folder of folders) {
         if (checked.has(folder.cloud)) continue;
         checked.add(folder.cloud);
-        const protocol = folder.takeProtocol()!;
-        try {
-          const result = await runExchange(protocol.connect(), this.send);
-          if (result.error) throw new ConnectFailed(result.error as ConnectReason);
-        } finally {
-          protocol.free();
-        }
+        const result = await runExchange(folder.dav.connect(), this.send);
+        if (result.error) throw new ConnectFailed(result.error as ConnectReason);
       }
     } finally {
-      for (const folder of folders) folder.free();
+      freeFolders(folders);
     }
   }
 
@@ -401,38 +404,32 @@ export class CloudBacking {
         Date.now(),
       );
       for (const folder of folders) {
-        const run = folder.takeRun()!;
-        const protocol = folder.takeProtocol()!;
-        try {
-          const finished = await runSyncStep({
-            run,
-            protocol,
-            files: this.filesOf(folder.local),
-            state: this.stateOf(folder.state),
-            incoming: this.incomingOf(folder.cloud),
-            send: this.send,
-            cancelled: () => this.schedule !== schedule,
-            onAnswered: () => {
-              if (this.schedule === schedule) this.showProgress(round, run);
-            },
-          });
-          if (!finished) return;
-          const names = run.changed();
-          if (folder.tells.includes("drawings")) changed.push(...names);
-          if (names.length > 0)
-            for (const context of folder.tells) if (isStored(context)) contexts.add(context);
-          if (folder.local === "Bookmarks") arrived = names;
-          if (!round.folderEnded(run)) break;
-        } finally {
-          run.free();
-          protocol.free();
-        }
+        const { run } = folder;
+        const finished = await runSyncStep({
+          run,
+          protocol: folder.dav,
+          files: this.filesOf(folder.local),
+          state: this.stateOf(folder.state),
+          incoming: this.incomingOf(folder.cloud),
+          send: this.send,
+          cancelled: () => this.schedule !== schedule,
+          onAnswered: () => {
+            if (this.schedule === schedule) this.showProgress(round, run);
+          },
+        });
+        if (!finished) return;
+        const names = run.changed();
+        if (folder.tells.includes("drawings")) changed.push(...names);
+        if (names.length > 0)
+          for (const context of folder.tells) if (isStored(context)) contexts.add(context);
+        if (folder.local === "Bookmarks") arrived = names;
+        if (!round.folderEnded(run)) break;
       }
     } catch (error) {
       // Whatever broke is no reason to stop Syncing: the step counts as failed.
       round.failed(String(error));
     } finally {
-      for (const folder of folders) folder.free();
+      freeFolders(folders);
       if (this.schedule === schedule) this.roundEnded(schedule, round);
       if (!round.wentThrough()) arrived = [];
       round.free();
@@ -448,7 +445,6 @@ export class CloudBacking {
     const progress = round.progress(run);
     if (!progress) return;
     const { done, total } = progress;
-    progress.free();
     this.setReport({ ...this.report, status: "syncing", progress: { done, total } });
   }
 
