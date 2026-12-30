@@ -1,5 +1,5 @@
 //! Wasm exports of the core for the web app (ADR-0014). Names mirror the
-//! UniFFI surface in `crates/bindings` (in camelCase, as the TS client writes
+//! Apple surface in `crates/bindings` (in camelCase, as the TS client writes
 //! them); a change that surface gets and the web app needs is made here too.
 //!
 //! One module per concern, as in the bindings. This root holds what the modules
@@ -48,8 +48,7 @@ impl penta_drawing::TextMeasurer for Measurer {
 }
 
 /// Mirrors of the core's input and Tool enums: `wasm-bindgen` exports its own
-/// C-like enums, so each core enum has one here with the same variants, as
-/// UniFFI's remote enums do for the bindings.
+/// C-like enums, so each core enum has one here with the same variants.
 macro_rules! mirror_enum {
     ($(#[$meta:meta])* $name:ident { $($variant:ident),* $(,)? }) => {
         mirror_enum!($(#[$meta])* $name in penta_drawing::$name { $($variant),* });

@@ -1,4 +1,4 @@
-# Rust core (ADR-0001) and its UniFFI bindings (ADR-0007).
+# Rust core (ADR-0001) and its generated bindings (ADR-0007, ADR-0049).
 [workspace]
 resolver = "3"
 members = ["crates/base", "crates/drawing", "crates/books", "crates/tasks", "crates/notes", "crates/search", "crates/bookmarks", "crates/command-menu", "crates/cli", "crates/cloud", "crates/bindgen", "crates/bindings", "crates/bindings-test", "crates/web"]
@@ -27,7 +27,6 @@ penta-tasks = { opt-level = "s" }
 penta-notes = { opt-level = "s" }
 penta-bookmarks = { opt-level = "s" }
 penta-command-menu = { opt-level = "s" }
-uniffi_core = { opt-level = "z" }
 
 # The web app's wasm: smallest rather than fastest (ADR-0014). The native apps
 # keep `release` above.

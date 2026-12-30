@@ -3,14 +3,10 @@
 //! or fail as told. Allocations are counted, so that the tests can tell that
 //! nothing leaks.
 
-pub mod bench;
-
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
-
-uniffi::setup_scaffolding!("pentaBench");
 
 mod generated {
     include!(concat!(env!("OUT_DIR"), "/generated.rs"));

@@ -367,7 +367,7 @@ fn func_of(interface: &Interface, export: &Export, indent: &str) -> String {
             many.join(", ")
         ),
     };
-    // The constructor `new` is the class's initializer, as `uniffi` made it: the
+    // The constructor `new` is the class's initializer, as Swift expects: the
     // buffer holds the new object's handle, which the class takes over.
     let initializer = member == Some(MemberKind::Constructor) && function.name == "new";
     if initializer {

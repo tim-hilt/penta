@@ -25,8 +25,6 @@ mod generated {
 use std::fmt;
 use std::sync::Arc;
 
-uniffi::setup_scaffolding!("pentaCore");
-
 /// Why a file could not be opened as a Drawing, in words fit for a user.
 #[derive(Debug)]
 pub enum LoadError {

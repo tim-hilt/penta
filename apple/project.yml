@@ -23,7 +23,7 @@ targets:
     supportedDestinations: [iOS, macOS]
     # Generated/ holds the Rust core's Swift bindings (ADR-0049) and XCFramework, built by
     # `make core-apple` (which `make apple-project` depends on).
-    sources: [penta, Generated/pentaCore.swift, Generated/pentaBindings.swift]
+    sources: [penta, Generated/pentaBindings.swift]
     dependencies:
       - framework: Generated/pentaCoreFFI.xcframework
         embed: false
@@ -129,7 +129,6 @@ targets:
     supportedDestinations: [iOS, macOS]
     sources:
       - pentaShare
-      - Generated/pentaCore.swift
       - Generated/pentaBindings.swift
       - penta/Localizable.xcstrings
       - penta/Bookmarks/BookmarksModel.swift

@@ -1,4 +1,4 @@
-//! The pictures surface of the web app, mirroring the UniFFI one in
+//! The pictures surface of the web app, mirroring the Apple one in
 //! `crates/bindings`. The rules live in `penta_base::pictures` and, for a
 //! Drawing's images, in `penta_drawing::import_image`. A picture's `header` is
 //! its first `pictureHeaderLength` bytes.

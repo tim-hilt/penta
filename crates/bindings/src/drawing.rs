@@ -550,7 +550,7 @@ pub struct Dimensions {
 /// Zero-copy geometry (ADR-0007): the format is documented in
 /// [`penta_drawing::geometry`].
 ///
-/// Only sizes and buffer addresses cross UniFFI; the data itself stays where
+/// Only sizes and buffer addresses cross the bindings; the data itself stays where
 /// it is and the client reads it in place. An address is valid exactly as long
 /// as the client holds this object, and the buffers never change.
 pub struct Geometry {
