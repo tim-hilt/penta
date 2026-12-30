@@ -5,6 +5,7 @@
 //! each change saves the files `take_changes` names.
 
 use crate::bookmarks::BookmarkStore;
+use crate::bridge;
 use crate::notes::NoteStore;
 use penta_tasks::{
     Due, Error as TasksError, Files, FilterSort, MemoryFiles, NewTask, QuickAdd, Row,
@@ -452,17 +453,20 @@ impl ListedTask {
 /// Relevances): the Tags file (of `tasks`) first, then each Context, so that an
 /// interrupted Rename leaves `old` on some Items, grey, and renaming again
 /// finishes it. Fails, changing nothing, for an unknown `old` or an invalid or
-/// unchanged `new`.
+/// unchanged `new`. The Note store is the handle that `bridgeHandle` gives (`bridge.rs`).
 #[wasm_bindgen(js_name = renameTag)]
 pub fn rename_tag(
     tasks: &TaskStore,
-    notes: &NoteStore,
+    notes: u32,
     bookmarks: &BookmarkStore,
     old: &str,
     new: &str,
 ) -> Result<(), JsError> {
     tasks.tasks.rename_tag(old, new).map_err(error)?;
-    notes.notes.rename_tag_everywhere(old, new).map_err(error)?;
+    bridge::store::<NoteStore>(notes)
+        .notes
+        .rename_tag_everywhere(old, new)
+        .map_err(error)?;
     bookmarks
         .bookmarks
         .rename_tag_everywhere(old, new)

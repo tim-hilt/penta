@@ -1,0 +1,46 @@
+// Objects, which the web backend and the Apple backend both generate.
+
+/// A record that holds an object.
+record Tagged = crate::Tagged {
+    label: string,
+    counter: Counter,
+}
+
+/// Counts in a number that every thread shares; how many of it are alive is told by `live_counters`.
+object Counter = crate::Counter {
+    constructor new(start: i64, name: string)
+    /// Fails for a negative `start`.
+    constructor checked(start: i64) throws Failure
+    /// Adds `by`, and gives what it counts now.
+    fn add(self, by: i64) -> i64
+    /// Fails with `Invalid` unless `ok`.
+    fn require(self, ok: bool) throws Failure
+    /// Gives what it counts after `millis`, in Rust, so that its last reference in Swift may go meanwhile.
+    fn slow_value(self, millis: u32) -> i64
+    /// Whether `other` is this very object.
+    fn is_same(self, other: Counter) -> bool
+    /// A new counter that counts what both do.
+    fn merged(self, other: Counter, name: string) -> Counter
+    /// What it counts.
+    get value: i64
+    get name: string
+}
+
+/// Keeps objects, so that they live as long as it does.
+object Shelf = crate::Shelf {
+    constructor new()
+    fn put(self, counter: Counter)
+    fn at(self, index: u32) -> Counter?
+    fn all(self) -> [Counter]
+    fn clear(self)
+    get count: u32
+}
+
+fn echo_tagged(v: Tagged) -> Tagged = crate::echo
+fn echo_counters(v: [Counter?]) -> [Counter?] = crate::echo
+/// What the counters count together.
+fn total(counters: [Counter]) -> i64 = crate::total
+/// `count` new counters, named by their number.
+fn counters(count: u32) -> [Counter] = crate::counters
+/// How many counters are alive now.
+fn live_counters() -> u64 = crate::live_counters

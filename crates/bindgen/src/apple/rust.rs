@@ -2,11 +2,12 @@
 //! functions that call the core's real functions.
 
 use super::{
-    Direct, Export, GENERATED, RUNTIME_RUST, direct, exports, release_function, retain_function,
-    snake_case,
+    Direct, Export, GENERATED, HANDLE, RUNTIME_RUST, direct, exports, release_function,
+    retain_function,
 };
 use crate::codec::{WIRE, enum_impls, param_type, plain_impl, record_impls, rust_type};
 use crate::model::{Callback, Function, Interface, MemberKind, Object, Type};
+use crate::naming::snake_case;
 
 /// The source of the module that `penta-bindings` includes: the runtime, then the glue.
 pub fn rust_glue(interface: &Interface) -> String {
@@ -112,7 +113,7 @@ fn proxy_method(interface: &Interface, method: &Function) -> String {
 
 fn extern_function(interface: &Interface, export: &Export) -> String {
     let function = export.function;
-    let directs = export.direct_params();
+    let directs = export.direct_params(HANDLE);
     let mut params: Vec<String> = (directs.iter())
         .map(|(name, direct)| format!("{name}: {}", direct.rust_type()))
         .collect();
@@ -191,14 +192,14 @@ fn extern_function(interface: &Interface, export: &Export) -> String {
             };
             return format!(
                 "#[unsafe(no_mangle)]\npub extern \"C\" fn {}({}){ty} {{\n{body}    {result}\n}}\n",
-                export.c_name,
+                export.name,
                 params.join(", "),
             );
         }
     };
     format!(
         "#[unsafe(no_mangle)]\npub extern \"C\" fn {}({}) -> {returns} {{\n{body}{finish}}}\n",
-        export.c_name,
+        export.name,
         params.join(", "),
     )
 }

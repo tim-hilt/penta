@@ -1,7 +1,8 @@
 //! The C side: the header Swift imports, and its module map.
 
 use super::{
-    Export, GENERATED, MODULE, direct, exports, release_function, retain_function, vtable_type,
+    Export, GENERATED, HANDLE, MODULE, direct, exports, release_function, retain_function,
+    vtable_type,
 };
 use crate::model::{Callback, Interface};
 
@@ -36,7 +37,7 @@ pub fn c_header(interface: &Interface) -> String {
         };
         out.push_str(&format!(
             "{returns} {}({});\n",
-            export.c_name,
+            export.name,
             c_params(export)
         ));
     }
@@ -62,7 +63,7 @@ fn vtable(callback: &Callback) -> String {
 
 /// The handle and the numbers, then pointer and length of the buffer of the other parameters.
 fn c_params(export: &Export) -> String {
-    let mut params: Vec<String> = (export.direct_params().into_iter())
+    let mut params: Vec<String> = (export.direct_params(HANDLE).into_iter())
         .map(|(name, direct)| format!("{} {name}", direct.c_type()))
         .collect();
     if export.function.takes_buffer() {

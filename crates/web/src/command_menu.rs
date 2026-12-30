@@ -5,6 +5,7 @@
 //! next keystroke made stale.
 
 use crate::bookmarks::BookmarkStore;
+use crate::bridge;
 use crate::notes::NoteStore;
 use crate::tasks::{TaskQuickAdd, TaskStore};
 use penta_command_menu::{
@@ -223,17 +224,18 @@ fn menu<'a>(
 #[wasm_bindgen]
 impl CommandSearch {
     /// Searches for what is typed in `field` over `inputs`, with the Commands
-    /// and name matches found.
+    /// and name matches found. `notes` is the handle that `bridgeHandle` gives (`bridge.rs`).
     #[wasm_bindgen(constructor)]
     pub fn new(
         tasks: &TaskStore,
-        notes: &NoteStore,
+        notes: u32,
         bookmarks: &BookmarkStore,
         inputs: &CommandInputs,
         field: &TaskQuickAdd,
     ) -> Result<CommandSearch, JsError> {
         let inputs = inputs.0.clone();
-        let search = menu((tasks, notes, bookmarks), &inputs)
+        let notes = bridge::store::<NoteStore>(notes);
+        let search = menu((tasks, &notes, bookmarks), &inputs)
             .search(&field.0)
             .map_err(|e| JsError::new(&e.to_string()))?;
         Ok(Self { search, inputs })
@@ -255,11 +257,12 @@ impl CommandSearch {
     pub fn step(
         &mut self,
         tasks: &TaskStore,
-        notes: &NoteStore,
+        notes: u32,
         bookmarks: &BookmarkStore,
         items: u32,
     ) -> bool {
         let Self { search, inputs } = self;
-        search.step(&menu((tasks, notes, bookmarks), inputs), items as usize)
+        let notes = bridge::store::<NoteStore>(notes);
+        search.step(&menu((tasks, &notes, bookmarks), inputs), items as usize)
     }
 }

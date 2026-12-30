@@ -1,5 +1,5 @@
 import type { BookmarkStore, NoteStore, TaskStore } from "../core/Core";
-import { CommandInputs, CommandSearch, TaskQuickAdd } from "../core/Core";
+import { CommandInputs, CommandSearch, TaskQuickAdd, bridgeHandle } from "../core/Core";
 import type { AppearanceChoice } from "../settings/Appearance";
 import { quickAddDue } from "../tasks/TasksModel";
 import type { ItemRef } from "./RecentItems";
@@ -213,7 +213,13 @@ export class CommandMenuModel {
       );
       inputs.setDiskFiles(canKeep, drawingOpen);
       try {
-        this.search = new CommandSearch(tasks, notes, bookmarks, inputs, this.quickAdd);
+        this.search = new CommandSearch(
+          tasks,
+          bridgeHandle(notes),
+          bookmarks,
+          inputs,
+          this.quickAdd,
+        );
       } finally {
         inputs.free();
       }
@@ -332,7 +338,7 @@ export class CommandMenuModel {
       const { tasks, notes, bookmarks } = this.sources.stores;
       const started = performance.now();
       let more: boolean;
-      do more = search.step(tasks, notes, bookmarks, SLICE);
+      do more = search.step(tasks, bridgeHandle(notes), bookmarks, SLICE);
       while (more && performance.now() - started < BUDGET);
       this.show(true);
       if (!more) return;

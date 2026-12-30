@@ -1,4 +1,4 @@
-import { renameTag } from "../core/Core";
+import { bridgeHandle, renameTag } from "../core/Core";
 import type { BookmarksModel } from "../bookmarks/BookmarksModel";
 import type { NotesModel } from "../notes/NotesModel";
 import type { TasksModel } from "./TasksModel";
@@ -11,7 +11,7 @@ export function renameInAllContexts(
   return (tasks, old, name) =>
     notes.renameTag(old, name, (noteStore) =>
       bookmarks.renameTag(old, name, (bookmarkStore) =>
-        renameTag(tasks, noteStore, bookmarkStore, old, name),
+        renameTag(tasks, bridgeHandle(noteStore), bookmarkStore, old, name),
       ),
     );
 }

@@ -19,6 +19,22 @@ pub fn camel_case(name: &str) -> String {
     out
 }
 
+/// `SomeName` as `some_name`.
+pub fn snake_case(name: &str) -> String {
+    let mut out = String::new();
+    for (index, c) in name.char_indices() {
+        if c.is_ascii_uppercase() {
+            if index > 0 {
+                out.push('_');
+            }
+            out.push(c.to_ascii_lowercase());
+        } else {
+            out.push(c);
+        }
+    }
+    out
+}
+
 /// `docs` as `///` lines indented by `indent`.
 pub fn doc_comment(docs: &str, indent: &str) -> String {
     docs.lines()

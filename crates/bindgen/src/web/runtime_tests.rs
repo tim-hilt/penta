@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use super::runtime::*;
 
 /// The length that the last function gave, as JavaScript reads it.
@@ -41,4 +43,81 @@ fn what_a_writer_gives_is_a_block_that_reads_back() {
     assert_eq!(reader.read::<&str>(), Ok("é"));
     assert_eq!(reader.remaining(), 0);
     penta_web_buffer_free(block, len);
+}
+
+struct Thing(u32);
+
+#[test]
+fn a_handle_gives_the_object_while_it_is_alive_and_each_one_is_a_reference() {
+    let thing = Arc::new(Thing(7));
+    let first = handle_of(&thing);
+    let second = handle_of(&thing);
+    assert_ne!(first, 0);
+    assert_ne!(first, second);
+    assert_eq!(Arc::strong_count(&thing), 3);
+    assert!(Arc::ptr_eq(&share::<Thing>(first), &thing));
+    assert_eq!(share::<Thing>(second).0, 7);
+    release(first);
+    assert_eq!(Arc::strong_count(&thing), 2);
+    assert_eq!(share::<Thing>(second).0, 7);
+    release(second);
+    assert_eq!(Arc::strong_count(&thing), 1);
+}
+
+#[test]
+#[should_panic(expected = "an object is used only while it is alive")]
+fn a_handle_that_was_given_up_is_refused_also_when_its_slot_is_used_again() {
+    let handle = handle_of(&Arc::new(Thing(1)));
+    release(handle);
+    let again = handle_of(&Arc::new(Thing(2)));
+    assert_ne!(handle, again);
+    let _keep_again = scopeguard(again);
+    share::<Thing>(handle);
+}
+
+#[test]
+#[should_panic(expected = "an object is given up only once")]
+fn giving_a_handle_up_twice_is_refused() {
+    let handle = handle_of(&Arc::new(Thing(1)));
+    release(handle);
+    release(handle);
+}
+
+#[test]
+#[should_panic(expected = "a handle is used as the type it was made for")]
+fn a_handle_of_another_type_is_refused() {
+    let handle = handle_of(&Arc::new(Thing(1)));
+    share::<String>(handle);
+}
+
+#[test]
+#[should_panic(expected = "an object is used only while it is alive")]
+fn handles_that_were_never_given_are_refused() {
+    share::<Thing>(0);
+}
+
+#[test]
+fn an_object_read_from_a_block_is_shared_and_one_written_is_a_new_handle() {
+    let thing = Arc::new(Thing(5));
+    let mut writer = Writer::new();
+    thing.encode(&mut writer);
+    let bytes = writer.into_bytes();
+    let handle = u32::from_le_bytes(bytes[..4].try_into().unwrap());
+    assert_eq!(Arc::strong_count(&thing), 2);
+    let read: Arc<Thing> = Reader::new(&bytes).read().unwrap();
+    assert!(Arc::ptr_eq(&read, &thing));
+    drop(read);
+    release(handle);
+    assert_eq!(Arc::strong_count(&thing), 1);
+}
+
+/// Gives `handle` up when dropped, so that a test that panics leaves nothing behind.
+fn scopeguard(handle: u32) -> impl Drop {
+    struct Guard(u32);
+    impl Drop for Guard {
+        fn drop(&mut self) {
+            release(self.0);
+        }
+    }
+    Guard(handle)
 }

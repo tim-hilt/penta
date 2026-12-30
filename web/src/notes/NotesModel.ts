@@ -95,7 +95,6 @@ export class NotesModel {
     const tag = this.tagFilter;
     const note = this.store.create(tag === undefined ? [] : [tag]);
     const id = note.id;
-    note.free();
     this.newId = id;
     if (title.trim() !== "") this.save(id, title.trim(), "");
     this.open(id);
@@ -147,7 +146,6 @@ export class NotesModel {
     try {
       const note = this.store.read(id);
       const text = { title: note.title, body: note.body, tags: note.tags };
-      note.free();
       return text;
     } catch {
       return undefined;
@@ -157,7 +155,7 @@ export class NotesModel {
   /** Saves the Title and Body as typed; the list hears of it once typing pauses (`onListChange`). */
   save(id: string, title: string, body: string): void {
     try {
-      this.store.edit(id, title, body).free();
+      this.store.edit(id, title, body);
     } catch {
       return;
     }
@@ -172,7 +170,7 @@ export class NotesModel {
   async setTags(id: string, tags: string[]): Promise<void> {
     await this.files.refreshTags();
     try {
-      this.store.setTags(id, tags).free();
+      this.store.setTags(id, tags);
     } catch {
       // The Note is gone, or a Tag is invalid: nothing was changed.
     }
@@ -266,7 +264,6 @@ export class NotesModel {
     const rows = tag === undefined ? store.notes() : store.notesTagged(tag);
     return rows.map((note) => {
       const row = { id: note.id, title: note.title, preview: note.preview, tags: note.tags };
-      note.free();
       return row;
     });
   }

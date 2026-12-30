@@ -98,8 +98,7 @@ async function slice(): Promise<void> {
 function addNote(title: string, body: string, tags: string[] = []): string {
   const note = notes.store.create(tags);
   const id = note.id;
-  note.free();
-  notes.store.edit(id, title, body).free();
+  notes.store.edit(id, title, body);
   return id;
 }
 

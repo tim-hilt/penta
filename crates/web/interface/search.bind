@@ -1,0 +1,11 @@
+// What Search finds, shared by the Notes and the Bookmarks, see `penta_search`. The Rust type is
+// the Bookmarks' wasm-bindgen one until ticket 33 moves them, so that it is declared once.
+
+/// A match of Search: UTF-16 offsets `start` up to `end` into the text.
+record ArticleMatch = crate::bookmarks::ArticleMatch {
+    start: u32,
+    end: u32,
+}
+
+/// Where Search first finds `query` in `text` (ignoring case and accents); `undefined` if it is not there or blank.
+fn first_match(text: string, query: string) -> ArticleMatch? = crate::search::first_match

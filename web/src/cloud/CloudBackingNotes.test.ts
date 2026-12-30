@@ -57,10 +57,8 @@ async function device(tabs?: MemoryTabGroup): Promise<Device> {
 /** Writes a Note on the Device, as the app does, and saves it. */
 async function createNote(device: Device, title: string, body: string): Promise<string> {
   const files = await NoteFiles.open(device.storage);
-  const note = files.store.create([]);
-  const { id } = note;
-  note.free();
-  files.store.edit(id, title, body).free();
+  const { id } = files.store.create([]);
+  files.store.edit(id, title, body);
   await files.save();
   device.cloud.localChange();
   return id;
@@ -68,10 +66,7 @@ async function createNote(device: Device, title: string, body: string): Promise<
 
 async function titles(device: Device): Promise<string[]> {
   const files = await NoteFiles.open(device.storage);
-  const rows = files.store.notes();
-  const found = rows.map((row) => row.title);
-  rows.forEach((row) => row.free());
-  return found;
+  return files.store.notes().map((row) => row.title);
 }
 
 /** A Sync step now, as when the tab comes back to the front. */
@@ -107,7 +102,7 @@ describe("the Notes folder", () => {
     await sync(browser);
 
     const files = await NoteFiles.open(tablet.storage);
-    files.store.edit(id, "Roadmap", "one\n").free();
+    files.store.edit(id, "Roadmap", "one\n");
     await files.save();
     tablet.cloud.localChange();
     await settle();

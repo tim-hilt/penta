@@ -1,13 +1,21 @@
 import { readFileSync } from "node:fs";
 import { beforeAll, describe, expect, it } from "vitest";
+import { runInNewContext } from "node:vm";
+import { setFlagsFromString } from "node:v8";
 import load, {
+  Counter,
   Direction,
+  Shelf,
   type Optionals,
   type Outer,
   type Pick as Choice,
   type Shape,
+  type Tagged,
   echoBool,
+  bridgeHandle,
+  counters,
   echoBytes,
+  echoCounters,
   echoDirection,
   echoDirections,
   echoF32,
@@ -30,6 +38,7 @@ import load, {
   echoPick,
   echoScalars,
   echoShape,
+  echoTagged,
   echoString,
   echoU16,
   echoU32,
@@ -41,9 +50,11 @@ import load, {
   failWith,
   growWhileRunning,
   liveAllocations,
+  liveCounters,
   mixed,
   nothing,
   turn,
+  total,
   turnFailing,
 } from "../../../target/web-bindings-test/penta.js";
 
@@ -352,5 +363,167 @@ describe("wasm memory", () => {
     const kept = echoInner(inner("kept", 10));
     growWhileRunning("x", 32);
     expect(kept).toEqual(inner("kept", 10));
+  });
+});
+
+describe("objects", () => {
+  // Objects that a test lets go of are given up by `free()`, so that what is alive is told exactly.
+  const aliveBefore = () => liveCounters();
+
+  it("have constructors, methods and getters", () => {
+    const counter = new Counter(5n, "five");
+    expect(counter.value).toBe(5n);
+    expect(counter.name).toBe("five");
+    expect(counter.add(3n)).toBe(8n);
+    expect(counter.value).toBe(8n);
+    expect(() => counter.require(true)).not.toThrow();
+    counter.free();
+  });
+
+  it("are made by static constructors, which may throw", () => {
+    const checked = Counter.checked(2n);
+    expect(checked.name).toBe("checked");
+    expect(() => Counter.checked(-1n)).toThrow(new Error("invalid: negative (-1)"));
+    const zero = new Counter(0n, "zero");
+    expect(() => zero.require(false)).toThrow("invalid: zero (3)");
+    zero.free();
+    checked.free();
+  });
+
+  it("are arguments and results, alone, in optionals, lists and records", () => {
+    const first = new Counter(1n, "a");
+    const second = new Counter(2n, "b");
+    const merged = first.merged(second, "both");
+    expect(merged.value).toBe(3n);
+    expect(merged.name).toBe("both");
+    expect(first.isSame(first)).toBe(true);
+    expect(first.isSame(second)).toBe(false);
+    expect(total([first, second, merged])).toBe(6n);
+    const echoed = echoCounters([first, undefined, second]);
+    expect(echoed.map((c) => c?.name)).toEqual(["a", undefined, "b"]);
+    expect(echoed[0]!.isSame(first)).toBe(true);
+    const tagged: Tagged = echoTagged({ label: "tag", counter: merged });
+    expect(tagged.label).toBe("tag");
+    expect(tagged.counter.isSame(merged)).toBe(true);
+    const shelf = new Shelf();
+    shelf.put(first);
+    shelf.put(second);
+    expect(shelf.count).toBe(2);
+    const at = shelf.at(1);
+    expect(at?.name).toBe("b");
+    expect(shelf.at(2)).toBeUndefined();
+    const all = shelf.all();
+    expect(all.map((c) => c.name)).toEqual(["a", "b"]);
+    for (const object of [first, second, merged, tagged.counter, at, ...echoed, ...all, shelf])
+      object?.free();
+  });
+
+  it("are alive in Rust until the last reference goes, free() giving up one only", () => {
+    const before = aliveBefore();
+    const counter = new Counter(1n, "kept");
+    const shelf = new Shelf();
+    shelf.put(counter);
+    counter.free();
+    // The shelf holds its own reference.
+    expect(liveCounters()).toBe(before + 1n);
+    const again = shelf.at(0)!;
+    expect(again.name).toBe("kept");
+    again.free();
+    shelf.clear();
+    expect(liveCounters()).toBe(before);
+    shelf.free();
+    const made = counters(3);
+    expect(liveCounters()).toBe(before + 3n);
+    made.forEach((c) => c.free());
+    expect(liveCounters()).toBe(before);
+  });
+
+  it("are refused when used after free(), and when freed twice", () => {
+    const before = aliveBefore();
+    const counter = new Counter(1n, "gone");
+    const other = new Counter(1n, "other");
+    counter.free();
+    expect(liveCounters()).toBe(before + 1n);
+    expect(() => counter.free()).toThrow(new Error("Counter is freed already"));
+    expect(() => counter.add(1n)).toThrow(new Error("Counter is freed and can't be used"));
+    expect(() => counter.value).toThrow("Counter is freed and can't be used");
+    expect(() => other.merged(counter, "x")).toThrow("Counter is freed and can't be used");
+    expect(() => total([other, counter])).toThrow("Counter is freed and can't be used");
+    expect(() => bridgeHandle(counter)).toThrow("a freed object can't be used");
+    // What was refused changed nothing, and the others still work.
+    expect(other.add(1n)).toBe(2n);
+    other.free();
+    expect(liveCounters()).toBe(before);
+  });
+
+  it("are refused as another type, and when not made by the core", () => {
+    const shelf = new Shelf();
+    const counter = new Counter(1n, "c");
+    expect(() => Counter.prototype.add.call(shelf, 1n)).toThrow(TypeError);
+    expect(() => counter.merged(shelf as unknown as Counter, "x")).toThrow(TypeError);
+    expect(() => Counter.prototype.add.call(Object.create(Counter.prototype), 1n)).toThrow(
+      "Counter is freed and can't be used",
+    );
+    shelf.free();
+    counter.free();
+  });
+
+  it("can't be called from within one of their own calls", () => {
+    const counter = new Counter(1n, "busy");
+    // JavaScript that runs while the call is being made: the name is read to be written.
+    const sneaky = {
+      get length(): number {
+        expect(() => counter.add(1n)).toThrow(/Counter is in use/);
+        expect(() => counter.value).toThrow(/Counter is in use/);
+        expect(() => counter.free()).toThrow(/Counter is in use/);
+        return 1;
+      },
+      charCodeAt: () => 65,
+    };
+    counter.merged(counter, sneaky as unknown as string).free();
+    // Afterwards it works again, also after a call that threw.
+    expect(counter.add(1n)).toBe(2n);
+    expect(() =>
+      counter.merged(counter, {
+        get length(): number {
+          throw new Error("x");
+        },
+      } as never),
+    ).toThrow("x");
+    expect(counter.value).toBe(2n);
+    counter.free();
+  });
+
+  it("are given up by the garbage collector when they were forgotten", async () => {
+    setFlagsFromString("--expose-gc");
+    const collect = runInNewContext("gc") as () => void;
+    const before = aliveBefore();
+    expect(before).toBe(0n);
+    (() => {
+      for (let n = 0; n < 10; n++) new Counter(BigInt(n), "forgotten");
+    })();
+    for (let round = 0; round < 50 && liveCounters() > before; round++) {
+      collect();
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    }
+    expect(liveCounters()).toBe(before);
+  });
+
+  it("don't leak wasm memory", () => {
+    const before = liveAllocations();
+    for (let round = 0; round < 50; round++) {
+      const counter = new Counter(1n, "é".repeat(round));
+      counter.merged(counter, "m").free();
+      expect(() => Counter.checked(-1n)).toThrow(Error);
+      counters(round % 5).forEach((c) => c.free());
+      counter.free();
+    }
+    expect(liveAllocations()).toBe(before);
+  });
+
+  it("give their handle to what is still bound by wasm-bindgen", () => {
+    const counter = new Counter(1n, "bridge");
+    expect(bridgeHandle(counter)).toBeGreaterThan(0);
+    counter.free();
   });
 });

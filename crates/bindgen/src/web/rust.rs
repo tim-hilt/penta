@@ -1,11 +1,11 @@
 //! The Rust side: `extern "C"` functions that call the core's real functions,
 //! over the encoding and decoding of the core's types that the backends share.
 
-use super::{GENERATED, RUNTIME, export_name};
+use super::{GENERATED, RUNTIME, exports, release_function};
 use crate::codec::{
-    Direct, WIRE, direct, enum_impls, param_type, plain_impl, record_impls, rust_type,
+    Direct, Export, WIRE, direct, enum_impls, param_type, plain_impl, record_impls, rust_type,
 };
-use crate::model::{Function, Interface, Type};
+use crate::model::{Interface, MemberKind, Object, Scalar, Type};
 
 /// The source of the module that `penta-web` includes: the runtime, then the glue.
 /// Errors are not encoded: JavaScript gets the message of the core's error, so the
@@ -27,20 +27,35 @@ pub fn glue(interface: &Interface) -> String {
         out.push('\n');
         out.push_str(&plain_impl(enumeration));
     }
-    for function in &interface.functions {
+    for object in &interface.objects {
         out.push('\n');
-        out.push_str(&export(interface, function));
+        out.push_str(&release(object));
+    }
+    for export in exports(interface) {
+        out.push('\n');
+        out.push_str(&extern_function(interface, &export));
     }
     out
 }
 
-/// The wasm export of a function: numbers, booleans and enums without fields are
+/// What the object's core type must be, which the compiler checks (the table of objects is
+/// shared, and the core's types are shared between threads elsewhere), and the function
+/// that gives up a handle of it, which JavaScript calls once for each.
+fn release(object: &Object) -> String {
+    let core = &object.rust;
+    format!(
+        "const _: fn() = || {{\n    fn assert_send_sync<T: Send + Sync + 'static>() {{}}\n    assert_send_sync::<{core}>();\n}};\n\n\
+         #[unsafe(no_mangle)]\npub extern \"C\" fn {}(handle: u32) {{\n    runtime::release(handle);\n}}\n",
+        release_function(object),
+    )
+}
+
+/// The wasm export of a function or member: numbers, booleans and enums without fields are
 /// parameters and the result as they are, the rest is in the block at `__wire` and
-/// in the block given back.
-fn export(interface: &Interface, function: &Function) -> String {
-    let directs: Vec<(&str, Direct)> = (function.params.iter())
-        .filter_map(|p| direct(&p.ty).map(|direct| (p.name.as_str(), direct)))
-        .collect();
+/// in the block given back. A method or getter is given the handle of its object first.
+fn extern_function(interface: &Interface, export: &Export) -> String {
+    let function = export.function;
+    let directs = export.direct_params(Scalar::U32);
     let mut params: Vec<String> = (directs.iter())
         .map(|(name, direct)| format!("{name}: {}", direct.rust_type()))
         .collect();
@@ -66,8 +81,27 @@ fn export(interface: &Interface, function: &Function) -> String {
         ));
     }
     let arguments: Vec<&str> = function.params.iter().map(|p| p.name.as_str()).collect();
-    let call = format!("{}({})", function.rust, arguments.join(", "));
-    let name = export_name(function);
+    let arguments = arguments.join(", ");
+    let call = match export.member {
+        None => format!("{}({arguments})", function.rust),
+        Some((object, MemberKind::Constructor)) => {
+            // The core's function gives the object itself, shared from here on.
+            let call = format!("{}::{}({arguments})", object.rust, function.rust);
+            match function.throws {
+                Some(_) => format!("{call}.map(std::sync::Arc::new)"),
+                None => format!("std::sync::Arc::new({call})"),
+            }
+        }
+        Some((object, _)) => {
+            // A clone for the call: a release meanwhile cannot free it.
+            body.push_str(&format!(
+                "    let __self = runtime::share::<{}>(handle);\n",
+                object.rust
+            ));
+            format!("__self.{}({arguments})", function.rust)
+        }
+    };
+    let name = &export.name;
     let params = params.join(", ");
     let value = (function.returns.as_ref()).map_or("()".to_owned(), |ty| rust_type(interface, ty));
     let finish = match (&function.throws, &function.returns) {

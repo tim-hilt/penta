@@ -26,12 +26,15 @@ pub use header::{c_header, module_map};
 pub use rust::rust_glue;
 pub use swift::swift;
 
-use crate::codec::{Direct, direct};
-use crate::model::{Callback, Function, Interface, Member, MemberKind, Object, Scalar, Type};
-use crate::naming::{camel_case, doc_comment};
+use crate::codec::{Direct, Export, direct};
+use crate::model::{Callback, Interface, Object, Scalar, Type};
+use crate::naming::{camel_case, doc_comment, snake_case};
 
 /// Prefix of every C name, so that they cannot clash with the other bindings' or the system's.
 const C_PREFIX: &str = "penta_";
+
+/// How a handle crosses to C: as a number of the size of an address.
+const HANDLE: Scalar = Scalar::U64;
 
 /// The C module the Swift code imports.
 pub const MODULE: &str = "pentaBindingsFFI";
@@ -39,22 +42,6 @@ pub const MODULE: &str = "pentaBindingsFFI";
 /// The C name of a function.
 fn c_function(name: &str) -> String {
     format!("{C_PREFIX}{name}")
-}
-
-/// `SomeName` as `some_name`.
-fn snake_case(name: &str) -> String {
-    let mut out = String::new();
-    for (index, c) in name.char_indices() {
-        if c.is_ascii_uppercase() {
-            if index > 0 {
-                out.push('_');
-            }
-            out.push(c.to_ascii_lowercase());
-        } else {
-            out.push(c);
-        }
-    }
-    out
 }
 
 impl Direct<'_> {
@@ -67,52 +54,9 @@ impl Direct<'_> {
     }
 }
 
-/// A function that the C side exports: a free function, or a member of an
-/// object, which also gets the object's handle. All of them are called the
-/// same way, so the three outputs share this view.
-struct Export<'a> {
-    /// The name of the C function.
-    c_name: String,
-    function: &'a Function,
-    /// For a member: its object and what it is.
-    member: Option<(&'a Object, MemberKind)>,
-}
-
-impl Export<'_> {
-    /// Whether the call is on an existing object: the handle comes first.
-    fn takes_handle(&self) -> bool {
-        matches!(
-            self.member,
-            Some((_, MemberKind::Method | MemberKind::Getter))
-        )
-    }
-
-    /// What crosses as a number: the handle, then the direct parameters.
-    fn direct_params(&self) -> Vec<(String, Direct<'_>)> {
-        let handle = self
-            .takes_handle()
-            .then(|| ("handle".to_owned(), Direct::Number(Scalar::U64)));
-        let directs = (self.function.params.iter())
-            .filter_map(|p| direct(&p.ty).map(|direct| (p.name.clone(), direct)));
-        handle.into_iter().chain(directs).collect()
-    }
-}
-
 /// Every function of the interface that the C side exports, free ones first.
 fn exports(interface: &Interface) -> Vec<Export<'_>> {
-    let free = (interface.functions.iter()).map(|function| Export {
-        c_name: c_function(&function.name),
-        function,
-        member: None,
-    });
-    let members = interface.objects.iter().flat_map(|object| {
-        (object.members.iter()).map(move |Member { kind, function }| Export {
-            c_name: c_function(&format!("{}_{}", snake_case(&object.name), function.name)),
-            function,
-            member: Some((object, *kind)),
-        })
-    });
-    free.chain(members).collect()
+    crate::codec::exports(interface, C_PREFIX)
 }
 
 /// The C function that gives up a handle of the object.

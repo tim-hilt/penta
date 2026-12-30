@@ -2,8 +2,11 @@
 //! and `Encode`, `Decode` and `Plain` for the core's records and enums, each
 //! written with every field named, so that the core's struct and the interface must agree.
 
-use crate::model::{Enumeration, Field, Interface, Record, Scalar, Type, Variant};
-use crate::naming::rust_scalar;
+use crate::model::{
+    Enumeration, Field, Function, Interface, Member, MemberKind, Object, Record, Scalar, Type,
+    Variant,
+};
+use crate::naming::{rust_scalar, snake_case};
 
 /// The runtime's part that every backend includes: the wire layout, `Reader` and `Writer`.
 pub const WIRE: &str = include_str!("wire.rs");
@@ -31,6 +34,59 @@ impl Direct<'_> {
             Direct::Index(_) => "u32",
         }
     }
+}
+
+/// A function that a client calls by name: a free function, or a member of an
+/// object, which also gets the object's handle. All of them are called the same
+/// way, so the outputs of a backend share this view.
+pub struct Export<'a> {
+    /// The name of the exported function, with the backend's prefix.
+    pub name: String,
+    pub function: &'a Function,
+    /// For a member: its object and what it is.
+    pub member: Option<(&'a Object, MemberKind)>,
+}
+
+impl Export<'_> {
+    /// Whether the call is on an existing object: the handle comes first.
+    pub fn takes_handle(&self) -> bool {
+        matches!(
+            self.member,
+            Some((_, MemberKind::Method | MemberKind::Getter))
+        )
+    }
+
+    /// What crosses as a number: the handle, of the number type `handle`, then the direct parameters.
+    pub fn direct_params(&self, handle: Scalar) -> Vec<(String, Direct<'_>)> {
+        let handle = self
+            .takes_handle()
+            .then(|| ("handle".to_owned(), Direct::Number(handle)));
+        let directs = (self.function.params.iter())
+            .filter_map(|p| direct(&p.ty).map(|direct| (p.name.clone(), direct)));
+        handle.into_iter().chain(directs).collect()
+    }
+}
+
+/// Every function of the interface that a client calls, free ones first, named with `prefix`.
+pub fn exports<'a>(interface: &'a Interface, prefix: &str) -> Vec<Export<'a>> {
+    let free = (interface.functions.iter()).map(|function| Export {
+        name: format!("{prefix}{}", function.name),
+        function,
+        member: None,
+    });
+    let members = interface.objects.iter().flat_map(|object| {
+        (object.members.iter()).map(move |Member { kind, function }| Export {
+            name: member_export_name(prefix, object, function),
+            function,
+            member: Some((object, *kind)),
+        })
+    });
+    free.chain(members).collect()
+}
+
+/// The name that a client calls a member of `object` by.
+pub fn member_export_name(prefix: &str, object: &Object, function: &Function) -> String {
+    format!("{prefix}{}_{}", snake_case(&object.name), function.name)
 }
 
 /// How `ty` crosses as a number, or `None` if it needs a buffer.

@@ -30,7 +30,7 @@ describe("a write that failed", () => {
     const bookmarks = await BookmarkFiles.open(storage);
     storage.full = true;
     tasks.store.create("Task", 4, []);
-    notes.store.create([]).free();
+    notes.store.create([]);
     const address = "https://example.com/";
     bookmarks.store
       .save(address, extractDetails("", address), "Example", [], undefined, new Images())
@@ -51,7 +51,7 @@ describe("a write that failed", () => {
     let told = 0;
     notes.onSaved = () => told++;
     storage.full = true;
-    notes.store.create([]).free();
+    notes.store.create([]);
     await expect(notes.save()).rejects.toThrow();
     expect(told).toBe(0);
 
@@ -101,7 +101,7 @@ describe("a write that failed", () => {
 
     storage.full = false;
     await notes.refreshTags();
-    notes.store.create(["fromnote"]).free();
+    notes.store.create(["fromnote"]);
     await notes.save();
     await tasks.save();
 
@@ -115,7 +115,6 @@ const encode = (text: string) => new TextEncoder().encode(text);
 const noteTitles = (files: NoteFiles) =>
   files.store.notes().map((row) => {
     const { title } = row;
-    row.free();
     return title;
   });
 
@@ -123,8 +122,7 @@ const noteTitles = (files: NoteFiles) =>
 async function addNote(files: NoteFiles, title: string): Promise<string> {
   const note = files.store.create([]);
   const { id } = note;
-  note.free();
-  files.store.edit(id, title, "").free();
+  files.store.edit(id, title, "");
   await files.save();
   return `Notes/${id}.md`;
 }
@@ -182,7 +180,7 @@ describe("a reload", () => {
   it("leaves a change that could not be saved, even of a file Sync wrote", async () => {
     storage.full = true;
     const id = paths[0].slice("Notes/".length, -".md".length);
-    files.store.edit(id, "Mine", "").free();
+    files.store.edit(id, "Mine", "");
     await expect(files.save()).rejects.toThrow();
     storage.full = false;
     await syncWrites(paths[0], "One", "Theirs");
@@ -201,7 +199,7 @@ describe("a reload", () => {
     const id = paths[0].slice("Notes/".length, -".md".length);
     storage.onRead = async () => {
       storage.onRead = () => {};
-      files.store.edit(id, "Mine", "").free();
+      files.store.edit(id, "Mine", "");
       await files.save();
     };
     await files.reload();
@@ -247,7 +245,7 @@ describe("a reload", () => {
 it("opening reads several files at a time, but not all at once", async () => {
   const storage = new ReadCountingStorage();
   const files = await NoteFiles.open(storage);
-  for (let i = 0; i < 100; i++) files.store.create([]).free();
+  for (let i = 0; i < 100; i++) files.store.create([]);
   await files.save();
   let reading = 0;
   let most = 0;

@@ -16,11 +16,22 @@ export interface ChangingStore {
 
 /** A kind of store: which files it works on, and how to make one without any. */
 export interface StoreKind<Store extends ChangingStore> {
-  new (): Store;
+  create(): Store;
   /** The files to load, by their paths, `*` standing for any name. */
   textFiles(): string[];
   /** The folder of the Items, with their Attachments beside them. */
   folder(): string;
+}
+
+/** The kind of a store class that still has its folder and files as static functions. */
+export function kindOf<Store extends ChangingStore>(
+  Class: (new () => Store) & { textFiles(): string[]; folder(): string },
+): StoreKind<Store> {
+  return {
+    create: () => new Class(),
+    textFiles: () => Class.textFiles(),
+    folder: () => Class.folder(),
+  };
 }
 
 /** How many files are read at once: more than one, as each waits on the browser. */
@@ -53,7 +64,7 @@ export abstract class StoreFiles<Store extends ChangingStore> {
   private refreshing: Promise<void> = Promise.resolve();
 
   protected constructor(kind: StoreKind<Store>, storage: FileStorage) {
-    this.store = new kind();
+    this.store = kind.create();
     this.files = UnsavedFiles.of(storage);
     this.folder = kind.folder();
     this.patterns = kind.textFiles().map(pattern);

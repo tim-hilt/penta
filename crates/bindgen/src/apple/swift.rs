@@ -2,7 +2,7 @@
 //! it is internal, so that what a target doesn't use is stripped from it.
 
 use super::{
-    Direct, Export, GENERATED, MODULE, RUNTIME_SWIFT, camel_case, doc_comment, exports,
+    Direct, Export, GENERATED, HANDLE, MODULE, RUNTIME_SWIFT, camel_case, doc_comment, exports,
     release_function, retain_function, swift_type, vtable_type,
 };
 use crate::check::lower_first;
@@ -317,7 +317,7 @@ fn func_of(interface: &Interface, export: &Export, indent: &str) -> String {
             _ => format!("{body}{name}.write(to: &__writer)\n"),
         });
     }
-    let mut arguments: Vec<String> = (export.direct_params().into_iter())
+    let mut arguments: Vec<String> = (export.direct_params(HANDLE).into_iter())
         .map(|(name, direct)| {
             let name = if name == "handle" {
                 name
@@ -330,7 +330,7 @@ fn func_of(interface: &Interface, export: &Export, indent: &str) -> String {
             }
         })
         .collect();
-    let c = &export.c_name;
+    let c = &export.name;
     let call = if buffered.is_empty() {
         format!("{c}({})", arguments.join(", "))
     } else {

@@ -8,7 +8,7 @@
 //! document. The runtimes, `runtime.rs` (after the part that every backend
 //! shares) and `runtime.js`, are hand-written and hold all the `unsafe` code;
 //! the generated code only calls them. [`Web::new`] refuses what isn't generated
-//! yet (objects and callbacks), and what JavaScript can't express (an optional of
+//! yet (callbacks), and what JavaScript can't express (an optional of
 //! an optional), with a message. The generated JavaScript is one module that
 //! loads the wasm: through `wasm-bindgen` while that is still in the wasm, re-exporting
 //! what it makes, so that the app imports one file while both generators work on the
@@ -25,8 +25,9 @@ mod runtime {
 mod runtime_tests;
 mod rust;
 
-use crate::model::{Function, Interface, Type};
-use crate::naming::camel_case;
+use crate::codec::Export;
+use crate::model::{Function, Interface, Object, Type};
+use crate::naming::{camel_case, snake_case};
 
 /// Prefix of every export of the wasm module, so that they cannot clash with the other
 /// bindings' or `wasm-bindgen`'s.
@@ -86,7 +87,16 @@ fn refusals(interface: &Interface) -> Vec<String> {
     let mut refused = Vec::new();
     let mut refuse = |place: String, reason: &str| refused.push(format!("{place}: {reason}"));
     for object in &interface.objects {
-        refuse(format!("object {}", object.name), NO_OBJECTS);
+        for member in &object.members {
+            for (place, ty) in function_types(&member.function) {
+                if let Some(reason) = unsupported(ty) {
+                    refuse(
+                        format!("object {}, {}, {place}", object.name, member.function.name),
+                        reason,
+                    );
+                }
+            }
+        }
     }
     for callback in &interface.callbacks {
         refuse(format!("callback {}", callback.name), NO_CALLBACKS);
@@ -130,7 +140,6 @@ fn refusals(interface: &Interface) -> Vec<String> {
     refused
 }
 
-const NO_OBJECTS: &str = "objects are not generated for the web yet";
 const NO_CALLBACKS: &str = "callbacks are not generated for the web yet";
 
 /// Why `ty` isn't generated, or `None` if it is.
@@ -141,12 +150,12 @@ fn unsupported(ty: &Type) -> Option<&'static str> {
         | Type::Bytes
         | Type::Record(_)
         | Type::Enum(_)
-        | Type::Plain(_) => None,
+        | Type::Plain(_)
+        | Type::Object(_) => None,
         Type::Optional(inner) if matches!(**inner, Type::Optional(_)) => Some(
             "optionals of optionals are not generated for the web: `undefined` can't tell them apart",
         ),
         Type::Optional(inner) | Type::List(inner) => unsupported(inner),
-        Type::Object(_) => Some(NO_OBJECTS),
         Type::Callback(_) => Some(NO_CALLBACKS),
     }
 }
@@ -158,9 +167,22 @@ fn function_types(function: &Function) -> Vec<(String, &Type)> {
     params.chain(returns).collect()
 }
 
-/// The name of the wasm export of `function`.
-fn export_name(function: &Function) -> String {
-    format!("{EXPORT_PREFIX}{}", function.name)
+/// The name of the wasm export of `function`, a member if `object` is given.
+fn export_name(object: Option<&Object>, function: &Function) -> String {
+    match object {
+        Some(object) => crate::codec::member_export_name(EXPORT_PREFIX, object, function),
+        None => format!("{EXPORT_PREFIX}{}", function.name),
+    }
+}
+
+/// Every wasm export that calls the core: free functions first.
+fn exports(interface: &Interface) -> Vec<Export<'_>> {
+    crate::codec::exports(interface, EXPORT_PREFIX)
+}
+
+/// The export that gives up a handle of the object.
+fn release_function(object: &Object) -> String {
+    format!("{EXPORT_PREFIX}{}_release", snake_case(&object.name))
 }
 
 #[cfg(test)]
@@ -218,15 +240,33 @@ fn turn(direction: Direction, quarters: u8) -> Direction = core::turn
 fn shape(s: Shape) -> Shape = core::shape
 fn open(path: string) -> Point throws Failure = core::open
 fn check(ok: bool) throws Failure = core::check
-fn read(path: string) -> string throws Failure = core::read";
+fn read(path: string) -> string throws Failure = core::read
+record Held = core::Held { counter: Counter, spare: Counter? }
+/// Counts.
+object Counter = core::Counter {
+    /// Starts at `start`.
+    constructor new(start: i64)
+    constructor checked(start: i64) throws Failure
+    /// Adds `by`.
+    fn add(self, by: i64) -> i64
+    fn merged(self, other: Counter, name: string) -> Counter
+    fn require(self, ok: bool) throws Failure
+    fn all(self) -> [Counter]
+    /// What it counts.
+    get value: i64
+}
+object Hidden = core::Hidden {
+    constructor open() throws Failure
+}
+fn sum(counters: [Counter]) -> i64 = core::sum";
 
     #[test]
     fn what_is_not_generated_is_refused_with_where() {
         let interface = interface(
-            "record R = c::R { o: O, n: u8?? }
-             enum E = c::E { A { tag: u8, back: [O] }, B }
+            "record R = c::R { p: u8?, n: u8?? }
+             enum E = c::E { A { tag: u8, back: u8 }, B }
              fn f(a: [u8??], b: Probe) -> O? = c::f
-             object O = c::O { constructor new() }
+             object O = c::O { constructor new(p: Probe) fn m(self, q: u8??) }
              callback Probe = c::Probe { fn go() }",
         );
         let Err(refused) = Web::new(&interface) else {
@@ -234,16 +274,14 @@ fn read(path: string) -> string throws Failure = core::read";
         };
         let undefined = "optionals of optionals are not generated for the web: `undefined` can't tell them apart";
         for message in [
-            "object O: objects are not generated for the web yet".to_owned(),
             "callback Probe: callbacks are not generated for the web yet".to_owned(),
-            "record R, field o: objects are not generated for the web yet".to_owned(),
+            "object O, new, parameter p: callbacks are not generated for the web yet".to_owned(),
+            format!("object O, m, parameter q: {undefined}"),
             format!("record R, field n: {undefined}"),
             "enum E, variant A, field tag: a field named `tag` clashes with the tag of the variant"
                 .to_owned(),
-            "enum E, variant A, field back: objects are not generated for the web yet".to_owned(),
             format!("fn f, parameter a: {undefined}"),
             "fn f, parameter b: callbacks are not generated for the web yet".to_owned(),
-            "fn f, result: objects are not generated for the web yet".to_owned(),
         ] {
             assert!(refused.contains(&message), "{message}\n{refused:#?}");
         }
@@ -294,6 +332,81 @@ fn read(path: string) -> string throws Failure = core::read";
         }
         // The message is all that JavaScript gets of an error.
         assert!(!rust.contains("for core::Failure"));
+    }
+
+    #[test]
+    fn rust_exports_objects_by_handle() {
+        let interface = interface(SUPPORTED);
+        let rust = Web::new(&interface).unwrap().rust();
+        for line in [
+            // Shared between threads elsewhere, and kept in the table of objects.
+            "assert_send_sync::<core::Counter>();",
+            "pub extern \"C\" fn penta_web_counter_release(handle: u32) {",
+            "runtime::release(handle);",
+            // A constructor shares what the core made from here on, also when it may fail.
+            "pub extern \"C\" fn penta_web_counter_new(start: i64) -> *mut u8 {",
+            "let __value: std::sync::Arc<core::Counter> = std::sync::Arc::new(core::Counter::new(start));",
+            "let __value: Result<std::sync::Arc<core::Counter>, core::Failure> = core::Counter::checked(start).map(std::sync::Arc::new);",
+            // A method works on a clone for the call, and an object parameter is one too.
+            "pub extern \"C\" fn penta_web_counter_add(handle: u32, by: i64) -> i64 {",
+            "let __self = runtime::share::<core::Counter>(handle);",
+            "let __value: i64 = __self.add(by);",
+            "let other: std::sync::Arc<core::Counter> = __args.arg();",
+            "let __value: Vec<std::sync::Arc<core::Counter>> = __self.all();",
+            "pub extern \"C\" fn penta_web_counter_value(handle: u32) -> i64 {",
+            "let counters: Vec<std::sync::Arc<core::Counter>> = __args.arg();",
+            "Ok(core::Held { counter: reader.read()?, spare: reader.read()? })",
+        ] {
+            assert!(rust.contains(line), "{line}\n{rust}");
+        }
+    }
+
+    #[test]
+    fn javascript_has_a_class_for_an_object() {
+        let interface = interface(SUPPORTED);
+        let js = Web::new(&interface)
+            .unwrap()
+            .javascript(Loading::Standalone);
+        for line in [
+            "const finalizer = new FinalizationRegistry(",
+            "export class Counter {",
+            "  constructor(start) {",
+            "    adopt(this, take(wasm.penta_web_counter_new(start), (reader) => { return reader.u32(); }), kindCounter);",
+            "  static checked(start) {",
+            "return take(wasm.penta_web_counter_checked(start), (reader) => { if (reader.bool()) throw new Error(reader.string()); return readCounter(reader); });",
+            "  add(by) {",
+            "    const handle = enter(this, kindCounter);",
+            "      return wasm.penta_web_counter_add(handle, by);",
+            "      leave(this);",
+            "        writeCounter(writer, other);",
+            "return take(wasm.penta_web_counter_merged(handle, writer.block, writer.length), (reader) => readCounter(reader));",
+            "return take(wasm.penta_web_counter_all(handle), (reader) => reader.list((reader) => readCounter(reader)));",
+            "  get value() {",
+            "    freeObject(this, kindCounter);",
+            "if (Symbol.dispose) Counter.prototype[Symbol.dispose] = Counter.prototype.free;",
+            "const kindCounter = { name: \"Counter\", Class: Counter, release: (handle) => wasm.penta_web_counter_release(handle) };",
+            "const readCounter = (reader) => adopt(Object.create(Counter.prototype), reader.u32(), kindCounter);",
+            "const writeCounter = (writer, value) => writer.u32(handleOf(value, kindCounter));",
+            // Only static functions: it can't be made with `new`.
+            "export class Hidden {\n  constructor() {\n    throw new TypeError(\"Hidden has no constructor\");",
+            "export function bridgeHandle(object) {",
+        ] {
+            assert!(js.contains(line), "{line}\n{js}");
+        }
+    }
+
+    #[test]
+    fn a_module_without_objects_has_no_runtime_for_them() {
+        let interface = interface("fn one() -> u8 = core::one");
+        let web = Web::new(&interface).unwrap();
+        assert!(
+            !web.javascript(Loading::Standalone)
+                .contains("FinalizationRegistry")
+        );
+        assert!(
+            !web.declarations(Loading::Standalone)
+                .contains("bridgeHandle")
+        );
     }
 
     #[test]
@@ -381,6 +494,27 @@ fn read(path: string) -> string throws Failure = core::read";
             "export function names(files: string[]): (string | undefined)[];",
             "export function turn(direction: Direction, quarters: number): Direction;",
             "export function open(path: string): Point;",
+            "/** Counts. */",
+            "export class Counter {",
+            "  /** Starts at `start`. */",
+            "  constructor(start: bigint);",
+            "  static checked(start: bigint): Counter;",
+            "  /** Adds `by`. */",
+            "  add(by: bigint): bigint;",
+            "  merged(other: Counter, name: string): Counter;",
+            "  require(ok: boolean): void;",
+            "  all(): Counter[];",
+            "  /** What it counts. */",
+            "  readonly value: bigint;",
+            "  free(): void;",
+            "  [Symbol.dispose](): void;",
+            "export class Hidden {",
+            "  private constructor();",
+            "  static open(): Hidden;",
+            "  readonly counter: Counter;",
+            "  readonly spare: Counter | undefined;",
+            "export function bridgeHandle(object: object): number;",
+            "export function sum(counters: Counter[]): bigint;",
         ] {
             assert!(dts.contains(line), "{line}\n{dts}");
         }

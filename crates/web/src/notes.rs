@@ -1,220 +1,168 @@
-//! The Notes surface of the wasm exports, mirroring `crates/bindings/src/notes.rs`.
+//! The Notes surface of the wasm exports (`interface/notes.bind`), mirroring
+//! `crates/bindings/src/notes.rs`.
 //!
 //! The store works on files in memory as the Tasks' does: the client hands in
 //! the files it has saved when opening, and after each change saves the files
 //! `take_changes` names.
 
-use penta_notes::{MemoryFiles, Notes};
+use penta_notes::{Files, MemoryFiles, Notes};
 use std::path::Path;
 use std::sync::Arc;
-use wasm_bindgen::prelude::*;
 
-/// Where Search first finds `query` in `text` (ignoring case and accents): UTF-16 offsets `start`
-/// up to `end`; `undefined` if it is not there or blank.
-#[wasm_bindgen(js_name = firstMatch)]
-pub fn first_match(text: &str, query: &str) -> Option<crate::bookmarks::ArticleMatch> {
-    let range = penta_search::Needle::new(query)?
-        .find_all(text)
-        .into_iter()
-        .next()?;
-    Some(crate::bookmarks::ArticleMatch {
-        start: range.start as u32,
-        end: range.end as u32,
-    })
-}
+/// Why the Notes couldn't be read or saved: the message of the I/O error.
+#[derive(Debug)]
+pub struct NotesError(String);
 
-record!(
-    /// A Note's Title and Body as typed, see `penta_notes::Note`.
-    pub struct Note {
-        pub id: String,
-        pub title: String,
-        pub body: String,
-        /// Valid Tags, in the order they were added.
-        pub tags: Vec<String>,
-    }
-);
-
-impl From<penta_notes::Note> for Note {
-    fn from(note: penta_notes::Note) -> Self {
-        Self {
-            id: note.id,
-            title: note.title,
-            body: note.body,
-            tags: note.tags,
-        }
+impl std::fmt::Display for NotesError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
     }
 }
 
-record!(
-    /// A Note as one row of the list, see `penta_notes::Row`.
-    pub struct ListedNote {
-        pub id: String,
-        pub title: String,
-        /// The Body's line to show when the Title is empty; format it like a Title.
-        pub preview: String,
-        /// UTC ISO 8601.
-        pub updated: String,
-        pub tags: Vec<String>,
-    }
-);
-
-impl From<penta_notes::Row> for ListedNote {
-    fn from(row: penta_notes::Row) -> Self {
-        Self {
-            id: row.id,
-            title: row.title,
-            preview: row.preview,
-            updated: row.updated,
-            tags: row.tags,
-        }
+impl From<std::io::Error> for NotesError {
+    fn from(e: std::io::Error) -> Self {
+        Self(e.to_string())
     }
 }
 
-/// The Notes, see `penta_notes::Notes`.
-#[wasm_bindgen]
+/// The folder the Notes are kept in, in the app's storage.
+pub fn folder() -> String {
+    Notes::FOLDER.to_owned()
+}
+
+/// The files to load, by their paths in the app's storage, `*` standing for any name.
+pub fn text_files() -> Vec<String> {
+    Notes::text_files()
+}
+
+/// `strings` as the core takes them.
+fn owned(strings: Vec<&str>) -> Vec<String> {
+    strings.into_iter().map(str::to_owned).collect()
+}
+
+/// The Notes, see `penta_notes::Notes`. What the interface file says about it; each method is
+/// the core's, with the error as the bindings tell it.
 pub struct NoteStore {
     files: Arc<MemoryFiles>,
     pub(crate) notes: Notes,
 }
 
-fn error(e: impl std::fmt::Display) -> JsError {
-    JsError::new(&e.to_string())
-}
-
-#[wasm_bindgen]
 impl NoteStore {
-    /// The folder the Notes are kept in, in the app's storage.
-    pub fn folder() -> String {
-        Notes::FOLDER.to_owned()
-    }
-
-    /// The files to load (`loadFile`), by their paths in the app's storage, `*` standing for any name.
-    #[wasm_bindgen(js_name = textFiles)]
-    pub fn text_files() -> Vec<String> {
-        Notes::text_files()
-    }
-
-    /// The Notes, without any until their files are loaded.
-    #[wasm_bindgen(constructor)]
-    pub fn new() -> NoteStore {
+    pub fn new() -> Self {
         let files = Arc::new(MemoryFiles::default());
         let notes = Notes::open_in(files.clone(), Notes::FOLDER);
         Self { files, notes }
     }
 
-    /// Puts a text file there as it is saved (one of `textFiles`); not a change.
-    #[wasm_bindgen(js_name = loadFile)]
-    pub fn load_file(&self, path: &str, text: String) {
-        self.files.load(Path::new(path), text);
+    pub fn load_file(&self, path: &str, text: &str) {
+        self.files.load(Path::new(path), text.to_owned());
     }
 
-    /// Lets go of an Attachment that is saved, which the client reads itself.
-    #[wasm_bindgen(js_name = unloadFile)]
     pub fn unload_file(&self, path: &str) {
         self.files.unload(Path::new(path));
     }
 
-    /// The paths written or removed since the last call; `fileBytes` holds
-    /// what to save, none for a removed one.
-    #[wasm_bindgen(js_name = takeChanges)]
     pub fn take_changes(&self) -> Vec<String> {
         (self.files.take_changes().into_iter())
             .map(|p| p.to_string_lossy().into_owned())
             .collect()
     }
 
-    /// What the file at `path` holds now; none if there is no such file.
-    #[wasm_bindgen(js_name = fileBytes)]
     pub fn file_bytes(&self, path: &str) -> Option<Vec<u8>> {
-        use penta_notes::Files;
         self.files.read_bytes(Path::new(path)).ok()
     }
 
-    /// Saves a new, empty Note carrying the Tags (the valid ones, once each).
-    pub fn create(&self, tags: Vec<String>) -> Result<Note, JsError> {
-        self.notes.create(&tags).map(Into::into).map_err(error)
+    pub fn create(&self, tags: Vec<&str>) -> Result<penta_notes::Note, NotesError> {
+        Ok(self.notes.create(&owned(tags))?)
     }
 
-    pub fn read(&self, id: &str) -> Result<Note, JsError> {
-        self.notes.read(id).map(Into::into).map_err(error)
+    pub fn read(&self, id: &str) -> Result<penta_notes::Note, NotesError> {
+        Ok(self.notes.read(id)?)
     }
 
-    /// Sets the Title and Body as typed and bumps `updated`.
-    pub fn edit(&self, id: &str, title: &str, body: &str) -> Result<Note, JsError> {
-        (self.notes.edit(id, title, body))
-            .map(Into::into)
-            .map_err(error)
+    pub fn edit(&self, id: &str, title: &str, body: &str) -> Result<penta_notes::Note, NotesError> {
+        Ok(self.notes.edit(id, title, body)?)
     }
 
-    pub fn delete(&self, id: &str) -> Result<(), JsError> {
-        self.notes.delete(id).map_err(error)
+    pub fn delete(&self, id: &str) -> Result<(), NotesError> {
+        Ok(self.notes.delete(id)?)
     }
 
-    /// Sets the Note's Tags to exactly these, in one write; refuses an invalid
-    /// Tag, saving nothing. New Tags join the Tags file.
-    #[wasm_bindgen(js_name = setTags)]
-    pub fn set_tags(&self, id: &str, tags: Vec<String>) -> Result<Note, JsError> {
-        (self.notes.set_tags(id, &tags))
-            .map(Into::into)
-            .map_err(error)
+    pub fn set_tags(&self, id: &str, tags: Vec<&str>) -> Result<penta_notes::Note, NotesError> {
+        Ok(self.notes.set_tags(id, &owned(tags))?)
     }
 
-    /// Takes a Tag off every Note, for Delete a Tag.
-    #[wasm_bindgen(js_name = removeTagEverywhere)]
-    pub fn remove_tag_everywhere(&self, tag: &str) -> Result<(), JsError> {
-        self.notes.remove_tag_everywhere(tag).map_err(error)
+    pub fn remove_tag_everywhere(&self, tag: &str) -> Result<(), NotesError> {
+        Ok(self.notes.remove_tag_everywhere(tag)?)
     }
 
-    /// Keeps a PNG, JPEG, GIF, WebP, MP4 or MOV beside the Note `id`; its reference.
-    #[wasm_bindgen(js_name = addAttachment)]
-    pub fn add_attachment(&self, id: &str, bytes: &[u8]) -> Result<String, JsError> {
-        self.notes.add_attachment(id, bytes).map_err(error)
+    pub fn add_attachment(&self, id: &str, bytes: &[u8]) -> Result<String, NotesError> {
+        Ok(self.notes.add_attachment(id, bytes)?)
     }
 
-    /// Deletes those of the Attachments `references` beside the Note `id` that no
-    /// Note there shows any more; for leaving it.
-    #[wasm_bindgen(js_name = releaseAttachments)]
-    pub fn release_attachments(&self, id: &str, references: Vec<String>) -> Result<(), JsError> {
-        self.notes
-            .release_attachments(id, &references)
-            .map_err(error)
+    pub fn release_attachments(&self, id: &str, references: Vec<&str>) -> Result<(), NotesError> {
+        Ok(self.notes.release_attachments(id, &owned(references))?)
     }
 
-    /// Deletes the Note if its Title and Body are empty; for leaving it.
-    #[wasm_bindgen(js_name = discardIfEmpty)]
-    pub fn discard_if_empty(&self, id: &str) -> Result<(), JsError> {
-        self.notes.discard_if_empty(id).map_err(error)
+    pub fn discard_if_empty(&self, id: &str) -> Result<(), NotesError> {
+        Ok(self.notes.discard_if_empty(id)?)
     }
 
-    /// Every Note, newest `updated` first.
-    pub fn notes(&self) -> Result<Vec<ListedNote>, JsError> {
-        let rows = self.notes.list().map_err(error)?;
-        Ok(rows.into_iter().map(Into::into).collect())
+    pub fn notes(&self) -> Result<Vec<penta_notes::Row>, NotesError> {
+        Ok(self.notes.list()?)
     }
 
-    /// Every Note carrying exactly the Tag, newest `updated` first.
-    #[wasm_bindgen(js_name = notesTagged)]
-    pub fn notes_tagged(&self, tag: &str) -> Result<Vec<ListedNote>, JsError> {
-        let rows = self.notes.list_tagged(tag).map_err(error)?;
-        Ok(rows.into_iter().map(Into::into).collect())
+    pub fn notes_tagged(&self, tag: &str) -> Result<Vec<penta_notes::Row>, NotesError> {
+        Ok(self.notes.list_tagged(tag)?)
     }
 
-    /// The Tags some Note carries, by Relevance.
-    #[wasm_bindgen(js_name = tagsInUse)]
-    pub fn tags_in_use(&self) -> Result<Vec<String>, JsError> {
-        self.notes.tags_in_use().map_err(error)
+    pub fn tags_in_use(&self) -> Result<Vec<String>, NotesError> {
+        Ok(self.notes.tags_in_use()?)
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::first_match;
+    use super::*;
 
     #[test]
-    fn finds_the_first_match_ignoring_case_and_accents_in_utf16_units() {
-        let found = first_match("😀 a Café, a CAFE", "cafe").unwrap();
-        assert_eq!((found.start, found.end), (5, 9));
-        assert!(first_match("tea", "coffee").is_none());
-        assert!(first_match("tea", "  ").is_none());
+    fn a_note_is_kept_in_files_that_the_client_saves() {
+        let store = NoteStore::new();
+        let note = store.create(vec![]).unwrap();
+        let note = store.edit(&note.id, "Title", "Body").unwrap();
+        let changes = store.take_changes();
+        let path = changes.iter().find(|p| p.contains(&note.id)).unwrap();
+        let bytes = store.file_bytes(path).unwrap();
+        assert!(String::from_utf8(bytes).unwrap().contains("Body"));
+        assert!(store.take_changes().is_empty());
+        assert_eq!(store.notes().unwrap().len(), 1);
+    }
+
+    #[test]
+    fn files_that_were_saved_are_loaded_without_being_changes() {
+        let store = NoteStore::new();
+        let note = store.create(vec![]).unwrap();
+        store.edit(&note.id, "Kept", "").unwrap();
+        let saved: Vec<(String, Vec<u8>)> = (store.take_changes().into_iter())
+            .filter_map(|p| Some((p.clone(), store.file_bytes(&p)?)))
+            .collect();
+        let reopened = NoteStore::new();
+        for (path, bytes) in &saved {
+            reopened.load_file(path, std::str::from_utf8(bytes).unwrap());
+        }
+        assert!(reopened.take_changes().is_empty());
+        assert_eq!(reopened.read(&note.id).unwrap().title, "Kept");
+    }
+
+    #[test]
+    fn an_error_is_the_message_of_the_failure() {
+        let store = NoteStore::new();
+        assert!(!store.read("missing").unwrap_err().to_string().is_empty());
+    }
+
+    #[test]
+    fn the_store_is_shared_between_threads_by_the_generated_glue() {
+        fn shared<T: Send + Sync + 'static>() {}
+        shared::<NoteStore>();
     }
 }
