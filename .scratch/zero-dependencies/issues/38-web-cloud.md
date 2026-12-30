@@ -7,7 +7,7 @@ Spec: .scratch/zero-dependencies/spec.md
 
 **Blocked by:** 31
 
-**Status:** in-review
+**Status:** done
 
 - [x] The WebDAV protocol, the Sync run, round and schedule and their types move; the `wasm-bindgen` declarations and needless `free()` calls are gone
 - [x] Taking a request's or a result's bytes still moves them out rather than copying twice
@@ -21,3 +21,4 @@ Spec: .scratch/zero-dependencies/spec.md
 - Nothing is left for `wasm-bindgen` to bind, and its command fails without anything, so the app loads the `web-standalone` module (`Core.ts` `WasmSource`, streaming compile); `load` is now once, as documented (a second instance left objects on dead memory). The script strips the wasm through `CARGO_PROFILE_WEB_STRIP`. Ticket 39 is left with the bench, the Dockerfile and the profile.
 - Browser test `CloudBacking.browser.test.ts` (commands in `webDavCommands.ts`) runs `rclone serve webdav --allow-origin` over https with a made certificate; skipped without `rclone`.
 - `make check` and `make web-test-browser` pass (Docker CGI test skipped, Docker not running).
+- Review: overlapping `load`s now share the first instance too (`loaded` keeps it), tested in `web/src/bindings`. Bytes passed in are copied twice where `wasm-bindgen` copied once: filed as 44.

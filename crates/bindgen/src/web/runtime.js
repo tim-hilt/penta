@@ -16,8 +16,13 @@ let wasm;
 /** The address of the length of the block that a function last gave. */
 let resultLength = 0;
 
-/** What every `load` does with the exports of the module, which runs the core's `start` functions if it has any. */
+/**
+ * What every `load` does with the exports of the module, which runs the core's `start` functions if
+ * it has any. The first instance stays the only one, also when two loads overlap: the generated
+ * functions and every caller must see one memory.
+ */
 function loaded(exports) {
+  if (wasm) return wasm;
   wasm = exports;
   resultLength = exports.penta_web_result_length();
   exports.penta_web_start?.();

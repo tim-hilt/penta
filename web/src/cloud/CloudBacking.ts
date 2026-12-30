@@ -77,8 +77,6 @@ interface Credentials {
   password: string;
 }
 
-// Outside the Drawings folder, so the Drawing store never lists it. The
-// password sits beside the Drawings: browsers have no keychain (ADR-0016).
 /** Gives up what the folders hold in the core. */
 const freeFolders = (folders: SyncFolder[]): void => {
   for (const { dav, run } of folders) {
@@ -87,6 +85,8 @@ const freeFolders = (folders: SyncFolder[]): void => {
   }
 };
 
+// Outside the Drawings folder, so the Drawing store never lists it. The
+// password sits beside the Drawings: browsers have no keychain (ADR-0016).
 const credentialsFile = "Cloud/connection.json";
 
 /**

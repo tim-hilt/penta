@@ -1,7 +1,7 @@
 # The core as WebAssembly for the web app (ADR-0014): exports generated from `interface/` (ADR-0049),
 # mirroring the Apple surface of `crates/bindings`.
-# Depends on the core, on the Tasks, on the Notes, on the Bookmarks, on the Command Menu, on Search, on the cloud crate without its `native` feature (ADR-0016)
-# its build runs `penta-bindgen` on `interface/` (ADR-0049).
+# Depends on the core, on the Tasks, on the Notes, on the Bookmarks, on the Command Menu, on Search, on the cloud crate without its `native` feature (ADR-0016).
+# Its build runs `penta-bindgen` on `interface/` (ADR-0049).
 [package]
 name = "penta-web"
 version.workspace = true

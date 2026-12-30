@@ -68,11 +68,14 @@ import load, {
 // by `scripts/build-web-bindings-test.sh` (part of `make web-test`). It never ships.
 
 let memory: WebAssembly.Memory;
+let loads: WebAssembly.Exports[];
 beforeAll(async () => {
   const wasm = readFileSync(
     new URL("../../../target/web-bindings-test/penta_bindings_test.wasm", import.meta.url),
   );
-  memory = (await load(wasm)).memory as WebAssembly.Memory;
+  // Two loads that overlap, as two callers that don't know of each other make.
+  loads = await Promise.all([load(wasm), load(wasm)]);
+  memory = loads[0].memory as WebAssembly.Memory;
   // The first call makes the block that calls write into, which is kept: it is not a leak.
   echoString("");
 });
@@ -81,6 +84,12 @@ const inner = (name: string, size = 3) => ({
   name,
   data: new Uint8Array(size).map((_, at) => at),
   tags: [name, "", "日本語"],
+});
+
+describe("loading", () => {
+  it("makes one instance, also when two loads overlap, so that every caller sees one memory", () => {
+    expect(loads[1]).toBe(loads[0]);
+  });
 });
 
 describe("numbers and booleans", () => {

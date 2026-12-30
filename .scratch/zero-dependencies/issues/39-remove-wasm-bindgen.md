@@ -7,7 +7,7 @@ Spec: .scratch/zero-dependencies/spec.md
 
 **Blocked by:** 35, 37, 38
 
-**Status:** in-review
+**Status:** done
 
 - [x] `wasm-bindgen` and all crates only it needed are gone from `Cargo.lock` and the allowlist
 - [x] `make web-wasm` needs only `cargo`; installing the tool goes from the build script, and downloading it from the web image's Dockerfile, whose image is built once to check

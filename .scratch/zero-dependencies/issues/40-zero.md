@@ -7,7 +7,7 @@ Spec: .scratch/zero-dependencies/spec.md
 
 **Blocked by:** 05, 28, 39
 
-**Status:** in-review
+**Status:** done
 
 - [x] The allowlist is gone; `make lint` fails if `Cargo.lock` names any external crate, and is shown to do so
 - [x] The release profile, make targets, README, `AGENTS.md` and comments mention no removed crate or tool, apart from history in ADRs

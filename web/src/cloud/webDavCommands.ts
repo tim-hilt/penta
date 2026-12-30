@@ -27,7 +27,10 @@ const freePort = () =>
 const accepting = (port: number) =>
   new Promise<boolean>((done) => {
     const socket = connect(port, "127.0.0.1")
-      .once("connect", () => socket.end() && done(true))
+      .once("connect", () => {
+        socket.end();
+        done(true);
+      })
       .once("error", () => done(false));
   });
 
@@ -100,7 +103,10 @@ export const webDavCommands = {
     );
     running = { process, folder };
     for (let tries = 0; !(await accepting(port)); tries++) {
-      if (tries > 100) throw new Error("rclone did not start");
+      if (tries > 100) {
+        await webDavCommands.stopWebDav();
+        throw new Error("rclone did not start");
+      }
       await new Promise((wait) => setTimeout(wait, 50));
     }
     return `https://127.0.0.1:${port}`;
