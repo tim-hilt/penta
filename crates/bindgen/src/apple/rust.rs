@@ -112,7 +112,7 @@ fn proxy_method(interface: &Interface, method: &Function) -> String {
 fn record_impls(record: &Record) -> String {
     let core = &record.rust;
     let names = names(&record.fields);
-    let reads = reads(&record.fields);
+    let reads = reads(&record.fields, false);
     let writes = writes(&record.fields, "        ");
     format!(
         "impl Encode for {core} {{\n    #[allow(unused_variables)]\n    fn encode(&self, writer: &mut Writer) {{\n\
@@ -134,8 +134,10 @@ fn enum_impls(enumeration: &Enumeration) -> String {
             let path = format!("{core}::{}", variant.name);
             let value = if variant.fields.is_empty() {
                 path
+            } else if variant.tuple {
+                format!("{path}({})", reads(&variant.fields, true))
             } else {
-                format!("{path} {{ {} }}", reads(&variant.fields))
+                format!("{path} {{ {} }}", reads(&variant.fields, false))
             };
             format!("            {index} => {value},\n")
         })
@@ -153,9 +155,12 @@ fn encode_arm(core: &str, index: usize, variant: &Variant) -> String {
     if variant.fields.is_empty() {
         return format!("            {path} => writer.variant({index}),\n");
     }
+    let pattern = match variant.tuple {
+        true => format!("{path}({})", names(&variant.fields)),
+        false => format!("{path} {{ {} }}", names(&variant.fields)),
+    };
     format!(
-        "            {path} {{ {} }} => {{\n                writer.variant({index});\n{}            }}\n",
-        names(&variant.fields),
+        "            {pattern} => {{\n                writer.variant({index});\n{}            }}\n",
         writes(&variant.fields, "                "),
     )
 }
@@ -165,9 +170,13 @@ fn names(fields: &[Field]) -> String {
     names.join(", ")
 }
 
-fn reads(fields: &[Field]) -> String {
+/// `name: reader.read()?` for each field, or only the reads for a tuple variant.
+fn reads(fields: &[Field], tuple: bool) -> String {
     let reads: Vec<String> = (fields.iter())
-        .map(|f| format!("{}: reader.read()?", f.name))
+        .map(|f| match tuple {
+            true => "reader.read()?".to_owned(),
+            false => format!("{}: reader.read()?", f.name),
+        })
         .collect();
     reads.join(", ")
 }

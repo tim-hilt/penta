@@ -1,0 +1,475 @@
+// The Tasks (ADR-0007); the rules live in `penta_tasks`.
+
+/// Why a Task wasn't saved or the Tasks couldn't be read.
+error TasksError = crate::tasks::TasksError {
+    EmptyTitle,
+    InvalidTag,
+    InvalidDue,
+    BlockedByItself,
+    BlockedByParent,
+    BlockedBySubtask,
+    BlockedByLoop,
+    NotASibling,
+    SubtaskOfItself,
+    EmptyFilterTitle,
+    InvalidQuery { message: string },
+    InvalidGroupBy { message: string },
+    Failed { message: string },
+}
+
+/// A calendar day.
+record Day = penta_tasks::Day {
+    year: u16,
+    /// 1 to 12.
+    month: u8,
+    day: u8,
+}
+
+/// A time of day, with the UTC offset it was set in.
+record TimeOfDay = penta_tasks::TimeOfDay {
+    hour: u8,
+    minute: u8,
+    /// Minutes east of UTC.
+    offset_minutes: i16,
+}
+
+/// The day a Task is due, and the time of day if it has one; see
+/// `penta_tasks::Due`. A time without a day can't be said.
+record Due = penta_tasks::Due {
+    date: Day,
+    time: TimeOfDay?,
+}
+
+/// The current instant and the zone the Device is in, which a Filter's dates
+/// are judged by; see `penta_tasks::Now`.
+record Now = penta_tasks::Now {
+    /// Seconds since 1970-01-01T00:00:00Z.
+    unix_seconds: i64,
+    /// Minutes east of UTC at that instant.
+    offset_minutes: i16,
+}
+
+/// How a Due date reads in a row, for the client to word; see
+/// `penta_tasks::DueLabel`.
+record DueLabel = penta_tasks::DueLabel {
+    name: DayName,
+    /// The day it falls on in the Device's zone.
+    day: Day,
+    /// The Due time in the Device's zone, as `14:00`.
+    time: string?,
+    urgency: Urgency,
+}
+
+/// What a day is called, seen from today; see `penta_tasks::DayName`.
+enum DayName = penta_tasks::DayName {
+    Today,
+    Tomorrow,
+    /// Within the week ahead: named by its weekday.
+    Weekday,
+    /// Any other: named by its day and month.
+    Date,
+}
+
+/// How pressing a Due date is; colours it.
+enum Urgency = penta_tasks::Urgency {
+    Overdue,
+    Today,
+    Later,
+}
+
+/// How `due` reads in a row at `now`. `offset_minutes` is the Device's zone on
+/// the Due date; see `penta_tasks::Due::label`.
+fn due_label(due: Due, now: Now, offset_minutes: i16) -> DueLabel = crate::tasks::due_label
+
+/// One local notification to register; see `penta_tasks::DueNotification`.
+record DueNotification = penta_tasks::DueNotification {
+    /// Also the notification's id: registering one for the Task again replaces the last.
+    task_id: string,
+    title: string,
+    at: NotifyAt,
+}
+
+/// When a notification comes; see `penta_tasks::NotifyAt`.
+enum NotifyAt = penta_tasks::NotifyAt {
+    /// This moment, in seconds since 1970-01-01T00:00:00Z, wherever the Device is.
+    Instant { unix_seconds: i64 },
+    /// `hour`:00 on `day` by the Device's clock, in whatever zone it is in then.
+    WallClock { day: Day, hour: u8 },
+}
+
+/// An Open Task another Task is Blocked by.
+record Blocker = penta_tasks::Blocker {
+    id: string,
+    title: string,
+}
+
+/// Which end of a Sort key comes first.
+enum Direction = penta_tasks::Direction {
+    Ascending,
+    Descending,
+}
+
+/// What a Sort orders by.
+enum FilterSortKey = penta_tasks::FilterSortKey {
+    Manual,
+    Priority,
+    Due,
+}
+
+/// How a Filter orders its Tasks, see `penta_tasks::FilterSort`.
+enum FilterSort = penta_tasks::FilterSort {
+    Manual,
+    Priority(Direction),
+    Due(Direction),
+}
+
+/// Every Sort key, in the order a menu lists them.
+fn sort_keys() -> [FilterSortKey] = crate::tasks::sort_keys
+
+/// The key of a Sort.
+fn sort_key(sort: FilterSort) -> FilterSortKey = crate::tasks::sort_key
+
+/// `sort` with another key: the same Direction if the key stays, else the
+/// key's default.
+fn sort_with_key(sort: FilterSort, key: FilterSortKey) -> FilterSort = crate::tasks::sort_with_key
+
+/// A Filter: a Title and a Query, see `penta_tasks::Filter`.
+record Filter = penta_tasks::Filter {
+    id: string,
+    title: string,
+    /// As the user typed it.
+    query: string,
+    sort: FilterSort,
+    /// The Tags its Tasks are split by, in the order of the Groups, without `@`.
+    group_by: [string],
+    /// How many Open Tasks the Query matches.
+    matches: u32,
+    /// Why the stored Query can't be read; such a Filter matches nothing.
+    error: string?,
+}
+
+/// What is wrong with a Query text, and where.
+record QueryProblem = crate::tasks::QueryProblem {
+    /// In characters from the start of the text.
+    position: u32,
+    message: string,
+}
+
+/// What checking a Query text found.
+record QueryCheck = crate::tasks::QueryCheck {
+    /// Why it can't be read, if it can't.
+    problem: QueryProblem?,
+    /// Tags it names that don't exist: allowed, but worth marking.
+    unknown: [string],
+}
+
+/// A Tag that exists, with its Tag Color and Relevance.
+record TagEntry = penta_base::tags::Entry {
+    name: string,
+    /// `#rrggbb`; none is Default.
+    color: string?,
+    relevance: u64,
+}
+
+/// What a Tag field offers for the typed text.
+record TagSuggestions = penta_base::tags::Suggestions {
+    /// Known Tags: prefix matches, then matches anywhere, each by Relevance.
+    matches: [string],
+    /// Whether to offer "Create Tag" for the typed text.
+    create: bool,
+}
+
+/// The Tasks a Filter shows under one heading, see `penta_tasks::Group`.
+record ListedGroup = crate::tasks::ListedGroup {
+    /// The Tag the Group is headed by; none for the Tasks of no Group.
+    tag: string?,
+    tasks: [ListedTask],
+}
+
+/// A Task as the lists show it, one row of a flat list, see
+/// `penta_tasks::Task` (named apart from Swift's `Task`).
+record ListedTask = crate::tasks::ListedTask {
+    id: string,
+    title: string,
+    /// 1 (highest) to 4.
+    priority: u8,
+    /// When it is due, if it is.
+    due: Due?,
+    /// Plain text; empty if none.
+    description: string,
+    /// In the order they were added, each with its Tag Color.
+    tags: [TagEntry],
+    /// The Parent's ID, if it is a Subtask.
+    parent: string?,
+    /// The Parent's Title, if it is a Subtask. Only listings fill this and
+    /// the Subtask counts; a Task a change returns has none.
+    parent_title: string?,
+    /// How many of its direct Subtasks are still Open.
+    open_subtasks: u32,
+    /// Whether it's Blocked by any Task.
+    blocked: bool,
+    /// The Open Tasks it's Blocked by.
+    blocked_by: [Blocker],
+}
+
+/// What a Shortcut sets.
+enum ShortcutMeaning = penta_tasks::ShortcutMeaning {
+    Priority(u8),
+    Tag(string),
+    Day(Day),
+    Time { hour: u8, minute: u8 },
+}
+
+/// A Shortcut in a Quick Add text, at `start..end` in UTF-16 code units.
+record QuickShortcut = penta_tasks::QuickShortcut {
+    start: u32,
+    end: u32,
+    meaning: ShortcutMeaning,
+}
+
+/// What to suggest while the cursor is in an `@` word.
+record TagQuery = penta_tasks::TagQuery {
+    query: string,
+    leave_out: [string],
+}
+
+/// The text of a Title field with Shortcuts in it, see `penta_tasks::QuickAdd`.
+/// One per field; the object is shared, so it locks.
+object TaskQuickAdd = crate::tasks::TaskQuickAdd {
+    /// An empty text, for a new Task.
+    constructor new()
+
+    /// The text of a saved Title, for editing, with every Shortcut-like part
+    /// Ignored.
+    constructor from_title(title: string)
+
+    /// Replaces the UTF-16 range `start..end` with `with` and moves the cursor
+    /// behind it.
+    fn replace(self, start: u32, end: u32, with: string)
+
+    /// Ignores the Shortcut at a UTF-16 position, keeping it as plain text.
+    fn ignore(self, at: u32)
+
+    /// Ignores every Priority Shortcut, as when the Priority is picked by hand.
+    fn ignore_priority(self)
+
+    /// Puts the cursor at a UTF-16 position.
+    fn move_cursor(self, at: u32)
+
+    /// Where the cursor is, in UTF-16 code units.
+    fn cursor(self) -> u32
+
+    /// A copy of the field as it is now, for work on another thread while it goes on being typed in.
+    fn snapshot(self) -> TaskQuickAdd
+
+    /// The text as typed.
+    fn text(self) -> string
+
+    /// The Shortcuts to draw highlighted; `now` resolves the days they mean.
+    fn highlights(self, now: Now) -> [QuickShortcut]
+
+    /// The Title to save; empty if only Shortcuts were typed.
+    fn title(self) -> string
+
+    /// The Priority to apply, if a Shortcut sets one.
+    fn priority(self) -> u8?
+
+    /// The Due date to apply, if a Shortcut sets a day.
+    fn due(self, now: Now) -> Due?
+
+    /// The Tags to add.
+    fn tags(self) -> [string]
+
+    /// The Tags `picked` by hand, then the Tags to add that aren't among them.
+    fn tags_with(self, picked: [string]) -> [string]
+
+    /// What to suggest, if the cursor is in an `@` word.
+    fn tag_query(self) -> TagQuery?
+
+    /// Completes the `@` word under the cursor to `@tag `, cursor behind it.
+    fn pick_tag(self, tag: string)
+}
+
+/// Renames a Tag on every Task, Note and Bookmark, keeping its Tag Color and
+/// Relevance (a merge if `new` is a Tag: its Tag Color, the sum of both
+/// Relevances): the Tags file first, then each Context, so that an interrupted
+/// Rename leaves `old` on some Items, grey, and renaming again finishes it.
+/// `InvalidTag`, changing nothing, for an unknown `old` or an invalid or
+/// unchanged `new`.
+fn rename_tag(tasks: TaskStore, notes: NoteStore, bookmarks: BookmarkStore, old: string, new: string) throws TasksError = crate::tasks::rename_tag
+
+/// The Tasks in a folder, see `penta_tasks::Tasks`.
+object TaskStore = crate::tasks::TaskStore {
+    /// Opens the Tasks in the folder `root`, creating it if needed.
+    constructor open(root: string) throws TasksError
+
+    /// Keeps a PNG, JPEG, GIF, WebP, MP4 or MOV beside the Tasks; its reference. See
+    /// `penta_tasks::Tasks::add_attachment`.
+    fn add_attachment(self, bytes: bytes) -> string throws TasksError
+
+    /// Like `add_attachment`, for the file at `path`: copied, never read into memory (a long
+    /// Video).
+    fn add_attachment_file(self, path: string) -> string throws TasksError
+
+    /// Where the Attachment a reference names is, to play it as a file; `None` if it
+    /// isn't on this Device.
+    fn attachment_file(self, reference: string) -> string?
+
+    /// The bytes of the Attachment a reference names.
+    fn read_attachment(self, reference: string) -> bytes throws TasksError
+
+    /// Deletes those of the Attachments that no Description shows any more. See
+    /// `penta_tasks::Tasks::release_attachments`.
+    fn release_attachments(self, references: [string]) throws TasksError
+
+    /// Moves a Subtask before its sibling `before`, or after its last sibling;
+    /// its Parent stays. See `penta_tasks::Tasks::move_subtask`.
+    fn move_subtask(self, id: string, before: string?) -> ListedTask throws TasksError
+
+    /// Closes a Task as a pending change, beside those pending already. It
+    /// leaves the lists, but nothing is Deleted until `commit`; `revert` takes
+    /// every pending one back.
+    fn close(self, id: string) throws TasksError
+
+    /// Drops the pending Closes, leaving no trace.
+    fn revert(self)
+
+    /// Deletes the files of the pending Closes.
+    fn commit(self) throws TasksError
+
+    /// Creates a Task in one write, refusing an empty Title, an invalid Tag or
+    /// an impossible Due date; see `penta_tasks::NewTask`. A Description is plain text, empty for none.
+    fn create(self, title: string, priority: u8, tags: [string], due: Due?, description: string) -> ListedTask throws TasksError
+
+    /// `create` for a Subtask under a Task; it starts with its Parent's Tags.
+    fn create_subtask(self, parent: string, title: string, priority: u8, tags: [string], due: Due?, description: string) -> ListedTask throws TasksError
+
+    /// Quick Add for a new Task in the Filter `filter`, starting with the Tags
+    /// it needs to stay there; empty for none.
+    fn new_quick_add(self, filter: string?) -> TaskQuickAdd throws TasksError
+
+    /// The Filter to show an Open Task in: `preferred` if it shows it, else the
+    /// first that does; none if none does.
+    fn filter_showing(self, task: string, preferred: string?, now: Now) -> string? throws TasksError
+
+    /// Sets a Task's Title, Description, Priority, Tags and Due date to exactly
+    /// these, in one write; an empty Title keeps the saved one and no Due date
+    /// clears it. Refuses an invalid Tag or Due date, saving nothing.
+    fn edit(self, id: string, title: string, description: string, priority: u8, tags: [string], due: Due?) -> ListedTask throws TasksError
+
+    /// Adds a Tag to a Task, refusing an invalid one.
+    fn add_tag(self, id: string, tag: string) -> ListedTask throws TasksError
+
+    /// Adds a Tag to a Task if it lacks it, else removes it; refuses an invalid
+    /// one.
+    fn toggle_tag(self, id: string, tag: string) -> ListedTask throws TasksError
+
+    /// Sets only the Priority of a Task.
+    fn set_priority(self, id: string, priority: u8) -> ListedTask throws TasksError
+
+    /// Makes a Task Blocked by exactly these Tasks, in one write. Refuses the
+    /// whole change if a new Blocker is the Task itself, its Parent, its
+    /// Subtask or makes a loop; Blockers that no longer exist are dropped.
+    fn set_blocked_by(self, id: string, blockers: [string]) -> ListedTask throws TasksError
+
+    /// The Open Tasks of both lists a Task could be Blocked by: the ones
+    /// `set_blocked_by` accepts, minus its current Blockers.
+    fn blocker_candidates(self, id: string) -> [ListedTask] throws TasksError
+
+    /// What a Tag field offers for the typed `query`, leaving out the Tags the
+    /// Task already has: known Tags starting with it, then containing it, and
+    /// whether to offer Create.
+    fn suggest_tags(self, query: string, leave_out: [string]) -> TagSuggestions throws TasksError
+
+    /// Gives a Tag its Tag Color (`#rrggbb`), or Default for none.
+    fn set_tag_color(self, tag: string, color: string?) throws TasksError
+
+    /// Deletes a Tag: Removes it from every Item, Open or Closed, and every
+    /// Filter's Group by, then forgets it and its Tag Color. An interrupted
+    /// Delete can just be repeated.
+    fn delete_tag(self, tag: string) throws TasksError
+
+    /// Resets a Tag's Relevance to 0.
+    fn reset_tag_relevance(self, tag: string) throws TasksError
+
+    /// Every known Tag with its Tag Color and Relevance, by Relevance.
+    fn tags(self) -> [TagEntry]
+
+    /// Every Open Task, Subtasks included, in the order of All Tasks.
+    fn tasks(self) -> [ListedTask] throws TasksError
+
+    /// The Open Task `id` as the lists show it; none if it is Closed or gone.
+    fn task(self, id: string) -> ListedTask? throws TasksError
+
+    /// The notifications to register for the Open Tasks' Due dates at `now`,
+    /// soonest first, at most 64; replace whatever was registered.
+    fn notifications(self, now: Now) -> [DueNotification] throws TasksError
+
+    /// Creates a Filter at the end of the Filters list, refusing an empty
+    /// Title, a Query that can't be read or a Group by that isn't a list of
+    /// existing Tags (`@work @private`).
+    fn create_filter(self, title: string, query: string, group_by: string, now: Now) -> Filter throws TasksError
+
+    /// Changes a Filter's Title, Query and Group by, refusing what
+    /// `create_filter` does.
+    fn edit_filter(self, id: string, title: string, query: string, group_by: string, now: Now) -> Filter throws TasksError
+
+    /// Moves a Filter before another, or to the end of the Filters list.
+    fn move_filter(self, id: string, before: string?) throws TasksError
+
+    /// Deletes a Filter; no Task changes.
+    fn delete_filter(self, id: string) throws TasksError
+
+    /// Every Filter with its match count, in the Filters list's order.
+    fn filters(self, now: Now) -> [Filter] throws TasksError
+
+    /// A Filter's Groups in display order, each with the Open Tasks it shows.
+    fn filter_groups(self, id: string, now: Now) -> [ListedGroup] throws TasksError
+
+    /// Moves a Task before another in a Group of a Filter (none: among the Tasks
+    /// without a Group), or to its end. Only that Group's order changes.
+    fn move_in_filter(self, id: string, group: string?, task: string, before: string?, now: Now) throws TasksError
+
+    /// Makes a Task a Subtask of another it was dropped onto in a Group of a
+    /// Filter; in Manual order it moves just below its new Parent's Subtasks.
+    fn make_subtask_in_filter(self, id: string, group: string?, task: string, parent: string, now: Now) throws TasksError
+
+    /// Sorts a Filter; Manual keeps the order shown, a Sort key from
+    /// Manual discards it. No Task changes.
+    fn set_sort(self, id: string, sort: FilterSort, now: Now) throws TasksError
+
+    /// Checks a Query text without saving: what is wrong with it, or which of
+    /// its Tags don't exist.
+    fn check_query(self, text: string) -> QueryCheck
+
+    /// Checks a Group-by text without saving: why it can't be saved, if it
+    /// can't.
+    fn check_group_by(self, text: string) -> string?
+
+    /// The known Tags to suggest for the Tag being typed at the end of a Query;
+    /// none if it doesn't end in one. Picking one gives `complete_tag`.
+    fn suggest_query_tags(self, text: string) -> [string] throws TasksError
+
+    /// `suggest_query_tags` for a Group-by text, without the Tags it lists
+    /// already.
+    fn suggest_group_by_tags(self, text: string) -> [string] throws TasksError
+
+    /// The direct Subtasks of an Open Task, in either list: Open or pending
+    /// Done, in their manual order.
+    fn subtasks(self, parent: string) -> [ListedTask] throws TasksError
+}
+
+/// `text` as a Query may be typed: lowercase, without what neither a Tag nor
+/// the Query syntax can hold.
+fn typed_query(text: string) -> string = penta_tasks::typed_query
+
+/// The Query or Group-by `text` with the Tag being typed at its end completed
+/// to `tag`.
+fn complete_tag(text: string, tag: string) -> string = penta_tasks::complete_tag
+
+/// `text` without the characters a Tag can never contain, to refuse them as
+/// they are typed.
+fn strip_forbidden_tag_characters(text: string) -> string = penta_base::tag::strip_forbidden
+
+/// Whether `tag` is a complete, valid Tag.
+fn is_valid_tag(tag: string) -> bool = penta_base::tag::is_valid

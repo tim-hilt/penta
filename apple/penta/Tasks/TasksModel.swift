@@ -399,11 +399,8 @@ final class TasksModel {
             bookmarks.tagRenamed(from: old, to: new)
         }
         return
-            (try? notes.store.withHandle { notes in
-                try bookmarks.store.withHandle { bookmarks in
-                    try penta.renameTag(tasks: store, notes: notes, bookmarks: bookmarks, old: old, new: new)
-                }
-            }) != nil
+            (try? penta.renameTag(
+                tasks: store, notes: notes.store, bookmarks: bookmarks.store, old: old, new: new)) != nil
     }
 
     /// Resets a Tag's Relevance to 0, which puts it after the Tags used since.
@@ -472,5 +469,19 @@ extension FilterSort {
         case .priority: .priority(direction)
         case .due: .due(direction)
         }
+    }
+}
+
+extension TaskStore {
+    /// `create` for a Task without a Due date or Description.
+    @discardableResult
+    func create(title: String, priority: UInt8, tags: [String]) throws -> ListedTask {
+        try create(title: title, priority: priority, tags: tags, due: nil, description: "")
+    }
+
+    /// `createSubtask` for a Subtask without a Due date or Description.
+    @discardableResult
+    func createSubtask(parent: String, title: String, priority: UInt8, tags: [String]) throws -> ListedTask {
+        try createSubtask(parent: parent, title: title, priority: priority, tags: tags, due: nil, description: "")
     }
 }

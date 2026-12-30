@@ -13,6 +13,18 @@ pub struct File {
     pub items: Vec<Item>,
 }
 
+/// Words that only the format reserves, where a declaration starts: a field or parameter may be
+/// called so, as `error` of a Filter is.
+const FORMAT_ONLY: &[&str] = &[
+    "record",
+    "error",
+    "object",
+    "callback",
+    "constructor",
+    "get",
+    "throws",
+];
+
 /// Words that cannot name a function, parameter, field or type: the format's
 /// own keywords, and those of Rust, Swift and C that generated code would use
 /// as they are.
@@ -281,6 +293,7 @@ impl Checker {
                 docs: variant.docs.clone(),
                 name: variant.name.text.clone(),
                 fields: self.fields(file, &variant.fields, false),
+                tuple: variant.tuple,
             });
         }
         model::Enumeration {
@@ -312,7 +325,7 @@ impl Checker {
         rust: &str,
         callbacks: bool,
     ) -> model::Function {
-        self.lower_name(file, &signature.name);
+        self.lower_name(file, &signature.name, &[]);
         let params = self.fields(file, &signature.params, callbacks);
         let returns =
             (signature.returns.as_ref()).and_then(|ty| self.ty_without_callback(file, ty));
@@ -378,7 +391,7 @@ impl Checker {
                     ty,
                     rust,
                 } => {
-                    self.lower_name(file, name);
+                    self.lower_name(file, name, &[]);
                     let rust = rust.as_ref().unwrap_or(name);
                     let function = model::Function {
                         docs: docs.clone(),
@@ -450,7 +463,7 @@ impl Checker {
         let mut seen: Vec<&str> = Vec::new();
         let mut checked = Vec::new();
         for field in fields {
-            self.lower_name(file, &field.name);
+            self.lower_name(file, &field.name, FORMAT_ONLY);
             if seen.contains(&field.name.text.as_str()) {
                 let message = format!("`{}` is declared twice", field.name.text);
                 self.error(file, field.name.pos, message);
@@ -522,8 +535,9 @@ impl Checker {
         }
     }
 
-    /// A name of a function, parameter or field: lower snake case, and not reserved.
-    fn lower_name(&mut self, file: &File, name: &Name) {
+    /// A name of a function, parameter or field: lower snake case, and not reserved, but for the
+    /// words of `allowed`.
+    fn lower_name(&mut self, file: &File, name: &Name, allowed: &[&str]) {
         let mut chars = name.text.chars();
         let valid = chars.next().is_some_and(|c| c.is_ascii_lowercase())
             && name
@@ -536,7 +550,9 @@ impl Checker {
             let message = format!("`{}` must be lower snake case, like `some_name`", name.text);
             self.error(file, name.pos, message);
         }
-        self.not_reserved(file, name);
+        if !allowed.contains(&name.text.as_str()) {
+            self.not_reserved(file, name);
+        }
     }
 
     /// A name of a type: upper camel case, and not reserved.
@@ -656,6 +672,14 @@ mod tests {
                 "t.bind:1:17: `type` is a reserved word"
             ]
         );
+    }
+
+    #[test]
+    fn a_field_may_be_called_like_a_keyword_of_the_format_but_not_of_the_languages() {
+        let ok = checked(&[("t.bind", "record R = c::R { error: string?, get: u8 }")]);
+        assert!(ok.is_ok(), "{ok:?}");
+        assert_eq!(problems("record R = c::R { fn: u8, class: u8 }").len(), 2);
+        assert_eq!(problems("fn error() = c::error").len(), 1);
     }
 
     #[test]

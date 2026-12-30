@@ -64,7 +64,9 @@ pub struct Record {
 pub struct Variant {
     pub docs: String,
     pub name: Name,
+    /// Of a tuple variant, `Name(A, B)`, named `field0`, `field1`, …
     pub fields: Vec<Field>,
+    pub tuple: bool,
 }
 
 /// `enum` or `error Name = rust::Path { variants }`

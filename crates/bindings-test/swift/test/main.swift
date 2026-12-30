@@ -107,6 +107,8 @@ func nested() {
         .group(members: [.empty, .group(members: []), .circle(radius: -1)]),
     ]
     for shape in shapes { expectEqual(echoShape(v: shape), shape) }
+    let picks: [Pick] = [.nothing, .number(7), .named("ℵ"), .pair(.circle(radius: 1), nil), .pair(.empty, ["a", ""])]
+    for pick in picks { expectEqual(echoPick(v: pick), pick) }
     var deep = Shape.empty
     for depth in 0..<500 { deep = .group(members: [deep, .circle(radius: Double(depth))]) }
     expectEqual(echoShape(v: deep), deep)

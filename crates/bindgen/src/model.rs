@@ -88,12 +88,13 @@ pub struct Record {
 }
 
 /// A variant of an enum or error. With fields, the core's variant has exactly
-/// these, named; without, it is a unit variant.
+/// these, named, or if `tuple` in this order, as `Name(a, b)`; without, it is a unit variant.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Variant {
     pub docs: String,
     pub name: String,
     pub fields: Vec<Field>,
+    pub tuple: bool,
 }
 
 /// An enum, or an error: what a function throws. `rust` is the path of the core's enum.

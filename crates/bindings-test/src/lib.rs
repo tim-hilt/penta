@@ -117,6 +117,14 @@ pub enum Shape {
 }
 
 #[derive(Clone, Debug, PartialEq)]
+pub enum Pick {
+    Nothing,
+    Number(u32),
+    Named(String),
+    Pair(Shape, Option<Vec<String>>),
+}
+
+#[derive(Clone, Debug, PartialEq)]
 pub enum Failure {
     NotFound,
     Invalid { message: String, code: i32 },

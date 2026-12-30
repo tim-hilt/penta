@@ -93,7 +93,10 @@ fn enum_of(enumeration: &Enumeration, conformances: &str) -> String {
     let reads: String = (enumeration.variants.iter().enumerate())
         .map(|(index, variant)| {
             let values: Vec<String> = (variant.fields.iter())
-                .map(|f| format!("{}: {}", camel_case(&f.name), read(&f.ty)))
+                .map(|f| match variant.tuple {
+                    true => read(&f.ty),
+                    false => format!("{}: {}", camel_case(&f.name), read(&f.ty)),
+                })
                 .collect();
             let arguments = if values.is_empty() {
                 String::new()
@@ -119,13 +122,16 @@ fn case(variant: &Variant) -> String {
     camel_case(&lower_first(&variant.name))
 }
 
-/// `(a: Int, b: String)`, or nothing for a variant without fields.
+/// `(a: Int, b: String)`, `(Int, String)` for a tuple variant, or nothing for a variant without fields.
 fn labels(variant: &Variant) -> String {
     if variant.fields.is_empty() {
         return String::new();
     }
     let fields: Vec<String> = (variant.fields.iter())
-        .map(|f| format!("{}: {}", camel_case(&f.name), swift_type(&f.ty)))
+        .map(|f| match variant.tuple {
+            true => swift_type(&f.ty),
+            false => format!("{}: {}", camel_case(&f.name), swift_type(&f.ty)),
+        })
         .collect();
     format!("({})", fields.join(", "))
 }

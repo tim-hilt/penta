@@ -249,15 +249,18 @@ struct Inputs {
 #[uniffi::export]
 impl CommandSearch {
     /// Searches the stores for what is typed in `field`, over what `opened` says;
-    /// `notes` and `bookmarks` are the handles of a `NoteStore` and a `BookmarkStore` (see `bridge`).
+    /// `tasks`, `notes` and `bookmarks` are the handles of a `TaskStore`, a `NoteStore` and a
+    /// `BookmarkStore`, and `field` that of a `TaskQuickAdd` (see `bridge`).
     #[uniffi::constructor]
     pub fn start(
-        tasks: Arc<TaskStore>,
+        tasks: u64,
         notes: u64,
         bookmarks: u64,
         opened: CommandOpened,
-        field: &TaskQuickAdd,
+        field: u64,
     ) -> Result<Self, CommandMenuError> {
+        let tasks = bridge::object(tasks);
+        let field = bridge::object::<TaskQuickAdd>(field);
         let notes = bridge::object(notes);
         let bookmarks = bridge::object(bookmarks);
         let inputs = Inputs {
@@ -391,7 +394,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         let open = |folder: &str| dir.join(folder).to_string_lossy().into_owned();
         (
-            Arc::new(TaskStore::open(open("Tasks")).unwrap()),
+            Arc::new(TaskStore::open(&open("Tasks")).unwrap()),
             Arc::new(NoteStore::open(&open("Notes")).unwrap()),
             Arc::new(BookmarkStore::open(&open("Bookmarks")).unwrap()),
         )
@@ -399,7 +402,7 @@ mod tests {
 
     fn typed(text: &str) -> TaskQuickAdd {
         let field = TaskQuickAdd::new();
-        field.replace(0, text.len() as u32, text.into());
+        field.replace(0, text.len() as u32, text);
         field
     }
 
@@ -430,11 +433,11 @@ mod tests {
             drawing_open: false,
         };
         let search = CommandSearch::start(
-            tasks,
+            bridge::Lent::new(&tasks).handle(),
             bridge::Lent::new(&notes).handle(),
             bridge::Lent::new(&bookmarks).handle(),
             opened,
-            &typed(text),
+            bridge::Lent::new(&Arc::new(typed(text))).handle(),
         )
         .unwrap();
         while search.step(10) {}
@@ -444,9 +447,7 @@ mod tests {
     #[test]
     fn a_note_a_task_and_a_drawing_are_found_by_name_and_a_note_by_its_body() {
         let (tasks, notes, bookmarks) = stores("find");
-        tasks
-            .create("Budget call".into(), 4, vec![], None, String::new())
-            .unwrap();
+        tasks.create("Budget call", 4, vec![], None, "").unwrap();
         let note = notes.create(vec![]).unwrap();
         notes.edit(&note.id, "Plans", "the budget for May").unwrap();
         let drawings = vec![CommandDrawing {
@@ -465,11 +466,11 @@ mod tests {
             drawing_open: false,
         };
         let search = CommandSearch::start(
-            tasks,
+            bridge::Lent::new(&tasks).handle(),
             bridge::Lent::new(&notes).handle(),
             bridge::Lent::new(&bookmarks).handle(),
             opened,
-            &typed("budget"),
+            bridge::Lent::new(&Arc::new(typed("budget"))).handle(),
         )
         .unwrap();
         while search.step(10) {}
@@ -523,11 +524,11 @@ mod tests {
                 drawing_open,
             };
             let search = CommandSearch::start(
-                tasks,
+                bridge::Lent::new(&tasks).handle(),
                 bridge::Lent::new(&notes).handle(),
                 bridge::Lent::new(&bookmarks).handle(),
                 opened,
-                &typed("save"),
+                bridge::Lent::new(&Arc::new(typed("save"))).handle(),
             )
             .unwrap();
             (search.rows().into_iter())
@@ -610,10 +611,7 @@ mod tests {
     #[test]
     fn an_empty_field_lists_the_recent_items_that_still_exist_after_the_creation_command() {
         let stores = stores("recent");
-        let task = stores
-            .0
-            .create("Call Ann".into(), 4, vec![], None, String::new())
-            .unwrap();
+        let task = stores.0.create("Call Ann", 4, vec![], None, "").unwrap();
         let recent = |context, id: &str| CommandRecent {
             context,
             id: id.into(),
@@ -641,18 +639,9 @@ mod tests {
         let stores = stores("narrow");
         stores
             .0
-            .create(
-                "Call Ann".into(),
-                4,
-                vec!["work".into()],
-                None,
-                String::new(),
-            )
+            .create("Call Ann", 4, vec!["work"], None, "")
             .unwrap();
-        stores
-            .0
-            .create("Call Bob".into(), 4, vec![], None, String::new())
-            .unwrap();
+        stores.0.create("Call Bob", 4, vec![], None, "").unwrap();
         let search = start(stores, vec![], "", "call @work", vec![]);
         assert_eq!(
             found(&search),

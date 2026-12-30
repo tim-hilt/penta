@@ -300,12 +300,50 @@ impl Parser<'_> {
     fn variant(&mut self) -> Parse<Variant> {
         let docs = self.docs();
         let name = self.name("a variant name")?;
+        if self.at_symbol("(") {
+            let fields = self.tuple_fields()?;
+            return Ok(Variant {
+                docs,
+                name,
+                fields,
+                tuple: true,
+            });
+        }
         let fields = if self.at_symbol("{") {
             self.block(true, Self::field)?
         } else {
             Vec::new()
         };
-        Ok(Variant { docs, name, fields })
+        Ok(Variant {
+            docs,
+            name,
+            fields,
+            tuple: false,
+        })
+    }
+
+    /// `(A, B)`: the fields of a tuple variant, named by their position.
+    fn tuple_fields(&mut self) -> Parse<Vec<Field>> {
+        self.expect("(")?;
+        let mut fields = Vec::new();
+        while !self.at_symbol(")") {
+            let pos = self.pos();
+            let ty = self.ty()?;
+            let name = Name {
+                text: format!("field{}", fields.len()),
+                pos,
+            };
+            fields.push(Field {
+                docs: String::new(),
+                name,
+                ty,
+            });
+            if !self.eat(",") {
+                break;
+            }
+        }
+        self.expect(")")?;
+        Ok(fields)
     }
 
     /// `name(params) -> T throws Error`, after the keyword. Methods of objects
@@ -438,6 +476,22 @@ mod tests {
             words,
             ["record", "enum", "error", "object", "callback", "fn"]
         );
+    }
+
+    #[test]
+    fn a_tuple_variant_has_fields_named_by_their_position() {
+        let items = items("enum E = c::E { A, B(u8), C(string, [u8]?) }");
+        let [Item::Enum(e)] = &items[..] else {
+            panic!("{items:?}")
+        };
+        let tuple: Vec<_> = e.variants.iter().map(|v| v.tuple).collect();
+        assert_eq!(tuple, [false, true, true]);
+        let names: Vec<_> = e.variants[2]
+            .fields
+            .iter()
+            .map(|f| &f.name.text[..])
+            .collect();
+        assert_eq!(names, ["field0", "field1"]);
     }
 
     #[test]

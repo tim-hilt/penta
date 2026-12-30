@@ -66,6 +66,14 @@ enum Shape = crate::Shape {
     Group { members: [Shape] },
 }
 
+/// Variants with positional fields, as `Name(A, B)`.
+enum Pick = crate::Pick {
+    Nothing,
+    Number(u32),
+    Named(string),
+    Pair(Shape, [string]?),
+}
+
 /// Why a function failed.
 error Failure = crate::Failure {
     NotFound,
@@ -184,6 +192,7 @@ fn echo_inner(v: Inner) -> Inner = crate::echo
 fn echo_inners(v: [Inner]) -> [Inner] = crate::echo
 fn echo_outer(v: Outer) -> Outer = crate::echo
 fn echo_shape(v: Shape) -> Shape = crate::echo
+fn echo_pick(v: Pick) -> Pick = crate::echo
 fn echo_optionals(v: Optionals) -> Optionals = crate::echo
 fn echo_optional_string(v: string?) -> string? = crate::echo_optional_str
 fn echo_optional_f64(v: f64?) -> f64? = crate::echo
