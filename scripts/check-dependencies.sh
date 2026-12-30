@@ -10,7 +10,7 @@ cd "$(dirname "$0")/.."
 allowed=scripts/allowed-crates.txt
 # A package with a `source` is external; workspace crates have none.
 found=$(awk '/^name = /{gsub(/"/, "", $3); name=$3} /^source = /{print name}' Cargo.lock | sort -u)
-listed=$(grep -v '^#' "$allowed" | sort -u)
+listed=$({ grep -v '^#' "$allowed" || true; } | sort -u)
 
 status=0
 for crate in $(comm -23 <(echo "$found") <(echo "$listed")); do

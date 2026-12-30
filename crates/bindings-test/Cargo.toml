@@ -13,10 +13,3 @@ crate-type = ["staticlib", "lib"]
 
 [build-dependencies]
 penta-bindgen = { path = "../bindgen" }
-
-[dependencies]
-# Only for the benchmark against it (`make web-bindings-bench`); it goes with `wasm-bindgen` (ticket 39).
-wasm-bindgen = { version = "0.2", optional = true }
-
-[features]
-bench = ["dep:wasm-bindgen"]

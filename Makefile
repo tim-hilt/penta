@@ -14,7 +14,7 @@ SIM ?= $(SIM_IPHONE)
 CORE_XCFRAMEWORK := apple/Generated/pentaCoreFFI.xcframework
 CORE_SOURCES := Cargo.toml Cargo.lock scripts/build-core-apple.sh $(shell find crates -type f)
 
-.PHONY: web-wasm web-install web-lint web-test web-cgi-test web-test-browser web-record-references web-fmt web-dev core-apple apple-project build ipa test test-ios test-ui test-ipad record-references lint fmt check release-notes sim run clean golden-fixtures bench visual-parity visual-parity-app screenshot sizes unicode-tables bindings-test web-bindings-bench
+.PHONY: web-wasm web-install web-lint web-test web-cgi-test web-test-browser web-record-references web-fmt web-dev core-apple apple-project build ipa test test-ios test-ui test-ipad record-references lint fmt check release-notes sim run clean golden-fixtures bench visual-parity visual-parity-app screenshot sizes unicode-tables bindings-test
 
 # The web app (web/): the core as wasm in web/generated (rebuilt only when the
 # Rust sources change), Bun for packages and the dev server.
@@ -225,13 +225,7 @@ bench:
 	for crate in penta-drawing penta-tasks penta-command-menu penta-books penta-cloud; do \
 		cargo test --release --locked -q -p $$crate --lib -- --ignored --nocapture --test-threads=1 benchmarks:: || failed=1; \
 	done; \
-	$(MAKE) --no-print-directory web-bindings-bench || failed=1; \
 	exit $$failed
-
-# The web backend of the bindings generator against `wasm-bindgen` (ADR-0049) for small
-# values, long strings and large lists of records, in Node; fails if ours is more than 10 % slower.
-web-bindings-bench:
-	scripts/web-bindings-bench.sh
 
 # The Swift backend of the bindings generator outside the app (ADR-0049):
 # round-trips every kind of value between Rust and Swift under Address

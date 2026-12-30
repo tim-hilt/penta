@@ -46,8 +46,7 @@ mod pictures;
 mod search;
 mod tasks;
 
-// What `penta-bindgen` writes from `interface/` (ADR-0049): exports without `wasm-bindgen`,
-// which the generated `web/generated/penta.js` calls.
+// What `penta-bindgen` writes from `interface/` (ADR-0049): the exports that the generated `web/generated/penta.js` calls.
 mod generated {
     include!(concat!(env!("OUT_DIR"), "/generated.rs"));
 }

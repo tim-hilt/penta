@@ -1,9 +1,6 @@
 //! The JavaScript module and its TypeScript declarations.
 
-use super::{
-    GENERATED, IMPORT_MODULE, Loading, WASM_BINDGEN_MODULE, callback_name, export_name,
-    import_name, release_function,
-};
+use super::{GENERATED, IMPORT_MODULE, callback_name, export_name, import_name, release_function};
 use crate::model::{
     Callback, Enumeration, Function, Interface, Member, MemberKind, Object, Record, Scalar, Type,
     Variant,
@@ -25,11 +22,8 @@ fn callback_methods(name: &str) -> String {
 }
 
 /// The module: loading, the runtime, then a codec for each record and enum and a function for each function.
-pub fn module(interface: &Interface, loading: Loading) -> String {
-    let mut out = format!(
-        "// {GENERATED}\n\n{}\n{RUNTIME}",
-        loader(interface, loading)
-    );
+pub fn module(interface: &Interface) -> String {
+    let mut out = format!("// {GENERATED}\n\n{}\n{RUNTIME}", loader(interface));
     if !interface.objects.is_empty() {
         out.push('\n');
         out.push_str(OBJECTS_RUNTIME);
@@ -73,9 +67,8 @@ pub fn module(interface: &Interface, loading: Loading) -> String {
 }
 
 /// What the wasm imports, which JavaScript implements: each import of the interface, and for
-/// each callback its methods and the function that gives its object up. They are exported, where
-/// the JavaScript that `wasm-bindgen` makes imports them from, and listed in `hostImports`, which a
-/// module that loads by itself passes.
+/// each callback its methods and the function that gives its object up. They are listed in
+/// `hostImports`, which the loader passes to the wasm.
 fn host_functions(interface: &Interface) -> String {
     let mut out = String::new();
     let mut names = Vec::new();
@@ -181,17 +174,12 @@ fn callback_method_source(callback: &Callback, method: &Function) -> String {
     )
 }
 
-/// The declarations: the types of what `wasm-bindgen` makes if it loads, then the records, enums and functions.
-pub fn declarations(interface: &Interface, loading: Loading) -> String {
+/// The declarations: the loaders, then the records, enums and functions.
+pub fn declarations(interface: &Interface) -> String {
     let mut out = format!(
         "// {GENERATED}\n\n{}",
-        match loading {
-            Loading::WasmBindgen => format!(
-                "export * from \"{WASM_BINDGEN_MODULE}\";\nexport {{ default }} from \"{WASM_BINDGEN_MODULE}\";\n"
-            ),
-            Loading::Standalone => "/** Loads the wasm module, once. */\nexport default function load(module: BufferSource | WebAssembly.Module): Promise<WebAssembly.Exports>;\n\n\
-                 /** Loads the wasm module from bytes or a compiled module, at once. */\nexport function initSync(module: BufferSource | WebAssembly.Module): WebAssembly.Exports;\n".to_owned(),
-        }
+        "/** Loads the wasm module, once. */\nexport default function load(module: BufferSource | WebAssembly.Module): Promise<WebAssembly.Exports>;\n\n\
+         /** Loads the wasm module from bytes or a compiled module, at once. */\nexport function initSync(module: BufferSource | WebAssembly.Module): WebAssembly.Exports;\n"
     );
     for record in &interface.records {
         out.push('\n');
@@ -228,26 +216,15 @@ fn callback_declaration(callback: &Callback) -> String {
     out
 }
 
-/// How the module gets the wasm: `load` and `initSync` in either case.
-fn loader(interface: &Interface, loading: Loading) -> String {
-    // What the wasm imports, if anything: wasm-bindgen's JavaScript finds it in this module.
+/// How the module gets the wasm: `load` asynchronously, `initSync` at once.
+fn loader(interface: &Interface) -> String {
+    // What the wasm imports, if anything.
     let imports = match interface.imports.is_empty() && interface.callbacks.is_empty() {
         true => "{}".to_owned(),
         false => format!("{{ \"{IMPORT_MODULE}\": hostImports }}"),
     };
-    match loading {
-        Loading::WasmBindgen => format!(
-            "import init, {{ initSync as bindgenInitSync }} from \"{WASM_BINDGEN_MODULE}\";\n\n\
-             export * from \"{WASM_BINDGEN_MODULE}\";\n\n\
-             /** Loads the wasm module, once. */\n\
-             export default async function load(module) {{\n  \
-               return loaded(await init(module));\n}}\n\
-             /** Loads the wasm module from bytes or a compiled module, at once. */\n\
-             export function initSync(module) {{\n  \
-               return loaded(bindgenInitSync(module));\n}}\n"
-        ),
-        Loading::Standalone => format!(
-            "/** Loads the wasm module, once. */\n\
+    format!(
+        "/** Loads the wasm module, once. */\n\
              export default async function load(module) {{\n  \
                if (wasm) return wasm;\n  \
                const instantiated = await WebAssembly.instantiate(module, {imports});\n  \
@@ -257,8 +234,7 @@ fn loader(interface: &Interface, loading: Loading) -> String {
                if (wasm) return wasm;\n  \
                const compiled = module instanceof WebAssembly.Module ? module : new WebAssembly.Module(module);\n  \
                return loaded(new WebAssembly.Instance(compiled, {imports}).exports);\n}}\n"
-        ),
-    }
+    )
 }
 
 /// `docs` as a JSDoc comment indented by `indent`.

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds the web backend of the bindings generator (ADR-0049) outside the app, for the
 # Vitest tests in web/src/bindings: crates/bindings-test as wasm, loaded by its own
-# JavaScript (`web-standalone`, no `wasm-bindgen`), into target/web-bindings-test.
+# JavaScript (`web`), into target/web-bindings-test.
 # It is never part of what ships.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -14,4 +14,4 @@ cargo rustc --locked -q --profile web --target wasm32-unknown-unknown \
 rm -rf "$out"
 mkdir -p "$out"
 cp target/wasm32-unknown-unknown/web/penta_bindings_test.wasm "$out/"
-cargo run --locked -q -p penta-bindgen -- web-standalone "$out" crates/bindings-test/interface crates/bindings-test/interface-web
+cargo run --locked -q -p penta-bindgen -- web "$out" crates/bindings-test/interface crates/bindings-test/interface-web

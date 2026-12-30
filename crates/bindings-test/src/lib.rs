@@ -8,9 +8,6 @@ use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
-#[cfg(feature = "bench")]
-mod bench;
-
 mod generated {
     include!(concat!(env!("OUT_DIR"), "/generated.rs"));
 }

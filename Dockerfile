@@ -6,20 +6,9 @@
 
 # 1. The core as wasm in web/generated, built by the same script as `make web-wasm`.
 FROM --platform=$BUILDPLATFORM rust:slim AS wasm
-ARG BUILDARCH
 WORKDIR /src
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends ca-certificates curl \
-    && rm -rf /var/lib/apt/lists/*
-# The prebuilt wasm-bindgen CLI, at the version of the crate in Cargo.lock (the
-# script finds it on PATH and skips `cargo install`).
-COPY Cargo.lock ./
-RUN version=$(awk '/^name = "wasm-bindgen"$/ {getline; gsub(/[^0-9.]/, ""); print; exit}' Cargo.lock) \
-    && arch=$([ "$BUILDARCH" = arm64 ] && echo aarch64 || echo x86_64) \
-    && curl -fsSL "https://github.com/wasm-bindgen/wasm-bindgen/releases/download/$version/wasm-bindgen-$version-$arch-unknown-linux-musl.tar.gz" \
-    | tar -xz --strip-components=1 -C /usr/local/bin "wasm-bindgen-$version-$arch-unknown-linux-musl/wasm-bindgen"
 RUN rustup target add wasm32-unknown-unknown
-COPY Cargo.toml ./
+COPY Cargo.toml Cargo.lock ./
 COPY crates crates
 COPY scripts/build-web-wasm.sh scripts/
 # The script copies the sample Drawing and the font from here.

@@ -1,12 +1,1 @@
 # External crates that Cargo.lock may hold (ADR-0048). It may only shrink; scripts/check-dependencies.sh
-bumpalo
-cfg-if
-proc-macro2
-quote
-rustversion
-syn
-unicode-ident
-wasm-bindgen
-wasm-bindgen-macro
-wasm-bindgen-macro-support
-wasm-bindgen-shared
