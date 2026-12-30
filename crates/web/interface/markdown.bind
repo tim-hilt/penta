@@ -1,0 +1,133 @@
+// Markdown in Titles, Descriptions and Bodies (ADR-0028); the rules live in `penta_base::markdown`.
+// Ranges are in UTF-16 code units. Mirrors `crates/bindings/interface/markdown.bind`.
+
+/// What an inline span is formatted as.
+enum Inline = penta_base::markdown::Inline {
+    Emphasis,
+    Strong,
+    Code,
+}
+
+/// A formatted span at `start..end` (UTF-16 code units), whose first and last
+/// `marker_len` units are its markers.
+record InlineSpan = penta_base::markdown::InlineSpan {
+    kind: Inline,
+    start: u32,
+    end: u32,
+    marker_len: u32,
+}
+
+/// What a block of a Description is.
+enum Block = penta_base::markdown::Block {
+    Paragraph,
+    Heading,
+    Bullet,
+    Numbered,
+    Quote,
+    CodeFence,
+    Image,
+    Video,
+}
+
+/// A block at `start..end` with its marker at `marker_start..marker_end`; a
+/// fence's closing marker is `closing_start..closing_end`.
+record BlockSpan = penta_base::markdown::BlockSpan {
+    kind: Block,
+    start: u32,
+    end: u32,
+    marker_start: u32,
+    marker_end: u32,
+    level: u32,
+    number: u32,
+    target: string,
+    closing_start: u32,
+    closing_end: u32,
+}
+
+/// A link `[text](target)`; its markers are `start..text_start` and `text_end..end`.
+record LinkSpan = penta_base::markdown::LinkSpan {
+    start: u32,
+    end: u32,
+    text_start: u32,
+    text_end: u32,
+    target: string,
+}
+
+/// A parsed Title: its Inline formatting (outer spans first) and links.
+record Title = penta_base::markdown::Title {
+    inlines: [InlineSpan],
+    links: [LinkSpan],
+}
+
+/// A parsed Description.
+record Description = penta_base::markdown::Description {
+    blocks: [BlockSpan],
+    inlines: [InlineSpan],
+    links: [LinkSpan],
+}
+
+/// A range in UTF-16 code units.
+record TextRange = penta_base::markdown::TextRange {
+    start: u32,
+    end: u32,
+}
+
+/// A change to a text: `start..end` (UTF-16 code units) is replaced by
+/// `replacement`, and the selection is `selection_start..selection_end` of the
+/// text after the change.
+record TextEdit = penta_base::markdown::TextEdit {
+    start: u32,
+    end: u32,
+    replacement: string,
+    selection_start: u32,
+    selection_end: u32,
+}
+
+/// A character sequence to draw as one glyph, `start..end` in UTF-16 code units.
+record Ligature = penta_base::markdown::Ligature {
+    start: u32,
+    end: u32,
+    glyph: string,
+}
+
+/// The Inline formatting and links of a Title.
+fn parse_title(text: string) -> Title = penta_base::markdown::parse_title
+
+/// The blocks, Inline formatting and links of a Description.
+fn parse_description(text: string) -> Description = penta_base::markdown::parse_description
+
+/// What a caret (UTF-16 offset) shows raw: its line, or the whole fence it is in.
+fn raw_range(text: string, caret: u32) -> TextRange = penta_base::markdown::raw_range
+
+/// The edit for Return with the selection `start..end`: continues or ends a
+/// list item, else a plain line break.
+fn return_at(text: string, start: u32, end: u32) -> TextEdit = penta_base::markdown::return_at
+
+/// The edit that indents or outdents the list items touched by the selection
+/// by two spaces; `undefined` when nothing changes.
+fn shift_items(text: string, start: u32, end: u32, outdent: bool) -> TextEdit? = penta_base::markdown::shift_items
+
+/// The edit for ⌘B, ⌘I or ⌘E with the selection `start..end`: removes the
+/// `kind` markers around or in the selection, else wraps it in them.
+fn toggle_inline(text: string, start: u32, end: u32, kind: Inline) -> TextEdit = penta_base::markdown::toggle_inline
+
+/// The edit for pasting `pasted` over the selection `start..end`: the selection
+/// as a link to the address when the clipboard is exactly one; `undefined` for an
+/// ordinary paste.
+fn paste_link(text: string, start: u32, end: u32, pasted: string) -> TextEdit? = penta_base::markdown::paste_link
+
+/// The line a Task row shows for a Description; format it like a Title.
+fn row_preview(text: string) -> string = penta_base::markdown::row_preview
+
+/// A Title as plain text: each link replaced by its text.
+fn title_text(text: string) -> string = penta_base::markdown::title_text
+
+/// The references of the Attachments a text shows, in text order.
+fn attachment_targets(text: string) -> [string] = penta_base::markdown::attachment_targets
+
+/// The edit that puts the Attachment `reference` on a line of its own, replacing
+/// the selection `start..end`.
+fn insert_attachment(text: string, start: u32, end: u32, reference: string) -> TextEdit = penta_base::markdown::insert_attachment
+
+/// The sequences of a Title or Description to draw as one glyph, in text order.
+fn ligatures(text: string) -> [Ligature] = penta_base::markdown::ligatures

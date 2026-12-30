@@ -1,0 +1,5 @@
+// The files of Attachments; see `penta_base::attachments`.
+
+/// Whether a file name is an Attachment's or an image's, `<id>.<ext>`, so that
+/// it names no other file.
+fn is_attachment_file(name: string) -> bool = penta_base::attachments::is_attachment_file

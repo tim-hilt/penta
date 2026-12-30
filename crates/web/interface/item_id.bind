@@ -1,0 +1,9 @@
+// Item IDs (ADR-0017); see `penta_base::item_id`, mirroring `crates/bindings/interface/item_id.bind`.
+
+/// A new Item ID.
+fn new_item_id() -> string = crate::item_id::new
+
+/// The new Item IDs that Items need, given the ones they hold now, oldest
+/// first (`undefined`: holds none): each entry is `undefined` where the Item keeps its
+/// own, and the new Item ID where it has none or the same as an older Item.
+fn claim_item_ids(oldest_first: [string?]) -> [string?] = crate::item_id::claim

@@ -3,11 +3,8 @@
 //! them); a change that surface gets and the web app needs is made here too.
 //!
 //! One module per concern, as in the bindings. This root holds what the modules
-//! share: the enum-mirroring macro, the text measurer port, Item IDs and the
-//! start hook.
+//! share: the enum-mirroring macro, the text measurer port and the start hook.
 
-use penta_base::item_id::ItemId;
-use penta_base::random::Entropy;
 use wasm_bindgen::prelude::*;
 
 #[wasm_bindgen]
@@ -88,30 +85,6 @@ macro_rules! record {
     };
 }
 
-/// A new Item ID.
-#[wasm_bindgen(js_name = newItemId)]
-pub fn new_item_id() -> String {
-    ItemId::new(&mut Entropy::from_system()).to_string()
-}
-
-/// The new Item IDs that Items need, given the ones they hold now, oldest
-/// first (`""`: holds none): each entry is `""` where the Item keeps its own,
-/// and the new Item ID where it has none or the same as an older Item.
-#[wasm_bindgen(js_name = claimItemIds)]
-pub fn claim_item_ids(oldest_first: Vec<String>) -> Vec<String> {
-    penta_base::item_id::claim(&oldest_first)
-        .into_iter()
-        .map(|id| id.map(|id| id.to_string()).unwrap_or_default())
-        .collect()
-}
-
-/// Whether a file name is an Attachment's or an image's, `<id>.<ext>`, so that
-/// it names no other file.
-#[wasm_bindgen(js_name = isAttachmentFile)]
-pub fn is_attachment_file(name: &str) -> bool {
-    penta_base::attachments::is_attachment_file(name)
-}
-
 // Declared after the macros: a `macro_rules!` is only in scope below it.
 mod bookmarks;
 mod bridge;
@@ -119,7 +92,7 @@ mod cloud;
 mod command_menu;
 mod drawing;
 mod drawing_name;
-mod markdown;
+mod item_id;
 mod notes;
 mod pictures;
 mod search;

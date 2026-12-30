@@ -1,14 +1,7 @@
 import { Block, parseDescription } from "../core/Core";
 import { make } from "../Dom";
 import type { DescriptionAttachments } from "./DescriptionAttachments";
-import {
-  type Range,
-  type TitleSpan,
-  drawRanges,
-  inlineRanges,
-  ligatureRanges,
-  linkRanges,
-} from "./TitleText";
+import { type Range, drawRanges, inlineRanges, ligatureRanges, linkRanges } from "./TitleText";
 
 /** The UTF-16 range of a Description that shows its Markdown raw. */
 export interface Raw {
@@ -39,9 +32,8 @@ export function descriptionNodes(
     ranges.push({ start, end, element });
     return element;
   };
-  const blocks = parsed.blocks;
   const media: [HTMLElement, string, boolean][] = [];
-  for (const block of blocks) {
+  for (const block of parsed.blocks) {
     const { start, end, markerStart, markerEnd, level, number } = block;
     const shown = isRaw(start, end);
     switch (block.kind) {
@@ -89,16 +81,8 @@ export function descriptionNodes(
       }
     }
   }
-  const inlineSpans = parsed.inlines;
-  const inlines: TitleSpan[] = inlineSpans.map(({ kind, start, end, markerLen }) => ({
-    kind,
-    start,
-    end,
-    markerLen,
-  }));
-  ranges.push(...inlineRanges(inlines, isRaw));
-  const links = parsed.links;
-  ranges.push(...linkRanges(links, isRaw));
+  ranges.push(...inlineRanges(parsed.inlines, isRaw));
+  ranges.push(...linkRanges(parsed.links, isRaw));
   ranges.push(...ligatureRanges(text).filter(({ start, end }) => !isRaw(start, end)));
   const nodes = drawRanges(text, ranges);
   for (const [element, target, isVideo] of media) {
@@ -113,7 +97,6 @@ export function descriptionNodes(
     attachments?.show(shownMedia, target);
     element.append(shownMedia);
   }
-  for (const span of [...blocks, ...inlineSpans, ...links, parsed]) span.free();
   return nodes;
 }
 

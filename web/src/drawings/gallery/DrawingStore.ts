@@ -113,10 +113,10 @@ export class DrawingStore {
       const drawingFiles = (await this.entries()).reverse(); // oldest first
       const held: (string | undefined)[] = [];
       for (const { name, modified } of drawingFiles) held.push(await this.itemIdOf(name, modified));
-      const claimed = this.ids.claimItemIds(held.map((id) => id ?? ""));
+      const claimed = this.ids.claimItemIds(held);
       let rewritten = false;
       for (const [at, itemId] of claimed.entries()) {
-        if (itemId === "") continue;
+        if (itemId === undefined) continue;
         const file = drawingFiles[at];
         const modified = await this.give(itemId, file.name);
         // Not a Drawing: it holds none; each listing tries again, as it may have become one.

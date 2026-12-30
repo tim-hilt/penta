@@ -111,6 +111,8 @@ export type {
   ArticleHighlight,
   ArticleMatch,
   Details,
+  InlineSpan,
+  LinkSpan,
   Palette,
   QuickShortcut,
 } from "../../generated/penta.js";
@@ -415,10 +417,10 @@ export interface Core {
   newItemId(): string;
   /**
    * The new Item IDs that Items need, given the ones they hold now, oldest
-   * first (`""`: holds none): `""` where the Item keeps its own, a new Item ID
+   * first (`undefined`: holds none): `undefined` where the Item keeps its own, a new Item ID
    * where it has none or the same as an older Item.
    */
-  claimItemIds(oldestFirst: string[]): string[];
+  claimItemIds(oldestFirst: (string | undefined)[]): (string | undefined)[];
   /**
    * Every Sync folder of the server, in the order a step Syncs them, each with
    * its protocol and a step starting at `nowMs` (milliseconds since the epoch).

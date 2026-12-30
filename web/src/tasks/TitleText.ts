@@ -1,49 +1,19 @@
-import { Inline, ligatures, parseTitle, pasteLink } from "../core/Core";
+import {
+  Inline,
+  type InlineSpan,
+  type LinkSpan,
+  ligatures,
+  parseTitle,
+  pasteLink,
+} from "../core/Core";
 import { make } from "../Dom";
 import { isApplePlatform } from "../drawings/input/KeyboardShortcuts";
 
-/** A formatted span of a Title, plain copy of the core's: `start..end` in UTF-16 units, its first and last `markerLen` being markers. */
-export interface TitleSpan {
-  kind: Inline;
-  start: number;
-  end: number;
-  markerLen: number;
-}
+/** A formatted span of a Title: `start..end` in UTF-16 units, its first and last `markerLen` being markers. */
+export type TitleSpan = InlineSpan;
 
-/** A link of a Title, plain copy of the core's: `[text](target)` or a bare address (no markers: text is the whole). */
-export interface TitleLink {
-  start: number;
-  end: number;
-  textStart: number;
-  textEnd: number;
-  target: string;
-}
-
-/** The Inline formatting (outer spans first) and links of `title`. */
-export function parseTitlePlain(title: string): {
-  inlines: TitleSpan[];
-  links: TitleLink[];
-} {
-  const parsed = parseTitle(title);
-  // Each getter call copies the spans, so call each once and free what it gave.
-  const coreInlines = parsed.inlines;
-  const coreLinks = parsed.links;
-  const inlines = coreInlines.map(({ kind, start, end, markerLen }) => ({
-    kind,
-    start,
-    end,
-    markerLen,
-  }));
-  const links = coreLinks.map(({ start, end, textStart, textEnd, target }) => ({
-    start,
-    end,
-    textStart,
-    textEnd,
-    target,
-  }));
-  for (const span of [...coreInlines, ...coreLinks, parsed]) span.free();
-  return { inlines, links };
-}
+/** A link of a Title: `[text](target)` or a bare address (no markers: text is the whole). */
+export type TitleLink = LinkSpan;
 
 /**
  * The Inline formatting ⌘B, ⌘I or ⌘E (Ctrl off Apple platforms) asks for; none for any
@@ -107,9 +77,7 @@ export function inlineRanges(
  * as ranges over the unchanged text; the CSS draws the glyph where the text is not edited.
  */
 export function ligatureRanges(text: string): Range[] {
-  return ligatures(text).map((ligature) => {
-    const { start, end, glyph } = ligature;
-    ligature.free();
+  return ligatures(text).map(({ start, end, glyph }) => {
     const element = make("span", "md-lig");
     element.dataset.glyph = glyph;
     return { start, end, element };
@@ -156,7 +124,7 @@ export type LinkLook = "plain" | "underlined" | "clickable";
 
 /** The Inline formatting and links of a Title as elements. */
 export function formatRanges(title: string, look: LinkLook = "plain"): Range[] {
-  const { inlines, links } = parseTitlePlain(title);
+  const { inlines, links } = parseTitle(title);
   const linked =
     look === "plain"
       ? linkMarkers(links)
