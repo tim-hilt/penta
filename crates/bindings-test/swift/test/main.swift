@@ -129,22 +129,21 @@ func optionals() {
     let none = Optionals(
         flag: nil, tiny: nil, small: nil, medium: nil, large: nil, signedTiny: nil, signedSmall: nil,
         signedMedium: nil, signedLarge: nil, narrow: nil, wide: nil, text: nil, data: nil, inner: nil,
-        shape: nil, list: nil, twice: nil)
+        shape: nil, list: nil)
     expectEqual(echoOptionals(v: none), none)
     let some = Optionals(
         flag: false, tiny: 0, small: 0, medium: 0, large: 0, signedTiny: .min, signedSmall: .min,
         signedMedium: .min, signedLarge: .min, narrow: -0.5, wide: .infinity, text: "", data: Data(),
-        inner: inner("o"), shape: .circle(radius: 1), list: [], twice: .some(nil))
+        inner: inner("o"), shape: .circle(radius: 1), list: [])
     expectEqual(echoOptionals(v: some), some)
     var full = some
     full.flag = true
     full.tiny = .max
     full.text = "日本語"
     full.list = ["a"]
-    full.twice = .some(.some(9))
     expectEqual(echoOptionals(v: full), full)
     // Every optional alone is the only one that is there.
-    for index in 0..<17 {
+    for index in 0..<16 {
         var one = none
         switch index {
         case 0: one.flag = true
@@ -162,10 +161,16 @@ func optionals() {
         case 12: one.data = Data([1])
         case 13: one.inner = inner("i")
         case 14: one.shape = .empty
-        case 15: one.list = ["l"]
-        default: one.twice = .some(.some(0))
+        default: one.list = ["l"]
         }
         expectEqual(echoOptionals(v: one), one)
+    }
+}
+
+/// Optionals of optionals keep which of the layers is nothing.
+func nestedOptionals() {
+    for value in [Nested(twice: nil), Nested(twice: .some(nil)), Nested(twice: .some(.some(0))), Nested(twice: .some(.some(9)))] {
+        expectEqual(echoNested(v: value), value)
     }
 }
 
@@ -545,6 +550,7 @@ records()
 text()
 nested()
 optionals()
+nestedOptionals()
 mixedParameters()
 plainEnums()
 try errors()

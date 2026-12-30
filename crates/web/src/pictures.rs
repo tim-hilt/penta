@@ -1,62 +1,26 @@
-//! The pictures surface of the web app, mirroring the Apple one in
-//! `crates/bindings`. The rules live in `penta_base::pictures` and, for a
-//! Drawing's images, in `penta_drawing::import_image`. A picture's `header` is
-//! its first `pictureHeaderLength` bytes.
+//! The pictures surface of the web app (`interface/pictures.bind`), mirroring the
+//! Apple one in `crates/bindings`. The rules live in `penta_base::pictures` and,
+//! for a Drawing's images, in `penta_drawing::import_image`.
 
 use penta_base::pictures;
 use penta_drawing::ImageImport;
-use wasm_bindgen::prelude::*;
 
-record!(
-    /// What a picture is encoded as: its MIME type and quality (0 to 1).
-    pub struct PictureEncoding {
-        #[wasm_bindgen(js_name = mimeType)]
-        pub mime_type: String,
-        pub quality: f64,
-    }
-);
-
-record!(
-    /// How to make the file of an image to insert: the bytes as they came, of
-    /// type `mime_type`, if there are no attempts; else the first of them (a long
-    /// side in pixels with a quality each) that gives at most `max_size` bytes.
-    pub struct ImageImportPlan {
-        #[wasm_bindgen(js_name = mimeType)]
-        pub mime_type: String,
-        #[wasm_bindgen(js_name = longSides)]
-        pub long_sides: Vec<u32>,
-        pub qualities: Vec<f64>,
-        #[wasm_bindgen(js_name = maxSize)]
-        pub max_size: f64,
-    }
-);
-
-/// How many first bytes of a picture the functions that take a `header` need.
-#[wasm_bindgen(js_name = pictureHeaderLength)]
-pub fn picture_header_length() -> usize {
-    pictures::HEADER
+/// How to make the file of an image to insert; the parallel lists are the attempts.
+pub struct ImageImportPlan {
+    pub mime_type: String,
+    pub long_sides: Vec<u32>,
+    pub qualities: Vec<f64>,
+    pub max_size: f64,
 }
 
-/// The MIME type of a picture every browser reads; none for any other.
-#[wasm_bindgen(js_name = pictureMimeType)]
-pub fn picture_mime_type(header: &[u8]) -> Option<String> {
+pub fn header_length() -> u32 {
+    pictures::HEADER as u32
+}
+
+pub fn mime_type(header: &[u8]) -> Option<String> {
     pictures::mime_type(header).map(str::to_owned)
 }
 
-/// What to encode a picture as before it is kept as an Attachment; none for one
-/// that is kept as it is.
-#[wasm_bindgen(js_name = attachmentEncoding)]
-pub fn attachment_encoding(header: &[u8]) -> Option<PictureEncoding> {
-    pictures::attachment_encoding(header).map(|encoding| PictureEncoding {
-        mime_type: encoding.mime_type,
-        quality: encoding.quality,
-    })
-}
-
-/// How to import the image of `width` x `height` pixels, as shown, whose file
-/// has `size` bytes; see [`penta_drawing::import_image`]. The browser doesn't
-/// tell whether a picture has transparency.
-#[wasm_bindgen(js_name = importImage)]
 pub fn import_image(header: &[u8], size: f64, width: u32, height: u32) -> ImageImportPlan {
     match penta_drawing::import_image(header, size as u64, (width, height), None) {
         ImageImport::AsIs { mime_type } => ImageImportPlan {
@@ -75,5 +39,38 @@ pub fn import_image(header: &[u8], size: f64, width: u32, height: u32) -> ImageI
             qualities: attempts.iter().map(|a| a.quality).collect(),
             max_size: max_size as f64,
         },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const PNG: &[u8] = b"\x89PNG\r\n\x1a\n";
+
+    #[test]
+    fn the_header_is_what_the_rules_need() {
+        assert_eq!(header_length() as usize, pictures::HEADER);
+    }
+
+    #[test]
+    fn only_the_pictures_every_browser_reads_have_a_mime_type() {
+        assert_eq!(mime_type(PNG).as_deref(), Some("image/png"));
+        assert_eq!(mime_type(b"not a picture"), None);
+    }
+
+    #[test]
+    fn a_picture_that_needs_no_encoding_has_no_attempts() {
+        let plan = import_image(PNG, 100.0, 10, 10);
+        assert_eq!(plan.mime_type, "image/png");
+        assert!(plan.long_sides.is_empty() && plan.qualities.is_empty());
+        assert_eq!(plan.max_size, 100.0);
+    }
+
+    #[test]
+    fn the_attempts_are_two_lists_of_the_same_length() {
+        let plan = import_image(PNG, 100_000_000.0, 8000, 6000);
+        assert!(!plan.long_sides.is_empty());
+        assert_eq!(plan.long_sides.len(), plan.qualities.len());
     }
 }

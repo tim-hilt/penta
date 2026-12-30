@@ -44,6 +44,7 @@ name = "penta-bindings-test"
 version = "0.1.0"
 dependencies = [
  "penta-bindgen",
+ "wasm-bindgen",
 ]
 
 [[package]]

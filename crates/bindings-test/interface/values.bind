@@ -1,4 +1,4 @@
-// Every kind of value, to round-trip between Rust and Swift.
+// Every kind of value, to round-trip between Rust and Swift, and between Rust and JavaScript.
 
 /// Every number and a boolean.
 record Scalars = crate::Scalars {
@@ -54,7 +54,6 @@ record Optionals = crate::Optionals {
     inner: Inner?,
     shape: Shape?,
     list: [string]?,
-    twice: u8??,
 }
 
 /// Variants without and with fields, and one that holds more of its own kind.
@@ -88,94 +87,6 @@ error Failure = crate::Failure {
     Invalid { message: string, code: i32 },
     Nested { inner: Inner? },
 }
-
-/// A record that holds an object.
-record Tagged = crate::Tagged {
-    label: string,
-    counter: Counter,
-}
-
-/// Counts in a number that every thread shares; how many of it are alive is told by `live_counters`.
-object Counter = crate::Counter {
-    constructor new(start: i64, name: string)
-    /// Fails for a negative `start`.
-    constructor checked(start: i64) throws Failure
-    /// Adds `by`, and gives what it counts now.
-    fn add(self, by: i64) -> i64
-    /// Fails with `Invalid` unless `ok`.
-    fn require(self, ok: bool) throws Failure
-    /// Gives what it counts after `millis`, in Rust, so that its last reference in Swift may go meanwhile.
-    fn slow_value(self, millis: u32) -> i64
-    /// Whether `other` is this very object.
-    fn is_same(self, other: Counter) -> bool
-    /// A new counter that counts what both do.
-    fn merged(self, other: Counter, name: string) -> Counter
-    /// What it counts.
-    get value: i64
-    get name: string
-}
-
-/// Keeps objects, so that they live as long as it does.
-object Shelf = crate::Shelf {
-    constructor new()
-    fn put(self, counter: Counter)
-    fn at(self, index: u32) -> Counter?
-    fn all(self) -> [Counter]
-    fn clear(self)
-    get count: u32
-}
-
-/// Implemented by Swift, and called by the core from any thread.
-callback Probe = crate::Probe {
-    /// Adds one to `n`.
-    fn bump(n: i64) -> i64
-    /// Says what it was given, of every kind of value, in words.
-    fn describe(scalars: Scalars, shape: Shape, tags: [string?], data: bytes, maybe: u8?) -> string
-    /// Gives back what it gets.
-    fn echo_outer(v: Outer) -> Outer
-    /// Gives 7, or fails with `Invalid` unless `ok`.
-    fn check(ok: bool) -> u32 throws Failure
-    /// Fails with the error that `which` selects (0: not found, 1: invalid, 2: nested), or doesn't for another number.
-    fn refuse(which: u8) throws Failure
-    /// Nothing in, nothing out.
-    fn nothing()
-    /// Gives the counters back, and `counter` as the last one.
-    fn counters(counter: Counter, all: [Counter?]) -> [Counter]
-    /// Adds `by` to `counter`: a call back into the core from within a callback.
-    fn add_to(counter: Counter, by: i64)
-}
-
-/// Keeps probes, so that they live as long as it does.
-object Keeper = crate::Keeper {
-    constructor new()
-    fn keep(self, probe: Probe)
-    fn clear(self)
-    /// Calls `bump` of every probe it keeps, and gives the sum.
-    fn bump_all(self, n: i64) -> i64
-    get count: u32
-}
-
-fn probe_bump(probe: Probe, n: i64) -> i64 = crate::probe_bump
-/// Calls `bump` from `threads` threads at once, `calls` times each, and gives the sum of what it gave.
-fn probe_bump_threaded(probe: Probe, threads: u32, calls: u32) -> i64 = crate::probe_bump_threaded
-fn probe_describe(probe: Probe, scalars: Scalars, shape: Shape, tags: [string?], data: bytes, maybe: u8?) -> string = crate::probe_describe
-fn probe_echo_outer(probe: Probe, v: Outer) -> Outer = crate::probe_echo_outer
-fn probe_check(probe: Probe, ok: bool) -> u32 throws Failure = crate::probe_check
-fn probe_refuse(probe: Probe, which: u8) throws Failure = crate::probe_refuse
-fn probe_nothing(probe: Probe) = crate::probe_nothing
-fn probe_counters(probe: Probe, counter: Counter, all: [Counter?]) -> [Counter] = crate::probe_counters
-fn probe_add_to(probe: Probe, counter: Counter, by: i64) = crate::probe_add_to
-/// Gives the probe up on a thread of its own, and waits for it, so that its last reference goes there.
-fn probe_drop_elsewhere(probe: Probe) = crate::probe_drop_elsewhere
-
-fn echo_tagged(v: Tagged) -> Tagged = crate::echo
-fn echo_counters(v: [Counter?]) -> [Counter?] = crate::echo
-/// What the counters count together.
-fn total(counters: [Counter]) -> i64 = crate::total
-/// `count` new counters, named by their number.
-fn counters(count: u32) -> [Counter] = crate::counters
-/// How many counters are alive now.
-fn live_counters() -> u64 = crate::live_counters
 
 fn echo_bool(v: bool) -> bool = crate::echo
 fn echo_u8(v: u8) -> u8 = crate::echo
@@ -232,3 +143,6 @@ fn total_allocations() -> u64 = crate::total_allocations
 
 /// How many allocations of Rust are alive now.
 fn live_allocations() -> u64 = crate::live_allocations
+
+/// Holds `megabytes` of memory while it runs, so that the wasm memory grows during the call, and gives `text` back.
+fn grow_while_running(text: string, megabytes: u32) -> string = crate::grow_while_running

@@ -1,4 +1,4 @@
-//! The Rust side of the generator's test interface (`interface/*.bind`): types
+//! The Rust side of the generator's test interface (`interface/*.bind`, and `interface-apple/*.bind` for Apple): types
 //! that cover every kind of value, and functions that give back what they get
 //! or fail as told. Allocations are counted, so that the tests can tell that
 //! nothing leaks.
@@ -7,6 +7,9 @@ use std::alloc::{GlobalAlloc, Layout, System};
 use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
+
+#[cfg(feature = "bench")]
+mod bench;
 
 mod generated {
     include!(concat!(env!("OUT_DIR"), "/generated.rs"));
@@ -100,6 +103,10 @@ pub struct Optionals {
     pub inner: Option<Inner>,
     pub shape: Option<Shape>,
     pub list: Option<Vec<String>>,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Nested {
     pub twice: Option<Option<u8>>,
 }
 
@@ -156,6 +163,23 @@ pub enum Failure {
     NotFound,
     Invalid { message: String, code: i32 },
     Nested { inner: Option<Inner> },
+}
+
+impl std::fmt::Display for Failure {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        match self {
+            Failure::NotFound => write!(f, "not found"),
+            Failure::Invalid { message, code } => write!(f, "invalid: {message} ({code})"),
+            Failure::Nested { inner } => write!(f, "nested: {inner:?}"),
+        }
+    }
+}
+
+/// Holds `megabytes` of memory while it runs, so that the wasm memory grows during the call.
+pub fn grow_while_running(text: &str, megabytes: u32) -> String {
+    let held: Vec<Vec<u8>> = (0..megabytes).map(|_| vec![1u8; 1 << 20]).collect();
+    std::hint::black_box(&held);
+    text.to_owned()
 }
 
 pub fn echo<T>(value: T) -> T {

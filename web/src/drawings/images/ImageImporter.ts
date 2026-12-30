@@ -58,9 +58,12 @@ export async function prepareImage(
   if (!natural || !(natural.width > 0 && natural.height > 0)) return undefined;
   const { width, height } = natural;
   const fileId = await fileIdFor(data);
-  const plan = importImage(pictureHeader(data), data.length, width, height);
-  const { mimeType, longSides, qualities, maxSize } = plan;
-  plan.free();
+  const { mimeType, longSides, qualities, maxSize } = importImage(
+    pictureHeader(data),
+    data.length,
+    width,
+    height,
+  );
   if (longSides.length === 0) return { fileId, mimeType, bytes: data, width, height };
 
   for (const [at, side] of longSides.entries()) {

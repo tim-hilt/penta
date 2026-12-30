@@ -1,0 +1,25 @@
+// The names of Drawings, see `penta_drawing::name`, mirroring `crates/bindings/interface/drawing_name.bind`.
+
+/// The file of the Drawing `name`; none for a name no Drawing can have.
+fn drawing_file_name(name: string) -> string? = penta_drawing::name::file_name
+
+/// The Drawings whose files in the Drawings folder are `files`, in their order; `undefined` for a file that is no Drawing's.
+fn drawing_names(files: [string]) -> [string?] = crate::drawing_name::names
+
+/// What an Image File of the Drawing `name` is called.
+fn image_file_name(name: string) -> string = penta_drawing::name::image_file_name
+
+/// Whether a file outside the app is written as an Image File, by its name.
+fn is_image_file(file: string) -> bool = penta_drawing::name::is_image_file
+
+/// The name for a Drawing made from `file`, a Disk File or Image File.
+fn drawing_name_from_file(file: string) -> string = crate::drawing_name::from_file
+
+/// The name of a Drawing made without one at this local time.
+fn untitled_drawing_name(year: u32, month: u32, day: u32, hour: u32, minute: u32, second: u32) -> string = penta_drawing::name::untitled
+
+/// The name for a copy of the Drawing `name`.
+fn drawing_copy_name(name: string) -> string = penta_drawing::name::of_copy
+
+/// `wanted`, or the first of "<wanted> 2", … that isn't `taken`, whatever the case.
+fn free_drawing_name(wanted: string, taken: [string]) -> string = crate::drawing_name::free

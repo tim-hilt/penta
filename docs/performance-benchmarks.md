@@ -97,3 +97,5 @@ After `ureq` and its TLS went (`zero-dependencies` 14, 2026-12-30, 86 external c
 | iOS `.ipa` | 3,892,500 | |
 | Web `.wasm` | 1,671,785 | 548,963 |
 | Web JavaScript (`chunk-*.js`) | 396,928 | 105,155 |
+
+`make web-bindings-bench` (also in `make bench`; `zero-dependencies` 30, 2026-12-30, Node 26 on the MacBook Air M1): the web backend of the bindings generator over `wasm-bindgen` on the same functions in one wasm module. Ratios of ours over theirs: scalar calls 1.00, enum calls 0.70, records of numbers 0.62, short strings 0.90, 10 MB ASCII 1.01, 3M non-ASCII characters 1.00, 200,000 records with text 0.31. It fails above 1.1 and goes with `wasm-bindgen` (ticket 39).

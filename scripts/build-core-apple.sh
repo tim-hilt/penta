@@ -31,7 +31,7 @@ mkdir -p "$out/headers"
 
 # The C header with its module map and the Swift of crates/bindings/interface.
 # The Rust glue is made by the crate's build.
-cargo run --locked --quiet -p penta-bindgen -- apple crates/bindings/interface "$out"
+cargo run --locked --quiet -p penta-bindgen -- apple "$out" crates/bindings/interface
 
 # xcodebuild expects one module map, called module.modulemap.
 mv "$out"/*FFI.h "$out/headers/"

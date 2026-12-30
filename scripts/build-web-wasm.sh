@@ -23,7 +23,7 @@ rm -rf web/generated
 mkdir -p web/generated
 wasm-bindgen --target web --remove-name-section --remove-producers-section --out-dir web/generated \
     target/wasm32-unknown-unknown/web/penta_web.wasm
-cargo run --locked -q -p penta-bindgen -- web crates/web/interface web/generated
+cargo run --locked -q -p penta-bindgen -- web web/generated crates/web/interface
 # Only the JS needs the wasm's types; the bundler treats the .wasm as an asset.
 rm web/generated/penta_web_bg.wasm.d.ts
 cp apple/penta/Resources/sample.excalidraw web/generated/

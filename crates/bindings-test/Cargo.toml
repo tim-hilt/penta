@@ -1,6 +1,7 @@
-# Proves the Apple backend of the bindings generator (ADR-0049) outside the app: an
+# Proves the backends of the bindings generator (ADR-0049) outside the app: an
 # interface of every kind of value, its Rust side, and Swift that round-trips
-# them (`make bindings-test`). Never linked into the app.
+# them (`make bindings-test`), and JavaScript in Vitest (`make web-test`), for which
+# it is built as wasm. Never linked into the app.
 [package]
 name = "penta-bindings-test"
 version.workspace = true
@@ -12,3 +13,10 @@ crate-type = ["staticlib", "lib"]
 
 [build-dependencies]
 penta-bindgen = { path = "../bindgen" }
+
+[dependencies]
+# Only for the benchmark against it (`make web-bindings-bench`); it goes with `wasm-bindgen` (ticket 39).
+wasm-bindgen = { version = "0.2", optional = true }
+
+[features]
+bench = ["dep:wasm-bindgen"]

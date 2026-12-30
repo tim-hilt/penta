@@ -470,14 +470,15 @@ export class DrawingStore {
   private async listed(): Promise<(DrawingFile & { name: string })[]> {
     const files = await this.storage.files(drawings);
     const names = drawingNames(files.map(({ name }) => name));
-    return files
-      .map(({ name, modified, size }, at) => ({ file: name, name: names[at], modified, size }))
-      .filter(({ name }) => name !== "");
+    return files.flatMap(({ name: file, modified, size }, at) => {
+      const name = names[at];
+      return name === undefined ? [] : [{ file, name, modified, size }];
+    });
   }
 
   private async names(): Promise<Set<string>> {
     const names = drawingNames(await this.storage.names(drawings));
-    return new Set(names.filter((name) => name !== ""));
+    return new Set(names.filter((name) => name !== undefined));
   }
 
   /**
@@ -519,7 +520,7 @@ const newestFirst = (a: Entry, b: Entry) =>
 const encode = (text: string) => new TextEncoder().encode(text);
 
 /** The Drawing's name for its file; `""` for a file that is none's. */
-const nameOf = (file: string) => drawingNames([file])[0];
+const nameOf = (file: string) => drawingNames([file])[0] ?? "";
 
 function validated(name: string): string {
   fileOf(name);

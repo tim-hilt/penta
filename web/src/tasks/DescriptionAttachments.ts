@@ -40,7 +40,6 @@ export class DescriptionAttachments {
     const encoding = reference === undefined ? attachmentEncoding(pictureHeader(bytes)) : undefined;
     if (encoding) {
       const { mimeType, quality } = encoding;
-      encoding.free();
       // What the browser can't decode is refused.
       const converted = await this.codec.encode(
         bytes,

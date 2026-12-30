@@ -7,6 +7,7 @@
 
 pub mod apple;
 pub mod check;
+pub mod codec;
 pub mod diagnostic;
 pub mod lexer;
 pub mod model;
@@ -25,8 +26,9 @@ pub use model::Interface;
 /// The extension of interface files.
 const EXTENSION: &str = "bind";
 
-/// Reads, parses and checks every interface file in `dir`, in the order of their names.
-pub fn load(dir: &Path) -> Result<Interface, Vec<Diagnostic>> {
+/// Reads, parses and checks every interface file in `dirs`, in the order of the directories and
+/// of the names in each. A declaration may use one from another file or directory.
+pub fn load(dirs: &[&Path]) -> Result<Interface, Vec<Diagnostic>> {
     let unreadable = |path: &dyn fmt::Display, error: std::io::Error| {
         vec![Diagnostic::new(
             &path.to_string(),
@@ -34,20 +36,22 @@ pub fn load(dir: &Path) -> Result<Interface, Vec<Diagnostic>> {
             error.to_string(),
         )]
     };
-    let mut paths: Vec<_> = fs::read_dir(dir)
-        .map_err(|e| unreadable(&dir.display(), e))?
-        .filter_map(|entry| entry.ok().map(|entry| entry.path()))
-        .filter(|path| path.extension().is_some_and(|e| e == EXTENSION))
-        .collect();
-    paths.sort();
     let mut files = Vec::new();
     let mut errors = Vec::new();
-    for path in paths {
-        let name = path.display().to_string();
-        let source = fs::read_to_string(&path).map_err(|e| unreadable(&name, e))?;
-        let (items, found) = parser::parse(&name, &source);
-        errors.extend(found);
-        files.push(check::File { name, items });
+    for dir in dirs {
+        let mut paths: Vec<_> = fs::read_dir(dir)
+            .map_err(|e| unreadable(&dir.display(), e))?
+            .filter_map(|entry| entry.ok().map(|entry| entry.path()))
+            .filter(|path| path.extension().is_some_and(|e| e == EXTENSION))
+            .collect();
+        paths.sort();
+        for path in paths {
+            let name = path.display().to_string();
+            let source = fs::read_to_string(&path).map_err(|e| unreadable(&name, e))?;
+            let (items, found) = parser::parse(&name, &source);
+            errors.extend(found);
+            files.push(check::File { name, items });
+        }
     }
     if !errors.is_empty() {
         return Err(errors);
@@ -56,10 +60,10 @@ pub fn load(dir: &Path) -> Result<Interface, Vec<Diagnostic>> {
 }
 
 /// [`load`], and where it fails, every problem on stderr and exit code 1: the
-/// way both of the generator's callers, `penta-bindings`' build and the
+/// way both of the generator's callers, the builds of the crates and the
 /// command, want to end.
-pub fn load_or_exit(dir: &Path) -> Interface {
-    load(dir).unwrap_or_else(|errors| exit_with(errors))
+pub fn load_or_exit(dirs: &[&Path]) -> Interface {
+    load(dirs).unwrap_or_else(|errors| exit_with(errors))
 }
 
 /// Every problem on stderr and exit code 1.

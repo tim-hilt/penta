@@ -1,55 +1,44 @@
 use super::runtime::*;
 
-fn written<T: Encode>(value: &T) -> Vec<u8> {
-    let mut writer = Writer::new();
-    writer.write(value);
-    writer.into_bytes()
+/// The length that the last function gave, as JavaScript reads it.
+fn result_length() -> u32 {
+    // SAFETY: the address is that of a static.
+    unsafe { *penta_web_result_length() }
 }
 
 #[test]
-fn the_layout_is_little_endian_and_packed() {
-    assert_eq!(written(&0x0102_0304u32), [4, 3, 2, 1]);
-    assert_eq!(written(&true), [1]);
-    assert_eq!(written(&1.0f32), [0, 0, 0x80, 0x3F]);
-    assert_eq!(written(&-2i16), [0xFE, 0xFF]);
-}
-
-#[test]
-fn numbers_round_trip() {
-    let mut writer = Writer::new();
-    writer.write(&u64::MAX);
-    writer.write(&i64::MIN);
-    writer.write(&f64::INFINITY);
-    writer.write(&false);
-    let bytes = writer.into_bytes();
-    let mut reader = Reader::new(&bytes);
-    assert_eq!(reader.read::<u64>(), Ok(u64::MAX));
-    assert_eq!(reader.read::<i64>(), Ok(i64::MIN));
-    assert_eq!(reader.read::<f64>(), Ok(f64::INFINITY));
-    assert_eq!(reader.read::<bool>(), Ok(false));
-    assert_eq!(reader.remaining(), 0);
-}
-
-#[test]
-fn reading_is_checked_against_the_end() {
-    assert_eq!(
-        Reader::new(&[1, 2]).read::<u32>(),
-        Err(Malformed::Truncated)
-    );
-    assert_eq!(Reader::new(&[2]).read::<bool>(), Err(Malformed::BadTag));
-}
-
-#[test]
-fn a_block_starts_with_its_length_and_is_freed_once() {
-    let block = give(&[7, 8, 9]);
-    assert_eq!(Reader::of_block(block).remaining(), 3);
+fn a_block_of_a_result_has_its_length_beside_it_and_is_freed_once() {
+    let block = give(vec![7, 8, 9]);
+    assert_eq!(result_length(), 3);
     // SAFETY: the block was made above and is read before it is freed.
-    assert_eq!(
-        unsafe { std::slice::from_raw_parts(block, 7) },
-        [3, 0, 0, 0, 7, 8, 9]
-    );
-    penta_web_buffer_free(block);
-    let empty = penta_web_buffer_alloc(0);
-    assert_eq!(Reader::of_block(empty).remaining(), 0);
-    penta_web_buffer_free(empty);
+    assert_eq!(unsafe { std::slice::from_raw_parts(block, 3) }, [7, 8, 9]);
+    assert_eq!(Reader::of_block(block, 3).remaining(), 3);
+    penta_web_buffer_free(block, 3);
+    let empty = give(Vec::new());
+    assert_eq!(result_length(), 0);
+    penta_web_buffer_free(empty, 0);
+}
+
+#[test]
+fn a_block_that_the_client_writes_reads_back() {
+    let block = penta_web_buffer_alloc(5);
+    // SAFETY: the block has room for 5 bytes.
+    unsafe { std::ptr::copy_nonoverlapping([1u8, 0, 0, 0, b'a'].as_ptr(), block, 5) };
+    // JavaScript's `TextEncoder` only writes UTF-8: a lone surrogate arrives as U+FFFD,
+    // so the strings in a block are not checked again.
+    assert_eq!(Reader::of_block(block, 5).read::<&str>(), Ok("a"));
+    penta_web_buffer_free(block, 5);
+    penta_web_buffer_free(penta_web_buffer_alloc(0), 0);
+}
+
+#[test]
+fn what_a_writer_gives_is_a_block_that_reads_back() {
+    let mut writer = Writer::new();
+    "é".to_owned().encode(&mut writer);
+    let block = writer.give();
+    let len = result_length();
+    let mut reader = Reader::of_block(block, len);
+    assert_eq!(reader.read::<&str>(), Ok("é"));
+    assert_eq!(reader.remaining(), 0);
+    penta_web_buffer_free(block, len);
 }

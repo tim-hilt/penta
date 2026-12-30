@@ -3,16 +3,15 @@
 
 use super::{
     Direct, Export, GENERATED, RUNTIME_RUST, direct, exports, release_function, retain_function,
-    rust_type, snake_case,
+    snake_case,
 };
-use crate::model::{
-    Callback, Enumeration, Field, Function, Interface, MemberKind, Object, Record, Type, Variant,
-};
+use crate::codec::{WIRE, enum_impls, param_type, plain_impl, record_impls, rust_type};
+use crate::model::{Callback, Function, Interface, MemberKind, Object, Type};
 
 /// The source of the module that `penta-bindings` includes: the runtime, then the glue.
 pub fn rust_glue(interface: &Interface) -> String {
     let mut out = format!(
-        "// {GENERATED}\n\n#[allow(dead_code, clippy::not_unsafe_ptr_arg_deref)]\npub mod runtime {{\n{RUNTIME_RUST}}}\n\n\
+        "// {GENERATED}\n\n#[allow(dead_code, clippy::not_unsafe_ptr_arg_deref)]\npub mod runtime {{\n{WIRE}\n{RUNTIME_RUST}}}\n\n\
          #[allow(unused_imports)]\nuse runtime::{{Decode, Encode, Malformed, Reader, Writer}};\n"
     );
     for record in &interface.records {
@@ -109,103 +108,6 @@ fn proxy_method(interface: &Interface, method: &Function) -> String {
          \x20           runtime::call(self.vtable.{0}, self.handle, __args)\n        }}\n",
         method.name,
     )
-}
-
-/// Encoding and decoding of the core's struct. Written with every field named,
-/// so that the core's struct and the interface must agree.
-fn record_impls(record: &Record) -> String {
-    let core = &record.rust;
-    let names = names(&record.fields);
-    let reads = reads(&record.fields, false);
-    let writes = writes(&record.fields, "        ");
-    format!(
-        "impl Encode for {core} {{\n    #[allow(unused_variables)]\n    fn encode(&self, writer: &mut Writer) {{\n\
-         \x20       let {core} {{ {names} }} = self;\n{writes}    }}\n}}\n\n\
-         impl<'a> Decode<'a> for {core} {{\n    #[allow(unused_variables)]\n    fn decode(reader: &mut Reader<'a>) -> Result<Self, Malformed> {{\n\
-         \x20       Ok({core} {{ {reads} }})\n    }}\n}}\n",
-    )
-}
-
-/// An enum's variants are numbered in the order of declaration.
-fn enum_impls(enumeration: &Enumeration) -> String {
-    let core = &enumeration.rust;
-    let count = enumeration.variants.len();
-    let encodes: String = (enumeration.variants.iter().enumerate())
-        .map(|(index, variant)| encode_arm(core, index, variant))
-        .collect();
-    let decodes: String = (enumeration.variants.iter().enumerate())
-        .map(|(index, variant)| {
-            let path = format!("{core}::{}", variant.name);
-            let value = if variant.fields.is_empty() {
-                path
-            } else if variant.tuple {
-                format!("{path}({})", reads(&variant.fields, true))
-            } else {
-                format!("{path} {{ {} }}", reads(&variant.fields, false))
-            };
-            format!("            {index} => {value},\n")
-        })
-        .collect();
-    format!(
-        "impl Encode for {core} {{\n    #[allow(unused_variables)]\n    fn encode(&self, writer: &mut Writer) {{\n        match self {{\n{encodes}        }}\n    }}\n}}\n\n\
-         impl<'a> Decode<'a> for {core} {{\n    #[allow(unused_variables)]\n    fn decode(reader: &mut Reader<'a>) -> Result<Self, Malformed> {{\n\
-         \x20       Ok(match reader.variant({count})? {{\n{decodes}\
-         \x20           _ => unreachable!(\"`variant` checks the index\"),\n        }})\n    }}\n}}\n",
-    )
-}
-
-/// How a plain enum becomes a number and back, for where it crosses as one.
-fn plain_impl(enumeration: &Enumeration) -> String {
-    let core = &enumeration.rust;
-    let from: String = (enumeration.variants.iter().enumerate())
-        .map(|(index, v)| format!("            {index} => {core}::{},\n", v.name))
-        .collect();
-    let to: String = (enumeration.variants.iter().enumerate())
-        .map(|(index, v)| format!("            {core}::{} => {index},\n", v.name))
-        .collect();
-    format!(
-        "impl runtime::Plain for {core} {{\n    fn from_index(index: u32) -> Self {{\n        match index {{\n{from}\
-         \x20           _ => unreachable!(\"Swift gives the index of a variant\"),\n        }}\n    }}\n\n\
-         \x20   fn index(&self) -> u32 {{\n        match self {{\n{to}        }}\n    }}\n}}\n"
-    )
-}
-
-fn encode_arm(core: &str, index: usize, variant: &Variant) -> String {
-    let path = format!("{core}::{}", variant.name);
-    if variant.fields.is_empty() {
-        return format!("            {path} => writer.variant({index}),\n");
-    }
-    let pattern = match variant.tuple {
-        true => format!("{path}({})", names(&variant.fields)),
-        false => format!("{path} {{ {} }}", names(&variant.fields)),
-    };
-    format!(
-        "            {pattern} => {{\n                writer.variant({index});\n{}            }}\n",
-        writes(&variant.fields, "                "),
-    )
-}
-
-fn names(fields: &[Field]) -> String {
-    let names: Vec<&str> = fields.iter().map(|f| f.name.as_str()).collect();
-    names.join(", ")
-}
-
-/// `name: reader.read()?` for each field, or only the reads for a tuple variant.
-fn reads(fields: &[Field], tuple: bool) -> String {
-    let reads: Vec<String> = (fields.iter())
-        .map(|f| match tuple {
-            true => "reader.read()?".to_owned(),
-            false => format!("{}: reader.read()?", f.name),
-        })
-        .collect();
-    reads.join(", ")
-}
-
-/// Statements that write the fields, bound by name, in order.
-fn writes(fields: &[Field], indent: &str) -> String {
-    (fields.iter())
-        .map(|f| format!("{indent}Encode::encode({}, writer);\n", f.name))
-        .collect()
 }
 
 fn extern_function(interface: &Interface, export: &Export) -> String {
@@ -309,17 +211,6 @@ fn encoding(ty: &Type) -> &'static str {
         _ => {
             "    let mut __out = Writer::new();\n    Encode::encode(&__value, &mut __out);\n    __out.finish()\n"
         }
-    }
-}
-
-/// A parameter's type: text and bytes are borrowed, also in optionals and lists.
-fn param_type(interface: &Interface, ty: &Type) -> String {
-    match ty {
-        Type::String => "&str".to_owned(),
-        Type::Bytes => "&[u8]".to_owned(),
-        Type::Optional(inner) => format!("Option<{}>", param_type(interface, inner)),
-        Type::List(inner) => format!("Vec<{}>", param_type(interface, inner)),
-        _ => rust_type(interface, ty),
     }
 }
 

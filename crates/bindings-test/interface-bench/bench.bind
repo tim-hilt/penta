@@ -1,0 +1,12 @@
+// What `make web-bindings-bench` compares with `wasm-bindgen`: small values, long strings and large lists of records.
+
+record BenchPoint = crate::bench::Point { x: f64, y: f64, id: u32 }
+record BenchItem = crate::bench::Item { id: u64, name: string, value: f64 }
+
+enum BenchTool = crate::bench::Tool { Selection, Hand, Rectangle, Ellipse }
+
+fn bench_add(a: u32, b: u32) -> u32 = crate::bench::add
+fn bench_tool(tool: BenchTool, x: f64) -> BenchTool = crate::bench::switch
+fn bench_point(p: BenchPoint) -> BenchPoint = crate::bench::echo
+fn bench_text(text: string) -> string = crate::bench::echo_text
+fn bench_items(items: [BenchItem]) -> [BenchItem] = crate::bench::echo

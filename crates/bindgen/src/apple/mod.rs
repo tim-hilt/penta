@@ -13,8 +13,10 @@
 mod header;
 #[cfg(test)]
 #[allow(dead_code)]
-#[path = "runtime.rs"]
-mod runtime;
+mod runtime {
+    include!("../codec/wire.rs");
+    include!("runtime.rs");
+}
 #[cfg(test)]
 mod runtime_tests;
 mod rust;
@@ -24,8 +26,9 @@ pub use header::{c_header, module_map};
 pub use rust::rust_glue;
 pub use swift::swift;
 
+use crate::codec::{Direct, direct};
 use crate::model::{Callback, Function, Interface, Member, MemberKind, Object, Scalar, Type};
-use crate::naming::{camel_case, doc_comment, rust_scalar};
+use crate::naming::{camel_case, doc_comment};
 
 /// Prefix of every C name, so that they cannot clash with the other bindings' or the system's.
 const C_PREFIX: &str = "penta_";
@@ -54,14 +57,6 @@ fn snake_case(name: &str) -> String {
     out
 }
 
-/// What crosses as a number, not in a buffer: a number or boolean as it is, or the index of the
-/// variant of an enum without fields (`u32`).
-#[derive(Clone, Copy)]
-enum Direct<'a> {
-    Number(Scalar),
-    Index(&'a str),
-}
-
 impl Direct<'_> {
     /// How the number is written in C, which is how it is in Rust.
     fn c_type(self) -> &'static str {
@@ -69,22 +64,6 @@ impl Direct<'_> {
             Direct::Number(scalar) => c_scalar(scalar),
             Direct::Index(_) => "uint32_t",
         }
-    }
-
-    fn rust_type(self) -> &'static str {
-        match self {
-            Direct::Number(scalar) => rust_scalar(scalar),
-            Direct::Index(_) => "u32",
-        }
-    }
-}
-
-/// How `ty` crosses as a number, or `None` if it needs a buffer.
-fn direct(ty: &Type) -> Option<Direct<'_>> {
-    match ty {
-        Type::Scalar(scalar) => Some(Direct::Number(*scalar)),
-        Type::Plain(name) => Some(Direct::Index(name)),
-        _ => None,
     }
 }
 
@@ -195,22 +174,6 @@ fn swift_type(ty: &Type) -> String {
             name.clone()
         }
         Type::Callback(name) => format!("any {name}"),
-    }
-}
-
-/// How `ty` is written in Rust, with the core's types.
-fn rust_type(interface: &Interface, ty: &Type) -> String {
-    match ty {
-        Type::Scalar(scalar) => rust_scalar(*scalar).to_owned(),
-        Type::String => "String".to_owned(),
-        Type::Bytes => "Vec<u8>".to_owned(),
-        Type::Optional(inner) => format!("Option<{}>", rust_type(interface, inner)),
-        Type::List(inner) => format!("Vec<{}>", rust_type(interface, inner)),
-        Type::Record(name) | Type::Enum(name) | Type::Plain(name) => {
-            interface.rust_path(name).to_owned()
-        }
-        Type::Object(name) => format!("std::sync::Arc<{}>", interface.rust_path(name)),
-        Type::Callback(name) => format!("std::sync::Arc<dyn {}>", interface.rust_path(name)),
     }
 }
 

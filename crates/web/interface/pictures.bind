@@ -1,0 +1,34 @@
+// The pictures surface of the web app, mirroring the Apple one in `crates/bindings`. The rules
+// live in `penta_base::pictures` and, for a Drawing's images, in `penta_drawing::import_image`. A
+// picture's `header` is its first `picture_header_length` bytes.
+
+/// What a picture is encoded as: its MIME type and quality (0 to 1).
+record PictureEncoding = penta_base::pictures::Encoding {
+    mime_type: string,
+    quality: f64,
+}
+
+/// How to make the file of an image to insert: the bytes as they came, of
+/// type `mime_type`, if there are no attempts; else the first of them (a long
+/// side in pixels with a quality each) that gives at most `max_size` bytes.
+record ImageImportPlan = crate::pictures::ImageImportPlan {
+    mime_type: string,
+    long_sides: [u32],
+    qualities: [f64],
+    max_size: f64,
+}
+
+/// How many first bytes of a picture the functions that take a `header` need.
+fn picture_header_length() -> u32 = crate::pictures::header_length
+
+/// The MIME type of a picture every browser reads; none for any other.
+fn picture_mime_type(header: bytes) -> string? = crate::pictures::mime_type
+
+/// What to encode a picture as before it is kept as an Attachment; none for one
+/// that is kept as it is.
+fn attachment_encoding(header: bytes) -> PictureEncoding? = penta_base::pictures::attachment_encoding
+
+/// How to import the image of `width` x `height` pixels, as shown, whose file
+/// has `size` bytes; see `penta_drawing::import_image`. The browser doesn't
+/// tell whether a picture has transparency.
+fn import_image(header: bytes, size: f64, width: u32, height: u32) -> ImageImportPlan = crate::pictures::import_image
