@@ -199,7 +199,7 @@ func errors() throws {
 
 /// Objects: lifetimes, identity, constructors that throw, and use from many threads.
 func objects() throws {
-    let counter = Counter.new(start: 5, name: "five")
+    let counter = Counter(start: 5, name: "five")
     expectEqual(counter.value, 5)
     expectEqual(counter.name, "five")
     expectEqual(counter.add(by: 3), 8)
@@ -215,8 +215,8 @@ func objects() throws {
 
     // Lifetimes: an object lives while Swift or Rust holds a reference, and no longer.
     expectEqual(liveCounters(), before)
-    var kept: Counter? = Counter.new(start: 1, name: "kept")
-    let shelf = Shelf.new()
+    var kept: Counter? = Counter(start: 1, name: "kept")
+    let shelf = Shelf()
     shelf.put(counter: kept!)
     expectEqual(liveCounters(), before + 1)
     kept = nil
@@ -225,14 +225,14 @@ func objects() throws {
     expectEqual(shelf.count, 1)
     shelf.clear()
     expectEqual(liveCounters(), before)
-    var dropped: Counter? = Counter.new(start: 1, name: "dropped")
+    var dropped: Counter? = Counter(start: 1, name: "dropped")
     expectEqual(liveCounters(), before + 1)
     expectEqual(dropped?.name, "dropped")
     dropped = nil
     expectEqual(liveCounters(), before)
 
     // Identity: the same object comes back as the same handle, others differ.
-    let other = Counter.new(start: 5, name: "five")
+    let other = Counter(start: 5, name: "five")
     shelf.put(counter: counter)
     shelf.put(counter: counter)
     shelf.put(counter: other)
@@ -263,15 +263,15 @@ func objects() throws {
     expectEqual(total(counters: made), 4950)
 
     // Many threads share one object, and give up their references on any thread.
-    let shared = Counter.new(start: 0, name: "shared")
+    let shared = Counter(start: 0, name: "shared")
     DispatchQueue.concurrentPerform(iterations: 64) { _ in
         let mine = shared
         for _ in 0..<1000 { _ = mine.add(by: 1) }
     }
     expectEqual(shared.value, 64_000)
-    let held = Shelf.new()
+    let held = Shelf()
     DispatchQueue.concurrentPerform(iterations: 64) { index in
-        let own = Counter.new(start: Int64(index), name: "own")
+        let own = Counter(start: Int64(index), name: "own")
         held.put(counter: own)
         _ = held.at(index: 0)?.add(by: 1)
         _ = held.all().count
@@ -283,7 +283,7 @@ func objects() throws {
 
     // The last reference of Swift goes while a call is still in Rust.
     let slowResult = SlowResult()
-    let slow = Thread { slowResult.finish(Counter.new(start: 41, name: "slow").slowValue(millis: 100)) }
+    let slow = Thread { slowResult.finish(Counter(start: 41, name: "slow").slowValue(millis: 100)) }
     slow.start()
     slowResult.wait()
     expectEqual(slowResult.value, 41)
@@ -364,7 +364,7 @@ final class TestProbe: Probe, @unchecked Sendable {
         // Into the core and back out again, from within a call of the core.
         _ = counter.add(by: by)
         expectEqual(echoString(v: "inside ✓"), "inside ✓")
-        expectEqual(Counter.new(start: by, name: "inside").value, by)
+        expectEqual(Counter(start: by, name: "inside").value, by)
     }
 }
 
@@ -411,8 +411,8 @@ func callbacks() throws {
     // Objects in both directions, and calls back into the core from within a callback.
     let before = liveCounters()
     do {
-        let first = Counter.new(start: 1, name: "first")
-        let second = Counter.new(start: 2, name: "second")
+        let first = Counter(start: 1, name: "first")
+        let second = Counter(start: 2, name: "second")
         let given = probeCounters(probe: probe, counter: first, all: [second, nil, first])
         expectEqual(given, [second, first, first])
         expectEqual(given.map(\.name), ["second", "first", "first"])
@@ -439,7 +439,7 @@ func callbacks() throws {
     // Release: Swift's object lives while Rust holds it, and is released once, when Rust's last reference goes.
     let released = TestProbe.totalReleased
     var live = Optional(TestProbe())
-    let keeper = Keeper.new()
+    let keeper = Keeper()
     keeper.keep(probe: live!)
     keeper.keep(probe: live!)
     expectEqual(keeper.count, 2)

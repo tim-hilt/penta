@@ -258,7 +258,7 @@ final class BookmarksModel {
 
     /// The Article Text of the Bookmark's Article, which the Reader shows; nil if it has none.
     func articleText(of bookmark: Bookmark) -> ArticleText? {
-        article(of: bookmark).map { ArticleText.new(article: $0) }
+        article(of: bookmark).map { ArticleText(article: $0) }
     }
 
     /// The image `name` of the Bookmark's Article, nil if it can't be read.

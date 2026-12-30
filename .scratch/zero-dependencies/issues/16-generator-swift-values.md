@@ -7,7 +7,7 @@ Spec: .scratch/zero-dependencies/spec.md
 
 **Blocked by:** 15
 
-**Status:** in-review
+**Status:** done
 
 - [x] Strings, bytes, optionals, lists, records, enums with and without fields, nested in any way, and errors thrown as typed Swift errors
 - [x] One buffer per call in a documented layout; all `unsafe` code is in one small hand-written runtime per language, and generated code only calls it

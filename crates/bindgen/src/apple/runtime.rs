@@ -22,7 +22,6 @@
 //! | `T?` | one byte, 0 (nothing) or 1, then the value |
 //! | record | its fields in the order of declaration |
 //! | enum, error | `u32` index of the variant in the order of declaration, then its fields |
-//!
 //! | object | `u64` handle |
 //! | callback (a parameter) | `u64` handle, then `u64` address of its vtable |
 //!

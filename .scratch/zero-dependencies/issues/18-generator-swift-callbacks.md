@@ -7,7 +7,7 @@ Spec: .scratch/zero-dependencies/spec.md
 
 **Blocked by:** 17
 
-**Status:** in-review
+**Status:** done
 
 - [x] A callback interface becomes a Swift protocol and a Rust trait implementation; methods take and return every value type and objects, and can throw typed errors
 - [x] Callable from any thread; Swift's object lives until Rust drops its last reference, and is released exactly once

@@ -9,6 +9,7 @@ Spec: .scratch/zero-dependencies/spec.md
 
 **Status:** ready-for-agent
 
+- [ ] `Rgb` is declared once again: Bookmarks' `ArticleColor` (ticket 20) goes back to `Rgb`, and `RGB(_ stored: ArticleColor)` and `ArticleColor(_ color: RGB)` in `Highlight.swift` go
 - [ ] All that is left of Books moves, including the custom conversion of a Book, which the interface file or plain Rust expresses without a special case in the generator
 - [ ] Progress, PDF reading and Gallery callbacks arrive on the same threads as before
 - [ ] Its `uniffi` declarations and mirrors, and what ticket 23 left, are gone

@@ -350,12 +350,16 @@ fn func_of(interface: &Interface, export: &Export, indent: &str) -> String {
             many.join(", ")
         ),
     };
-    let keyword = if function.returns.is_some() {
-        "return "
+    // The constructor `new` is the class's initializer, as `uniffi` made it: the
+    // buffer holds the new object's handle, which the class takes over.
+    let initializer = member == Some(MemberKind::Constructor) && function.name == "new";
+    if initializer {
+        lines.push_str(&format!("{body}self.init(handle: {result})\n"));
+    } else if function.returns.is_some() {
+        lines.push_str(&format!("{body}return {result}\n"));
     } else {
-        ""
-    };
-    lines.push_str(&format!("{body}{keyword}{result}\n"));
+        lines.push_str(&format!("{body}{result}\n"));
+    }
     let docs = doc_comment(&function.docs, indent);
     let name = camel_case(&function.name);
     match member {
@@ -363,6 +367,10 @@ fn func_of(interface: &Interface, export: &Export, indent: &str) -> String {
             let ty = swift_type(function.returns.as_ref().expect("a getter gives a value"));
             format!("{docs}{indent}var {name}: {ty} {{\n{lines}{indent}}}\n")
         }
+        Some(MemberKind::Constructor) if initializer => format!(
+            "{docs}{indent}convenience init({}){throws} {{\n{lines}{indent}}}\n",
+            params.join(", ")
+        ),
         Some(MemberKind::Constructor) => format!(
             "{docs}{indent}static func {name}({}){throws}{returns} {{\n{lines}{indent}}}\n",
             params.join(", ")

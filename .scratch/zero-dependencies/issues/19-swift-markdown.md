@@ -7,7 +7,7 @@ Spec: .scratch/zero-dependencies/spec.md
 
 **Blocked by:** 16
 
-**Status:** in-review
+**Status:** done
 
 - [x] All Markdown functions and types, and the Item ID functions, move; their `uniffi` declarations and mirrors are gone
 - [x] Ranges mean the same as today, also around emoji and combining marks

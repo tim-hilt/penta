@@ -242,6 +242,7 @@ mod tests {
                       /// A store.\nobject Store = core::Store {
                           constructor open(path: string) throws Failure
                           constructor empty() = blank
+                          constructor new(shelf: Shelf) = from_shelf
                           /// Merges.\nfn merge(self, other: Store, more: [Store?]) -> Store throws Failure
                           fn clear(self, n: u8)
                           get size: u64 = len
@@ -370,6 +371,8 @@ mod tests {
             "penta_store_release(handle)",
             "static func open(path: String) throws -> Store {",
             "static func empty() -> Store {",
+            "convenience init(shelf: Shelf) {",
+            "self.init(handle: withExtendedLifetime(shelf) { take(__writer.withBytes { penta_store_new($0, $1) }) })",
             "func merge(other: Store, more: [Store?]) throws -> Store {",
             "return try withExtendedLifetime((self, other, more)) { try takeThrowing(__writer.withBytes { penta_store_merge(handle, $0, $1) }, Failure.self) }",
             "withExtendedLifetime(self) { penta_store_clear(handle, n) }",

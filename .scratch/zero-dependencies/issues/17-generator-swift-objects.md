@@ -7,7 +7,7 @@ Spec: .scratch/zero-dependencies/spec.md
 
 **Blocked by:** 16
 
-**Status:** in-review
+**Status:** done
 
 - [x] Constructors that may throw, methods, getters, objects as arguments, results, fields and in optionals and lists
 - [x] Reference counted in Rust, released in `deinit`, and usable from several threads as today; the Rust type must be `Send + Sync`, or it doesn't compile
