@@ -11,7 +11,7 @@ export function renameInAllContexts(
   return (tasks, old, name) =>
     notes.renameTag(old, name, (noteStore) =>
       bookmarks.renameTag(old, name, (bookmarkStore) =>
-        renameTag(tasks, bridgeHandle(noteStore), bookmarkStore, old, name),
+        renameTag(tasks, bridgeHandle(noteStore), bridgeHandle(bookmarkStore), old, name),
       ),
     );
 }

@@ -168,7 +168,7 @@ export class TasksModel {
     const notes = new NoteStore();
     const bookmarks = new BookmarkStore();
     try {
-      renameTag(store, bridgeHandle(notes), bookmarks, old, name);
+      renameTag(store, bridgeHandle(notes), bridgeHandle(bookmarks), old, name);
     } finally {
       notes.free();
       bookmarks.free();

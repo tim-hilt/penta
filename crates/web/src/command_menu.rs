@@ -224,18 +224,19 @@ fn menu<'a>(
 #[wasm_bindgen]
 impl CommandSearch {
     /// Searches for what is typed in `field` over `inputs`, with the Commands
-    /// and name matches found. `notes` is the handle that `bridgeHandle` gives (`bridge.rs`).
+    /// and name matches found. `notes` and `bookmarks` are the handles that `bridgeHandle` gives (`bridge.rs`).
     #[wasm_bindgen(constructor)]
     pub fn new(
         tasks: &TaskStore,
         notes: u32,
-        bookmarks: &BookmarkStore,
+        bookmarks: u32,
         inputs: &CommandInputs,
         field: &TaskQuickAdd,
     ) -> Result<CommandSearch, JsError> {
         let inputs = inputs.0.clone();
         let notes = bridge::store::<NoteStore>(notes);
-        let search = menu((tasks, &notes, bookmarks), &inputs)
+        let bookmarks = bridge::store::<BookmarkStore>(bookmarks);
+        let search = menu((tasks, &notes, &bookmarks), &inputs)
             .search(&field.0)
             .map_err(|e| JsError::new(&e.to_string()))?;
         Ok(Self { search, inputs })
@@ -254,15 +255,10 @@ impl CommandSearch {
 
     /// Scans the text of up to `items` more Notes and Bookmarks of the stores
     /// this search was started with; `true` while more are left.
-    pub fn step(
-        &mut self,
-        tasks: &TaskStore,
-        notes: u32,
-        bookmarks: &BookmarkStore,
-        items: u32,
-    ) -> bool {
+    pub fn step(&mut self, tasks: &TaskStore, notes: u32, bookmarks: u32, items: u32) -> bool {
         let Self { search, inputs } = self;
         let notes = bridge::store::<NoteStore>(notes);
-        search.step(&menu((tasks, &notes, bookmarks), inputs), items as usize)
+        let bookmarks = bridge::store::<BookmarkStore>(bookmarks);
+        search.step(&menu((tasks, &notes, &bookmarks), inputs), items as usize)
     }
 }

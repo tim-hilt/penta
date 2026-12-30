@@ -373,26 +373,38 @@ fn sum(counters: [Counter]) -> i64 = core::sum";
             "  constructor(start) {",
             "    adopt(this, take(wasm.penta_web_counter_new(start), (reader) => { return reader.u32(); }), kindCounter);",
             "  static checked(start) {",
-            "return take(wasm.penta_web_counter_checked(start), (reader) => { if (reader.bool()) throw new Error(reader.string()); return readCounter(reader); });",
+            "return take(wasm.penta_web_counter_checked(start), (reader) => { if (reader.bool()) throw new Error(reader.string()); return _readCounter(reader); });",
             "  add(by) {",
             "    const handle = enter(this, kindCounter);",
             "      return wasm.penta_web_counter_add(handle, by);",
             "      leave(this);",
-            "        writeCounter(writer, other);",
-            "return take(wasm.penta_web_counter_merged(handle, writer.block, writer.length), (reader) => readCounter(reader));",
-            "return take(wasm.penta_web_counter_all(handle), (reader) => reader.list((reader) => readCounter(reader)));",
+            "        _writeCounter(writer, other);",
+            "return take(wasm.penta_web_counter_merged(handle, writer.block, writer.length), (reader) => _readCounter(reader));",
+            "return take(wasm.penta_web_counter_all(handle), (reader) => reader.list((reader) => _readCounter(reader)));",
             "  get value() {",
             "    freeObject(this, kindCounter);",
             "if (Symbol.dispose) Counter.prototype[Symbol.dispose] = Counter.prototype.free;",
             "const kindCounter = { name: \"Counter\", Class: Counter, release: (handle) => wasm.penta_web_counter_release(handle) };",
-            "const readCounter = (reader) => adopt(Object.create(Counter.prototype), reader.u32(), kindCounter);",
-            "const writeCounter = (writer, value) => writer.u32(handleOf(value, kindCounter));",
+            "const _readCounter = (reader) => adopt(Object.create(Counter.prototype), reader.u32(), kindCounter);",
+            "const _writeCounter = (writer, value) => writer.u32(handleOf(value, kindCounter));",
             // Only static functions: it can't be made with `new`.
             "export class Hidden {\n  constructor() {\n    throw new TypeError(\"Hidden has no constructor\");",
             "export function bridgeHandle(object) {",
         ] {
             assert!(js.contains(line), "{line}\n{js}");
         }
+    }
+
+    #[test]
+    fn a_function_may_be_named_like_the_reader_of_a_record() {
+        let interface = interface(
+            "record Article = core::Article { a: u8 }\nfn read_article() -> Article = core::read_article",
+        );
+        let js = Web::new(&interface)
+            .unwrap()
+            .javascript(Loading::Standalone);
+        assert!(js.contains("const _readArticle = "), "{js}");
+        assert!(js.contains("export function readArticle("), "{js}");
     }
 
     #[test]
@@ -418,7 +430,7 @@ fn sum(counters: [Counter]) -> i64 = core::sum";
         for line in [
             "export function movePoint(p, by, flip) {",
             "const writer = new Writer();",
-            "    writePoint(writer, p);",
+            "    _writePoint(writer, p);",
             "wasm.penta_web_move_point(by, flip ? 1 : 0, writer.block, writer.length)",
             "writer.end();",
             "Object.freeze({ x: reader.f64(), longName: reader.u64(), on: reader.bool() })",
@@ -427,7 +439,7 @@ fn sum(counters: [Counter]) -> i64 = core::sum";
             "return wasm.penta_web_count() >>> 0;",
             "return BigInt.asUintN(64, wasm.penta_web_total());",
             "export function reset() {",
-            "text: reader.string(), data: reader.bytes(), found: (reader.bool() ? readPoint(reader) : undefined), tags: reader.list((reader) => (reader.bool() ? reader.string() : undefined))",
+            "text: reader.string(), data: reader.bytes(), found: (reader.bool() ? _readPoint(reader) : undefined), tags: reader.list((reader) => (reader.bool() ? reader.string() : undefined))",
             "writer.u32(value.tags.length); for (const item0 of value.tags) { if (item0 === undefined) { writer.bool(false); } else { writer.bool(true); writer.string(item0); } }",
             "return takeText(wasm.penta_web_name(writer.block, writer.length));",
             "return take(wasm.penta_web_data(writer.block, writer.length), (reader) => reader.wholeBytes());",

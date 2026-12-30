@@ -80,10 +80,7 @@ export function saveDialog(
     );
     working = next.disabled = false;
     note.replaceChildren();
-    if (!dialog.isConnected) {
-      if (prepared.kind === "draft") model.discard(prepared.draft);
-      return;
-    }
+    if (!dialog.isConnected) return;
     if (prepared.kind === "invalid") {
       note.textContent = "This is not a web address.";
     } else if (prepared.kind === "existing" && handed && !prepared.bookmark.hasArticle) {
@@ -139,7 +136,6 @@ export function saveDialog(
   });
   // Cancel or Esc: what was downloaded is dropped.
   dialog.addEventListener("close", () => {
-    if (draft) model.discard(draft);
     draft = undefined;
   });
   if (handed) {

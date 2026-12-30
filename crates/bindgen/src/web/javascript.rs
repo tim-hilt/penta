@@ -153,7 +153,9 @@ fn read(ty: &Type) -> String {
         Type::Optional(inner) => format!("(reader.bool() ? {} : undefined)", read(inner)),
         Type::List(inner) => format!("reader.list((reader) => {})", read(inner)),
         Type::Plain(_) => "reader.u32()".to_owned(),
-        Type::Record(name) | Type::Enum(name) | Type::Object(name) => format!("read{name}(reader)"),
+        Type::Record(name) | Type::Enum(name) | Type::Object(name) => {
+            format!("_read{name}(reader)")
+        }
         Type::Callback(_) => unreachable!("the backend refuses these"),
     }
 }
@@ -180,7 +182,7 @@ fn write(ty: &Type, value: &str, depth: usize) -> String {
         }
         Type::Plain(_) => format!("writer.u32({value});"),
         Type::Record(name) | Type::Enum(name) | Type::Object(name) => {
-            format!("write{name}(writer, {value});")
+            format!("_write{name}(writer, {value});")
         }
         Type::Callback(_) => unreachable!("the backend refuses these"),
     }
@@ -200,8 +202,8 @@ fn record_codec(record: &Record) -> String {
         })
         .collect();
     format!(
-        "const read{name} = (reader) => Object.freeze({{ {} }});\n\n\
-         function write{name}(writer, value) {{\n{writes}}}\n",
+        "const _read{name} = (reader) => Object.freeze({{ {} }});\n\n\
+         function _write{name}(writer, value) {{\n{writes}}}\n",
         fields.join(", ")
     )
 }
@@ -267,8 +269,8 @@ fn enum_codec(enumeration: &Enumeration) -> String {
         })
         .collect();
     format!(
-        "function read{name}(reader) {{\n  switch (reader.u32()) {{\n{reads}    default: throw new Error(\"not a variant of {name}\");\n  }}\n}}\n\n\
-         function write{name}(writer, value) {{\n  switch (value.tag) {{\n{writes}    default: throw new Error(\"not a variant of {name}\");\n  }}\n}}\n"
+        "function _read{name}(reader) {{\n  switch (reader.u32()) {{\n{reads}    default: throw new Error(\"not a variant of {name}\");\n  }}\n}}\n\n\
+         function _write{name}(writer, value) {{\n  switch (value.tag) {{\n{writes}    default: throw new Error(\"not a variant of {name}\");\n  }}\n}}\n"
     )
 }
 
@@ -384,8 +386,8 @@ fn object_class(object: &Object) -> String {
     ));
     out.push_str(&format!(
         "const {kind} = {{ name: \"{name}\", Class: {name}, release: (handle) => wasm.{}(handle) }};\n\
-         const read{name} = (reader) => adopt(Object.create({name}.prototype), reader.u32(), {kind});\n\
-         const write{name} = (writer, value) => writer.u32(handleOf(value, {kind}));\n\
+         const _read{name} = (reader) => adopt(Object.create({name}.prototype), reader.u32(), {kind});\n\
+         const _write{name} = (writer, value) => writer.u32(handleOf(value, {kind}));\n\
          if (Symbol.dispose) {name}.prototype[Symbol.dispose] = {name}.prototype.free;\n",
         release_function(object)
     ));

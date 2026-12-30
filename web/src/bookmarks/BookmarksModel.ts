@@ -1,7 +1,7 @@
 import {
   type BookmarkStore,
   type Details,
-  Images,
+  type DownloadedImage,
   extractDetails,
   highlightPalette,
   isDocumentAddress,
@@ -14,7 +14,7 @@ import type { Tag } from "../tasks/TasksModel";
 import type { BookmarkFiles } from "./BookmarkFiles";
 import { DownloadFailure, type PageDownloader } from "./PageDownloader";
 
-/** A Bookmark as a row shows it: a plain copy, as the core's objects must be freed. */
+/** A Bookmark as a row shows it. */
 export interface BookmarkRow {
   id: string;
   /** Normalised. */
@@ -80,7 +80,7 @@ export interface Draft {
   readsLikeArticle: boolean;
   /** Why the page couldn't be read, if it couldn't; the Bookmark is then Saved with its Address only. */
   failure: string | undefined;
-  /** What `save` takes from the core: opaque to callers, freed by `save` or `discard`. */
+  /** What `save` takes from the core: opaque to callers. */
   readonly details: Details;
   /** The downloaded Cover and Article images by their address; one that failed is missing. */
   readonly images: Map<string, Uint8Array>;
@@ -197,10 +197,7 @@ export class BookmarksModel {
       }
     }
     const details = extractDetails(html, address);
-    const article = readArticle(html, address);
-    const { markdown, readsLikeArticle } = article;
-    const wanted = article.images;
-    article.free();
+    const { markdown, readsLikeArticle, images: wanted } = readArticle(html, address);
     if (withCover && details.cover && !wanted.includes(details.cover)) wanted.push(details.cover);
     const images = new Map<string, Uint8Array>();
     let done = 1;
@@ -221,11 +218,6 @@ export class BookmarksModel {
     };
   }
 
-  /** Frees what a draft holds, for one that is not Saved. */
-  discard(draft: Draft): void {
-    draft.details.free();
-  }
-
   /**
    * Saves the page under `title` (blank keeps the page's) and `tags`, with its Article and images
    * if `keepsArticle`; the Bookmark, or the one Saved before under the same Address, which keeps
@@ -237,25 +229,17 @@ export class BookmarksModel {
     tags: string[],
     keepsArticle: boolean,
   ): Promise<BookmarkRow> {
-    try {
-      await this.files.refreshTags();
-      const saved = withImages(draft.images, (images) =>
-        this.store.save(
-          draft.address,
-          draft.details,
-          title,
-          tags,
-          keepsArticle ? draft.markdown : undefined,
-          images,
-        ),
-      );
-      const row = plain(saved.bookmark);
-      saved.free();
-      this.changed();
-      return row;
-    } finally {
-      this.discard(draft);
-    }
+    await this.files.refreshTags();
+    const saved = this.store.save(
+      draft.address,
+      draft.details,
+      title,
+      tags,
+      keepsArticle ? draft.markdown : undefined,
+      downloaded(draft.images),
+    );
+    this.changed();
+    return saved.bookmark;
   }
 
   /**
@@ -281,14 +265,14 @@ export class BookmarksModel {
 
   /** Renames the Bookmark; a blank `title` changes nothing. */
   rename(id: string, title: string): void {
-    this.store.rename(id, title).free();
+    this.store.rename(id, title);
     this.changed();
   }
 
   /** Gives the Bookmark exactly `tags`, in one write; an invalid Tag saves nothing. */
   async setTags(id: string, tags: string[]): Promise<void> {
     await this.files.refreshTags();
-    this.store.setTags(id, tags).free();
+    this.store.setTags(id, tags);
     this.changed();
   }
 
@@ -317,12 +301,8 @@ export class BookmarksModel {
     const bookmark = this.bookmark(id);
     if (!bookmark || bookmark.hasArticle) return false;
     const page = await this.fetch(bookmark.address, false, undefined, html);
-    try {
-      if (page.failure !== undefined || page.markdown === "") return false;
-      withImages(page.images, (images) => this.store.addArticle(id, page.markdown, images).free());
-    } finally {
-      this.discard(page);
-    }
+    if (page.failure !== undefined || page.markdown === "") return false;
+    this.store.addArticle(id, page.markdown, downloaded(page.images));
     this.changed();
     return true;
   }
@@ -335,7 +315,7 @@ export class BookmarksModel {
   saveProgress(id: string, offset: number): void {
     let saved: BookmarkRow;
     try {
-      saved = plain(this.store.saveProgress(id, offset));
+      saved = this.store.saveProgress(id, offset);
     } catch {
       // The Bookmark or its Article is gone, as the Reader closes: nothing is left to keep.
       return;
@@ -349,19 +329,8 @@ export class BookmarksModel {
   /** The Markup of the Bookmark's Article. */
   markup(id: string): ArticleMarkup {
     return {
-      highlights: this.store.highlights(id).map((h) => {
-        const highlight = {
-          id: h.id,
-          start: h.start,
-          end: h.end,
-          quotedText: h.quotedText,
-          rgb: h.rgb,
-          comment: h.comment,
-        };
-        h.free();
-        return highlight;
-      }),
-      comments: this.store.pageComments(id).map(plainComment),
+      highlights: this.store.highlights(id),
+      comments: this.store.pageComments(id),
     };
   }
 
@@ -374,9 +343,7 @@ export class BookmarksModel {
     rgb: number,
   ): Highlight | undefined {
     try {
-      const added = this.store.addHighlight(id, start, end, quotedText, rgb, Date.now());
-      const highlight = { id: added.id, start, end, quotedText, rgb, comment: undefined };
-      added.free();
+      const highlight = this.store.addHighlight(id, start, end, quotedText, rgb, Date.now());
       this.persist();
       return highlight;
     } catch {
@@ -402,7 +369,7 @@ export class BookmarksModel {
 
   /** Puts a Comment on the spot at `offset`; it is kept once it has text (`setCommentText`). */
   addComment(id: string, offset: number): SpotComment {
-    return plainComment(this.store.addPageComment(id, offset, Date.now()));
+    return this.store.addPageComment(id, offset, Date.now());
   }
 
   /** An empty `text` deletes the Comment. */
@@ -419,26 +386,18 @@ export class BookmarksModel {
   /** Where `query` is in the Article, in order, as UTF-16 offsets into its Markdown. */
   searchArticle(id: string, query: string): { start: number; end: number }[] {
     if (query === "") return [];
-    return this.store.searchArticle(id, query).map((match) => {
-      const found = { start: match.start, end: match.end };
-      match.free();
-      return found;
-    });
+    return this.store.searchArticle(id, query);
   }
 
   /** The Highlight Colors to choose from, as Books keep them. */
   async highlightColors(): Promise<HighlightColors> {
-    const palette = highlightPalette(await this.files.readColors());
-    const colors = palette.colors.map(({ id, rgb }) => ({ id, rgb }));
-    const defaultId = palette.defaultId;
-    palette.free();
-    return { colors, defaultId };
+    return highlightPalette(await this.files.readColors());
   }
 
   /** Takes the Article, with its images, off the Bookmark, which closes its Reader. */
   dropArticle(id: string): void {
     if (this.openId === id) this.openId = undefined;
-    this.store.dropArticle(id).free();
+    this.store.dropArticle(id);
     this.changed();
   }
 
@@ -511,69 +470,13 @@ export class BookmarksModel {
 
   private reload(): void {
     const { store } = this;
-    this.all = store.bookmarks().map(plain);
+    this.all = store.bookmarks();
     this.tagsInUse = store.tagsInUse();
-    this.shown = this.tag === undefined ? this.all : store.bookmarksTagged(this.tag).map(plain);
+    this.shown = this.tag === undefined ? this.all : store.bookmarksTagged(this.tag);
   }
 }
 
-/** A plain copy of a Bookmark of the core, which is freed. */
-function plain(bookmark: {
-  id: string;
-  address: string;
-  title: string;
-  site: string;
-  cover?: string;
-  excerpt: string;
-  author: string;
-  published: string;
-  saved: string;
-  hasArticle: boolean;
-  tags: string[];
-  percent?: number;
-  offset?: number;
-  lastRead?: number;
-  free(): void;
-}): BookmarkRow {
-  const row = {
-    id: bookmark.id,
-    address: bookmark.address,
-    title: bookmark.title,
-    site: bookmark.site,
-    cover: bookmark.cover,
-    excerpt: bookmark.excerpt,
-    author: bookmark.author,
-    published: bookmark.published,
-    saved: bookmark.saved,
-    hasArticle: bookmark.hasArticle,
-    tags: bookmark.tags,
-    percent: bookmark.percent,
-    offset: bookmark.offset,
-    lastRead: bookmark.lastRead,
-  };
-  bookmark.free();
-  return row;
-}
-
-/** A plain copy of a Comment of the core, which is freed. */
-function plainComment(comment: {
-  id: string;
-  offset: number;
-  text: string;
-  free(): void;
-}): SpotComment {
-  const copy = { id: comment.id, offset: comment.offset, text: comment.text };
-  comment.free();
-  return copy;
-}
-
-/** Calls `use` with the downloaded images as the core takes them, which are freed after. */
-function withImages<T>(images: Map<string, Uint8Array>, use: (images: Images) => T): T {
-  const set = new Images();
-  try {
-    for (const [address, bytes] of images) set.add(address, bytes);
-    return use(set);
-  } finally {
-    set.free();
-  }
+/** The downloaded images as the core takes them. */
+function downloaded(images: Map<string, Uint8Array>): DownloadedImage[] {
+  return [...images].map(([address, bytes]) => ({ address, bytes }));
 }

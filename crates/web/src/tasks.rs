@@ -453,12 +453,12 @@ impl ListedTask {
 /// Relevances): the Tags file (of `tasks`) first, then each Context, so that an
 /// interrupted Rename leaves `old` on some Items, grey, and renaming again
 /// finishes it. Fails, changing nothing, for an unknown `old` or an invalid or
-/// unchanged `new`. The Note store is the handle that `bridgeHandle` gives (`bridge.rs`).
+/// unchanged `new`. The Note and Bookmark stores are the handles that `bridgeHandle` gives (`bridge.rs`).
 #[wasm_bindgen(js_name = renameTag)]
 pub fn rename_tag(
     tasks: &TaskStore,
     notes: u32,
-    bookmarks: &BookmarkStore,
+    bookmarks: u32,
     old: &str,
     new: &str,
 ) -> Result<(), JsError> {
@@ -467,7 +467,7 @@ pub fn rename_tag(
         .notes
         .rename_tag_everywhere(old, new)
         .map_err(error)?;
-    bookmarks
+    bridge::store::<BookmarkStore>(bookmarks)
         .bookmarks
         .rename_tag_everywhere(old, new)
         .map_err(error)

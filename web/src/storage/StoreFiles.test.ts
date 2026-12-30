@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { BookmarkFiles } from "../bookmarks/BookmarkFiles";
-import { extractDetails, Images, loadCore } from "../core/Core";
+import { extractDetails, loadCore } from "../core/Core";
 import { NoteFiles } from "../notes/NoteFiles";
 import { TaskFiles } from "../tasks/TaskFiles";
 import { FullStorage } from "./FullStorage";
@@ -32,9 +32,7 @@ describe("a write that failed", () => {
     tasks.store.create("Task", 4, []);
     notes.store.create([]);
     const address = "https://example.com/";
-    bookmarks.store
-      .save(address, extractDetails("", address), "Example", [], undefined, new Images())
-      .free();
+    bookmarks.store.save(address, extractDetails("", address), "Example", [], undefined, []);
     for (const files of [tasks, notes, bookmarks]) await expect(files.save()).rejects.toThrow();
 
     storage.full = false;

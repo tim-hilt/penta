@@ -1,6 +1,19 @@
 //! What Search finds (`interface/search.bind`), see `penta_search`.
 
-use crate::bookmarks::ArticleMatch;
+/// A match of Search: UTF-16 offsets `start` up to `end` into the text.
+pub struct ArticleMatch {
+    pub start: u32,
+    pub end: u32,
+}
+
+impl From<std::ops::Range<usize>> for ArticleMatch {
+    fn from(range: std::ops::Range<usize>) -> Self {
+        Self {
+            start: range.start as u32,
+            end: range.end as u32,
+        }
+    }
+}
 
 /// The first match of `query` in `text`, as UTF-16 offsets.
 pub fn first_match(text: &str, query: &str) -> Option<ArticleMatch> {
@@ -8,10 +21,7 @@ pub fn first_match(text: &str, query: &str) -> Option<ArticleMatch> {
         .find_all(text)
         .into_iter()
         .next()?;
-    Some(ArticleMatch {
-        start: range.start as u32,
-        end: range.end as u32,
-    })
+    Some(range.into())
 }
 
 #[cfg(test)]

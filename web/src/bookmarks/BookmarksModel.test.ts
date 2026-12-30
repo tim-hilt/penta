@@ -65,7 +65,6 @@ describe("Saving a page handed over", () => {
       true,
     ]);
     expect(served.asked).toEqual(["/cgi-bin/fetch?url=https%3A%2F%2Fexample.com%2Fpic.png"]);
-    model.discard(prepared.draft);
   });
 });
 

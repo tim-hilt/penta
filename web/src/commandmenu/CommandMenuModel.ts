@@ -216,7 +216,7 @@ export class CommandMenuModel {
         this.search = new CommandSearch(
           tasks,
           bridgeHandle(notes),
-          bookmarks,
+          bridgeHandle(bookmarks),
           inputs,
           this.quickAdd,
         );
@@ -338,7 +338,7 @@ export class CommandMenuModel {
       const { tasks, notes, bookmarks } = this.sources.stores;
       const started = performance.now();
       let more: boolean;
-      do more = search.step(tasks, bridgeHandle(notes), bookmarks, SLICE);
+      do more = search.step(tasks, bridgeHandle(notes), bridgeHandle(bookmarks), SLICE);
       while (more && performance.now() - started < BUDGET);
       this.show(true);
       if (!more) return;
