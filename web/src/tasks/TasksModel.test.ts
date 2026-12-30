@@ -587,7 +587,7 @@ describe("order and moving", () => {
     expect(
       (await TaskFiles.open(storage)).store
         .filterGroups(model.filters[0].id, 0, 0)
-        .flatMap((g) => g.takeTasks())
+        .flatMap((g) => g.tasks)
         .map((t) => t.title),
     ).toEqual(["c", "a", "b"]);
   });
@@ -882,7 +882,7 @@ describe("Sync", () => {
     model.add("Mine");
     await model.saved();
     const other = await TaskFiles.open(new MemoryStorage());
-    other.store.create("Theirs", 4, []);
+    other.store.create("Theirs", 4, [], undefined, undefined);
     const [path] = other.store
       .takeChanges()
       .filter((p) => p.startsWith("Tasks/") && p.endsWith(".md"));

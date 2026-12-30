@@ -5,6 +5,7 @@
 //! the files it has saved when opening, and after each change saves the files
 //! `take_changes` names.
 
+use crate::owned;
 use penta_notes::{Files, MemoryFiles, Notes};
 use std::path::Path;
 use std::sync::Arc;
@@ -33,11 +34,6 @@ pub fn folder() -> String {
 /// The files to load, by their paths in the app's storage, `*` standing for any name.
 pub fn text_files() -> Vec<String> {
     Notes::text_files()
-}
-
-/// `strings` as the core takes them.
-fn owned(strings: Vec<&str>) -> Vec<String> {
-    strings.into_iter().map(str::to_owned).collect()
 }
 
 /// The Notes, see `penta_notes::Notes`. What the interface file says about it; each method is

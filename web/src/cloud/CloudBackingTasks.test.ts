@@ -59,17 +59,14 @@ async function device(tabs?: MemoryTabGroup): Promise<Device> {
 /** Creates a Task on the Device, as the app does, and saves it. */
 async function createTask(device: Device, title: string): Promise<void> {
   const files = await TaskFiles.open(device.storage);
-  files.store.create(title, 4, []);
+  files.store.create(title, 4, [], undefined, undefined);
   await files.save();
   device.cloud.localChange();
 }
 
 async function titles(device: Device): Promise<string[]> {
   const files = await TaskFiles.open(device.storage);
-  const rows = files.store.tasks();
-  const found = rows.map((row) => row.title);
-  rows.forEach((row) => row.free());
-  return found;
+  return files.store.tasks().map((row) => row.title);
 }
 
 /** A Sync step now, as when the tab comes back to the front. */
@@ -108,7 +105,6 @@ describe("the Tasks folders", () => {
     const files = await TaskFiles.open(tablet.storage);
     const [row] = files.store.tasks();
     files.store.close(row.id);
-    row.free();
     files.store.commit();
     await files.save();
     tablet.cloud.localChange();
@@ -122,10 +118,9 @@ describe("the Tasks folders", () => {
     const browser = await device();
     const tablet = await device();
     const files = await TaskFiles.open(browser.storage);
-    files.store.create("Buy milk", 4, []);
+    files.store.create("Buy milk", 4, [], undefined, undefined);
     const [row] = files.store.tasks();
     files.store.addTag(row.id, "errand");
-    row.free();
     await files.save();
     browser.cloud.localChange();
     await settle();

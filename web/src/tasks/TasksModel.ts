@@ -5,7 +5,6 @@ import {
   NoteStore,
   type TaskQuickAdd,
   type TaskStore,
-  bridgeHandle,
   completeTag,
   isValidTag,
   renameTag,
@@ -168,7 +167,7 @@ export class TasksModel {
     const notes = new NoteStore();
     const bookmarks = new BookmarkStore();
     try {
-      renameTag(store, bridgeHandle(notes), bridgeHandle(bookmarks), old, name);
+      renameTag(store, notes, bookmarks, old, name);
     } finally {
       notes.free();
       bookmarks.free();
@@ -367,7 +366,7 @@ export class TasksModel {
   edit(task: ListedTask, { title, description, priority, tags, due }: TaskEdit): boolean {
     if (!tags.every(isValidTag)) return false;
     if (task.id === this.stack.at(-1)) this.titleMissing = title.trim() === "";
-    const saved = due === undefined ? this.current(task).due : due;
+    const saved = due === undefined ? this.current(task).due : (due ?? undefined);
     return this.apply(() =>
       this.files.store.edit(task.id, title, description, priority, tags, saved),
     );
@@ -486,15 +485,12 @@ export class TasksModel {
     return this.apply(() => {
       const created = this.files.store.createFilter(title, query, groupBy, ...clientNow());
       this.shownList = { kind: "filter", id: created.id };
-      created.free();
     });
   }
 
   /** Changes a Filter's Title, Query and Group by (`@work @private`). False, changing nothing, if `addFilter` would refuse them. */
   editFilter(id: string, title: string, query: string, groupBy: string): boolean {
-    return this.apply(() =>
-      this.files.store.editFilter(id, title, query, groupBy, ...clientNow()).free(),
-    );
+    return this.apply(() => this.files.store.editFilter(id, title, query, groupBy, ...clientNow()));
   }
 
   /** Deletes a Filter; no Task changes. Shown, the Filters list shows instead. */
@@ -514,14 +510,7 @@ export class TasksModel {
 
   /** What is wrong with the Query `text`, or which Tags it names that don't exist; saves nothing. */
   checkQuery(text: string): QueryCheck {
-    const found = this.files.store.checkQuery(text);
-    const problem = found.problem && {
-      position: found.problem.position,
-      message: found.problem.message,
-    };
-    const unknown = found.unknown;
-    found.problem?.free();
-    found.free();
+    const { problem, unknown } = this.files.store.checkQuery(text);
     return { problem, unknown };
   }
 
@@ -610,19 +599,12 @@ export class TasksModel {
    * has: known Tags starting with it, then containing it, and whether to offer Create.
    */
   suggestTags(query: string, leaveOut: string[]): { matches: string[]; create: boolean } {
-    const found = this.files.store.suggestTags(query, leaveOut);
-    const plain = { matches: found.matches, create: found.create };
-    found.free();
-    return plain;
+    return this.files.store.suggestTags(query, leaveOut);
   }
 
   /** Every known Tag with its Tag Color and Relevance, by Relevance. */
   get allTags(): Tag[] {
-    return this.files.store.allTags().map((tag) => {
-      const plain = { name: tag.name, color: tag.color ?? undefined, relevance: tag.relevance };
-      tag.free();
-      return plain;
-    });
+    return this.files.store.allTags();
   }
 
   /** Gives a Tag its Tag Color (`#rrggbb`), or Default for `undefined`; open lists show it at once. */
@@ -716,19 +698,15 @@ export class TasksModel {
   private reload(): void {
     const { store } = this.files;
     this.listedOn = new Date().toDateString();
-    this.all = store.filters(...clientNow()).map((row) => {
-      const filter = {
-        id: row.id,
-        title: row.title,
-        query: row.query,
-        sort: { key: row.sortKey, direction: row.sortDirection ?? undefined },
-        groupBy: row.groupBy,
-        matches: row.matches,
-        error: row.error ?? undefined,
-      };
-      row.free();
-      return filter;
-    });
+    this.all = store.filters(...clientNow()).map((row) => ({
+      id: row.id,
+      title: row.title,
+      query: row.query,
+      sort: { key: row.sortKey, direction: row.sortDirection },
+      groupBy: row.groupBy,
+      matches: row.matches,
+      error: row.error,
+    }));
     const list = this.shownList;
     if (list.kind === "filter" && !this.all.some((f) => f.id === list.id)) {
       this.shownList = { kind: "filters" };
@@ -742,45 +720,32 @@ export class TasksModel {
     if (list.kind !== "filter") return [];
     const colors = new Map(this.allTags.map((tag) => [tag.name, tag.color]));
     return store.filterGroups(list.id, ...clientNow()).map((group) => {
-      const tag = group.tag ?? undefined;
-      const rows = group.takeTasks();
-      group.free();
+      const { tag } = group;
       return {
         tag,
         color: tag === undefined ? undefined : colors.get(tag),
-        tasks: this.listed(rows),
+        tasks: this.listed(group.tasks),
       };
     });
   }
 
-  /** The wasm `rows` as plain Tasks, freeing them. */
+  /** The core's `rows` as the Tasks the lists show. */
   private listed(rows: ReturnType<TaskFiles["store"]["tasks"]>): ListedTask[] {
-    const tasks = rows.map((row) => {
-      const tags = row.tags();
-      const task = {
-        id: row.id,
-        title: row.title,
-        priority: row.priority,
-        due: row.due ?? undefined,
-        description: row.description,
-        tags: tags.map((tag) => tag.name),
-        tagColors: Object.fromEntries(
-          tags.filter((tag) => tag.color).map((tag) => [tag.name, tag.color!]),
-        ),
-        parent: row.parent ?? undefined,
-        parentTitle: row.parentTitle ?? undefined,
-        openSubtasks: row.openSubtasks,
-        blocked: row.blocked,
-        blockedBy: row.blockedBy().map((b) => {
-          const blocker = { id: b.id, title: b.title };
-          b.free();
-          return blocker;
-        }),
-      };
-      tags.forEach((tag) => tag.free());
-      return task;
-    });
-    rows.forEach((row) => row.free());
-    return tasks;
+    return rows.map((row) => ({
+      id: row.id,
+      title: row.title,
+      priority: row.priority,
+      due: row.due,
+      description: row.description,
+      tags: row.tags.map((tag) => tag.name),
+      tagColors: Object.fromEntries(
+        row.tags.filter((tag) => tag.color).map((tag) => [tag.name, tag.color!]),
+      ),
+      parent: row.parent,
+      parentTitle: row.parentTitle,
+      openSubtasks: row.openSubtasks,
+      blocked: row.blocked,
+      blockedBy: row.blockedBy,
+    }));
   }
 }

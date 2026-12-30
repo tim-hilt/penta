@@ -9,18 +9,13 @@ beforeAll(async () => {
   await loadCore(readFileSync(new URL("penta_web_bg.wasm", generated)));
 });
 
-const titles = (files: TaskFiles) => {
-  const rows = files.store.tasks();
-  const found = rows.map((row) => row.title);
-  rows.forEach((row) => row.free());
-  return found;
-};
+const titles = (files: TaskFiles) => files.store.tasks().map((row) => row.title);
 
 describe("the Tasks in storage", () => {
   it("keeps a created Task in the Tasks folder, and finds it again", async () => {
     const storage = new MemoryStorage();
     const first = await TaskFiles.open(storage);
-    first.store.create("Buy milk", 4, []);
+    first.store.create("Buy milk", 4, [], undefined, undefined);
     await first.save();
     expect((await storage.files("Tasks")).map((file) => file.name).sort()).toEqual([
       expect.stringMatching(/^[a-z0-9]{12}\.md$/),
@@ -33,12 +28,12 @@ describe("the Tasks in storage", () => {
   it("reloads with what was changed and Closed while it read the files", async () => {
     const storage = new MemoryStorage();
     const files = await TaskFiles.open(storage);
-    files.store.create("Closed meanwhile", 4, []);
+    files.store.create("Closed meanwhile", 4, [], undefined, undefined);
     await files.save();
     const [closed] = files.store.tasks();
 
     const reloading = files.reload();
-    files.store.create("Made meanwhile", 4, []);
+    files.store.create("Made meanwhile", 4, [], undefined, undefined);
     void files.save();
     files.store.close(closed.id);
     await reloading;
@@ -49,13 +44,12 @@ describe("the Tasks in storage", () => {
   it("saves each change once, in the order it was made", async () => {
     const storage = new MemoryStorage();
     const files = await TaskFiles.open(storage);
-    files.store.create("A", 4, []);
+    files.store.create("A", 4, [], undefined, undefined);
     const saving = files.save();
     files.store.addTag(files.store.tasks()[0].id, "x");
     await Promise.all([saving, files.save()]);
     const reopened = await TaskFiles.open(storage);
     const [row] = reopened.store.tasks();
-    expect(row.tags().map((tag) => tag.name)).toEqual(["x"]);
-    row.free();
+    expect(row.tags.map((tag) => tag.name)).toEqual(["x"]);
   });
 });

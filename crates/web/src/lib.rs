@@ -85,6 +85,11 @@ macro_rules! record {
     };
 }
 
+/// `strings` as the core takes them.
+fn owned(strings: Vec<&str>) -> Vec<String> {
+    strings.into_iter().map(str::to_owned).collect()
+}
+
 // Declared after the macros: a `macro_rules!` is only in scope below it.
 mod bookmarks;
 mod bridge;

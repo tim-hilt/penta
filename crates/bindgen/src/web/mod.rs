@@ -408,6 +408,19 @@ fn sum(counters: [Counter]) -> i64 = core::sum";
     }
 
     #[test]
+    fn a_parameter_named_like_a_reserved_word_is_written_apart() {
+        let interface = interface("fn put(with: string, new: u8) = core::put");
+        let web = Web::new(&interface).unwrap();
+        let js = web.javascript(Loading::Standalone);
+        assert!(js.contains("export function put(with_, new_)"), "{js}");
+        let declarations = web.declarations(Loading::Standalone);
+        assert!(
+            declarations.contains("put(with_: string, new_: number): void;"),
+            "{declarations}"
+        );
+    }
+
+    #[test]
     fn a_module_without_objects_has_no_runtime_for_them() {
         let interface = interface("fn one() -> u8 = core::one");
         let web = Web::new(&interface).unwrap();

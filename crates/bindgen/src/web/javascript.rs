@@ -304,6 +304,22 @@ fn variant_declaration(variant: &Variant) -> String {
     out
 }
 
+/// JavaScript's reserved words, which a parameter can't be named.
+const RESERVED: [&str; 11] = [
+    "new", "with", "delete", "default", "function", "class", "var", "in", "typeof", "yield", "void",
+];
+
+/// The JavaScript name of a parameter: its camel case, with `_` behind it where a reserved word
+/// would be.
+fn param_name(name: &str) -> String {
+    let name = camel_case(name);
+    if RESERVED.contains(&name.as_str()) {
+        format!("{name}_")
+    } else {
+        name
+    }
+}
+
 fn function_declaration(function: &Function) -> String {
     format!(
         "{}export function {}\n",
@@ -315,7 +331,7 @@ fn function_declaration(function: &Function) -> String {
 /// `name(params): result;` of a function or method.
 fn signature(function: &Function) -> String {
     let params: Vec<String> = (function.params.iter())
-        .map(|p| format!("{}: {}", camel_case(&p.name), ts_type(&p.ty)))
+        .map(|p| format!("{}: {}", param_name(&p.name), ts_type(&p.ty)))
         .collect();
     let returns = function.returns.as_ref().map_or("void".to_owned(), ts_type);
     format!(
@@ -416,7 +432,7 @@ fn function_source(function: &Function, role: Role) -> String {
     let mut args: Vec<String> = (function.params.iter())
         .filter(|p| p.ty.is_direct())
         .map(|p| {
-            let name = camel_case(&p.name);
+            let name = param_name(&p.name);
             match p.ty {
                 Type::Scalar(Scalar::Bool) => format!("{name} ? 1 : 0"),
                 _ => name,
@@ -478,7 +494,7 @@ fn function_source(function: &Function, role: Role) -> String {
         body.push_str(&format!("{result}\n"));
     } else {
         let writes: String = (buffered.iter())
-            .map(|p| format!("  {}\n", write(&p.ty, &camel_case(&p.name), 0)))
+            .map(|p| format!("  {}\n", write(&p.ty, &param_name(&p.name), 0)))
             .collect();
         body.push_str(&format!(
             "const writer = new Writer();\ntry {{\n{writes}  {result}\n}} finally {{\n  writer.end();\n}}\n"
@@ -492,7 +508,7 @@ fn function_source(function: &Function, role: Role) -> String {
         );
     }
     let params: Vec<String> = (function.params.iter())
-        .map(|p| camel_case(&p.name))
+        .map(|p| param_name(&p.name))
         .collect();
     let name = camel_case(&function.name);
     let header = match role {
@@ -514,7 +530,7 @@ fn object_declaration(object: &Object) -> String {
         out.push_str(&jsdoc(&member.function.docs, "  "));
         let function = &member.function;
         let params: Vec<String> = (function.params.iter())
-            .map(|p| format!("{}: {}", camel_case(&p.name), ts_type(&p.ty)))
+            .map(|p| format!("{}: {}", param_name(&p.name), ts_type(&p.ty)))
             .collect();
         let params = params.join(", ");
         match Role::of(object, member) {

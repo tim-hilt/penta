@@ -6,6 +6,7 @@
 //! unloads those the store wrote once they are saved. Offsets are `u32` and colors `0xRRGGBB`,
 //! as JavaScript has numbers, not the core's `u64`s.
 
+use crate::owned;
 use crate::search::ArticleMatch;
 use penta_base::highlight_colors::{HighlightColor, Preferences};
 use penta_bookmarks::{
@@ -30,11 +31,6 @@ impl From<std::io::Error> for BookmarksError {
     fn from(e: std::io::Error) -> Self {
         Self(e.to_string())
     }
-}
-
-/// `strings` as the core takes them.
-fn owned(strings: Vec<&str>) -> Vec<String> {
-    strings.into_iter().map(str::to_owned).collect()
 }
 
 /// `0xRRGGBB` as the core's color.

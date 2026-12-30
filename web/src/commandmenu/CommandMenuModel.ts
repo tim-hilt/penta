@@ -214,11 +214,11 @@ export class CommandMenuModel {
       inputs.setDiskFiles(canKeep, drawingOpen);
       try {
         this.search = new CommandSearch(
-          tasks,
+          bridgeHandle(tasks),
           bridgeHandle(notes),
           bridgeHandle(bookmarks),
           inputs,
-          this.quickAdd,
+          bridgeHandle(this.quickAdd),
         );
       } finally {
         inputs.free();
@@ -338,7 +338,13 @@ export class CommandMenuModel {
       const { tasks, notes, bookmarks } = this.sources.stores;
       const started = performance.now();
       let more: boolean;
-      do more = search.step(tasks, bridgeHandle(notes), bridgeHandle(bookmarks), SLICE);
+      do
+        more = search.step(
+          bridgeHandle(tasks),
+          bridgeHandle(notes),
+          bridgeHandle(bookmarks),
+          SLICE,
+        );
       while (more && performance.now() - started < BUDGET);
       this.show(true);
       if (!more) return;

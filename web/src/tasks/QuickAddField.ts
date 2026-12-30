@@ -16,7 +16,7 @@ function meaning(shortcut: QuickShortcut): string {
   return `Tag ${shortcut.tag}`;
 }
 
-/** A Shortcut to draw: plain copy of the core's, which must be freed. */
+/** A Shortcut to draw. */
 interface Highlight {
   start: number;
   end: number;
@@ -266,15 +266,11 @@ export class QuickAddField {
   }
 
   private highlights(): Highlight[] {
-    return this.quickAdd.highlights(...clientNow()).map((shortcut) => {
-      const plain = {
-        start: shortcut.start,
-        end: shortcut.end,
-        meaning: meaning(shortcut),
-      };
-      shortcut.free();
-      return plain;
-    });
+    return this.quickAdd.highlights(...clientNow()).map((shortcut) => ({
+      start: shortcut.start,
+      end: shortcut.end,
+      meaning: meaning(shortcut),
+    }));
   }
 
   /** Draws Quick Add's text with its highlights, the caret where Quick Add has it, and the suggestions. */
@@ -311,8 +307,7 @@ export class QuickAddField {
   /** The list: matching Tags, then Create for a new valid one; empty while the field has no focus or Escape closed it. */
   private drawSuggestions(focused: boolean): void {
     const found = this.quickAdd.tagQuery();
-    this.query = found && { query: found.query, leaveOut: found.leaveOut };
-    found?.free();
+    this.query = found;
     const key = JSON.stringify(this.query ?? null);
     if (key !== this.queryKey) {
       this.queryKey = key;

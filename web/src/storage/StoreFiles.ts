@@ -23,17 +23,6 @@ export interface StoreKind<Store extends ChangingStore> {
   folder(): string;
 }
 
-/** The kind of a store class that still has its folder and files as static functions. */
-export function kindOf<Store extends ChangingStore>(
-  Class: (new () => Store) & { textFiles(): string[]; folder(): string },
-): StoreKind<Store> {
-  return {
-    create: () => new Class(),
-    textFiles: () => Class.textFiles(),
-    folder: () => Class.folder(),
-  };
-}
-
 /** How many files are read at once: more than one, as each waits on the browser. */
 const readsAtOnce = 16;
 

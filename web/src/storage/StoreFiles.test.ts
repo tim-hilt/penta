@@ -12,12 +12,7 @@ beforeAll(async () => {
   await loadCore(readFileSync(new URL("penta_web_bg.wasm", generated)));
 });
 
-const taskTitles = (files: TaskFiles) =>
-  files.store.tasks().map((row) => {
-    const { title } = row;
-    row.free();
-    return title;
-  });
+const taskTitles = (files: TaskFiles) => files.store.tasks().map((row) => row.title);
 
 const tagsFile = async (storage: FullStorage) =>
   new TextDecoder().decode(await storage.read("Tags/tags.json"));
@@ -29,7 +24,7 @@ describe("a write that failed", () => {
     const notes = await NoteFiles.open(storage);
     const bookmarks = await BookmarkFiles.open(storage);
     storage.full = true;
-    tasks.store.create("Task", 4, []);
+    tasks.store.create("Task", 4, [], undefined, undefined);
     notes.store.create([]);
     const address = "https://example.com/";
     bookmarks.store.save(address, extractDetails("", address), "Example", [], undefined, []);
@@ -65,10 +60,9 @@ describe("a write that failed", () => {
     await files.save();
 
     storage.full = true;
-    files.store.create("Waiting", 4, []);
+    files.store.create("Waiting", 4, [], undefined, undefined);
     await expect(files.save()).rejects.toThrow();
     files.store.deleteFilter(filter.id);
-    filter.free();
     await expect(files.save()).rejects.toThrow();
 
     expect(await storage.files("Filters")).toHaveLength(0);
@@ -78,7 +72,7 @@ describe("a write that failed", () => {
     const storage = new FullStorage();
     const files = await TaskFiles.open(storage);
     storage.full = true;
-    files.store.create("Kept", 4, []);
+    files.store.create("Kept", 4, [], undefined, undefined);
     await expect(files.save()).rejects.toThrow();
 
     await files.reload();
@@ -94,7 +88,7 @@ describe("a write that failed", () => {
     const tasks = await TaskFiles.open(storage);
     const notes = await NoteFiles.open(storage);
     storage.full = true;
-    tasks.store.create("Task", 4, ["fromtask"]);
+    tasks.store.create("Task", 4, ["fromtask"], undefined, undefined);
     await expect(tasks.save()).rejects.toThrow();
 
     storage.full = false;

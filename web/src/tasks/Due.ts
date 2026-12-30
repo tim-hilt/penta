@@ -77,7 +77,6 @@ export function dueLabel(due: string, now: Date): DueLabel {
   const { name, time } = label;
   const urgency = urgencies[label.urgency];
   const day = new Date(label.day * 86_400_000);
-  label.free();
   const named = name === DayName.Today ? "Today" : name === DayName.Tomorrow ? "Tomorrow" : "";
   const date = named || (name === DayName.Weekday ? weekday : dayAndMonth).format(day);
   // "Today" and "Tomorrow" read mid-sentence in lowercase; dates and weekdays stay as they are.

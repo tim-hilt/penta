@@ -1,5 +1,5 @@
-//! The stores that the functions still bound by `wasm-bindgen` take (renaming a Tag, the Command
-//! Menu) as the generated bindings give them: JavaScript passes `bridgeHandle(store)`, a number.
+//! The stores and Quick Add fields that the functions still bound by `wasm-bindgen` take (the
+//! Command Menu) as the generated bindings give them: JavaScript passes `bridgeHandle(store)`, a number.
 //! One function serves every store. Ticket 35 removes it, with the last of those functions.
 
 use std::any::Any;
