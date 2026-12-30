@@ -2,7 +2,7 @@
 //! functions that call the core's real functions.
 
 use super::{
-    Export, GENERATED, RUNTIME_RUST, exports, release_function, retain_function, rust_scalar,
+    Direct, Export, GENERATED, RUNTIME_RUST, direct, exports, release_function, retain_function,
     rust_type, snake_case,
 };
 use crate::model::{
@@ -22,6 +22,10 @@ pub fn rust_glue(interface: &Interface) -> String {
     for enumeration in interface.enums.iter().chain(&interface.errors) {
         out.push('\n');
         out.push_str(&enum_impls(enumeration));
+    }
+    for enumeration in interface.enums.iter().filter(|e| e.is_plain()) {
+        out.push('\n');
+        out.push_str(&plain_impl(enumeration));
     }
     for object in &interface.objects {
         out.push('\n');
@@ -150,6 +154,22 @@ fn enum_impls(enumeration: &Enumeration) -> String {
     )
 }
 
+/// How a plain enum becomes a number and back, for where it crosses as one.
+fn plain_impl(enumeration: &Enumeration) -> String {
+    let core = &enumeration.rust;
+    let from: String = (enumeration.variants.iter().enumerate())
+        .map(|(index, v)| format!("            {index} => {core}::{},\n", v.name))
+        .collect();
+    let to: String = (enumeration.variants.iter().enumerate())
+        .map(|(index, v)| format!("            {core}::{} => {index},\n", v.name))
+        .collect();
+    format!(
+        "impl runtime::Plain for {core} {{\n    fn from_index(index: u32) -> Self {{\n        match index {{\n{from}\
+         \x20           _ => unreachable!(\"Swift gives the index of a variant\"),\n        }}\n    }}\n\n\
+         \x20   fn index(&self) -> u32 {{\n        match self {{\n{to}        }}\n    }}\n}}\n"
+    )
+}
+
 fn encode_arm(core: &str, index: usize, variant: &Variant) -> String {
     let path = format!("{core}::{}", variant.name);
     if variant.fields.is_empty() {
@@ -190,16 +210,25 @@ fn writes(fields: &[Field], indent: &str) -> String {
 
 fn extern_function(interface: &Interface, export: &Export) -> String {
     let function = export.function;
-    let mut params: Vec<String> = (export.scalar_params().into_iter())
-        .map(|(name, scalar)| format!("{name}: {}", rust_scalar(scalar)))
+    let directs = export.direct_params();
+    let mut params: Vec<String> = (directs.iter())
+        .map(|(name, direct)| format!("{name}: {}", direct.rust_type()))
         .collect();
     let mut body = String::new();
+    for (name, direct) in &directs {
+        if let Direct::Index(enumeration) = direct {
+            body.push_str(&format!(
+                "    let {name}: {} = runtime::Plain::from_index({name});\n",
+                interface.rust_path(enumeration)
+            ));
+        }
+    }
     if function.takes_buffer() {
         params.push("__wire: *const u8".to_owned());
         params.push("__wire_len: u64".to_owned());
         body.push_str("    let mut __args = Reader::from_raw(__wire, __wire_len);\n");
     }
-    for param in function.params.iter().filter(|p| !p.ty.is_scalar()) {
+    for param in function.params.iter().filter(|p| !p.ty.is_direct()) {
         body.push_str(&format!(
             "    let {}: {} = __args.arg();\n",
             param.name,
@@ -242,18 +271,24 @@ fn extern_function(interface: &Interface, export: &Export) -> String {
             ));
             ("runtime::Buffer", throwing())
         }
-        (None, Some(ty)) if !ty.is_scalar() => {
+        (None, Some(ty)) if !ty.is_direct() => {
             body.push_str(&format!("    let __value: {value} = {call};\n"));
             ("runtime::Buffer", encoding(ty))
         }
         (None, returns) => {
             body.push_str(&format!("    let __value: {value} = {call};\n"));
-            let ty = returns.as_ref().map_or(String::new(), |ty| match ty {
-                Type::Scalar(scalar) => format!(" -> {}", rust_scalar(*scalar)),
-                _ => unreachable!("a buffer was handled above"),
+            let number = returns
+                .as_ref()
+                .map(|ty| direct(ty).expect("a buffer was handled above"));
+            let ty = number.map_or(String::new(), |number| {
+                format!(" -> {}", number.rust_type())
             });
+            let result = match number {
+                Some(Direct::Index(_)) => "runtime::Plain::index(&__value)",
+                _ => "__value",
+            };
             return format!(
-                "#[unsafe(no_mangle)]\npub extern \"C\" fn {}({}){ty} {{\n{body}    __value\n}}\n",
+                "#[unsafe(no_mangle)]\npub extern \"C\" fn {}({}){ty} {{\n{body}    {result}\n}}\n",
                 export.c_name,
                 params.join(", "),
             );

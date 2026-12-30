@@ -1,12 +1,6 @@
 // The files of Drawings (ADR-0007, ADR-0017): Drawing files, Image Files, Disk Files, Item IDs and
 // importing images; the rules live in `penta_drawing`.
 
-/// Why a Drawing couldn't be made of bytes, in words fit for a user. The Editor's `LoadError`
-/// (ticket 26 gives it this one's place).
-error DrawingFileError = crate::LoadError {
-    Invalid { message: string },
-}
-
 /// Whether two Drawings are one Drawing: they share an Element, or both have none. Bytes that are
 /// not a Drawing are no Drawing's.
 fn are_same_drawing(a: bytes, b: bytes) -> bool = crate::drawing_files::are_same_drawing
@@ -16,7 +10,7 @@ fn drawing_item_id(bytes: bytes) -> string? = crate::drawing_files::item_id
 
 /// The Drawing `bytes` with `item_id` as its Item ID, everything else as it was. Fails if `bytes`
 /// are no Drawing or `item_id` is no Item ID.
-fn drawing_with_item_id(bytes: bytes, item_id: string) -> bytes throws DrawingFileError = crate::drawing_files::with_item_id
+fn drawing_with_item_id(bytes: bytes, item_id: string) -> bytes throws LoadError = crate::drawing_files::with_item_id
 
 /// Whether `bytes` are a Drawing file; see `penta_drawing::is_drawing`.
 fn is_drawing(bytes: bytes) -> bool = penta_drawing::is_drawing

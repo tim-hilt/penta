@@ -12,7 +12,7 @@ Penta is Greek for 5: one app for five concerns — **tasks**, **notes**, **book
 ## Architecture
 
 - **Rust core** (`crates/`): one crate per concern over a shared `base`, plus `search`, `command-menu` and `cloud` (sync). See `docs/adr/`.
-- **Apple app** (`apple/`): SwiftUI for macOS, iOS and iPadOS, bound to the core through UniFFI (`crates/bindings`).
+- **Apple app** (`apple/`): SwiftUI for macOS, iOS and iPadOS, bound to the core through generated bindings (`crates/bindings`).
 - **Web app** (`web/`): TypeScript on WebGPU, bound to the core as wasm (`crates/web`).
 - Data lives as plain files (Markdown, `.excalidraw`) that sync between devices.
 

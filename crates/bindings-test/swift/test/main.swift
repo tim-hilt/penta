@@ -182,6 +182,27 @@ func large() {
     expectEqual(echoInners(v: items), items)
 }
 
+func plainEnums() {
+    let all: [Direction] = [.north, .east, .south, .west]
+    for (index, direction) in all.enumerated() {
+        expectEqual(direction.rawValue, UInt32(index))
+        expectEqual(echoDirection(v: direction), direction)
+        expectEqual(turn(direction: direction, quarters: 1), all[(index + 1) % 4])
+        expectEqual(turn(direction: direction, quarters: 7), all[(index + 7) % 4])
+    }
+    expectEqual(echoDirections(v: all), all)
+    expectEqual(echoOptionalDirection(v: nil), nil)
+    expectEqual(echoOptionalDirection(v: .south), .south)
+    expectEqual(try? turnFailing(direction: .west, ok: true), .north)
+    expectThrows(Failure.notFound) { _ = try turnFailing(direction: .west, ok: false) }
+    // As numbers they need no buffer, so Rust allocates nothing for them.
+    let before = totalAllocations()
+    for _ in 0..<1000 { _ = turn(direction: .east, quarters: 2) }
+    expectEqual(totalAllocations(), before)
+    _ = echoDirections(v: all)
+    expect(totalAllocations() > before, "a list does need a buffer")
+}
+
 func mixedParameters() {
     expectEqual(mixed(a: 7, text: "日本", b: -9, data: Data([1, 2, 3]), c: true), "7 日本 -9 3 true")
     expectEqual(mixed(a: 0, text: "", b: .min, data: Data(), c: false), "0  -9223372036854775808 0 false")
@@ -525,6 +546,7 @@ text()
 nested()
 optionals()
 mixedParameters()
+plainEnums()
 try errors()
 try objects()
 try callbacks()

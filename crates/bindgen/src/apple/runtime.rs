@@ -4,10 +4,11 @@
 //!
 //! # Wire layout
 //!
-//! Numbers and booleans are passed to a function as they are. Every other
+//! Numbers, booleans and enums without fields (as the `u32` index of the variant) are passed to a
+//! function as they are. Every other
 //! parameter is written, in the order of declaration, into one buffer that the
 //! function gets as pointer and length. What a function gives back that is not
-//! a number or boolean, or that may fail, comes in one [`Buffer`], which the
+//! a number, boolean or enum without fields, or that may fail, comes in one [`Buffer`], which the
 //! client frees with `penta_buffer_free` exactly once. A function that may fail
 //! starts its buffer with a byte: 0 and the value, or 1 and the error.
 //!
@@ -326,6 +327,15 @@ impl Writer {
     pub fn variant(&mut self, index: u32) {
         index.encode(self);
     }
+}
+
+/// An enum without fields, which crosses as a number: the index of its variant in the order of
+/// declaration, a function's parameter or result being it directly, not in a buffer.
+pub trait Plain: Sized {
+    /// The variant of `index`; Swift only gives the index of one.
+    fn from_index(index: u32) -> Self;
+
+    fn index(&self) -> u32;
 }
 
 pub trait Encode {

@@ -47,6 +47,9 @@ pub enum Type {
     /// By the name it is declared with.
     Record(String),
     Enum(String),
+    /// An enum whose variants have no fields, by the name it is declared with. It crosses
+    /// as the `u32` index of its variant, like a number, where it is a parameter or result.
+    Plain(String),
     /// A reference counted object of the core, by the name it is declared with.
     Object(String),
     /// An object that the client implements, by the name it is declared with.
@@ -55,9 +58,9 @@ pub enum Type {
 }
 
 impl Type {
-    /// Whether it crosses the boundary as it is, and not in a buffer.
-    pub fn is_scalar(&self) -> bool {
-        matches!(self, Type::Scalar(_))
+    /// Whether it crosses the boundary as a number, and not in a buffer.
+    pub fn is_direct(&self) -> bool {
+        matches!(self, Type::Scalar(_) | Type::Plain(_))
     }
 
     /// Whether it is, or holds, a callback.
@@ -106,6 +109,13 @@ pub struct Enumeration {
     pub variants: Vec<Variant>,
 }
 
+impl Enumeration {
+    /// Whether no variant has fields: it crosses as the index of its variant.
+    pub fn is_plain(&self) -> bool {
+        self.variants.iter().all(|v| v.fields.is_empty())
+    }
+}
+
 /// A free function. `rust` is the path of the function it calls, which takes
 /// owned values and, if it `throws`, gives a `Result` of the error's core type.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -120,14 +130,14 @@ pub struct Function {
 }
 
 impl Function {
-    /// Whether the function is called with a buffer, for the parameters that are not scalars.
+    /// Whether the function is called with a buffer, for the parameters that are not direct.
     pub fn takes_buffer(&self) -> bool {
-        self.params.iter().any(|p| !p.ty.is_scalar())
+        self.params.iter().any(|p| !p.ty.is_direct())
     }
 
     /// Whether the function gives a buffer back, rather than nothing or a scalar.
     pub fn gives_buffer(&self) -> bool {
-        self.throws.is_some() || self.returns.as_ref().is_some_and(|ty| !ty.is_scalar())
+        self.throws.is_some() || self.returns.as_ref().is_some_and(|ty| !ty.is_direct())
     }
 }
 
@@ -209,7 +219,9 @@ impl Interface {
 
     fn holds_object_seen<'a>(&'a self, ty: &'a Type, seen: &mut Vec<&'a str>) -> bool {
         match ty {
-            Type::Scalar(_) | Type::String | Type::Bytes | Type::Callback(_) => false,
+            Type::Scalar(_) | Type::Plain(_) | Type::String | Type::Bytes | Type::Callback(_) => {
+                false
+            }
             Type::Object(_) => true,
             Type::Optional(inner) | Type::List(inner) => self.holds_object_seen(inner, seen),
             Type::Record(name) | Type::Enum(name) => {

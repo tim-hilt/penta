@@ -25,11 +25,8 @@ const FORMAT_ONLY: &[&str] = &[
     "throws",
 ];
 
-/// Words that cannot name a function, parameter, field or type: the format's
-/// own keywords, and those of Rust, Swift and C that generated code would use
-/// as they are.
-const RESERVED: &[&str] = &[
-    // The format.
+/// Words that the format reserves, and `self`.
+const FORMAT: &[&str] = &[
     "fn",
     "record",
     "enum",
@@ -40,55 +37,20 @@ const RESERVED: &[&str] = &[
     "get",
     "throws",
     "self",
-    // Rust.
-    "as",
-    "async",
-    "await",
-    "box",
-    "break",
-    "const",
-    "continue",
-    "crate",
-    "do",
-    "dyn",
-    "else",
-    "extern",
-    "false",
-    "final",
-    "for",
-    "gen",
-    "if",
-    "impl",
-    "in",
-    "let",
-    "loop",
-    "macro",
-    "match",
-    "mod",
-    "move",
-    "mut",
-    "override",
-    "priv",
-    "pub",
-    "ref",
-    "return",
-    "static",
-    "struct",
-    "super",
-    "trait",
-    "true",
-    "try",
-    "type",
-    "typeof",
-    "unsafe",
-    "unsized",
-    "use",
-    "virtual",
-    "where",
-    "while",
-    "yield",
-    "Self",
-    // Swift.
+];
+
+/// Words that Rust reserves, which generated Rust would use as they are.
+const RUST: &[&str] = &[
+    "as", "async", "await", "box", "break", "const", "continue", "crate", "do", "dyn", "else",
+    "extern", "false", "final", "for", "gen", "if", "impl", "in", "let", "loop", "macro", "match",
+    "mod", "move", "mut", "override", "priv", "pub", "ref", "return", "static", "struct", "super",
+    "trait", "true", "try", "type", "typeof", "unsafe", "unsized", "use", "virtual", "where",
+    "while", "yield", "Self",
+];
+
+/// Words that Swift reserves; also those that a variant cannot be, written with a lower case first
+/// letter.
+const SWIFT: &[&str] = &[
     "Any",
     "Protocol",
     "Type",
@@ -127,45 +89,27 @@ const RESERVED: &[&str] = &[
     "where",
     "some",
     "any",
-    // The types that generated Swift names.
-    "Array",
-    "Bool",
-    "Data",
-    "Double",
-    "Error",
-    "Float",
-    "Int8",
-    "Int16",
-    "Int32",
-    "Int64",
-    "Optional",
-    "Result",
-    "String",
-    "UInt8",
-    "UInt16",
-    "UInt32",
-    "UInt64",
-    "Wire",
-    // C.
-    "auto",
-    "char",
-    "double",
-    "float",
-    "goto",
-    "inline",
-    "int",
-    "long",
-    "register",
-    "restrict",
-    "short",
-    "signed",
-    "sizeof",
-    "typedef",
-    "union",
-    "unsigned",
-    "void",
-    "volatile",
 ];
+
+/// The types that generated Swift names.
+const SWIFT_TYPES: &[&str] = &[
+    "Array", "Bool", "Data", "Double", "Error", "Float", "Int8", "Int16", "Int32", "Int64",
+    "Optional", "Result", "String", "UInt8", "UInt16", "UInt32", "UInt64", "Wire",
+];
+
+/// Words that C reserves, which the generated header would use as they are.
+const C: &[&str] = &[
+    "auto", "char", "double", "float", "goto", "inline", "int", "long", "register", "restrict",
+    "short", "signed", "sizeof", "typedef", "union", "unsigned", "void", "volatile",
+];
+
+/// Whether `word` cannot name a function, parameter, field or type: the format's own keywords,
+/// and those of Rust, Swift and C that generated code would use as they are.
+fn is_reserved(word: &str) -> bool {
+    [FORMAT, RUST, SWIFT, SWIFT_TYPES, C]
+        .iter()
+        .any(|words| words.contains(&word))
+}
 
 /// The checked interface of all `files`, or every problem in them.
 pub fn check(files: &[File]) -> Result<Interface, Vec<Diagnostic>> {
@@ -192,6 +136,8 @@ pub fn check(files: &[File]) -> Result<Interface, Vec<Diagnostic>> {
 enum Kind {
     Record,
     Enum,
+    /// An enum without fields.
+    Plain,
     Error,
     Object,
     Callback,
@@ -227,6 +173,7 @@ impl Checker {
             known.insert(name.text.clone(), here);
             let kind = match item {
                 Item::Record(_) => Kind::Record,
+                Item::Enum(e) if e.variants.iter().all(|v| v.fields.is_empty()) => Kind::Plain,
                 Item::Enum(_) => Kind::Enum,
                 Item::Error(_) => Kind::Error,
                 Item::Object(_) => Kind::Object,
@@ -280,8 +227,13 @@ impl Checker {
                 text: lower_first(&variant.name.text),
                 pos: variant.name.pos,
             };
-            if !RESERVED.contains(&variant.name.text.as_str()) {
-                self.not_reserved(file, &swift);
+            let taken = [FORMAT, SWIFT]
+                .iter()
+                .any(|w| w.contains(&swift.text.as_str()));
+            // The name itself, if reserved, is reported already.
+            if taken && !is_reserved(&variant.name.text) {
+                let message = format!("`{}` is a reserved word", swift.text);
+                self.error(file, swift.pos, message);
             }
             if seen.contains(&variant.name.text.as_str()) {
                 let message = format!("`{}` is declared twice", variant.name.text);
@@ -520,6 +472,7 @@ impl Checker {
             ("bytes", _) => Some(model::Type::Bytes),
             (_, Some(Kind::Record)) => Some(model::Type::Record(name.clone())),
             (_, Some(Kind::Enum)) => Some(model::Type::Enum(name.clone())),
+            (_, Some(Kind::Plain)) => Some(model::Type::Plain(name.clone())),
             (_, Some(Kind::Object)) => Some(model::Type::Object(name.clone())),
             (_, Some(Kind::Callback)) => Some(model::Type::Callback(name.clone())),
             (_, Some(Kind::Error)) => {
@@ -570,7 +523,7 @@ impl Checker {
     }
 
     fn not_reserved(&mut self, file: &File, name: &Name) {
-        if RESERVED.contains(&name.text.as_str()) {
+        if is_reserved(&name.text) {
             let message = format!("`{}` is a reserved word", name.text);
             self.error(file, name.pos, message);
         }
@@ -743,6 +696,11 @@ mod tests {
                 "t.bind:1:39: `Type` is a reserved word",
             ]
         );
+    }
+
+    #[test]
+    fn a_variant_may_be_a_word_that_only_rust_reserves_lower_case() {
+        assert!(checked(&[("t.bind", "enum E = c::E { Move, Loop }")]).is_ok());
     }
 
     #[test]

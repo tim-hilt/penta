@@ -1,9 +1,9 @@
 //! The C side: the header Swift imports, and its module map.
 
 use super::{
-    Export, GENERATED, MODULE, c_scalar, exports, release_function, retain_function, vtable_type,
+    Export, GENERATED, MODULE, direct, exports, release_function, retain_function, vtable_type,
 };
-use crate::model::{Callback, Interface, Type};
+use crate::model::{Callback, Interface};
 
 pub fn c_header(interface: &Interface) -> String {
     let mut out = format!(
@@ -32,8 +32,7 @@ pub fn c_header(interface: &Interface) -> String {
         let returns = match &function.returns {
             _ if function.gives_buffer() => "penta_Buffer",
             None => "void",
-            Some(Type::Scalar(scalar)) => c_scalar(*scalar),
-            Some(_) => unreachable!("only scalars cross as they are"),
+            Some(ty) => direct(ty).expect("only numbers cross as they are").c_type(),
         };
         out.push_str(&format!(
             "{returns} {}({});\n",
@@ -61,10 +60,10 @@ fn vtable(callback: &Callback) -> String {
     )
 }
 
-/// The handle and the scalars, then pointer and length of the buffer of the other parameters.
+/// The handle and the numbers, then pointer and length of the buffer of the other parameters.
 fn c_params(export: &Export) -> String {
-    let mut params: Vec<String> = (export.scalar_params().into_iter())
-        .map(|(name, scalar)| format!("{} {name}", c_scalar(scalar)))
+    let mut params: Vec<String> = (export.direct_params().into_iter())
+        .map(|(name, direct)| format!("{} {name}", direct.c_type()))
         .collect();
     if export.function.takes_buffer() {
         params.push("const uint8_t *, uint64_t".to_owned());

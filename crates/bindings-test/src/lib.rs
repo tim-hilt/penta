@@ -20,10 +20,12 @@ mod generated {
 struct Counting;
 
 static ALIVE: AtomicU64 = AtomicU64::new(0);
+static MADE: AtomicU64 = AtomicU64::new(0);
 
 unsafe impl GlobalAlloc for Counting {
     unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
         ALIVE.fetch_add(1, Ordering::Relaxed);
+        MADE.fetch_add(1, Ordering::Relaxed);
         unsafe { System.alloc(layout) }
     }
 
@@ -39,6 +41,10 @@ unsafe impl GlobalAlloc for Counting {
 
 #[global_allocator]
 static COUNTING: Counting = Counting;
+
+pub fn total_allocations() -> u64 {
+    MADE.load(Ordering::Relaxed)
+}
 
 pub fn live_allocations() -> u64 {
     ALIVE.load(Ordering::Relaxed)
@@ -122,6 +128,31 @@ pub enum Pick {
     Number(u32),
     Named(String),
     Pair(Shape, Option<Vec<String>>),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Direction {
+    North,
+    East,
+    South,
+    West,
+}
+
+pub fn turn(direction: Direction, quarters: u8) -> Direction {
+    const ALL: [Direction; 4] = [
+        Direction::North,
+        Direction::East,
+        Direction::South,
+        Direction::West,
+    ];
+    ALL[(direction as usize + quarters as usize) % 4]
+}
+
+pub fn turn_failing(direction: Direction, ok: bool) -> Result<Direction, Failure> {
+    match ok {
+        true => Ok(turn(direction, 1)),
+        false => Err(Failure::NotFound),
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]

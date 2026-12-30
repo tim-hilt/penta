@@ -74,6 +74,14 @@ enum Pick = crate::Pick {
     Pair(Shape, [string]?),
 }
 
+/// Variants without fields: they cross as numbers.
+enum Direction = crate::Direction {
+    North,
+    East,
+    South,
+    West,
+}
+
 /// Why a function failed.
 error Failure = crate::Failure {
     NotFound,
@@ -200,6 +208,13 @@ fn echo_optional_f64(v: f64?) -> f64? = crate::echo
 /// Numbers and other values together, in a different order than they are passed.
 fn mixed(a: u8, text: string, b: i64, data: bytes, c: bool) -> string = crate::mixed
 
+/// The direction after `quarters` turns to the right.
+fn turn(direction: Direction, quarters: u8) -> Direction = crate::turn
+fn echo_direction(v: Direction) -> Direction = crate::echo
+fn echo_directions(v: [Direction]) -> [Direction] = crate::echo
+fn echo_optional_direction(v: Direction?) -> Direction? = crate::echo
+fn turn_failing(direction: Direction, ok: bool) -> Direction throws Failure = crate::turn_failing
+
 /// Nothing in, nothing out.
 fn nothing() = crate::nothing
 
@@ -211,6 +226,9 @@ fn fail_with(which: u8) throws Failure = crate::fail_with
 
 /// A number or an error.
 fn fail_number(ok: bool) -> u32 throws Failure = crate::fail_number
+
+/// How many allocations Rust has made so far.
+fn total_allocations() -> u64 = crate::total_allocations
 
 /// How many allocations of Rust are alive now.
 fn live_allocations() -> u64 = crate::live_allocations

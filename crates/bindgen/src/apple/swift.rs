@@ -2,8 +2,8 @@
 //! it is internal, so that what a target doesn't use is stripped from it.
 
 use super::{
-    Export, GENERATED, MODULE, RUNTIME_SWIFT, camel_case, doc_comment, exports, release_function,
-    retain_function, swift_type, vtable_type,
+    Direct, Export, GENERATED, MODULE, RUNTIME_SWIFT, camel_case, doc_comment, exports,
+    release_function, retain_function, swift_type, vtable_type,
 };
 use crate::check::lower_first;
 use crate::model::{
@@ -19,7 +19,13 @@ pub fn swift(interface: &Interface) -> String {
     }
     for enumeration in &interface.enums {
         out.push('\n');
-        out.push_str(&enum_of(enumeration, "Equatable, Hashable, Sendable"));
+        // The raw value of a plain enum is the index of the variant, which is how it crosses as a number.
+        let conformances = if enumeration.is_plain() {
+            "UInt32, Equatable, Hashable, Sendable"
+        } else {
+            "Equatable, Hashable, Sendable"
+        };
+        out.push_str(&enum_of(enumeration, conformances));
     }
     for error in &interface.errors {
         out.push('\n');
@@ -299,7 +305,7 @@ fn func_of(interface: &Interface, export: &Export, indent: &str) -> String {
     let body = indent.to_owned() + "    ";
     let mut lines = String::new();
     let buffered: Vec<&Field> = (function.params.iter())
-        .filter(|p| !p.ty.is_scalar())
+        .filter(|p| !p.ty.is_direct())
         .collect();
     if !buffered.is_empty() {
         lines.push_str(&format!("{body}var __writer = WireWriter()\n"));
@@ -311,12 +317,16 @@ fn func_of(interface: &Interface, export: &Export, indent: &str) -> String {
             _ => format!("{body}{name}.write(to: &__writer)\n"),
         });
     }
-    let mut arguments: Vec<String> = (export.scalar_params().into_iter())
-        .map(|(name, _)| {
-            if name == "handle" {
+    let mut arguments: Vec<String> = (export.direct_params().into_iter())
+        .map(|(name, direct)| {
+            let name = if name == "handle" {
                 name
             } else {
                 camel_case(&name)
+            };
+            match direct {
+                Direct::Index(_) => format!("{name}.rawValue"),
+                Direct::Number(_) => name,
             }
         })
         .collect();
@@ -332,7 +342,8 @@ fn func_of(interface: &Interface, export: &Export, indent: &str) -> String {
         (Some(error), None) => format!("try takeThrowingVoid({call}, {error}.self)"),
         (None, Some(Type::String)) => format!("takeText({call})"),
         (None, Some(Type::Bytes)) => format!("takeBytes({call})"),
-        (None, Some(ty)) if !ty.is_scalar() => format!("take({call})"),
+        (None, Some(ty @ Type::Plain(_))) => format!("{}(rawValue: {call})!", swift_type(ty)),
+        (None, Some(ty)) if !ty.is_direct() => format!("take({call})"),
         _ => call,
     };
     // What the call passes to the core must live until it returns: the object

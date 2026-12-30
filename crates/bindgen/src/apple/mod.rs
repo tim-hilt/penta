@@ -53,6 +53,40 @@ fn snake_case(name: &str) -> String {
     out
 }
 
+/// What crosses as a number, not in a buffer: a number or boolean as it is, or the index of the
+/// variant of an enum without fields (`u32`).
+#[derive(Clone, Copy)]
+enum Direct<'a> {
+    Number(Scalar),
+    Index(&'a str),
+}
+
+impl Direct<'_> {
+    /// How the number is written in C, which is how it is in Rust.
+    fn c_type(self) -> &'static str {
+        match self {
+            Direct::Number(scalar) => c_scalar(scalar),
+            Direct::Index(_) => "uint32_t",
+        }
+    }
+
+    fn rust_type(self) -> &'static str {
+        match self {
+            Direct::Number(scalar) => rust_scalar(scalar),
+            Direct::Index(_) => "u32",
+        }
+    }
+}
+
+/// How `ty` crosses as a number, or `None` if it needs a buffer.
+fn direct(ty: &Type) -> Option<Direct<'_>> {
+    match ty {
+        Type::Scalar(scalar) => Some(Direct::Number(*scalar)),
+        Type::Plain(name) => Some(Direct::Index(name)),
+        _ => None,
+    }
+}
+
 /// A function that the C side exports: a free function, or a member of an
 /// object, which also gets the object's handle. All of them are called the
 /// same way, so the three outputs share this view.
@@ -73,16 +107,14 @@ impl Export<'_> {
         )
     }
 
-    /// What crosses as it is: the handle, then the scalar parameters.
-    fn scalar_params(&self) -> Vec<(String, Scalar)> {
+    /// What crosses as a number: the handle, then the direct parameters.
+    fn direct_params(&self) -> Vec<(String, Direct<'_>)> {
         let handle = self
             .takes_handle()
-            .then(|| ("handle".to_owned(), Scalar::U64));
-        let scalars = (self.function.params.iter()).filter_map(|p| match p.ty {
-            Type::Scalar(scalar) => Some((p.name.clone(), scalar)),
-            _ => None,
-        });
-        handle.into_iter().chain(scalars).collect()
+            .then(|| ("handle".to_owned(), Direct::Number(Scalar::U64)));
+        let directs = (self.function.params.iter())
+            .filter_map(|p| direct(&p.ty).map(|direct| (p.name.clone(), direct)));
+        handle.into_iter().chain(directs).collect()
     }
 }
 
@@ -198,7 +230,9 @@ fn swift_type(ty: &Type) -> String {
         Type::Bytes => "Data".to_owned(),
         Type::Optional(inner) => format!("{}?", swift_type(inner)),
         Type::List(inner) => format!("[{}]", swift_type(inner)),
-        Type::Record(name) | Type::Enum(name) | Type::Object(name) => name.clone(),
+        Type::Record(name) | Type::Enum(name) | Type::Plain(name) | Type::Object(name) => {
+            name.clone()
+        }
         Type::Callback(name) => format!("any {name}"),
     }
 }
@@ -211,7 +245,9 @@ fn rust_type(interface: &Interface, ty: &Type) -> String {
         Type::Bytes => "Vec<u8>".to_owned(),
         Type::Optional(inner) => format!("Option<{}>", rust_type(interface, inner)),
         Type::List(inner) => format!("Vec<{}>", rust_type(interface, inner)),
-        Type::Record(name) | Type::Enum(name) => interface.rust_path(name).to_owned(),
+        Type::Record(name) | Type::Enum(name) | Type::Plain(name) => {
+            interface.rust_path(name).to_owned()
+        }
         Type::Object(name) => format!("std::sync::Arc<{}>", interface.rust_path(name)),
         Type::Callback(name) => format!("std::sync::Arc<dyn {}>", interface.rust_path(name)),
     }
@@ -234,6 +270,9 @@ mod tests {
                       /// A mode.\nenum Mode = core::Mode { Plain, /// Fancy.\nFancy { size: u8, label: string } }
                       error Failure = core::Failure { Missing, Invalid { message: string } }
                       /// Moves it.\nfn move_point(p: Point, by: i32, mode: Mode?) -> Point = core::move_point
+                      enum Level = core::Level { Low, High }
+                      fn level_up(level: Level, n: u8) -> Level = core::level_up
+                      fn levels(level: Level, mode: Mode) = core::levels
                       fn reset() = core::reset
                       fn count() -> u64 = core::count
                       fn name(data: bytes) -> string throws Failure = core::name
@@ -326,6 +365,33 @@ mod tests {
             "void penta_buffer_free(penta_Buffer buffer);",
         ] {
             assert!(header.contains(declaration), "{declaration}\n{header}");
+        }
+    }
+
+    #[test]
+    fn an_enum_without_fields_crosses_as_a_number_unless_it_shares_a_buffer() {
+        let header = c_header(&interface());
+        for declaration in [
+            "uint32_t penta_level_up(uint32_t level, uint8_t n);",
+            "void penta_levels(uint32_t level, const uint8_t *, uint64_t);",
+        ] {
+            assert!(header.contains(declaration), "{declaration}\n{header}");
+        }
+        let rust = rust_glue(&interface());
+        for line in [
+            "impl runtime::Plain for core::Level {",
+            "let level: core::Level = runtime::Plain::from_index(level);",
+            "runtime::Plain::index(&__value)",
+        ] {
+            assert!(rust.contains(line), "{line}\n{rust}");
+        }
+        let swift = swift(&interface());
+        for line in [
+            "enum Level: UInt32, Equatable, Hashable, Sendable {",
+            "return Level(rawValue: penta_level_up(level.rawValue, n))!",
+            "enum Mode: Equatable, Hashable, Sendable {",
+        ] {
+            assert!(swift.contains(line), "{line}\n{swift}");
         }
     }
 

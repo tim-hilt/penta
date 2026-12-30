@@ -1,0 +1,585 @@
+// The Editor of a Drawing and what it takes and gives (ADR-0007, ADR-0017): input, Tools,
+// properties, the text view, Geometry and the text measurer. The logic lives in `penta_drawing`;
+// the Editor and Geometry objects are the small wrappers of `crate::drawing`.
+
+/// Why a file could not be opened as a Drawing, in words fit for a user.
+error LoadError = crate::LoadError {
+    Invalid { message: string },
+}
+
+/// The keys held with a key or a click.
+record Modifiers = penta_drawing::Modifiers {
+    shift: bool,
+    ctrl: bool,
+    alt: bool,
+    meta: bool,
+}
+
+enum Tool = penta_drawing::Tool {
+    Selection,
+    Hand,
+    Rectangle,
+    Diamond,
+    Ellipse,
+    Line,
+    Arrow,
+    Freedraw,
+    Eraser,
+    Text,
+}
+
+enum ZOrder = penta_drawing::ZOrder {
+    Forward,
+    Backward,
+    ToFront,
+    ToBack,
+}
+
+enum Alignment = penta_drawing::Alignment {
+    Left,
+    CenterHorizontally,
+    Right,
+    Top,
+    CenterVertically,
+    Bottom,
+}
+
+enum Distribution = penta_drawing::Distribution {
+    Horizontally,
+    Vertically,
+}
+
+/// What a keyboard shortcut or a menu item does; see `penta_drawing::Command`.
+enum Command = penta_drawing::Command {
+    SetTool(Tool),
+    ToggleToolLock,
+    Undo,
+    Redo,
+    Duplicate,
+    Delete,
+    Group,
+    Ungroup,
+    MoveInZOrder(ZOrder),
+    Align(Alignment),
+    Distribute(Distribution),
+    SelectAll,
+    ZoomIn,
+    ZoomOut,
+    ResetZoom,
+    ZoomToFit,
+    FinishLine,
+    FinishLineOrEditText,
+}
+
+enum ExportScope = penta_drawing::ExportScope {
+    Scene,
+    Selection,
+}
+
+enum PointerKind = penta_drawing::PointerKind {
+    Finger,
+    Pencil,
+    Mouse,
+}
+
+enum PointerButton = penta_drawing::PointerButton {
+    Primary,
+    Secondary,
+    Middle,
+}
+
+enum PointerPhase = penta_drawing::PointerPhase {
+    Down,
+    Move,
+    Up,
+    Cancel,
+}
+
+/// One step of a finger, Pencil or mouse; see `penta_drawing::PointerEvent`.
+record PointerEvent = penta_drawing::PointerEvent {
+    id: u64,
+    phase: PointerPhase,
+    x: f64,
+    y: f64,
+    kind: PointerKind,
+    button: PointerButton,
+    pressure: f32,
+    timestamp: f64,
+    modifiers: Modifiers,
+}
+
+record ScrollEvent = penta_drawing::ScrollEvent {
+    x: f64,
+    y: f64,
+    dx: f64,
+    dy: f64,
+    modifiers: Modifiers,
+}
+
+record MagnifyEvent = penta_drawing::MagnifyEvent {
+    x: f64,
+    y: f64,
+    magnification: f64,
+}
+
+enum Cursor = penta_drawing::Cursor {
+    Arrow,
+    Crosshair,
+    Text,
+    Move,
+    Grab,
+    Grabbing,
+    Pointer,
+    Eraser,
+    ResizeNorthSouth,
+    ResizeEastWest,
+    ResizeNorthWestSouthEast,
+    ResizeNorthEastSouthWest,
+}
+
+enum PencilDoubleTap = penta_drawing::PencilDoubleTap {
+    SwitchEraser,
+    SwitchPrevious,
+    Ignore,
+}
+
+// The properties panel's options and values; see `penta_drawing::Property`.
+
+enum FillPattern = penta_drawing::scene::FillPattern {
+    Hachure,
+    CrossHatch,
+    Zigzag,
+    Solid,
+}
+
+enum LineStyle = penta_drawing::scene::LineStyle {
+    Solid,
+    Dashed,
+    Dotted,
+}
+
+enum StrokeWidth = penta_drawing::StrokeWidth {
+    Thin,
+    Medium,
+    Bold,
+}
+
+enum Sloppiness = penta_drawing::Sloppiness {
+    Architect,
+    Artist,
+    Cartoonist,
+}
+
+enum Edges = penta_drawing::Edges {
+    Sharp,
+    Round,
+}
+
+enum FontSize = penta_drawing::FontSize {
+    Small,
+    Medium,
+    Large,
+    ExtraLarge,
+}
+
+enum Font = penta_drawing::Font {
+    HandDrawn,
+    Normal,
+    Code,
+}
+
+enum TextAlign = penta_drawing::TextAlign {
+    Left,
+    Center,
+    Right,
+}
+
+enum Property = penta_drawing::Property {
+    StrokeColor(string),
+    BackgroundColor(string),
+    FillStyle(FillPattern),
+    StrokeWidth(StrokeWidth),
+    StrokeStyle(LineStyle),
+    Sloppiness(Sloppiness),
+    Edges(Edges),
+    Opacity(f64),
+    Font(Font),
+    FontSize(FontSize),
+    TextAlign(TextAlign),
+}
+
+/// What the properties panel shows; see `penta_drawing::Properties`.
+record Properties = penta_drawing::Properties {
+    stroke_color: string?,
+    background_color: string?,
+    fill_style: FillPattern?,
+    stroke_width: StrokeWidth?,
+    stroke_style: LineStyle?,
+    sloppiness: Sloppiness?,
+    edges: Edges?,
+    opacity: f64?,
+    font: Font?,
+    font_size: FontSize?,
+    text_align: TextAlign?,
+    sections: Sections,
+}
+
+/// Which sections of the properties panel are shown.
+record Sections = penta_drawing::Sections {
+    stroke_color: bool,
+    background_color: bool,
+    fill_style: bool,
+    stroke_width: bool,
+    stroke_style: bool,
+    sloppiness: bool,
+    edges: bool,
+    opacity: bool,
+    text: bool,
+    align: bool,
+    distribute: bool,
+}
+
+/// The text view to show over the Canvas while a text is edited, in view coordinates; see
+/// `penta_drawing::TextEditor`.
+record TextEditor = penta_drawing::TextEditor {
+    text: string,
+    x: f64,
+    y: f64,
+    width: f64,
+    height: f64,
+    font_size: f64,
+    line_height: f64,
+    font: Font,
+    align: TextAlign,
+    color: u32,
+    opacity: f64,
+    angle: f64,
+    zoom: f64,
+    fixed_width: bool,
+}
+
+/// Which menu a long-press opens; see `penta_drawing::ContextMenu`.
+enum ContextMenu = penta_drawing::ContextMenu {
+    Element { can_group: bool, can_ungroup: bool },
+    Canvas,
+}
+
+/// An image to paste or drop; see `penta_drawing::ImageFile`.
+record ImageFile = penta_drawing::ImageFile {
+    file_id: string,
+    mime_type: string,
+    bytes: bytes,
+    width: u32,
+    height: u32,
+}
+
+/// What the Canvas shows; see `penta_drawing::Viewport`. Small and cheap enough to read after
+/// every input event.
+record ViewportState = crate::drawing::ViewportState {
+    /// Scene point at the Canvas's top-left corner.
+    origin_x: f64,
+    origin_y: f64,
+    /// View points per Scene unit.
+    zoom: f64,
+}
+
+/// One number of the Dimensions: its text, the Scene point it is centred on and its angle
+/// (clockwise, radians).
+record DimensionLabel = penta_drawing::DimensionLabel {
+    text: string,
+    x: f64,
+    y: f64,
+    angle: f64,
+}
+
+/// Dimensions to draw over the overlay: lines and ticks as geometry, and the labels for the client
+/// to draw in the system font.
+record Dimensions = crate::drawing::Dimensions {
+    geometry: Geometry,
+    labels: [DimensionLabel],
+    /// The colour of lines and labels, `0xRRGGBBAA`, drawn at `opacity`.
+    color: u32,
+    opacity: f32,
+}
+
+/// An image export for the client to rasterise; see `penta_drawing::Export`.
+record Export = crate::drawing::Export {
+    geometry: Geometry,
+    /// The Scene rectangle the image shows, in Scene units.
+    x: f64,
+    y: f64,
+    width: f64,
+    height: f64,
+}
+
+/// Measures text for the core; implemented by clients with their font machinery. See
+/// `penta_drawing::TextMeasurer`.
+callback TextMeasurer = crate::TextMeasurer {
+    /// The advance width in Scene units of `text`, a single line, set in `font` at `font_size`.
+    fn line_width(text: string, font: Font, font_size: f64) -> f64
+}
+
+/// Handle to the core's editor; see `penta_drawing::Editor`. It sits behind a lock, as the object is
+/// shared: clients drive it from one thread and never contend for it.
+object Editor = crate::drawing::Editor {
+    /// A new Editor with an empty Scene.
+    constructor new()
+    /// Replaces the Scene with the Drawing in `bytes` (a `.excalidraw` file's
+    /// content); see [`penta_drawing::Editor::load`].
+    fn load(self, bytes: bytes) throws LoadError
+    /// The Scene as `.excalidraw` file content.
+    fn save(self) -> bytes
+    /// Merges `bytes`, the Drawing as Sync rewrote its file, into the open
+    /// Scene without reloading; see
+    /// [`penta_drawing::Editor::merge_synced`].
+    fn merge_synced(self, bytes: bytes) throws LoadError
+    /// Number of Elements shown in the Scene.
+    fn element_count(self) -> u64
+    /// Hands the core the client's way to measure text; see
+    /// [`penta_drawing::Editor::set_text_measurer`]. Call it before
+    /// reading geometry that has labels in it.
+    fn set_text_measurer(self, measurer: TextMeasurer)
+    /// The part of the Scene the Canvas shows. Read it after forwarding
+    /// input; it never changes the geometry, which clients keep.
+    fn viewport(self) -> ViewportState
+    /// Shows the Scene from the given viewport, e.g. the one a Drawing was
+    /// left at; see [`penta_drawing::Editor::set_viewport`]. Not a change
+    /// of the Scene.
+    fn set_viewport(self, viewport: ViewportState)
+    /// Reports the Canvas size in points; call on start and on every resize.
+    fn set_view_size(self, width: f64, height: f64)
+    /// One zoom step in around the middle of the view.
+    fn zoom_in(self)
+    /// One zoom step out around the middle of the view.
+    fn zoom_out(self)
+    /// Back to 100 % around the middle of the view.
+    fn reset_zoom(self)
+    /// Frames all shown Elements.
+    fn zoom_to_fit(self)
+    /// Frames all shown Elements if none is in view; once after opening.
+    fn reveal_content(self)
+    /// The active Tool.
+    fn tool(self) -> Tool
+    fn set_tool(self, tool: Tool)
+    /// The Pencil was double-tapped; `action` is what the user set for it in
+    /// the system settings (anything that is not about Tools is `Ignore`).
+    /// Read the Tool afterwards.
+    fn pencil_double_tap(self, action: PencilDoubleTap)
+    /// Whether the Tool lock is on: the Tool stays after drawing a shape.
+    fn tool_lock(self) -> bool
+    /// Shows colours dark (the system appearance); see
+    /// [`penta_drawing::Editor::set_dark_mode`]. It does not change
+    /// `revision`: redraw after calling it.
+    fn set_dark_mode(self, on: bool)
+    /// Whether colours are shown dark.
+    fn dark_mode(self) -> bool
+    /// The colour of the Canvas as `0xRRGGBBAA`, as displayed; see
+    /// [`penta_drawing::Editor::canvas_color`].
+    fn canvas_color(self) -> u32
+    /// Turns the Tool lock on or off; turning it off returns to selection.
+    fn set_tool_lock(self, locked: bool)
+    /// Whether Pencil-only drawing is on: the Pencil uses the current Tool
+    /// while fingers only select, pan and zoom. It turns on by itself with
+    /// the first Pencil input unless [`Editor::set_pencil_only_drawing`] was
+    /// called, so read it after forwarding input and store it when it changes.
+    fn pencil_only_drawing(self) -> bool
+    /// The user's choice in settings, or the stored setting restored at
+    /// launch (call it only if one is stored). Final: a Pencil no longer turns
+    /// it on by itself afterwards.
+    fn set_pencil_only_drawing(self, on: bool)
+    /// Whether Dimensions are shown while resizing or drawing; off by default. The
+    /// client stores it per Device.
+    fn show_dimensions(self) -> bool
+    /// The user's choice in settings, or the stored setting restored at
+    /// launch.
+    fn set_show_dimensions(self, on: bool)
+    /// The Drawing's Unit: Scene pixels per unit of Dimensions, one until
+    /// set. See [`penta_drawing::Editor::unit`].
+    fn unit(self) -> f64
+    /// Whether [`Editor::set_unit`] can measure: one Element or one group is
+    /// selected.
+    fn can_set_unit(self) -> bool
+    /// The selected Element's or group's width (a line's length) in units,
+    /// to pre-fill the dialog; `None` unless [`Editor::can_set_unit`].
+    fn selection_measure(self) -> f64?
+    /// Makes the Selection's measure read `value`; one undo step. `false`
+    /// if `value` is not finite and above zero or nothing can be measured.
+    fn set_unit(self, value: f64) -> bool
+    /// Makes the Unit one Scene pixel again; one undo step.
+    fn reset_unit(self)
+    /// Differs from before whenever the Scene changed; read it after
+    /// forwarding input and ask for [`Editor::geometry`] again if it moved.
+    fn revision(self) -> u64
+    /// Whether there is something to undo; the undo button is enabled
+    /// exactly then. Read it after forwarding input or a command.
+    fn can_undo(self) -> bool
+    /// Whether there is something to redo; see [`Editor::can_undo`].
+    fn can_redo(self) -> bool
+    /// Takes back the latest change to the Scene; see
+    /// [`penta_drawing::Editor::undo`].
+    fn undo(self)
+    /// Does again what was last undone.
+    fn redo(self)
+    /// The ids of the selected Elements, in the order they were selected.
+    fn selection(self) -> [string]
+    /// Whether grouping the Selection would do anything; the Element menu and
+    /// the Canvas's accessibility custom actions offer Group exactly then.
+    fn can_group(self) -> bool
+    /// Whether ungrouping the Selection would do anything; see
+    /// [`Editor::can_group`].
+    fn can_ungroup(self) -> bool
+    /// What the properties panel shows; see
+    /// [`penta_drawing::Editor::properties`]. Read it after forwarding
+    /// input or a command.
+    fn properties(self) -> Properties
+    /// Whether the properties panel is shown; see
+    /// [`penta_drawing::Editor::shows_properties`]. Read it with
+    /// [`Editor::properties`].
+    fn shows_properties(self) -> bool
+    /// Sets a property on the Selection and as the style of the next Element;
+    /// see [`penta_drawing::Editor::set_property`].
+    fn set_property(self, property: Property)
+    /// The text view to show over the Canvas, `None` if no text is being
+    /// edited; see [`penta_drawing::Editor::text_editor`]. Read it with
+    /// the viewport after forwarding input or a command.
+    fn text_editor(self) -> TextEditor?
+    /// Tells the core what the text view says now; see
+    /// [`penta_drawing::Editor::set_editing_text`].
+    fn set_editing_text(self, text: string)
+    /// Ends the editing of the text and keeps it; see
+    /// [`penta_drawing::Editor::commit_text`].
+    fn commit_text(self)
+    /// Opens the text view on the text of the Selection (Enter on a Mac):
+    /// the label of a selected shape, which is made if it has none, or a
+    /// selected text; see [`penta_drawing::Editor::edit_selected_text`].
+    fn edit_selected_text(self)
+    /// Ends the editing of the text and keeps it as it was; see
+    /// [`penta_drawing::Editor::cancel_text`].
+    fn cancel_text(self)
+    /// Duplicates the Selection and selects the copies; see
+    /// [`penta_drawing::Editor::duplicate`].
+    fn duplicate(self)
+    /// The text to put on the clipboard for copying the Selection, `None`
+    /// with nothing selected; see
+    /// [`penta_drawing::Editor::copy_selection`].
+    fn copy_selection(self) -> string?
+    /// Copies the Selection and deletes it; see
+    /// [`penta_drawing::Editor::cut_selection`].
+    fn cut_selection(self) -> string?
+    /// Pastes Excalidraw clipboard JSON in the middle of the view, returns
+    /// whether `text` was one; see [`penta_drawing::Editor::paste`].
+    fn paste(self, text: string) -> bool
+    /// Pastes Excalidraw clipboard JSON around the point `(x, y)` of the
+    /// view; see [`penta_drawing::Editor::paste_at`].
+    fn paste_at(self, text: string, x: f64, y: f64) -> bool
+    /// Puts pasted images in the middle of the view; see
+    /// [`penta_drawing::Editor::insert_images`].
+    fn insert_images(self, images: [ImageFile])
+    /// Puts dropped images around the point `(x, y)` of the view; see
+    /// [`penta_drawing::Editor::insert_images_at`].
+    fn insert_images_at(self, images: [ImageFile], x: f64, y: f64)
+    /// Deletes the Selection; see
+    /// [`penta_drawing::Editor::delete_selection`].
+    fn delete_selection(self)
+    /// Groups the Selection; see [`penta_drawing::Editor::group`].
+    fn group(self)
+    /// Dissolves the groups that are selected; see
+    /// [`penta_drawing::Editor::ungroup`].
+    fn ungroup(self)
+    /// Carries out `command`; see [`penta_drawing::Editor::perform`].
+    fn perform(self, command: Command)
+    /// Moves the Selection in z-order; see
+    /// [`penta_drawing::Editor::move_in_z_order`].
+    fn move_in_z_order(self, how: ZOrder)
+    /// Lines up the Selection; see [`penta_drawing::Editor::align`].
+    fn align(self, how: Alignment)
+    /// Spaces the Selection evenly; see [`penta_drawing::Editor::distribute`].
+    fn distribute(self, how: Distribution)
+    /// Differs from before whenever [`Editor::overlay`] may: read it after
+    /// forwarding input and ask for the overlay again if it moved.
+    fn overlay_revision(self) -> u64
+    /// The selection frames to draw over the Scene, in Scene coordinates and
+    /// for the current zoom; see [`penta_drawing::Editor::overlay`].
+    fn overlay(self) -> Geometry
+    /// The Dimensions of the resize or drawing in progress, if shown; ask again when
+    /// [`Editor::overlay_revision`] moves. See
+    /// [`penta_drawing::Editor::dimensions`].
+    fn dimensions(self) -> Dimensions?
+    /// A step of a finger, Pencil or mouse; see
+    /// [`penta_drawing::Editor::pointer`].
+    fn pointer(self, event: PointerEvent)
+    /// A finger or mouse held at a view point; see
+    /// [`penta_drawing::Editor::long_press`]. `None` if the press
+    /// means nothing.
+    fn long_press(self, x: f64, y: f64, kind: PointerKind) -> ContextMenu?
+    /// A mouse or Pencil hovers at a view point; see
+    /// [`penta_drawing::Editor::hover`].
+    fn hover(self, x: f64, y: f64, kind: PointerKind, modifiers: Modifiers)
+    /// Nothing hovers over the Canvas any more.
+    fn end_hover(self)
+    /// The mouse cursor at the view point `(x, y)`; see
+    /// [`penta_drawing::Editor::cursor`].
+    fn cursor(self, x: f64, y: f64) -> Cursor
+    /// The space bar went down (`true`) or up; see
+    /// [`penta_drawing::Editor::set_pan_key`].
+    fn set_pan_key(self, held: bool)
+    /// A scroll wheel or trackpad scroll (Mac).
+    fn scroll(self, event: ScrollEvent)
+    /// A trackpad pinch (Mac).
+    fn magnify(self, event: MagnifyEvent)
+    /// The bytes of the image file `id` as stored in the Drawing, for the
+    /// client to decode; `None` if the Drawing has no such file. Read it
+    /// when [`Geometry`] names a file the client has no texture for yet.
+    fn file_bytes(self, id: string) -> bytes?
+    /// The id of the image file of the Selection if it is exactly one image;
+    /// see [`penta_drawing::Editor::selected_image`].
+    fn selected_image(self) -> string?
+    /// The `.excalidraw` document of `scope`, `None` if the Selection is
+    /// empty; see [`penta_drawing::Editor::drawing_of`].
+    fn drawing_of(self, scope: ExportScope) -> bytes?
+    /// What a PNG export of `scope` shows, `None` if nothing; see
+    /// [`penta_drawing::Editor::export`].
+    fn export(self, scope: ExportScope) -> Export?
+    /// The paths to draw for the Scene; see [`penta_drawing::Editor::geometry`].
+    fn geometry(self) -> Geometry
+}
+
+/// Zero-copy geometry (ADR-0007): the format is documented in `penta_drawing::geometry`.
+///
+/// Only sizes and buffer addresses cross the bindings; the data itself stays where it is and the
+/// client reads it in place. An address is valid exactly as long as the client holds this object,
+/// and the buffers never change.
+object Geometry = crate::drawing::Geometry {
+    /// Tells whether cached per-Element results are still valid; see
+    /// [`penta_drawing::Geometry::generation`].
+    fn generation(self) -> u64
+    /// Number of [`penta_drawing::Part`] records at `parts_address`.
+    fn part_count(self) -> u64
+    /// Size in bytes of one part record, so clients can check that their
+    /// mirror of the record has the same layout.
+    fn part_stride(self) -> u64
+    fn parts_address(self) -> u64
+    /// Number of bytes (one verb each) at `verbs_address`.
+    fn verb_count(self) -> u64
+    fn verbs_address(self) -> u64
+    /// Number of `f32` operands at `coords_address`.
+    fn coord_count(self) -> u64
+    fn coords_address(self) -> u64
+    /// Number of [`penta_drawing::TextLine`] records at
+    /// `text_lines_address`.
+    fn text_line_count(self) -> u64
+    /// Size in bytes of one text line record; see `part_stride`.
+    fn text_line_stride(self) -> u64
+    fn text_lines_address(self) -> u64
+    /// Number of bytes (UTF-8) at `text_address`.
+    fn text_byte_count(self) -> u64
+    fn text_address(self) -> u64
+    /// Number of [`penta_drawing::Image`] records at `images_address`.
+    fn image_count(self) -> u64
+    /// Size in bytes of one image record; see `part_stride`.
+    fn image_stride(self) -> u64
+    fn images_address(self) -> u64
+    /// Number of bytes (UTF-8) at `file_ids_address`.
+    fn file_id_byte_count(self) -> u64
+    fn file_ids_address(self) -> u64
+}

@@ -1,42 +1,18 @@
-//! The Drawing surface of the UniFFI library: the Editor, Geometry, input and
-//! property value types and Drawing helpers. The logic lives in `penta-drawing`.
+//! The Editor and Geometry of `interface/drawing_editor.bind`, and the records of it that are
+//! not the core's: the wrappers that share them. The logic lives in `penta-drawing`.
 
 use std::sync::{Arc, Mutex, MutexGuard};
 
-use penta_drawing::scene::{FillPattern, LineStyle};
 use penta_drawing::{
-    Alignment, Command, ContextMenu, Cursor, DimensionLabel, Distribution, Edges, ExportScope,
-    Font, FontSize, ImageFile, MagnifyEvent, Modifiers, PencilDoubleTap, PointerButton,
-    PointerEvent, PointerKind, PointerPhase, Properties, Property, ScrollEvent, Sections,
-    Sloppiness, StrokeWidth, TextAlign, TextEditor, Tool, ZOrder,
+    Alignment, Command, ContextMenu, Cursor, DimensionLabel, Distribution, ExportScope, ImageFile,
+    MagnifyEvent, Modifiers, PencilDoubleTap, PointerEvent, PointerKind, Properties, Property,
+    ScrollEvent, TextEditor, Tool, ZOrder,
 };
 
 use crate::{LoadError, Measurer, TextMeasurer};
 
-// Input events are plain data: UniFFI mirrors the core's definitions as
-// records and enums, so there is exactly one definition of each.
-//
-// `Modifiers`, `Tool`, `Command`, `ZOrder`, `Alignment`, `Distribution` and `ImageFile` are
-// declared again for `shortcuts()` in `interface/shortcuts.bind`; ticket 26 moves the Editor to
-// the generated ones and these mirrors go.
-
-#[uniffi::remote(Record)]
-pub struct Modifiers {
-    pub shift: bool,
-    pub ctrl: bool,
-    pub alt: bool,
-    pub meta: bool,
-}
-
-#[uniffi::remote(Enum)]
-pub enum ExportScope {
-    Scene,
-    Selection,
-}
-
 /// An image export for the client to rasterise; see
 /// [`penta_drawing::Export`].
-#[derive(uniffi::Record)]
 pub struct Export {
     pub geometry: Arc<Geometry>,
     /// The Scene rectangle the image shows, in Scene units.
@@ -46,286 +22,8 @@ pub struct Export {
     pub height: f64,
 }
 
-#[uniffi::remote(Enum)]
-pub enum PointerKind {
-    Finger,
-    Pencil,
-    Mouse,
-}
-
-#[uniffi::remote(Enum)]
-pub enum PointerButton {
-    Primary,
-    Secondary,
-    Middle,
-}
-
-#[uniffi::remote(Enum)]
-pub enum PointerPhase {
-    Down,
-    Move,
-    Up,
-    Cancel,
-}
-
-#[uniffi::remote(Record)]
-pub struct PointerEvent {
-    pub id: u64,
-    pub phase: PointerPhase,
-    pub x: f64,
-    pub y: f64,
-    pub kind: PointerKind,
-    pub button: PointerButton,
-    pub pressure: f32,
-    pub timestamp: f64,
-    pub modifiers: Modifiers,
-}
-
-#[uniffi::remote(Record)]
-pub struct ScrollEvent {
-    pub x: f64,
-    pub y: f64,
-    pub dx: f64,
-    pub dy: f64,
-    pub modifiers: Modifiers,
-}
-
-#[uniffi::remote(Record)]
-pub struct MagnifyEvent {
-    pub x: f64,
-    pub y: f64,
-    pub magnification: f64,
-}
-
-#[uniffi::remote(Enum)]
-pub enum Tool {
-    Selection,
-    Hand,
-    Rectangle,
-    Diamond,
-    Ellipse,
-    Line,
-    Arrow,
-    Freedraw,
-    Eraser,
-    Text,
-}
-
-#[uniffi::remote(Enum)]
-pub enum Cursor {
-    Arrow,
-    Crosshair,
-    Text,
-    Move,
-    Grab,
-    Grabbing,
-    Pointer,
-    Eraser,
-    ResizeNorthSouth,
-    ResizeEastWest,
-    ResizeNorthWestSouthEast,
-    ResizeNorthEastSouthWest,
-}
-
-#[uniffi::remote(Enum)]
-pub enum PencilDoubleTap {
-    SwitchEraser,
-    SwitchPrevious,
-    Ignore,
-}
-
-#[uniffi::remote(Enum)]
-pub enum ZOrder {
-    Forward,
-    Backward,
-    ToFront,
-    ToBack,
-}
-
-#[uniffi::remote(Enum)]
-pub enum Alignment {
-    Left,
-    CenterHorizontally,
-    Right,
-    Top,
-    CenterVertically,
-    Bottom,
-}
-
-#[uniffi::remote(Enum)]
-pub enum Distribution {
-    Horizontally,
-    Vertically,
-}
-
-// The properties panel's options and values; see
-// [`penta_drawing::Property`].
-
-#[uniffi::remote(Enum)]
-pub enum FillPattern {
-    Hachure,
-    CrossHatch,
-    Zigzag,
-    Solid,
-}
-
-#[uniffi::remote(Enum)]
-pub enum LineStyle {
-    Solid,
-    Dashed,
-    Dotted,
-}
-
-#[uniffi::remote(Enum)]
-pub enum StrokeWidth {
-    Thin,
-    Medium,
-    Bold,
-}
-
-#[uniffi::remote(Enum)]
-pub enum Sloppiness {
-    Architect,
-    Artist,
-    Cartoonist,
-}
-
-#[uniffi::remote(Enum)]
-pub enum Edges {
-    Sharp,
-    Round,
-}
-
-#[uniffi::remote(Enum)]
-pub enum FontSize {
-    Small,
-    Medium,
-    Large,
-    ExtraLarge,
-}
-
-#[uniffi::remote(Enum)]
-pub enum Font {
-    HandDrawn,
-    Normal,
-    Code,
-}
-
-#[uniffi::remote(Enum)]
-pub enum TextAlign {
-    Left,
-    Center,
-    Right,
-}
-
-#[uniffi::remote(Enum)]
-pub enum Property {
-    StrokeColor(String),
-    BackgroundColor(String),
-    FillStyle(FillPattern),
-    StrokeWidth(StrokeWidth),
-    StrokeStyle(LineStyle),
-    Sloppiness(Sloppiness),
-    Edges(Edges),
-    Opacity(f64),
-    Font(Font),
-    FontSize(FontSize),
-    TextAlign(TextAlign),
-}
-
-#[uniffi::remote(Enum)]
-pub enum Command {
-    SetTool(Tool),
-    ToggleToolLock,
-    Undo,
-    Redo,
-    Duplicate,
-    Delete,
-    Group,
-    Ungroup,
-    MoveInZOrder(ZOrder),
-    Align(Alignment),
-    Distribute(Distribution),
-    SelectAll,
-    ZoomIn,
-    ZoomOut,
-    ResetZoom,
-    ZoomToFit,
-    FinishLine,
-    FinishLineOrEditText,
-}
-
-#[uniffi::remote(Record)]
-pub struct Properties {
-    pub stroke_color: Option<String>,
-    pub background_color: Option<String>,
-    pub fill_style: Option<FillPattern>,
-    pub stroke_width: Option<StrokeWidth>,
-    pub stroke_style: Option<LineStyle>,
-    pub sloppiness: Option<Sloppiness>,
-    pub edges: Option<Edges>,
-    pub opacity: Option<f64>,
-    pub font: Option<Font>,
-    pub font_size: Option<FontSize>,
-    pub text_align: Option<TextAlign>,
-    pub sections: Sections,
-}
-
-#[uniffi::remote(Record)]
-pub struct Sections {
-    pub stroke_color: bool,
-    pub background_color: bool,
-    pub fill_style: bool,
-    pub stroke_width: bool,
-    pub stroke_style: bool,
-    pub sloppiness: bool,
-    pub edges: bool,
-    pub opacity: bool,
-    pub text: bool,
-    pub align: bool,
-    pub distribute: bool,
-}
-
-/// The text view to show over the Canvas while a text is edited, in view
-/// coordinates; see [`penta_drawing::TextEditor`].
-#[uniffi::remote(Record)]
-pub struct TextEditor {
-    pub text: String,
-    pub x: f64,
-    pub y: f64,
-    pub width: f64,
-    pub height: f64,
-    pub font_size: f64,
-    pub line_height: f64,
-    pub font: Font,
-    pub align: TextAlign,
-    pub color: u32,
-    pub opacity: f64,
-    pub angle: f64,
-    pub zoom: f64,
-    pub fixed_width: bool,
-}
-
-/// Which menu a long-press opens; see [`penta_drawing::ContextMenu`].
-#[uniffi::remote(Enum)]
-pub enum ContextMenu {
-    Element { can_group: bool, can_ungroup: bool },
-    Canvas,
-}
-
-/// An image to paste or drop; see [`penta_drawing::ImageFile`].
-#[uniffi::remote(Record)]
-pub struct ImageFile {
-    pub file_id: String,
-    pub mime_type: String,
-    pub bytes: Vec<u8>,
-    pub width: u32,
-    pub height: u32,
-}
-
 /// What the Canvas shows; see [`penta_drawing::Viewport`]. Small and
 /// cheap enough to read after every input event.
-#[derive(uniffi::Record)]
 pub struct ViewportState {
     /// Scene point at the Canvas's top-left corner.
     pub origin_x: f64,
@@ -347,9 +45,8 @@ impl From<penta_drawing::Viewport> for ViewportState {
 
 /// Handle to the core's editor; see [`penta_drawing::Editor`].
 ///
-/// UniFFI objects are shared, so the editor sits behind a lock; clients drive
-/// it from one thread and never contend for it.
-#[derive(uniffi::Object)]
+/// Objects are shared, so the editor sits behind a lock; clients drive it from
+/// one thread and never contend for it.
 pub struct Editor {
     inner: Mutex<penta_drawing::Editor>,
 }
@@ -362,9 +59,7 @@ impl Editor {
     }
 }
 
-#[uniffi::export]
 impl Editor {
-    #[uniffi::constructor]
     pub fn new() -> Self {
         Self {
             inner: Mutex::new(penta_drawing::Editor::new()),
@@ -373,8 +68,8 @@ impl Editor {
 
     /// Replaces the Scene with the Drawing in `bytes` (a `.excalidraw` file's
     /// content); see [`penta_drawing::Editor::load`].
-    pub fn load(&self, bytes: Vec<u8>) -> Result<(), LoadError> {
-        Ok(self.editor().load(&bytes)?)
+    pub fn load(&self, bytes: &[u8]) -> Result<(), LoadError> {
+        Ok(self.editor().load(bytes)?)
     }
 
     /// The Scene as `.excalidraw` file content.
@@ -385,9 +80,9 @@ impl Editor {
     /// Merges `bytes`, the Drawing as Sync rewrote its file, into the open
     /// Scene without reloading; see
     /// [`penta_drawing::Editor::merge_synced`].
-    pub fn merge_synced(&self, bytes: Vec<u8>) -> Result<(), LoadError> {
+    pub fn merge_synced(&self, bytes: &[u8]) -> Result<(), LoadError> {
         self.editor()
-            .merge_synced(&bytes)
+            .merge_synced(bytes)
             .map_err(|e| LoadError::Invalid {
                 message: e.to_string(),
             })
@@ -624,8 +319,8 @@ impl Editor {
 
     /// Tells the core what the text view says now; see
     /// [`penta_drawing::Editor::set_editing_text`].
-    pub fn set_editing_text(&self, text: String) {
-        self.editor().set_editing_text(&text);
+    pub fn set_editing_text(&self, text: &str) {
+        self.editor().set_editing_text(text);
     }
 
     /// Ends the editing of the text and keeps it; see
@@ -668,14 +363,14 @@ impl Editor {
 
     /// Pastes Excalidraw clipboard JSON in the middle of the view, returns
     /// whether `text` was one; see [`penta_drawing::Editor::paste`].
-    pub fn paste(&self, text: String) -> bool {
-        self.editor().paste(&text)
+    pub fn paste(&self, text: &str) -> bool {
+        self.editor().paste(text)
     }
 
     /// Pastes Excalidraw clipboard JSON around the point `(x, y)` of the
     /// view; see [`penta_drawing::Editor::paste_at`].
-    pub fn paste_at(&self, text: String, x: f64, y: f64) -> bool {
-        self.editor().paste_at(&text, x, y)
+    pub fn paste_at(&self, text: &str, x: f64, y: f64) -> bool {
+        self.editor().paste_at(text, x, y)
     }
 
     /// Puts pasted images in the middle of the view; see
@@ -803,8 +498,8 @@ impl Editor {
     /// The bytes of the image file `id` as stored in the Drawing, for the
     /// client to decode; `None` if the Drawing has no such file. Read it
     /// when [`Geometry`] names a file the client has no texture for yet.
-    pub fn file_bytes(&self, id: String) -> Option<Vec<u8>> {
-        self.editor().file_bytes(&id)
+    pub fn file_bytes(&self, id: &str) -> Option<Vec<u8>> {
+        self.editor().file_bytes(id)
     }
 
     /// The id of the image file of the Selection if it is exactly one image;
@@ -844,7 +539,6 @@ impl Editor {
 
 /// Dimensions to draw over the overlay: lines and ticks as geometry, and the
 /// labels for the client to draw in the system font.
-#[derive(uniffi::Record)]
 pub struct Dimensions {
     pub geometry: Arc<Geometry>,
     pub labels: Vec<DimensionLabel>,
@@ -853,28 +547,16 @@ pub struct Dimensions {
     pub opacity: f32,
 }
 
-/// One number of the Dimensions: its text, the Scene point it is centred on
-/// and its angle (clockwise, radians).
-#[uniffi::remote(Record)]
-pub struct DimensionLabel {
-    pub text: String,
-    pub x: f64,
-    pub y: f64,
-    pub angle: f64,
-}
-
 /// Zero-copy geometry (ADR-0007): the format is documented in
 /// [`penta_drawing::geometry`].
 ///
 /// Only sizes and buffer addresses cross UniFFI; the data itself stays where
 /// it is and the client reads it in place. An address is valid exactly as long
 /// as the client holds this object, and the buffers never change.
-#[derive(uniffi::Object)]
 pub struct Geometry {
     inner: penta_drawing::Geometry,
 }
 
-#[uniffi::export]
 impl Geometry {
     /// Tells whether cached per-Element results are still valid; see
     /// [`penta_drawing::Geometry::generation`].
@@ -972,6 +654,7 @@ impl Default for Editor {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use penta_drawing::{Font, FontSize, PointerButton, PointerPhase, StrokeWidth, TextAlign};
 
     #[test]
     fn exported_addresses_point_at_the_cores_buffers_without_copying() {
@@ -979,8 +662,7 @@ mod tests {
         editor
             .load(
                 br#"{"type":"excalidraw","elements":[
-                    {"id":"a","type":"rectangle","x":10,"y":20,"width":30,"height":40}]}"#
-                    .to_vec(),
+                    {"id":"a","type":"rectangle","x":10,"y":20,"width":30,"height":40}]}"#,
             )
             .unwrap();
         let geometry = editor.geometry();
@@ -1022,8 +704,7 @@ mod tests {
                 {"id":"b","type":"rectangle","x":0,"y":0,"width":100,"height":100,
                  "boundElements":[{"type":"text","id":"t"}]},
                 {"id":"t","type":"text","containerId":"b","fontSize":20,"text":"ab cd ef",
-                 "originalText":"aaaa bbbb cccc","width":10,"height":25}]}"#
-                    .to_vec(),
+                 "originalText":"aaaa bbbb cccc","width":10,"height":25}]}"#,
             )
             .unwrap();
         let geometry = editor.geometry();
@@ -1052,8 +733,7 @@ mod tests {
             .load(
                 br#"{"type":"excalidraw","elements":[
                 {"id":"i","type":"image","x":1,"y":2,"width":30,"height":40,"fileId":"f1"}],
-                "files":{"f1":{"dataURL":"data:image/png;base64,aGVsbG8="}}}"#
-                    .to_vec(),
+                "files":{"f1":{"dataURL":"data:image/png;base64,aGVsbG8="}}}"#,
             )
             .unwrap();
         let geometry = editor.geometry();
@@ -1072,8 +752,8 @@ mod tests {
             );
             assert_eq!(id, b"f1");
         }
-        assert_eq!(editor.file_bytes("f1".into()), Some(b"hello".to_vec()));
-        assert_eq!(editor.file_bytes("other".into()), None);
+        assert_eq!(editor.file_bytes("f1"), Some(b"hello".to_vec()));
+        assert_eq!(editor.file_bytes("other"), None);
     }
 
     #[test]
@@ -1116,7 +796,7 @@ mod tests {
         assert_eq!((open.x, open.y, open.font_size), (100.0, 182.5, 28.0));
         assert_eq!(open.align, TextAlign::Left);
 
-        editor.set_editing_text("Hi".into());
+        editor.set_editing_text("Hi");
         assert_eq!(editor.text_editor().map(|e| e.width), Some(28.0));
         editor.commit_text();
 
@@ -1221,8 +901,7 @@ mod tests {
             .load(
                 br##"{"type":"excalidraw","elements":[
                     {"id":"a","type":"rectangle","x":10,"y":20,"width":30,"height":40,
-                     "backgroundColor":"#ffc9c9"}]}"##
-                    .to_vec(),
+                     "backgroundColor":"#ffc9c9"}]}"##,
             )
             .unwrap();
         assert_eq!(editor.overlay().part_count(), 0);
@@ -1257,8 +936,7 @@ mod tests {
             .load(
                 br##"{"type":"excalidraw","elements":[
                     {"id":"a","type":"rectangle","x":10,"y":20,"width":30,"height":40,
-                     "backgroundColor":"#ffc9c9"}]}"##
-                    .to_vec(),
+                     "backgroundColor":"#ffc9c9"}]}"##,
             )
             .unwrap();
         assert!(!editor.show_dimensions());
@@ -1300,8 +978,7 @@ mod tests {
             .load(
                 br##"{"type":"excalidraw","elements":[
                     {"id":"a","type":"rectangle","x":10,"y":20,"width":30,"height":40,
-                     "backgroundColor":"#ffc9c9"}]}"##
-                    .to_vec(),
+                     "backgroundColor":"#ffc9c9"}]}"##,
             )
             .unwrap();
         assert!(!editor.can_set_unit());
@@ -1334,8 +1011,7 @@ mod tests {
             .load(
                 br##"{"type":"excalidraw","elements":[
                     {"id":"a","type":"rectangle","x":10,"y":20,"width":30,"height":40,
-                     "backgroundColor":"#ffc9c9"}]}"##
-                    .to_vec(),
+                     "backgroundColor":"#ffc9c9"}]}"##,
             )
             .unwrap();
         let mouse = |phase| PointerEvent {
@@ -1369,8 +1045,7 @@ mod tests {
             .load(
                 br##"{"type":"excalidraw","elements":[
                     {"id":"a","type":"rectangle","x":10,"y":20,"width":30,"height":40,
-                     "backgroundColor":"#ffc9c9"}]}"##
-                    .to_vec(),
+                     "backgroundColor":"#ffc9c9"}]}"##,
             )
             .unwrap();
 
@@ -1398,8 +1073,7 @@ mod tests {
                     {"id":"a","type":"rectangle","x":0,"y":0,"width":30,"height":40,
                      "backgroundColor":"#ffc9c9"},
                     {"id":"b","type":"rectangle","x":100,"y":0,"width":30,"height":40,
-                     "backgroundColor":"#ffc9c9"}]}"##
-                    .to_vec(),
+                     "backgroundColor":"#ffc9c9"}]}"##,
             )
             .unwrap();
         let mouse = |phase, x, shift| PointerEvent {
@@ -1449,7 +1123,7 @@ mod tests {
 
     #[test]
     fn load_errors_carry_the_cores_message() {
-        let error = Editor::new().load(b"[]".to_vec()).unwrap_err();
+        let error = Editor::new().load(b"[]").unwrap_err();
 
         assert!(error.to_string().contains("not an Excalidraw Drawing"));
     }
@@ -1458,7 +1132,7 @@ mod tests {
     fn loaded_bytes_are_saved_back() {
         let editor = Editor::new();
         let bytes = Editor::new().save();
-        editor.load(bytes.clone()).unwrap();
+        editor.load(&bytes).unwrap();
 
         assert_eq!(editor.save(), bytes);
     }

@@ -1,77 +1,11 @@
-// The keyboard shortcuts of the Canvas; see `penta_drawing::shortcuts`.
-//
-// The Editor's `uniffi` types that a Shortcut holds are declared again here, under names of their
-// own, for as long as both bindings are in the app; ticket 26 gives the Editor the generated ones,
-// and these their plain names.
-
-/// The keys held with a key.
-record ShortcutModifiers = penta_drawing::Modifiers {
-    shift: bool,
-    ctrl: bool,
-    alt: bool,
-    meta: bool,
-}
-
-enum ShortcutTool = penta_drawing::Tool {
-    Selection,
-    Hand,
-    Rectangle,
-    Diamond,
-    Ellipse,
-    Line,
-    Arrow,
-    Freedraw,
-    Eraser,
-    Text,
-}
-
-enum ShortcutZOrder = penta_drawing::ZOrder {
-    Forward,
-    Backward,
-    ToFront,
-    ToBack,
-}
-
-enum ShortcutAlignment = penta_drawing::Alignment {
-    Left,
-    CenterHorizontally,
-    Right,
-    Top,
-    CenterVertically,
-    Bottom,
-}
-
-enum ShortcutDistribution = penta_drawing::Distribution {
-    Horizontally,
-    Vertically,
-}
-
-enum ShortcutCommand = penta_drawing::Command {
-    SetTool(ShortcutTool),
-    ToggleToolLock,
-    Undo,
-    Redo,
-    Duplicate,
-    Delete,
-    Group,
-    Ungroup,
-    MoveInZOrder(ShortcutZOrder),
-    Align(ShortcutAlignment),
-    Distribute(ShortcutDistribution),
-    SelectAll,
-    ZoomIn,
-    ZoomOut,
-    ResetZoom,
-    ZoomToFit,
-    FinishLine,
-    FinishLineOrEditText,
-}
+// The keyboard shortcuts of the Canvas; see `penta_drawing::shortcuts`. The types a Shortcut holds
+// are the Editor's, in `drawing_editor.bind`.
 
 /// A key with the modifiers that carry out a Command.
 record Shortcut = penta_drawing::Shortcut {
     key: string,
-    modifiers: ShortcutModifiers,
-    command: ShortcutCommand,
+    modifiers: Modifiers,
+    command: Command,
 }
 
 /// Every keyboard shortcut; see `penta_drawing::shortcuts`.

@@ -38,6 +38,20 @@ compare(
     uniffi: { for i in 0..<UInt32(calls) { sink &+= Int(benchAddU(a: i, b: 1)) } },
     ours: { for i in 0..<UInt32(calls) { sink &+= Int(benchAdd(a: i, b: 1)) } })
 
+// What every input event and frame calls: numbers and enums without fields.
+compare(
+    "small: \(calls) calls of numbers and enums",
+    uniffi: {
+        var tool = ToolU.selection
+        for i in 0..<calls { tool = benchToolU(tool: tool, x: Double(i)) }
+        sink &+= tool == .selection ? 1 : 2
+    },
+    ours: {
+        var tool = BenchTool.selection
+        for i in 0..<calls { tool = benchTool(tool: tool, x: Double(i)) }
+        sink &+= tool == .selection ? 1 : 2
+    })
+
 let pointU = PointU(x: 1.5, y: -2.5, id: 7)
 let point = BenchPoint(x: 1.5, y: -2.5, id: 7)
 compare(

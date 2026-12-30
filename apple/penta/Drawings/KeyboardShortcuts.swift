@@ -14,7 +14,7 @@ struct MenuShortcut {
     static let all: [MenuShortcut] = {
         var seen: [Command] = []
         return shortcuts().compactMap { shortcut in
-            let command = Command(shortcut.command)
+            let command = shortcut.command
             guard !seen.contains(command) else { return nil }
             seen.append(command)
             return MenuShortcut(shortcut, command)
@@ -49,91 +49,7 @@ struct MenuShortcut {
     }
 
     private static let bindings = shortcuts().map {
-        (key: $0.key, modifiers: Modifiers($0.modifiers), command: Command($0.command))
-    }
-}
-
-// The Editor's types as `shortcuts()` gives them (`interface/shortcuts.bind`): ticket 26 gives the Editor
-// the generated ones, and these conversions go.
-
-extension Modifiers {
-    fileprivate init(_ modifiers: ShortcutModifiers) {
-        self.init(shift: modifiers.shift, ctrl: modifiers.ctrl, alt: modifiers.alt, meta: modifiers.meta)
-    }
-}
-
-extension Command {
-    fileprivate init(_ command: ShortcutCommand) {
-        switch command {
-        case .setTool(let tool): self = .setTool(Tool(tool))
-        case .toggleToolLock: self = .toggleToolLock
-        case .undo: self = .undo
-        case .redo: self = .redo
-        case .duplicate: self = .duplicate
-        case .delete: self = .delete
-        case .group: self = .group
-        case .ungroup: self = .ungroup
-        case .moveInZOrder(let order): self = .moveInZOrder(ZOrder(order))
-        case .align(let alignment): self = .align(Alignment(alignment))
-        case .distribute(let distribution): self = .distribute(Distribution(distribution))
-        case .selectAll: self = .selectAll
-        case .zoomIn: self = .zoomIn
-        case .zoomOut: self = .zoomOut
-        case .resetZoom: self = .resetZoom
-        case .zoomToFit: self = .zoomToFit
-        case .finishLine: self = .finishLine
-        case .finishLineOrEditText: self = .finishLineOrEditText
-        }
-    }
-}
-
-extension Tool {
-    fileprivate init(_ tool: ShortcutTool) {
-        switch tool {
-        case .selection: self = .selection
-        case .hand: self = .hand
-        case .rectangle: self = .rectangle
-        case .diamond: self = .diamond
-        case .ellipse: self = .ellipse
-        case .line: self = .line
-        case .arrow: self = .arrow
-        case .freedraw: self = .freedraw
-        case .eraser: self = .eraser
-        case .text: self = .text
-        }
-    }
-}
-
-extension ZOrder {
-    fileprivate init(_ order: ShortcutZOrder) {
-        switch order {
-        case .forward: self = .forward
-        case .backward: self = .backward
-        case .toFront: self = .toFront
-        case .toBack: self = .toBack
-        }
-    }
-}
-
-extension Alignment {
-    fileprivate init(_ alignment: ShortcutAlignment) {
-        switch alignment {
-        case .left: self = .left
-        case .centerHorizontally: self = .centerHorizontally
-        case .right: self = .right
-        case .top: self = .top
-        case .centerVertically: self = .centerVertically
-        case .bottom: self = .bottom
-        }
-    }
-}
-
-extension Distribution {
-    fileprivate init(_ distribution: ShortcutDistribution) {
-        switch distribution {
-        case .horizontally: self = .horizontally
-        case .vertically: self = .vertically
-        }
+        (key: $0.key, modifiers: $0.modifiers, command: $0.command)
     }
 }
 

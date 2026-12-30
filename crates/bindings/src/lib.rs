@@ -1,6 +1,6 @@
-//! The surface of the core for the Apple app (ADR-0007, ADR-0049): `uniffi` for what is still bound by it, the
-//! rest generated from `interface/`; the logic itself lives in the `penta-*` crates. This root holds
-//! what the modules share: errors and the text measurer port.
+//! The surface of the core for the Apple app (ADR-0007, ADR-0049): `uniffi` for what is still bound by it
+//! (Cloud Backing), the rest generated from `interface/`; the logic itself lives in the `penta-*`
+//! crates. This root holds what the modules share: errors and the text measurer port.
 
 mod bookmarks;
 mod books;
@@ -29,7 +29,7 @@ use std::sync::Arc;
 uniffi::setup_scaffolding!("pentaCore");
 
 /// Why a file could not be opened as a Drawing, in words fit for a user.
-#[derive(Debug, uniffi::Error)]
+#[derive(Debug)]
 pub enum LoadError {
     Invalid { message: String },
 }
@@ -51,7 +51,6 @@ impl From<penta_drawing::LoadError> for LoadError {
 
 /// Measures text for the core; implemented by clients with their font
 /// machinery. See [`penta_drawing::TextMeasurer`].
-#[uniffi::export(with_foreign)]
 pub trait TextMeasurer: Send + Sync {
     /// The advance width in Scene units of `text`, a single line, set in
     /// `font` at `font_size`.
