@@ -67,7 +67,7 @@ struct BookmarksView: View {
         ) { isSaving = true }
         .sheet(isPresented: $isSaving, onDismiss: showExisting) { AppSaveSheet { existing = $0.id } }
         .bookmarkDetailsSheet(isInFront: window.openID == nil)
-        .navigationDestination(for: String.self) { ArticleReader(id: $0) }
+        .navigationDestination(for: String.self) { ArticleReader(id: $0).id($0) }
         .accessibilityIdentifier("bookmarks-list")
     }
 

@@ -66,14 +66,28 @@
 
         // MARK: The Reader of an Article
 
+        /// Saves a Bookmark with an Article, as the Share extension does.
+        private func save(_ title: String, article: String, in app: AppHarness) throws {
+            let details = Details(title: title, site: "", cover: nil, excerpt: "", author: "", published: "")
+            _ = try app.bookmarks.store.save(
+                address: "https://example.com/\(title)", details: details, title: "", tags: [],
+                article: article, images: [])
+            app.bookmarks.syncDidChange()
+        }
+
+        @Test func aBookmarkOpenedOverAnotherShowsItsOwnArticle() async throws {
+            let app = try AppHarness(showing: .bookmarks) { try save("Oats", article: "Oats need water.", in: $0) }
+            try await app.press(.starting("Oats, "))
+            #expect(await eventually { app.view(NSTextView.self)?.string.hasPrefix("Oats need water.") == true })
+            try save("Rye", article: "Rye needs sun.", in: app)
+            app.bookmarksWindow.show(try #require(app.bookmarks.bookmarks.first { $0.title == "Rye" }))
+            #expect(
+                await eventually { app.view(NSTextView.self)?.string.hasPrefix("Rye needs sun.") == true },
+                "not “\(app.view(NSTextView.self)?.string ?? "")”")
+        }
+
         @Test func theMagnifierOpensTheFindBar() async throws {
-            let app = try AppHarness(showing: .bookmarks) { app in
-                let details = Details(title: "Oats", site: "", cover: nil, excerpt: "", author: "", published: "")
-                _ = try app.bookmarks.store.save(
-                    address: "https://example.com/oats", details: details, title: "", tags: [],
-                    article: "Oats need water.", images: [])
-                app.bookmarks.syncDidChange()
-            }
+            let app = try AppHarness(showing: .bookmarks) { try save("Oats", article: "Oats need water.", in: $0) }
             try await app.press(.starting("Oats, "))
             #expect(await eventually { app.view(NSTextView.self) != nil })
             let article = try #require(
