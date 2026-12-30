@@ -5,7 +5,9 @@ import { setFlagsFromString } from "node:v8";
 import load, {
   Counter,
   Direction,
+  Holder,
   Shelf,
+  type Measure,
   type Optionals,
   type Outer,
   type Pick as Choice,
@@ -44,6 +46,11 @@ import load, {
   echoU64,
   echoU8,
   echoUnit,
+  clockNow,
+  largestOf,
+  measureEverything,
+  measureWith,
+  startedAt,
   failNumber,
   failUnless,
   failWith,
@@ -517,5 +524,97 @@ describe("objects", () => {
       counter.free();
     }
     expect(liveAllocations()).toBe(before);
+  });
+});
+
+describe("callbacks", () => {
+  const measure = (calls: unknown[][] = []): Measure => ({
+    width: (text, direction, size) => {
+      calls.push(["width", text, direction, size]);
+      return text.length * size;
+    },
+    note: (...args) => void calls.push(["note", ...args]),
+    flipped: (direction, flip) => (flip ? (direction + 2) % 4 : direction),
+    positive: (value) => value > 0,
+    nothing: () => void calls.push(["nothing"]),
+  });
+
+  it("are called with text and numbers, and give a number", () => {
+    const calls: unknown[][] = [];
+    expect(measureWith(measure(calls), "héllo")).toBe(12.5);
+    expect(calls).toEqual([["width", "héllo", Direction.East, 2.5]]);
+  });
+
+  it("get numbers of every width and give numbers, booleans and enums back", () => {
+    const calls: unknown[][] = [];
+    expect(measureEverything(measure(calls))).toBe("South East false true");
+    expect(calls).toEqual([["note", 18446744073709551615n, 255, true], ["nothing"]]);
+  });
+
+  it("are refused when they lack a method", () => {
+    const { width, note, flipped, positive } = measure();
+    expect(() => measureWith({ width, note, flipped, positive } as Measure, "x")).toThrow(
+      /expected a Measure: it has no nothing/,
+    );
+  });
+
+  it("pass what they throw to the caller, and the core goes on", () => {
+    const failing = {
+      ...measure(),
+      width: () => {
+        throw new RangeError("no font");
+      },
+    };
+    expect(() => measureWith(failing, "x")).toThrow(RangeError);
+    expect(measureWith(measure(), "x")).toBe(2.5);
+  });
+
+  it("live as long as the core holds them, and are given up with it", async () => {
+    setFlagsFromString("--expose-gc");
+    const collect = runInNewContext("gc") as () => void;
+    const later = () => new Promise((resolve) => setTimeout(resolve, 5));
+    // A `WeakRef` keeps what it was read from alive to the end of the job: collect in another.
+    const collected = async (weak: WeakRef<object>) => {
+      for (let round = 0; round < 50; round++) {
+        collect();
+        await later();
+        if (weak.deref() === undefined) return true;
+        await later();
+      }
+      return false;
+    };
+    let object: Measure | undefined = measure();
+    const weak = new WeakRef(object);
+    const holder = new Holder(object);
+    object = undefined;
+    collect();
+    await later();
+    expect(holder.width("abc")).toBe(3);
+    expect(weak.deref()).toBeDefined();
+    await later();
+    holder.free();
+    expect(await collected(weak)).toBe(true);
+  });
+
+  it("don't leak wasm memory", () => {
+    const before = liveAllocations();
+    for (let round = 0; round < 50; round++) {
+      measureWith(measure(), "é".repeat(round));
+      measureEverything(measure());
+    }
+    expect(liveAllocations()).toBe(before);
+  });
+});
+
+describe("imports and the start function", () => {
+  it("run what JavaScript implements, with numbers of their own width", () => {
+    expect(Math.abs(clockNow() - Date.now())).toBeLessThan(5000);
+    expect(largestOf(4294967295, -3)).toBe(4294967295);
+    expect(largestOf(7, 9)).toBe(9);
+  });
+
+  it("ran when the module loaded, before any call", () => {
+    expect(startedAt()).toBeGreaterThan(0);
+    expect(startedAt()).toBeLessThanOrEqual(Date.now());
   });
 });

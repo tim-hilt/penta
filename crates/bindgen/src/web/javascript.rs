@@ -1,8 +1,12 @@
 //! The JavaScript module and its TypeScript declarations.
 
-use super::{GENERATED, Loading, WASM_BINDGEN_MODULE, export_name, release_function};
+use super::{
+    GENERATED, IMPORT_MODULE, Loading, WASM_BINDGEN_MODULE, callback_name, export_name,
+    import_name, release_function,
+};
 use crate::model::{
-    Enumeration, Function, Interface, Member, MemberKind, Object, Record, Scalar, Type, Variant,
+    Callback, Enumeration, Function, Interface, Member, MemberKind, Object, Record, Scalar, Type,
+    Variant,
 };
 use crate::naming::camel_case;
 
@@ -12,12 +16,37 @@ const RUNTIME: &str = include_str!("runtime.js");
 /// The runtime of objects, for a module that has some.
 const OBJECTS_RUNTIME: &str = include_str!("runtime_objects.js");
 
+/// The runtime of callbacks, for a module that has some.
+const CALLBACKS_RUNTIME: &str = include_str!("runtime_callbacks.js");
+
+/// The name of the constant that lists the methods of a callback, to check what is passed for it.
+fn callback_methods(name: &str) -> String {
+    format!("callbackMethods{name}")
+}
+
 /// The module: loading, the runtime, then a codec for each record and enum and a function for each function.
 pub fn module(interface: &Interface, loading: Loading) -> String {
-    let mut out = format!("// {GENERATED}\n\n{}\n{RUNTIME}", loader(loading));
+    let mut out = format!(
+        "// {GENERATED}\n\n{}\n{RUNTIME}",
+        loader(interface, loading)
+    );
     if !interface.objects.is_empty() {
         out.push('\n');
         out.push_str(OBJECTS_RUNTIME);
+    }
+    if !interface.callbacks.is_empty() {
+        out.push('\n');
+        out.push_str(CALLBACKS_RUNTIME);
+        for callback in &interface.callbacks {
+            let methods: Vec<String> = (callback.methods.iter())
+                .map(|m| format!("\"{}\"", camel_case(&m.name)))
+                .collect();
+            out.push_str(&format!(
+                "const {} = [{}];\n",
+                callback_methods(&callback.name),
+                methods.join(", ")
+            ));
+        }
     }
     for record in &interface.records {
         out.push('\n');
@@ -39,7 +68,117 @@ pub fn module(interface: &Interface, loading: Loading) -> String {
         out.push('\n');
         out.push_str(&function_source(function, Role::Function));
     }
+    out.push_str(&host_functions(interface));
     out
+}
+
+/// What the wasm imports, which JavaScript implements: each import of the interface, and for
+/// each callback its methods and the function that gives its object up. They are exported, where
+/// the JavaScript that `wasm-bindgen` makes imports them from, and listed in `hostImports`, which a
+/// module that loads by itself passes.
+fn host_functions(interface: &Interface) -> String {
+    let mut out = String::new();
+    let mut names = Vec::new();
+    for import in &interface.imports {
+        names.push(import_name(import));
+        out.push('\n');
+        out.push_str(&import_source(import));
+    }
+    for callback in &interface.callbacks {
+        names.push(callback_name(callback, None));
+        out.push_str(&format!(
+            "\nexport function {}(__handle) {{\n  callbackTable.delete(__handle);\n}}\n",
+            callback_name(callback, None)
+        ));
+        for method in &callback.methods {
+            names.push(callback_name(callback, Some(method)));
+            out.push('\n');
+            out.push_str(&callback_method_source(callback, method));
+        }
+    }
+    if !names.is_empty() {
+        out.push_str(&format!(
+            "\nconst hostImports = {{ {} }};\n",
+            names.join(", ")
+        ));
+    }
+    out
+}
+
+/// A parameter that wasm gives as a signed number (or `BigInt`), as the interface says it is.
+fn from_wasm(ty: &Type, value: &str) -> String {
+    match ty {
+        Type::Scalar(Scalar::Bool) => format!("{value} !== 0"),
+        Type::Scalar(Scalar::U32) | Type::Plain(_) => format!("{value} >>> 0"),
+        Type::Scalar(Scalar::U64) => format!("BigInt.asUintN(64, {value})"),
+        _ => value.to_owned(),
+    }
+}
+
+/// What a function gives wasm: a boolean as the number it is.
+fn to_wasm(ty: &Type, value: &str) -> String {
+    match ty {
+        Type::Scalar(Scalar::Bool) => format!("({value}) ? 1 : 0"),
+        _ => value.to_owned(),
+    }
+}
+
+/// The function that the wasm calls for an import: the client's function, by the path in the interface.
+fn import_source(import: &Function) -> String {
+    let names: Vec<String> = import.params.iter().map(|p| param_name(&p.name)).collect();
+    let arguments: Vec<String> = (import.params.iter().zip(&names))
+        .map(|(p, name)| from_wasm(&p.ty, name))
+        .collect();
+    let call = format!(
+        "{}({})",
+        import.rust.replace("::", "."),
+        arguments.join(", ")
+    );
+    let value = import.returns.as_ref().map_or(format!("{call};"), |ty| {
+        format!("return {};", to_wasm(ty, &call))
+    });
+    format!(
+        "export function {}({}) {{\n  {value}\n}}\n",
+        import_name(import),
+        names.join(", ")
+    )
+}
+
+/// The function that the wasm calls to run a method of the client's object: it gets the handle,
+/// the numbers, and where the rest is written, which it reads during the call.
+fn callback_method_source(callback: &Callback, method: &Function) -> String {
+    let mut params = vec!["__handle".to_owned()];
+    params.extend((method.params.iter().filter(|p| p.ty.is_direct())).map(|p| param_name(&p.name)));
+    let mut body = String::new();
+    if method.takes_buffer() {
+        params.push("__wire".to_owned());
+        params.push("__wireLength".to_owned());
+        body.push_str("  views();\n  const reader = new Reader(__wire, __wire + __wireLength);\n");
+    }
+    let arguments: Vec<String> = (method.params.iter())
+        .map(|p| {
+            let name = param_name(&p.name);
+            if p.ty.is_direct() {
+                from_wasm(&p.ty, &name)
+            } else {
+                body.push_str(&format!("  const {name} = {};\n", read(&p.ty)));
+                name
+            }
+        })
+        .collect();
+    let call = format!(
+        "callbackTable.get(__handle).{}({})",
+        camel_case(&method.name),
+        arguments.join(", ")
+    );
+    let value = method.returns.as_ref().map_or(format!("{call};"), |ty| {
+        format!("return {};", to_wasm(ty, &call))
+    });
+    format!(
+        "export function {}({}) {{\n{body}  {value}\n}}\n",
+        callback_name(callback, Some(method)),
+        params.join(", ")
+    )
 }
 
 /// The declarations: the types of what `wasm-bindgen` makes if it loads, then the records, enums and functions.
@@ -62,6 +201,10 @@ pub fn declarations(interface: &Interface, loading: Loading) -> String {
         out.push('\n');
         out.push_str(&enum_declaration(enumeration));
     }
+    for callback in &interface.callbacks {
+        out.push('\n');
+        out.push_str(&callback_declaration(callback));
+    }
     for object in &interface.objects {
         out.push('\n');
         out.push_str(&object_declaration(object));
@@ -73,8 +216,25 @@ pub fn declarations(interface: &Interface, loading: Loading) -> String {
     out
 }
 
+/// What the client implements, as an interface with the methods that the core calls.
+fn callback_declaration(callback: &Callback) -> String {
+    let mut out = jsdoc(&callback.docs, "");
+    out.push_str(&format!("export interface {} {{\n", callback.name));
+    for method in &callback.methods {
+        out.push_str(&jsdoc(&method.docs, "  "));
+        out.push_str(&format!("  {}\n", signature(method)));
+    }
+    out.push_str("}\n");
+    out
+}
+
 /// How the module gets the wasm: `load` and `initSync` in either case.
-fn loader(loading: Loading) -> String {
+fn loader(interface: &Interface, loading: Loading) -> String {
+    // What the wasm imports, if anything: wasm-bindgen's JavaScript finds it in this module.
+    let imports = match interface.imports.is_empty() && interface.callbacks.is_empty() {
+        true => "{}".to_owned(),
+        false => format!("{{ \"{IMPORT_MODULE}\": hostImports }}"),
+    };
     match loading {
         Loading::WasmBindgen => format!(
             "import init, {{ initSync as bindgenInitSync }} from \"{WASM_BINDGEN_MODULE}\";\n\n\
@@ -86,15 +246,16 @@ fn loader(loading: Loading) -> String {
              export function initSync(module) {{\n  \
                return loaded(bindgenInitSync(module));\n}}\n"
         ),
-        Loading::Standalone => "/** Loads the wasm module, once. */\n\
-             export default async function load(module) {\n  \
-               const instantiated = await WebAssembly.instantiate(module, {});\n  \
-               return loaded((instantiated.instance ?? instantiated).exports);\n}\n\n\
+        Loading::Standalone => format!(
+            "/** Loads the wasm module, once. */\n\
+             export default async function load(module) {{\n  \
+               const instantiated = await WebAssembly.instantiate(module, {imports});\n  \
+               return loaded((instantiated.instance ?? instantiated).exports);\n}}\n\n\
              /** Loads the wasm module from bytes or a compiled module, at once. */\n\
-             export function initSync(module) {\n  \
+             export function initSync(module) {{\n  \
                const compiled = module instanceof WebAssembly.Module ? module : new WebAssembly.Module(module);\n  \
-               return loaded(new WebAssembly.Instance(compiled, {}).exports);\n}\n"
-            .to_owned(),
+               return loaded(new WebAssembly.Instance(compiled, {imports}).exports);\n}}\n"
+        ),
     }
 }
 
@@ -135,7 +296,7 @@ fn ts_type(ty: &Type) -> String {
         Type::Record(name) | Type::Enum(name) | Type::Plain(name) | Type::Object(name) => {
             name.clone()
         }
-        Type::Callback(_) => unreachable!("the backend refuses these"),
+        Type::Callback(name) => name.clone(),
     }
 }
 
@@ -151,7 +312,7 @@ fn read(ty: &Type) -> String {
         Type::Record(name) | Type::Enum(name) | Type::Object(name) => {
             format!("_read{name}(reader)")
         }
-        Type::Callback(_) => unreachable!("the backend refuses these"),
+        Type::Callback(_) => unreachable!("only a parameter of a function can be one"),
     }
 }
 
@@ -179,7 +340,10 @@ fn write(ty: &Type, value: &str, depth: usize) -> String {
         Type::Record(name) | Type::Enum(name) | Type::Object(name) => {
             format!("_write{name}(writer, {value});")
         }
-        Type::Callback(_) => unreachable!("the backend refuses these"),
+        Type::Callback(name) => format!(
+            "writer.u32(registerCallback({value}, \"{name}\", {}));",
+            callback_methods(name)
+        ),
     }
 }
 
@@ -359,14 +523,21 @@ const RESERVED: &[&str] = &[
     "adopt",
     "enter",
     "leave",
+    "reader",
+    "block",
+    "views",
+    "registerCallback",
+    "callbackTable",
 ];
 
 /// The JavaScript name of a parameter: its camel case, with `_` behind it where that is reserved
 /// (`RESERVED`); names from the interface never end in `_`.
 fn param_name(name: &str) -> String {
     let name = camel_case(name);
-    let kind_constant = (name.strip_prefix("kind"))
-        .is_some_and(|rest| rest.starts_with(|c: char| c.is_ascii_uppercase()));
+    let kind_constant = ["kind", "callbackMethods"].iter().any(|prefix| {
+        (name.strip_prefix(prefix))
+            .is_some_and(|rest| rest.starts_with(|c: char| c.is_ascii_uppercase()))
+    });
     if RESERVED.contains(&name.as_str()) || kind_constant {
         format!("{name}_")
     } else {
@@ -540,6 +711,15 @@ fn function_source(function: &Function, role: Role) -> String {
         (_, None, Some(Type::String)) => format!("return takeText({call});"),
         (_, None, Some(Type::Bytes)) => {
             format!("return take({call}, (reader) => reader.wholeBytes());")
+        }
+        // Nothing is no block, a null pointer.
+        (_, None, Some(Type::Optional(inner))) => {
+            let value = match **inner {
+                Type::String => "takeText(block)".to_owned(),
+                Type::Bytes => "take(block, (reader) => reader.wholeBytes())".to_owned(),
+                _ => format!("take(block, (reader) => {})", read(inner)),
+            };
+            format!("const block = {call}; return block === 0 ? undefined : {value};")
         }
         (_, None, Some(ty)) => format!("return take({call}, (reader) => {});", read(ty)),
     };

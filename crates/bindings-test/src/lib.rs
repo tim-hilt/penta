@@ -15,6 +15,12 @@ mod generated {
     include!(concat!(env!("OUT_DIR"), "/generated.rs"));
 }
 
+/// What JavaScript implements; see `interface-web`. Only the web has it.
+#[cfg(target_arch = "wasm32")]
+mod hosted;
+#[cfg(target_arch = "wasm32")]
+pub use hosted::*;
+
 /// The system's allocator, counting what is alive.
 struct Counting;
 

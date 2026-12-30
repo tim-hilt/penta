@@ -193,6 +193,11 @@ pub struct Interface {
     pub objects: Vec<Object>,
     pub callbacks: Vec<Callback>,
     pub functions: Vec<Function>,
+    /// Functions of the client that the core calls; each `rust` is the client's path, written
+    /// with `::`.
+    pub imports: Vec<Function>,
+    /// The paths of the core's functions that run when the client loads the core, in order.
+    pub starts: Vec<String>,
 }
 
 impl Interface {

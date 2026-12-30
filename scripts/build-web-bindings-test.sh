@@ -14,4 +14,4 @@ cargo rustc --locked -q --profile web --target wasm32-unknown-unknown \
 rm -rf "$out"
 mkdir -p "$out"
 cp target/wasm32-unknown-unknown/web/penta_bindings_test.wasm "$out/"
-cargo run --locked -q -p penta-bindgen -- web-standalone "$out" crates/bindings-test/interface
+cargo run --locked -q -p penta-bindgen -- web-standalone "$out" crates/bindings-test/interface crates/bindings-test/interface-web

@@ -17,7 +17,6 @@ import init, {
   FilterSortKey,
   Font,
   FontSize,
-  ImageFile as WasmImageFile,
   Inline,
   LineStyle,
   NoteStore,
@@ -95,8 +94,13 @@ import init, {
   newItemId,
   type DiskExchange,
   type EmbeddedDrawing,
+  type DimensionLabel,
   type InitInput,
-  ViewportState,
+  type ImageFile,
+  type Properties,
+  type Property as WasmProperty,
+  type TextEditor,
+  type ViewportState as Viewport,
   SyncFolder,
   SyncRound,
   SyncSchedule,
@@ -118,13 +122,19 @@ export type {
   CommandAction,
   CommandRow,
   Details,
+  DimensionLabel,
   DiskExchange,
   DownloadedImage,
   EmbeddedDrawing,
+  ImageFile,
   InlineSpan,
   LinkSpan,
   Palette,
+  Properties,
   QuickShortcut,
+  Sections,
+  TextEditor,
+  ViewportState as Viewport,
 } from "../../generated/penta.js";
 
 export {
@@ -213,40 +223,6 @@ export {
   typedQuery,
 };
 
-/** The sections of the Properties panel that apply. */
-export interface Sections {
-  strokeColor: boolean;
-  backgroundColor: boolean;
-  fillStyle: boolean;
-  strokeWidth: boolean;
-  strokeStyle: boolean;
-  sloppiness: boolean;
-  edges: boolean;
-  opacity: boolean;
-  text: boolean;
-  /** Align: two or more groups or Elements are selected. */
-  align: boolean;
-  /** Distribute: three or more are. */
-  distribute: boolean;
-}
-
-/** What the Properties panel shows; `undefined` where the Selection's Elements differ. */
-export interface Properties {
-  strokeColor?: string;
-  backgroundColor?: string;
-  fillStyle?: FillPattern;
-  strokeWidth?: StrokeWidth;
-  strokeStyle?: LineStyle;
-  sloppiness?: Sloppiness;
-  edges?: Edges;
-  /** 0 to 100. */
-  opacity?: number;
-  font?: Font;
-  fontSize?: FontSize;
-  textAlign?: TextAlign;
-  sections: Sections;
-}
-
 /** One property to set, on the Selection and as the style of the next Element. */
 export type Property =
   | { strokeColor: string }
@@ -260,6 +236,23 @@ export type Property =
   | { font: Font }
   | { fontSize: FontSize }
   | { textAlign: TextAlign };
+
+/** `property` as the core takes it. */
+function wasmProperty(property: Property): WasmProperty {
+  if ("strokeColor" in property) return { tag: "StrokeColor", field0: property.strokeColor };
+  if ("backgroundColor" in property) {
+    return { tag: "BackgroundColor", field0: property.backgroundColor };
+  }
+  if ("fillStyle" in property) return { tag: "FillStyle", field0: property.fillStyle };
+  if ("strokeWidth" in property) return { tag: "StrokeWidth", field0: property.strokeWidth };
+  if ("strokeStyle" in property) return { tag: "StrokeStyle", field0: property.strokeStyle };
+  if ("sloppiness" in property) return { tag: "Sloppiness", field0: property.sloppiness };
+  if ("edges" in property) return { tag: "Edges", field0: property.edges };
+  if ("opacity" in property) return { tag: "Opacity", field0: property.opacity };
+  if ("font" in property) return { tag: "Font", field0: property.font };
+  if ("fontSize" in property) return { tag: "FontSize", field0: property.fontSize };
+  return { tag: "TextAlign", field0: property.textAlign };
+}
 
 /** What a PNG export shows: the geometry of it and the rectangle of the Scene, in Scene units, that the image is of. Free the geometry when done. */
 export interface ImageExport {
@@ -281,54 +274,10 @@ export interface Dimensions {
   opacity: number;
 }
 
-/** A number of the Dimensions, centred on a Scene point. */
-export interface DimensionLabel {
-  text: string;
-  x: number;
-  y: number;
-  /** Clockwise, in radians. */
-  angle: number;
-}
-
-/** What the Canvas shows: a plain value, as the wasm object is freed on reading. */
-export interface Viewport {
-  /** Scene point at the Canvas's top-left corner. */
-  originX: number;
-  originY: number;
-  /** View points per Scene unit. */
-  zoom: number;
-}
-
 /** Which Context menu the core says a long-press opens; for an Element, what Group and Ungroup would do. */
 export type ContextMenuKind =
   | { element: true; canGroup: boolean; canUngroup: boolean }
   | { element: false };
-
-/** The text view to show over the Canvas while a text is edited, in Canvas points. */
-export interface TextEditor {
-  /** The text as typed: what the text view starts with. */
-  text: string;
-  /** The top left corner of the box, from the Canvas's top left. */
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-  /** In view points: the Scene's times the zoom. */
-  fontSize: number;
-  /** Relative to the font size. */
-  lineHeight: number;
-  font: Font;
-  align: TextAlign;
-  /** `0xRRGGBBAA`. */
-  color: number;
-  /** `0..1`. */
-  opacity: number;
-  /** Clockwise, in radians. */
-  angle: number;
-  zoom: number;
-  /** Whether the text wraps to the width of the box instead of growing. */
-  fixedWidth: boolean;
-}
 
 /** Modifier keys held while an event happened. */
 export interface Modifiers {
@@ -337,16 +286,6 @@ export interface Modifiers {
   alt: boolean;
   /** Command on Apple platforms, the Windows key elsewhere. */
   meta: boolean;
-}
-
-/** An image as the core stores it (ADR-0003): the bytes of the file as they are to be saved, and the size of the picture they show. */
-export interface ImageFile {
-  /** What the file is called in the Drawing; the same for the same content. */
-  fileId: string;
-  mimeType: string;
-  bytes: Uint8Array;
-  width: number;
-  height: number;
 }
 
 /** One step in the life of a pointer; the core's `PointerEvent` (ADR-0006). */
@@ -499,20 +438,11 @@ export class Editor {
   }
 
   viewport(): Viewport {
-    const state = this.inner.viewport();
-    const viewport = {
-      originX: state.originX,
-      originY: state.originY,
-      zoom: state.zoom,
-    };
-    state.free();
-    return viewport;
+    return this.inner.viewport();
   }
 
-  setViewport({ originX, originY, zoom }: Viewport): void {
-    const state = new ViewportState(originX, originY, zoom);
-    this.inner.setViewport(state);
-    state.free();
+  setViewport(viewport: Viewport): void {
+    this.inner.setViewport(viewport);
   }
 
   /** Differs from before whenever the Scene changed. */
@@ -606,7 +536,7 @@ export class Editor {
     return new Geometry(this.inner.overlay(), this.views);
   }
 
-  /** Forwards a step of a finger, pen or mouse. */
+  /** Forwards a step of a finger, pen or mouse. Allocates nothing: the call is numbers only. */
   pointer(e: CorePointerEvent): void {
     this.inner.pointer(
       e.id,
@@ -679,11 +609,8 @@ export class Editor {
 
   /** Puts `images` in the middle of the view, or around `at` (view points) where they were dropped; one undo step, and they become the Selection. */
   insertImages(images: ImageFile[], at?: { x: number; y: number }): void {
-    const files = images.map(
-      (i) => new WasmImageFile(i.fileId, i.mimeType, i.bytes, i.width, i.height),
-    );
-    if (at) this.inner.insertImagesAt(files, at.x, at.y);
-    else this.inner.insertImages(files);
+    if (at) this.inner.insertImagesAt(images, at.x, at.y);
+    else this.inner.insertImages(images);
   }
 
   /** The bytes of the image file `id` as stored in the Drawing; `undefined` if there is none. */
@@ -700,10 +627,7 @@ export class Editor {
   export(scope: ExportScope): ImageExport | undefined {
     const inner = this.inner.export(scope);
     if (!inner) return undefined;
-    const { x, y, width, height } = inner;
-    const geometry = new Geometry(inner.takeGeometry()!, this.views);
-    inner.free();
-    return { geometry, x, y, width, height };
+    return { ...inner, geometry: new Geometry(inner.geometry, this.views) };
   }
 
   /** Whether Pencil-only drawing is on; the first Pencil input may turn it on, so read it after input. */
@@ -729,21 +653,7 @@ export class Editor {
   dimensions(): Dimensions | undefined {
     const shown = this.inner.dimensions();
     if (!shown) return undefined;
-    const texts = shown.texts;
-    const places = shown.places;
-    const result: Dimensions = {
-      geometry: new Geometry(shown.takeGeometry()!, this.views),
-      labels: texts.map((text, i) => ({
-        text,
-        x: places[3 * i],
-        y: places[3 * i + 1],
-        angle: places[3 * i + 2],
-      })),
-      color: shown.color,
-      opacity: shown.opacity,
-    };
-    shown.free();
-    return result;
+    return { ...shown, geometry: new Geometry(shown.geometry, this.views) };
   }
 
   /** The Drawing's Unit: Scene pixels per unit of Dimensions; one until set. */
@@ -778,76 +688,17 @@ export class Editor {
 
   /** What the Properties panel shows; read it after every input or command. */
   properties(): Properties {
-    const shown = this.inner.properties();
-    const sections = shown.sections;
-    const result: Properties = {
-      strokeColor: shown.strokeColor,
-      backgroundColor: shown.backgroundColor,
-      fillStyle: shown.fillStyle,
-      strokeWidth: shown.strokeWidth,
-      strokeStyle: shown.strokeStyle,
-      sloppiness: shown.sloppiness,
-      edges: shown.edges,
-      opacity: shown.opacity,
-      font: shown.font,
-      fontSize: shown.fontSize,
-      textAlign: shown.textAlign,
-      sections: {
-        strokeColor: sections.strokeColor,
-        backgroundColor: sections.backgroundColor,
-        fillStyle: sections.fillStyle,
-        strokeWidth: sections.strokeWidth,
-        strokeStyle: sections.strokeStyle,
-        sloppiness: sections.sloppiness,
-        edges: sections.edges,
-        opacity: sections.opacity,
-        text: sections.text,
-        align: sections.align,
-        distribute: sections.distribute,
-      },
-    };
-    sections.free();
-    shown.free();
-    return result;
+    return this.inner.properties();
   }
 
   /** Sets a property on the Selection (one undo step) and as the style of the next Element. */
   setProperty(property: Property): void {
-    if ("strokeColor" in property) this.inner.setStrokeColor(property.strokeColor);
-    else if ("backgroundColor" in property) this.inner.setBackgroundColor(property.backgroundColor);
-    else if ("fillStyle" in property) this.inner.setFillStyle(property.fillStyle);
-    else if ("strokeWidth" in property) this.inner.setStrokeWidth(property.strokeWidth);
-    else if ("strokeStyle" in property) this.inner.setStrokeStyle(property.strokeStyle);
-    else if ("sloppiness" in property) this.inner.setSloppiness(property.sloppiness);
-    else if ("edges" in property) this.inner.setEdges(property.edges);
-    else if ("opacity" in property) this.inner.setOpacity(property.opacity);
-    else if ("font" in property) this.inner.setFont(property.font);
-    else if ("fontSize" in property) this.inner.setFontSize(property.fontSize);
-    else this.inner.setTextAlign(property.textAlign);
+    this.inner.setProperty(wasmProperty(property));
   }
 
   /** The text view to show, `undefined` if no text is edited; read it with the viewport after every input or command. */
   textEditor(): TextEditor | undefined {
-    const shown = this.inner.textEditor();
-    if (!shown) return undefined;
-    const result: TextEditor = {
-      text: shown.text,
-      x: shown.x,
-      y: shown.y,
-      width: shown.width,
-      height: shown.height,
-      fontSize: shown.fontSize,
-      lineHeight: shown.lineHeight,
-      font: shown.font,
-      align: shown.align,
-      color: shown.color,
-      opacity: shown.opacity,
-      angle: shown.angle,
-      zoom: shown.zoom,
-      fixedWidth: shown.fixedWidth,
-    };
-    shown.free();
-    return result;
+    return this.inner.textEditor();
   }
 
   /** Tells the core what the text view says now. */
@@ -894,11 +745,9 @@ export class Editor {
   longPress(x: number, y: number, kind: PointerKind): ContextMenuKind | undefined {
     const menu = this.inner.longPress(x, y, kind);
     if (!menu) return undefined;
-    const result: ContextMenuKind = menu.element
+    return menu.tag === "Element"
       ? { element: true, canGroup: menu.canGroup, canUngroup: menu.canUngroup }
       : { element: false };
-    menu.free();
-    return result;
   }
 
   deleteSelection(): void {

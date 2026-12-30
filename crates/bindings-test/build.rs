@@ -1,6 +1,6 @@
 //! Writes the Rust glue of the interfaces, which `src/lib.rs` includes: for Apple of
 //! `interface/` and `interface-apple/` (objects, callbacks and optionals of optionals),
-//! for the web (`wasm32`) of `interface/` alone, and `interface-bench/` with the feature `bench`. The C header, the Swift and the
+//! for the web (`wasm32`) of `interface/` and `interface-web/`, and `interface-bench/` with the feature `bench`. The C header, the Swift and the
 //! JavaScript come from `scripts/bindings-test.sh` and `scripts/build-web-bindings-test.sh`.
 
 use std::path::Path;
@@ -16,7 +16,7 @@ fn main() {
     let glue = if web {
         // The benchmark's functions are in the wasm only when it is made for that.
         let bench = env::var("CARGO_FEATURE_BENCH").is_ok();
-        let mut dirs = vec![Path::new("interface")];
+        let mut dirs = vec![Path::new("interface"), Path::new("interface-web")];
         dirs.extend(bench.then_some(Path::new("interface-bench")));
         let interface = penta_bindgen::load_or_exit(&dirs);
         Web::new(&interface)

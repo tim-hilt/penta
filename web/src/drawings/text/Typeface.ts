@@ -1,14 +1,8 @@
-import type { Font } from "../../../generated/penta_web.js";
+import type { Font, TextMeasurer } from "../../../generated/penta.js";
 import { GeometryVerb } from "../rendering/GeometryBuffers";
 import { type GlyphOutline, TrueTypeFont } from "./TrueTypeFont";
 
-export type { GlyphOutline };
-
-/** Measures text for the core; see the core's `TextMeasurer`. */
-export interface TextMeasurer {
-  /** The advance width in Scene units of `text`, a single line, set in `font` at `fontSize`. */
-  lineWidth(text: string, font: Font, fontSize: number): number;
-}
+export type { GlyphOutline, TextMeasurer };
 
 /** A line of text set in a typeface at the design size: each glyph's outline and position, and the line's advance width. */
 export interface LineLayout {

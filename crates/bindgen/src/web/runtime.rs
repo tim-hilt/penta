@@ -15,7 +15,8 @@
 // `penta_web_buffer_free`, with the length, exactly once. A function that may fail
 // starts its block with a byte: 0 and the value, or 1 and the message of the error,
 // which JavaScript throws as an `Error`. A function that gives only a string or bytes
-// gives them as the whole block.
+// gives them as the whole block. One that gives an optional gives a null pointer, and no
+// block, for nothing, and for something the block of the value, as it would give it.
 //
 // JavaScript writes the blocks it passes straight into the wasm memory, in blocks it
 // makes with `penta_web_buffer_alloc`, which may grow the memory, and frees them after

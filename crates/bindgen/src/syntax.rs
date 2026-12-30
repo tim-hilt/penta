@@ -120,6 +120,12 @@ pub struct Callback {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Item {
     Function(Function),
+    /// `import fn name(params) -> T = Js::path`: what the core calls in the client; `rust` is
+    /// the client's function, a path written with `::`.
+    Import(Function),
+    /// `start = rust::path`: a function of the core that runs when the client loads it, before any
+    /// other call.
+    Start(Name),
     Record(Record),
     Enum(Enumeration),
     Error(Enumeration),
@@ -132,6 +138,8 @@ impl Item {
     pub fn keyword(&self) -> &'static str {
         match self {
             Item::Function(_) => "fn",
+            Item::Import(_) => "import",
+            Item::Start(_) => "start",
             Item::Record(_) => "record",
             Item::Enum(_) => "enum",
             Item::Error(_) => "error",
@@ -142,11 +150,12 @@ impl Item {
 
     pub fn name(&self) -> &Name {
         match self {
-            Item::Function(f) => &f.signature.name,
+            Item::Function(f) | Item::Import(f) => &f.signature.name,
             Item::Record(r) => &r.name,
             Item::Enum(e) | Item::Error(e) => &e.name,
             Item::Object(o) => &o.name,
             Item::Callback(c) => &c.name,
+            Item::Start(rust) => rust,
         }
     }
 }

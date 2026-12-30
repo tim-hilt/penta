@@ -1,0 +1,9 @@
+// What the core asks the browser for (ADR-0014, ADR-0049): the time, which the browser has no system
+// call for; see `penta_base::clock`.
+
+/// `Date.now()`: milliseconds since 1970.
+import fn date_now() -> f64 = Date::now
+
+/// The browser has no system time for the core to ask for, and anything that makes random ids
+/// needs it: it is set before any other call.
+start = crate::start

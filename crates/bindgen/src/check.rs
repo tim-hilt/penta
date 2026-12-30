@@ -160,9 +160,12 @@ impl Checker {
 
     /// Enters the name of `item`, so that later references find it wherever it is declared.
     fn declare(&mut self, file: &File, item: &Item) {
+        if matches!(item, Item::Start(_)) {
+            return;
+        }
         let name = item.name();
         let known = match item {
-            Item::Function(_) => &mut self.functions,
+            Item::Function(_) | Item::Import(_) => &mut self.functions,
             _ => &mut self.types,
         };
         let here = format!("{}:{}:{}", file.name, name.pos.line, name.pos.column);
@@ -178,7 +181,7 @@ impl Checker {
                 Item::Error(_) => Kind::Error,
                 Item::Object(_) => Kind::Object,
                 Item::Callback(_) => Kind::Callback,
-                Item::Function(_) => return,
+                Item::Function(_) | Item::Import(_) | Item::Start(_) => return,
             };
             self.kinds.insert(name.text.clone(), kind);
         }
@@ -187,6 +190,8 @@ impl Checker {
     fn item(&mut self, file: &File, item: &Item) {
         match item {
             Item::Function(function) => self.function(file, function),
+            Item::Import(import) => self.import(file, import),
+            Item::Start(rust) => self.interface.starts.push(rust.text.clone()),
             Item::Record(record) => self.record(file, record),
             Item::Enum(enumeration) => {
                 let checked = self.enumeration(file, enumeration);
@@ -264,6 +269,18 @@ impl Checker {
             true,
         );
         self.interface.functions.push(checked);
+    }
+
+    /// A function of the client: its parameters and result are checked like a callback's method's.
+    fn import(&mut self, file: &File, import: &syntax::Function) {
+        let checked = self.signature(
+            file,
+            &import.docs,
+            &import.signature,
+            &import.rust.text,
+            false,
+        );
+        self.interface.imports.push(checked);
     }
 
     /// A function, a member of an object or a method of a callback, whose core
@@ -733,6 +750,35 @@ mod tests {
             model::Type::Callback("Measure".into())
         );
         assert_eq!(interface.rust_path("Measure"), "c::Measure");
+    }
+
+    #[test]
+    fn an_import_is_a_function_of_the_client_whose_name_is_taken() {
+        let interface = checked(&[(
+            "t.bind",
+            "/// The time.
+             import fn now(unit: u8) -> f64 = Date::now",
+        )])
+        .unwrap();
+        let [now] = &interface.imports[..] else {
+            panic!("{interface:?}")
+        };
+        assert_eq!(
+            (now.docs.as_str(), now.rust.as_str()),
+            ("The time.", "Date::now")
+        );
+        assert_eq!(now.returns, Some(model::Type::Scalar(model::Scalar::F64)));
+        assert!(interface.functions.is_empty());
+        assert_eq!(
+            problems("import fn now() = a::b\nfn now() = c::now"),
+            ["t.bind:2:4: `now` is already declared at t.bind:1:11"]
+        );
+    }
+
+    #[test]
+    fn start_functions_are_kept_in_order() {
+        let interface = checked(&[("t.bind", "start = a::first\nstart = b::second")]).unwrap();
+        assert_eq!(interface.starts, ["a::first", "b::second"]);
     }
 
     #[test]

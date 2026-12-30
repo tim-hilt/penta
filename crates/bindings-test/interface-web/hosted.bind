@@ -1,0 +1,36 @@
+// What only the web backend generates: callbacks (so far, the Apple ones are in `interface-apple`) and what JavaScript
+// implements besides: imports and the start function.
+
+/// Measures text in JavaScript.
+callback Measure = crate::Measure {
+    /// The width of `text` set in `direction`'s font at `size`.
+    fn width(text: string, direction: Direction, size: f64) -> f64
+    /// Remembers numbers of each width, and a boolean.
+    fn note(count: u64, small: u8, ok: bool)
+    /// Turns `direction` to the other side, if `flip`.
+    fn flipped(direction: Direction, flip: bool) -> Direction
+    /// Whether `value` is positive.
+    fn positive(value: i32) -> bool
+    fn nothing()
+}
+
+/// What the core asks the clock for, which JavaScript gives.
+import fn clock() -> f64 = Date::now
+/// JavaScript's own, to see numbers cross both ways.
+import fn largest(a: u32, b: i16) -> u32 = Math::max
+
+/// Keeps a measure, so that it lives as long as it does.
+object Holder = crate::Holder {
+    constructor new(measure: Measure)
+    fn width(self, text: string) -> f64
+}
+
+/// Runs when the module loads.
+start = crate::started
+
+fn measure_with(measure: Measure, text: string) -> f64 = crate::measure_with
+fn measure_everything(measure: Measure) -> string = crate::measure_everything
+fn clock_now() -> f64 = crate::clock_now
+/// What the clock said when the module loaded.
+fn started_at() -> f64 = crate::started_at
+fn largest_of(a: u32, b: i16) -> u32 = crate::largest_of

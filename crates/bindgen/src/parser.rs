@@ -6,7 +6,9 @@ use crate::diagnostic::{Diagnostic, Pos};
 use crate::lexer::{Kind, Token, tokenize};
 use crate::syntax::*;
 
-const DECLARATIONS: [&str; 6] = ["fn", "record", "enum", "error", "object", "callback"];
+const DECLARATIONS: [&str; 8] = [
+    "fn", "import", "start", "record", "enum", "error", "object", "callback",
+];
 
 /// The declarations of one file, and every problem found in it.
 pub fn parse(file: &str, source: &str) -> (Vec<Item>, Vec<Diagnostic>) {
@@ -191,6 +193,23 @@ impl Parser<'_> {
                     signature,
                     rust,
                 }))
+            }
+            "import" => {
+                if !self.eat_word("fn") {
+                    return self.fail("`fn`");
+                }
+                let signature = self.signature(false)?;
+                self.expect("=")?;
+                let rust = self.path()?;
+                Ok(Item::Import(Function {
+                    docs,
+                    signature,
+                    rust,
+                }))
+            }
+            "start" => {
+                self.expect("=")?;
+                Ok(Item::Start(self.path()?))
             }
             "record" => {
                 let (name, rust) = self.declared()?;
@@ -469,13 +488,21 @@ mod tests {
                  get size: u64
              }
              callback Measure = c::Measure { fn width(text: string) -> f64 }
+             import fn now() -> f64 = Date::now
+             start = c::start
              fn run(p: P) throws Bad = c::run",
         );
         let words: Vec<_> = items.iter().map(Item::keyword).collect();
         assert_eq!(
             words,
-            ["record", "enum", "error", "object", "callback", "fn"]
+            [
+                "record", "enum", "error", "object", "callback", "import", "start", "fn"
+            ]
         );
+        let Item::Import(import) = &items[5] else {
+            panic!("{items:?}")
+        };
+        assert_eq!(import.rust.text, "Date::now");
     }
 
     #[test]
@@ -503,7 +530,7 @@ mod tests {
         assert_eq!(
             errors("\n  widget W = x { }"),
             [
-                "t.bind:2:3: unknown declaration `widget`; expected one of `fn`, `record`, `enum`, `error`, `object`, `callback`"
+                "t.bind:2:3: unknown declaration `widget`; expected one of `fn`, `import`, `start`, `record`, `enum`, `error`, `object`, `callback`"
             ]
         );
         assert_eq!(
