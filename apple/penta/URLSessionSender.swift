@@ -8,7 +8,10 @@ import Synchronization
 ///
 /// - an ephemeral session without cookies, cache or stored credentials;
 /// - 10 s to connect, 30 s of silence before the answer begins or while it
-///   arrives; a transfer that makes progress has no limit;
+///   arrives; a transfer that makes progress has no limit. A request to a
+///   server that answered this sender before may go out on an open
+///   connection, which shows no sign of life until the answer begins, so it
+///   gets the 30 s alone;
 /// - a redirect is followed only if asked to, never to a URL that is not
 ///   https, and never with the `Authorization` of another host;
 /// - any status is an answer, a body is spooled to a file and never held whole;
@@ -20,7 +23,7 @@ import Synchronization
 final class URLSessionSender: HttpTransport, @unchecked Sendable {
     static let connectTimeout: TimeInterval = 10
     static let answerTimeout: TimeInterval = 30
-    private static let maxRedirects = 10
+    fileprivate static let maxRedirects = 10
     /// Spool files older than this are leftovers of a killed app. Not younger:
     /// another process (CLI mode) may be using the folder.
     private static let leftoverAge: TimeInterval = 3600
@@ -31,6 +34,8 @@ final class URLSessionSender: HttpTransport, @unchecked Sendable {
     private let session: URLSession
     private let spool: URL
     private let anchors: [SecCertificate]
+    private let connectTimeout: TimeInterval
+    private let reached = Origins()
 
     init(
         trusting anchors: [SecCertificate] = [],
@@ -58,8 +63,6 @@ final class URLSessionSender: HttpTransport, @unchecked Sendable {
         Self.removeLeftovers(in: spool)
     }
 
-    private let connectTimeout: TimeInterval
-
     deinit { session.finishTasksAndInvalidate() }
 
     func send(request: TransportRequest) throws -> TransportAnswer {
@@ -76,8 +79,8 @@ final class URLSessionSender: HttpTransport, @unchecked Sendable {
         try FileManager.default.createDirectory(at: spool, withIntermediateDirectories: true)
         let file = spool.appending(path: UUID().uuidString)
         let exchange = try Exchange(
-            file: file, followsRedirects: request.followRedirects, anchors: anchors,
-            connectTimeout: connectTimeout)
+            file: file, origin: Origins.key(url), reached: reached, followsRedirects: request.followRedirects,
+            anchors: anchors, connectTimeout: connectTimeout)
         let sendsBody = !request.body.isEmpty || ["POST", "PUT", "PATCH"].contains(request.method)
         let task =
             sendsBody
@@ -104,6 +107,18 @@ final class URLSessionSender: HttpTransport, @unchecked Sendable {
     }
 }
 
+/// The origins (host and port) that have shown a sign of life to a sender.
+private final class Origins: Sendable {
+    private let reached = Mutex<Set<String>>([])
+
+    static func key(_ url: URL?) -> String {
+        "\(url?.host(percentEncoded: false)?.lowercased() ?? ""):\(url?.port ?? 443)"
+    }
+
+    func insert(_ origin: String) { reached.withLock { _ = $0.insert(origin) } }
+    func contains(_ origin: String) -> Bool { reached.withLock { $0.contains(origin) } }
+}
+
 /// The spool files of requests in flight, process-wide.
 private enum SpoolFiles {
     private static let files = Mutex<Set<URL>>([])
@@ -121,37 +136,50 @@ private enum SpoolFiles {
 private final class Exchange: NSObject, URLSessionDataDelegate, @unchecked Sendable {
     private let file: URL
     private let output: FileHandle
+    /// Where the request went first, and the origins its sender reached.
+    private let origin: String
+    private let reached: Origins
     private let followsRedirects: Bool
     private let anchors: [SecCertificate]
     private let connectTimeout: TimeInterval
     private let done = DispatchSemaphore(value: 0)
 
     private let lock = NSLock()
-    private var connected = false
+    private var ended = false
     private var timedOut = false
     private var refusal: String?
     private var redirects = 0
     private var response: HTTPURLResponse?
     private var failure: Error?
 
-    init(file: URL, followsRedirects: Bool, anchors: [SecCertificate], connectTimeout: TimeInterval) throws {
-        guard FileManager.default.createFile(atPath: file.path(percentEncoded: false), contents: nil) else {
+    init(
+        file: URL, origin: String, reached: Origins, followsRedirects: Bool, anchors: [SecCertificate],
+        connectTimeout: TimeInterval
+    ) throws {
+        let path = file.path(percentEncoded: false)
+        guard FileManager.default.createFile(atPath: path, contents: nil),
+            let output = FileHandle(forWritingAtPath: path)
+        else {
+            try? FileManager.default.removeItem(at: file)
             throw TransportError.Failed(reason: "cannot write to the temporary folder")
         }
         self.file = file
-        output = try FileHandle(forWritingTo: file)
+        self.output = output
         SpoolFiles.add(file)
+        self.origin = origin
+        self.reached = reached
         self.followsRedirects = followsRedirects
         self.anchors = anchors
         self.connectTimeout = connectTimeout
     }
 
-    /// Starts `task` and gives it `connectTimeout` to show a sign of life.
+    /// Starts `task` and gives it `connectTimeout` to show a sign of life,
+    /// unless its origin has shown one before.
     func start(_ task: URLSessionTask) {
         task.resume()
         DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + connectTimeout) { [weak task, self] in
             let giveUp = locked {
-                if !connected { timedOut = true }
+                timedOut = !ended && !reached.contains(origin)
                 return timedOut
             }
             if giveUp { task?.cancel() }
@@ -185,7 +213,7 @@ private final class Exchange: NSObject, URLSessionDataDelegate, @unchecked Senda
         return body()
     }
 
-    private func sawLife() { locked { connected = true } }
+    private func sawLife() { reached.insert(origin) }
 
     // MARK: URLSessionDataDelegate
 
@@ -222,7 +250,8 @@ private final class Exchange: NSObject, URLSessionDataDelegate, @unchecked Senda
             redirects += 1
             return redirects
         }
-        guard let target = request.url, target.scheme?.lowercased() == "https", count <= 10 else {
+        guard let target = request.url, target.scheme?.lowercased() == "https", count <= URLSessionSender.maxRedirects
+        else {
             locked { refusal = "redirect to \(request.url?.absoluteString ?? "nothing") refused" }
             return completionHandler(nil)
         }
@@ -231,14 +260,9 @@ private final class Exchange: NSObject, URLSessionDataDelegate, @unchecked Senda
         var next = request
         let original = task.originalRequest
         let credentials =
-            Self.sameOrigin(original?.url, target) ? original?.value(forHTTPHeaderField: "Authorization") : nil
+            Origins.key(target) == origin ? original?.value(forHTTPHeaderField: "Authorization") : nil
         next.setValue(credentials, forHTTPHeaderField: "Authorization")
         completionHandler(next)
-    }
-
-    private static func sameOrigin(_ a: URL?, _ b: URL) -> Bool {
-        a?.host(percentEncoded: false)?.lowercased() == b.host(percentEncoded: false)?.lowercased()
-            && (a?.port ?? 443) == (b.port ?? 443)
     }
 
     func urlSession(
@@ -264,7 +288,7 @@ private final class Exchange: NSObject, URLSessionDataDelegate, @unchecked Senda
 
     func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
         locked {
-            connected = true
+            ended = true
             if failure == nil { failure = error }
         }
         done.signal()

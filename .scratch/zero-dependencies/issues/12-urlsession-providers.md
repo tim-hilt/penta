@@ -7,7 +7,7 @@ Spec: .scratch/zero-dependencies/spec.md
 
 **Blocked by:** 11
 
-**Status:** in-review
+**Status:** done
 
 - [x] Sign-in, token renewal, listing, chunked uploads, downloads and deletes go through it; all provider tests pass
 - [x] The provider APIs' redirects are handed back, not followed, and the download URL is asked without the API's token: tested with the Swift sender against a local server

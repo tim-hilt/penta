@@ -7,7 +7,7 @@ Spec: .scratch/zero-dependencies/spec.md
 
 **Blocked by:** 01
 
-**Status:** in-review
+**Status:** done
 
 - [x] An ADR (next free number) records the generator, the interface format and the rejected options, superseding the choices of UniFFI in ADR-0007 and `wasm-bindgen` in ADR-0014
 - [x] The format covers every kind of declaration the spec lists, with documentation and the Rust path each stands for, so that both backends can share it; what isn't generated yet is refused with a clear message

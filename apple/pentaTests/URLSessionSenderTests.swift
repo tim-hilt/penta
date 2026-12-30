@@ -210,6 +210,17 @@ import Testing
         #expect(ContinuousClock.now - started < .seconds(5))
     }
 
+    @Test func aSlowAnswerOnAnOpenConnectionIsNotCutOffAtConnecting() throws {
+        let server = try TLSServer { $0.path == "/slow" ? .late(seconds: 1) : .answer(status: 204) }
+        let sender = try sender(connectTimeout: 0.3)
+
+        _ = try read(sender.send(request: request(server.url("/"))))
+        let answer = try sender.send(request: request(server.url("/slow")))
+
+        #expect(answer.status == 204)
+        _ = try read(answer)
+    }
+
     @Test func aClosedPortIsAFailure() throws {
         let port = try TLSServer().port  // closed again once the server is gone
         let sender = try sender()
@@ -283,7 +294,8 @@ import Testing
         let size = try FileManager.default.attributesOfItem(atPath: answer.bodyFile)[.size] as? Int
         try? FileManager.default.removeItem(atPath: answer.bodyFile)
         #expect(size == length)
-        #expect(growth < 100 << 20, "memory grew by \(growth >> 20) MB")
+        // Half the body: well above what tests running alongside allocate, well below holding it whole.
+        #expect(growth < length / 2, "memory grew by \(growth >> 20) MB")
     }
 
     @Test func theSpoolFolderHoldsOnlyTheAnswersBodyUntilItIsRemoved() throws {

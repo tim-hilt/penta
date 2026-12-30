@@ -213,22 +213,21 @@ final class CloudBackingModel {
 
     /// Cloud Backing keeping its credentials in `credentials`. The Connection
     /// saved there is shown again without contacting the server, so launching
-    /// offline works. `checkWebDAV` is the core's Connect and `showSignInPage`
-    /// shows a provider's sign-in page and returns the redirect; tests replace them.
-    /// Providers send through `transport`.
+    /// offline works. Every Cloud Provider sends through `transport`.
+    /// `checkWebDAV` replaces the core's WebDAV Connect and `showSignInPage`
+    /// a provider's sign-in page, which returns the redirect; for tests.
     init(
         credentials: CloudCredentials = .forLaunch(),
         transport: HttpTransport = URLSessionSender.shared,
-        checkWebDAV: @escaping @Sendable (String, String, String) throws -> Void = {
-            try connectWebdav(url: $0, username: $1, password: $2, transport: URLSessionSender.shared)
-        },
+        checkWebDAV: (@Sendable (String, String, String) throws -> Void)? = nil,
         showSignInPage: @escaping @MainActor (URL, String) async throws -> URL = {
             try await penta.showSignInPage(url: $0, callbackScheme: $1)
         }
     ) {
         self.credentials = credentials
         self.transport = transport
-        self.checkWebDAV = checkWebDAV
+        self.checkWebDAV =
+            checkWebDAV ?? { try connectWebdav(url: $0, username: $1, password: $2, transport: transport) }
         self.showSignInPage = showSignInPage
         connection = savedConnection()
     }
@@ -371,7 +370,7 @@ final class CloudBackingModel {
             CloudConnection(provider: .webDAV, detail: account.url),
             resume: {
                 try? $0.reconnectWebdav(
-                    url: account.url, username: username, password: password, transport: URLSessionSender.shared)
+                    url: account.url, username: username, password: password, transport: self.transport)
             },
             save: { credentials.save(account) })
     }

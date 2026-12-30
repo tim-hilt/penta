@@ -21,6 +21,8 @@ final class TLSServer: @unchecked Sendable {
         case stream(length: Int)
         /// Takes the request and never answers.
         case silence
+        /// Answers 204 after `seconds`.
+        case late(seconds: TimeInterval)
     }
 
     enum Certificate: String {
@@ -141,17 +143,29 @@ final class TLSServer: @unchecked Sendable {
         switch handler(request) {
         case .silence:
             break
+        case .late(let seconds):
+            queue.asyncAfter(deadline: .now() + seconds) { [self] in
+                send(status: 204, headers: [:], body: Data(), on: connection)
+            }
         case .answer(let status, let headers, let body):
-            var head = "HTTP/1.1 \(status) Test\r\nConnection: close\r\nContent-Length: \(body.count)\r\n"
-            for (name, value) in headers { head += "\(name): \(value)\r\n" }
-            connection.send(
-                content: Data(head.utf8) + Data("\r\n".utf8) + body,
-                completion: .contentProcessed { _ in connection.cancel() })
+            send(status: status, headers: headers, body: body, on: connection)
         case .stream(let length):
             let head = "HTTP/1.1 200 Test\r\nConnection: close\r\nContent-Length: \(length)\r\n\r\n"
             connection.send(content: Data(head.utf8), completion: .contentProcessed { _ in })
             stream(length, on: connection)
         }
+    }
+
+    /// Sends an answer and keeps the connection open for the next request, as
+    /// real servers do.
+    private func send(status: Int, headers: [String: String], body: Data, on connection: NWConnection) {
+        var head = "HTTP/1.1 \(status) Test\r\nContent-Length: \(body.count)\r\n"
+        for (name, value) in headers { head += "\(name): \(value)\r\n" }
+        connection.send(
+            content: Data(head.utf8) + Data("\r\n".utf8) + body,
+            completion: .contentProcessed { [self] error in
+                if error == nil { receive(on: connection, buffer: Data()) } else { connection.cancel() }
+            })
     }
 
     private func stream(_ remaining: Int, on connection: NWConnection) {

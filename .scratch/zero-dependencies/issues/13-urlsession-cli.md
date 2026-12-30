@@ -7,7 +7,7 @@ Spec: .scratch/zero-dependencies/spec.md
 
 **Blocked by:** 03, 11
 
-**Status:** in-review
+**Status:** done
 
 - [x] The sender is handed in by the app like the rest of the CLI's host; there is no second one
 - [x] Connect, Sync, the Sync after a change, wrong credentials and an unreachable server give the same output, JSON and exit codes as before

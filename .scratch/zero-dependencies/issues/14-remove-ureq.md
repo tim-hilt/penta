@@ -7,7 +7,7 @@ Spec: .scratch/zero-dependencies/spec.md
 
 **Blocked by:** 04, 05, 06, 08, 10, 12, 13
 
-**Status:** in-review
+**Status:** done
 
 - [x] `ureq`, `miniz_oxide` and all crates only they needed are gone from `Cargo.lock` and the allowlist, which now holds only what `uniffi` (`libc` among it) and `wasm-bindgen` need
 - [x] Code for native builds that aren't Apple's is gone where nothing uses it; the `native` feature is renamed or removed if it no longer describes a real difference

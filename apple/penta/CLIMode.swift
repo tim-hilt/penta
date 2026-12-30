@@ -28,7 +28,9 @@ enum CLIMode {
     /// Ctrl-C ends the process at once, as it would without a main loop, but first
     /// removes the files of transfers in flight so that none are left behind.
     private static func endOnInterrupt() -> any DispatchSourceSignal {
-        signal(SIGINT, SIG_IGN)
+        // A handler that does nothing, not `SIG_IGN`: the source still sees the signal, and
+        // a child such as the editor gets the default action back, where `SIG_IGN` is inherited.
+        signal(SIGINT) { _ in }
         let source = DispatchSource.makeSignalSource(signal: SIGINT, queue: .global(qos: .userInteractive))
         source.setEventHandler {
             URLSessionSender.removeFilesInFlight()
