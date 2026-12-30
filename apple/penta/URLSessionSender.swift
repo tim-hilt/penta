@@ -1,5 +1,6 @@
 import Foundation
 import Security
+import Synchronization
 
 /// Sends the core's HTTP requests (WebDAV) through `URLSession`, and so on the
 /// system's TLS and trust store (ADR-0012, ADR-0048). It keeps the promises of
@@ -87,6 +88,10 @@ final class URLSessionSender: HttpTransport, @unchecked Sendable {
         return try exchange.finish()
     }
 
+    /// Deletes the files of requests in flight, for a process that is about to
+    /// end without letting them finish. Touches no session.
+    static func removeFilesInFlight() { SpoolFiles.removeAll() }
+
     private static func removeLeftovers(in spool: URL) {
         let files =
             (try? FileManager.default.contentsOfDirectory(
@@ -96,6 +101,18 @@ final class URLSessionSender: HttpTransport, @unchecked Sendable {
             let modified = (try? file.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
             if let modified, modified < cutoff { try? FileManager.default.removeItem(at: file) }
         }
+    }
+}
+
+/// The spool files of requests in flight, process-wide.
+private enum SpoolFiles {
+    private static let files = Mutex<Set<URL>>([])
+
+    static func add(_ file: URL) { files.withLock { _ = $0.insert(file) } }
+    static func remove(_ file: URL) { files.withLock { _ = $0.remove(file) } }
+
+    static func removeAll() {
+        for file in files.withLock({ $0 }) { try? FileManager.default.removeItem(at: file) }
     }
 }
 
@@ -123,6 +140,7 @@ private final class Exchange: NSObject, URLSessionDataDelegate, @unchecked Senda
         }
         self.file = file
         output = try FileHandle(forWritingTo: file)
+        SpoolFiles.add(file)
         self.followsRedirects = followsRedirects
         self.anchors = anchors
         self.connectTimeout = connectTimeout
@@ -144,6 +162,7 @@ private final class Exchange: NSObject, URLSessionDataDelegate, @unchecked Senda
     func finish() throws -> TransportAnswer {
         done.wait()
         try? output.close()
+        defer { SpoolFiles.remove(file) }
         do {
             if let refusal = locked({ refusal }) { throw TransportError.Refused(reason: refusal) }
             if let failure = locked({ failure }) { throw TransportError(failure, timedOut: locked { timedOut }) }

@@ -8,7 +8,7 @@
     /// webdav` over https, with a certificate signed by the test root (handed to
     /// the sender as `trusting`). Skipped without rclone, like the core's tests.
     @Suite struct WebDAVSyncTests {
-        private static let rclone = ["/opt/homebrew/bin/rclone", "/usr/local/bin/rclone"].first {
+        static let rclone = ["/opt/homebrew/bin/rclone", "/usr/local/bin/rclone"].first {
             FileManager.default.isExecutableFile(atPath: $0)
         }
 

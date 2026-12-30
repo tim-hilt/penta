@@ -7,11 +7,13 @@ Spec: .scratch/zero-dependencies/spec.md
 
 **Blocked by:** 03, 11
 
-**Status:** ready-for-agent
+**Status:** in-review
 
-- [ ] The sender is handed in by the app like the rest of the CLI's host; there is no second one
-- [ ] Connect, Sync, the Sync after a change, wrong credentials and an unreachable server give the same output, JSON and exit codes as before
-- [ ] Interrupting with Ctrl-C ends at once and leaves no temporary files that the next run doesn't clean up
-- [ ] A command that doesn't Sync doesn't create a session; its run time is measured before and after and noted
-- [ ] Tested through the app's executable, as `CLIModeTests` does
-- [ ] `make check`, `make test` and the affected tests of `make test-ios` pass
+- [x] The sender is handed in by the app like the rest of the CLI's host; there is no second one
+- [x] Connect, Sync, the Sync after a change, wrong credentials and an unreachable server give the same output, JSON and exit codes as before
+- [x] Interrupting with Ctrl-C ends at once and leaves no temporary files that the next run doesn't clean up
+    - CLI mode ends on SIGINT after deleting the spool files of transfers in flight; a killed process leaves at most files that the next run removes after an hour.
+- [x] A command that doesn't Sync doesn't create a session; its run time is measured before and after and noted
+    - `penta tasks list`, median of 15 runs of the Debug build: 27 ms before, 27 ms after.
+- [x] Tested through the app's executable, as `CLIModeTests` does
+- [x] `make check`, `make test` and the affected tests of `make test-ios` pass

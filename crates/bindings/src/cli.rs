@@ -6,6 +6,9 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use penta_cli::Account;
+use penta_cloud::HttpSender;
+
+use crate::transport::{HttpTransport, TransportSender};
 
 /// The WebDAV account of the Connection.
 #[derive(Debug, uniffi::Record)]
@@ -28,6 +31,9 @@ pub trait CliHost: Send + Sync {
     fn read_stdin(&self) -> Vec<u8>;
     /// The saved account, if there is one.
     fn load_account(&self) -> Option<CliAccount>;
+    /// What the CLI sends HTTP with. Called only by a command that talks to a
+    /// server, so that any other need not create it; it must be the app's one.
+    fn transport(&self) -> Arc<dyn HttpTransport>;
     /// False if the account could not be kept.
     fn save_account(&self, account: CliAccount) -> bool;
     /// Forgets the account; fine if there is none.
@@ -113,6 +119,10 @@ impl penta_cli::Host for ForeignHost {
             .ok_or_else(|| io::Error::other("the account could not be saved"))
     }
 
+    fn sender(&self) -> Arc<dyn HttpSender> {
+        Arc::new(TransportSender(self.0.transport()))
+    }
+
     fn clear_account(&self) -> io::Result<()> {
         self.0.clear_account();
         Ok(())
@@ -136,6 +146,9 @@ mod tests {
         }
         fn sync_state_folder(&self) -> String {
             self.0.join("Sync").to_string_lossy().into_owned()
+        }
+        fn transport(&self) -> Arc<dyn HttpTransport> {
+            panic!("a command that sends nothing made a transport")
         }
         fn load_account(&self) -> Option<CliAccount> {
             None

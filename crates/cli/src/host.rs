@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::sync::Arc;
 
-use penta_cloud::{ConnectError, Storage, UreqSender, WebDavStorage};
+use penta_cloud::{ConnectError, HttpSender, Storage, WebDavStorage};
 
 /// The WebDAV account a Device Syncs with.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -29,6 +29,9 @@ pub trait Host {
     fn save_account(&self, account: &Account) -> io::Result<()>;
     /// Forgets the account; fine if there is none.
     fn clear_account(&self) -> io::Result<()>;
+    /// What the CLI sends its HTTP with. Called only by a command that talks to
+    /// a server, so that any other creates no session.
+    fn sender(&self) -> Arc<dyn HttpSender>;
     /// Connects to the cloud folder `folder` on the WebDAV server of
     /// `account`, checking the server (see `WebDavStorage::connect`).
     fn connect_webdav(
@@ -41,7 +44,7 @@ pub trait Host {
             &account.user,
             &account.password,
             folder,
-            Arc::new(UreqSender::new()),
+            self.sender(),
         )?;
         Ok(Arc::new(storage))
     }
@@ -56,7 +59,7 @@ pub trait Host {
             &account.user,
             &account.password,
             folder,
-            Arc::new(UreqSender::new()),
+            self.sender(),
         )?;
         Ok(Arc::new(storage))
     }

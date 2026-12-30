@@ -14,10 +14,28 @@ enum CLIMode {
 
     /// Runs the CLI for `arguments` (program name first), prints its output and returns its exit code.
     static func run(_ arguments: [String], host: any CliHost = AppCliHost()) -> Int32 {
+        let interrupt = endOnInterrupt()
+        defer {
+            interrupt.cancel()
+            signal(SIGINT, SIG_DFL)
+        }
         let output = runCli(args: Array(arguments.dropFirst()), host: host)
         FileHandle.standardOutput.write(output.stdout)
         FileHandle.standardError.write(output.stderr)
         return Int32(output.code)
+    }
+
+    /// Ctrl-C ends the process at once, as it would without a main loop, but first
+    /// removes the files of transfers in flight so that none are left behind.
+    private static func endOnInterrupt() -> any DispatchSourceSignal {
+        signal(SIGINT, SIG_IGN)
+        let source = DispatchSource.makeSignalSource(signal: SIGINT, queue: .global(qos: .userInteractive))
+        source.setEventHandler {
+            URLSessionSender.removeFilesInFlight()
+            _exit(128 + SIGINT)
+        }
+        source.resume()
+        return source
     }
 }
 
@@ -32,6 +50,9 @@ final class AppCliHost: CliHost, Sendable {
     func syncStateFolder() -> String {
         URL.applicationSupportDirectory.appending(path: "Sync", directoryHint: .isDirectory).path
     }
+
+    /// The app's one sender; made on first use, so a command that sends nothing creates no session.
+    func transport() -> any HttpTransport { URLSessionSender.shared }
 
     func readStdin() -> Data { FileHandle.standardInput.readDataToEndOfFile() }
 

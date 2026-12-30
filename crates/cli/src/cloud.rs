@@ -321,7 +321,7 @@ mod tests {
     use crate::{TestHost, run};
     use penta_base::item_id::ItemId;
     use penta_base::random::Entropy;
-    use penta_cloud::{Blob, DirStorage};
+    use penta_cloud::{Blob, DirStorage, HttpSender};
     use std::path::Path;
     use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
 
@@ -385,6 +385,9 @@ mod tests {
     }
 
     impl Host for Device {
+        fn sender(&self) -> Arc<dyn HttpSender> {
+            self.local.sender()
+        }
         fn tasks_folder(&self) -> PathBuf {
             self.local.tasks_folder()
         }

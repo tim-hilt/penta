@@ -3,6 +3,10 @@
 use std::fs;
 use std::io::{self, Write};
 use std::path::PathBuf;
+use std::sync::Arc;
+
+use penta_cloud::HttpSender;
+use penta_cloud::test_sender::TcpSender;
 
 use crate::{Account, Host};
 
@@ -36,6 +40,10 @@ impl TestHost {
 }
 
 impl Host for TestHost {
+    fn sender(&self) -> Arc<dyn HttpSender> {
+        Arc::new(TcpSender::new())
+    }
+
     fn editor(&self) -> Option<String> {
         self.editor.clone()
     }
