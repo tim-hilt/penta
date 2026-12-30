@@ -389,7 +389,6 @@ fn sum(counters: [Counter]) -> i64 = core::sum";
             "const _writeCounter = (writer, value) => writer.u32(handleOf(value, kindCounter));",
             // Only static functions: it can't be made with `new`.
             "export class Hidden {\n  constructor() {\n    throw new TypeError(\"Hidden has no constructor\");",
-            "export function bridgeHandle(object) {",
         ] {
             assert!(js.contains(line), "{line}\n{js}");
         }
@@ -427,10 +426,6 @@ fn sum(counters: [Counter]) -> i64 = core::sum";
         assert!(
             !web.javascript(Loading::Standalone)
                 .contains("FinalizationRegistry")
-        );
-        assert!(
-            !web.declarations(Loading::Standalone)
-                .contains("bridgeHandle")
         );
     }
 
@@ -538,7 +533,6 @@ fn sum(counters: [Counter]) -> i64 = core::sum";
             "  static open(): Hidden;",
             "  readonly counter: Counter;",
             "  readonly spare: Counter | undefined;",
-            "export function bridgeHandle(object: object): number;",
             "export function sum(counters: Counter[]): bigint;",
         ] {
             assert!(dts.contains(line), "{line}\n{dts}");

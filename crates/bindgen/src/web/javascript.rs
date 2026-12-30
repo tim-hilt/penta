@@ -66,17 +66,12 @@ pub fn declarations(interface: &Interface, loading: Loading) -> String {
         out.push('\n');
         out.push_str(&object_declaration(object));
     }
-    if !interface.objects.is_empty() {
-        out.push_str(BRIDGE_DECLARATION);
-    }
     for function in &interface.functions {
         out.push('\n');
         out.push_str(&function_declaration(function));
     }
     out
 }
-
-const BRIDGE_DECLARATION: &str = "\n/**\n * The handle of an object, for the functions that `wasm-bindgen` still binds and that take a store;\n * the caller keeps the object alive for the call.\n */\nexport function bridgeHandle(object: object): number;\n";
 
 /// How the module gets the wasm: `load` and `initSync` in either case.
 fn loader(loading: Loading) -> String {

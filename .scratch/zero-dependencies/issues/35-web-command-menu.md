@@ -7,8 +7,14 @@ Spec: .scratch/zero-dependencies/spec.md
 
 **Blocked by:** 34
 
-**Status:** ready-for-agent
+**Status:** in-review
 
-- [ ] All of the Command Menu moves; its `wasm-bindgen` declarations are gone
-- [ ] The bridge from ticket 31 and its tests are removed; no trace of it is left
-- [ ] `make check` and `make web-test-browser` pass
+- [x] All of the Command Menu moves; its `wasm-bindgen` declarations are gone
+- [x] The bridge from ticket 31 and its tests are removed; no trace of it is left
+- [x] `make check` and `make web-test-browser` pass
+
+## Comments
+
+- `crates/web/interface/command_menu.bind` mirrors the Apple one without Books; `CommandOpened` has `canKeep` in place of the `setDiskFiles` call. `CommandMenuModel` maps the core's rows and Contexts to its own shapes (`ImportBook` and Books rows are dropped).
+- `bridgeHandle`, `crates/web/src/bridge.rs`, its declaration, tests and ADR-0049 sentence are gone. Rust tests of the web search added in `command_menu.rs`.
+- `make check` and `make web-test-browser` pass; the Docker CGI test was skipped (Docker not running).

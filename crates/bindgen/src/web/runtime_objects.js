@@ -52,13 +52,3 @@ function freeObject(object, kind) {
   finalizer.unregister(object);
   kind.release(handle);
 }
-
-/**
- * The handle of an object, for the functions that `wasm-bindgen` still binds and that take a
- * store. The caller keeps the object alive for the call. Ticket 35 removes it.
- */
-export function bridgeHandle(object) {
-  const handle = object[HANDLE];
-  if (!handle) throw new Error("a freed object can't be used");
-  return handle;
-}

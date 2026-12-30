@@ -12,7 +12,6 @@ import load, {
   type Shape,
   type Tagged,
   echoBool,
-  bridgeHandle,
   counters,
   echoBytes,
   echoCounters,
@@ -449,7 +448,6 @@ describe("objects", () => {
     expect(() => counter.value).toThrow("Counter is freed and can't be used");
     expect(() => other.merged(counter, "x")).toThrow("Counter is freed and can't be used");
     expect(() => total([other, counter])).toThrow("Counter is freed and can't be used");
-    expect(() => bridgeHandle(counter)).toThrow("a freed object can't be used");
     // What was refused changed nothing, and the others still work.
     expect(other.add(1n)).toBe(2n);
     other.free();
@@ -519,11 +517,5 @@ describe("objects", () => {
       counter.free();
     }
     expect(liveAllocations()).toBe(before);
-  });
-
-  it("give their handle to what is still bound by wasm-bindgen", () => {
-    const counter = new Counter(1n, "bridge");
-    expect(bridgeHandle(counter)).toBeGreaterThan(0);
-    counter.free();
   });
 });

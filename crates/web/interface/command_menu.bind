@@ -1,0 +1,129 @@
+// The Command Menu of the web app (ADR-0007, ADR-0049), mirroring
+// `crates/bindings/interface/command_menu.bind` for what the web app does: it has no Books, and
+// the browser may not keep a Drawing in step with a file. The rules live in `penta_command_menu`.
+
+/// Why a search could not start.
+error CommandMenuError = crate::command_menu::CommandMenuError {
+    Failed { message: string },
+}
+
+/// The Contexts whose Items the Command Menu finds. The web app has no Books.
+enum CommandContext = penta_command_menu::Context {
+    Tasks,
+    Notes,
+    Drawings,
+    Bookmarks,
+    Books,
+}
+
+/// The Appearance setting: follow the system, or always Light or Dark.
+enum CommandAppearance = penta_command_menu::Appearance {
+    System,
+    Light,
+    Dark,
+}
+
+/// A Drawing as the client knows it: Drawings are named, not read here.
+record CommandDrawing = penta_command_menu::Drawing {
+    id: string,
+    name: string,
+    /// When it last changed, UTC ISO 8601; empty if unknown.
+    changed: string,
+}
+
+/// An Item the user opened lately, named by its Context and ID.
+record CommandRecent = crate::command_menu::CommandRecent {
+    context: CommandContext,
+    id: string,
+}
+
+/// What the client does when a Command row is run; see `penta_command_menu::Command`.
+enum CommandAction = penta_command_menu::Command {
+    /// The title is Quick Add's, without Shortcuts; blank opens the New Task sheet.
+    NewTask(string),
+    /// The Title, blank for none.
+    NewNote(string),
+    /// The name, blank for none.
+    NewDrawing(string),
+    /// The normalised Address; one Saved already opens its Bookmark.
+    SaveBookmark(string),
+    /// Never offered: the web app has no Books.
+    ImportBook,
+    /// Open…: shows the picker that makes a file a Drawing tied to it.
+    OpenFile,
+    /// Import…: shows the picker that makes a file a Drawing that is a copy.
+    ImportFile,
+    /// Save As… of the open Drawing.
+    SaveAs,
+    /// Save a Copy… of the open Drawing.
+    SaveACopy,
+    GoTo(CommandContext),
+    Settings,
+    /// Switches to Tasks and shows the Filter with this id.
+    Filter(string),
+    /// Keeps the Appearance; previewed while selected.
+    Appearance(CommandAppearance),
+}
+
+/// A row of the list: a Command to run or an Item to open.
+enum CommandRow = crate::command_menu::CommandRow {
+    Command {
+        action: CommandAction,
+        label: string,
+        /// The Appearance in effect.
+        current: bool,
+    },
+    Item { item: CommandItem },
+}
+
+/// An Item found, as one row; see `penta_command_menu::Row`.
+record CommandItem = crate::command_menu::CommandItem {
+    context: CommandContext,
+    id: string,
+    /// As stored; blank for a Note without a Title.
+    title: string,
+    /// Around the match, or what to show in place; empty for a Drawing.
+    snippet: string,
+    /// The match in `snippet`, in UTF-16 units: `matched_start` up to `matched_end`.
+    matched_start: u32,
+    matched_end: u32,
+    /// 1 to 4 for a Task; 0 for any other Item.
+    priority: u8,
+    tags: [string],
+}
+
+/// What the menu is opened with, besides the stores and what is typed.
+record CommandOpened = crate::command_menu::CommandOpened {
+    /// The Drawings, named by the Gallery.
+    drawings: [CommandDrawing],
+    /// Where the menu was opened from: its Items rank first.
+    from: CommandContext,
+    /// The text on the clipboard, empty if none.
+    clipboard: string,
+    /// The kept Appearance.
+    appearance: CommandAppearance,
+    /// The Items opened last on this Device, newest first: listed for an empty field.
+    recent: [CommandRecent],
+    /// Whether the browser can keep a Drawing in step with a file: Open… is offered then.
+    can_keep: bool,
+    /// Whether a Drawing is open: Save As… and Save a Copy… are offered then.
+    drawing_open: bool,
+}
+
+/// One query of the Command Menu, see `penta_command_menu::Search`. Names match
+/// at once; `step` scans the texts in slices, so that a client can drop the
+/// search between them when the next keystroke makes it stale.
+object CommandSearch = crate::command_menu::CommandSearch {
+    /// Searches the stores for what is typed in `field`, over what `opened` says.
+    constructor start(tasks: TaskStore, notes: NoteStore, bookmarks: BookmarkStore, opened: CommandOpened, field: TaskQuickAdd) throws CommandMenuError
+
+    /// The rows found so far, best first: Commands, then the Items.
+    fn rows(self) -> [CommandRow]
+
+    /// Whether every text is scanned: nothing more will be added.
+    fn is_done(self) -> bool
+
+    /// Scans the text of up to `items` more Notes and Bookmarks; `true` while
+    /// more are left.
+    fn step(self, items: u32) -> bool
+}

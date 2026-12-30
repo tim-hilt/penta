@@ -92,7 +92,6 @@ fn owned(strings: Vec<&str>) -> Vec<String> {
 
 // Declared after the macros: a `macro_rules!` is only in scope below it.
 mod bookmarks;
-mod bridge;
 mod cloud;
 mod command_menu;
 mod drawing;

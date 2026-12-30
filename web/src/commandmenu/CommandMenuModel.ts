@@ -1,5 +1,6 @@
 import type { BookmarkStore, NoteStore, TaskStore } from "../core/Core";
-import { CommandInputs, CommandSearch, TaskQuickAdd, bridgeHandle } from "../core/Core";
+import type { CommandAction, CommandRow as CoreRow } from "../core/Core";
+import { CommandAppearance, CommandContext, CommandSearch, TaskQuickAdd } from "../core/Core";
 import type { AppearanceChoice } from "../settings/Appearance";
 import { quickAddDue } from "../tasks/TasksModel";
 import type { ItemRef } from "./RecentItems";
@@ -7,7 +8,31 @@ import type { ItemRef } from "./RecentItems";
 /** The Contexts whose Items the Command Menu finds. */
 export type ItemContext = "tasks" | "notes" | "drawings" | "bookmarks";
 
-/** An Item found, as a plain copy of the core's row (those must be freed). */
+/** The core's Context for each of ours; the web app has no Books. */
+const CONTEXTS: Record<ItemContext, CommandContext> = {
+  tasks: CommandContext.Tasks,
+  notes: CommandContext.Notes,
+  drawings: CommandContext.Drawings,
+  bookmarks: CommandContext.Bookmarks,
+};
+
+/** Our Context for the core's, `undefined` for Books. */
+const contextOf = (context: CommandContext): ItemContext | undefined =>
+  (Object.keys(CONTEXTS) as ItemContext[]).find((name) => CONTEXTS[name] === context);
+
+const APPEARANCES: Record<AppearanceChoice, CommandAppearance> = {
+  system: CommandAppearance.System,
+  light: CommandAppearance.Light,
+  dark: CommandAppearance.Dark,
+};
+
+/** Our choice for the core's. */
+const choiceOf = (appearance: CommandAppearance): AppearanceChoice =>
+  (Object.keys(APPEARANCES) as AppearanceChoice[]).find(
+    (choice) => APPEARANCES[choice] === appearance,
+  )!;
+
+/** An Item found, as a plain copy of the core's row. */
 export interface ItemRow {
   kind: "item";
   context: ItemContext;
@@ -127,6 +152,70 @@ const sameRow = (a: Row, b: Row): boolean =>
     ? b.kind === "item" && a.context === b.context && a.id === b.id
     : b.kind === "command" && a.label === b.label;
 
+/** The Commands the core names, as a `CommandKind` with its argument; the web app has no Books. */
+function commandOf(
+  action: CommandAction,
+): { kind: CommandKind; argument: string; context?: ItemContext } | undefined {
+  switch (action.tag) {
+    case "NewTask":
+      return { kind: "new-task", argument: action.field0 };
+    case "NewNote":
+      return { kind: "new-note", argument: action.field0 };
+    case "NewDrawing":
+      return { kind: "new-drawing", argument: action.field0 };
+    case "SaveBookmark":
+      return { kind: "save-bookmark", argument: action.field0 };
+    case "OpenFile":
+      return { kind: "open-file", argument: "" };
+    case "ImportFile":
+      return { kind: "import-file", argument: "" };
+    case "SaveAs":
+      return { kind: "save-as", argument: "" };
+    case "SaveACopy":
+      return { kind: "save-copy", argument: "" };
+    case "GoTo":
+      return { kind: "go-to", argument: "", context: contextOf(action.field0) };
+    case "Settings":
+      return { kind: "settings", argument: "" };
+    case "Filter":
+      return { kind: "filter", argument: action.field0 };
+    case "Appearance":
+      return { kind: "appearance", argument: choiceOf(action.field0) };
+    case "ImportBook":
+      return undefined;
+  }
+}
+
+/** Our row for the core's; `undefined` for one the web app cannot show (Books). */
+function copyOf(row: CoreRow): Row | undefined {
+  if (row.tag === "Item") {
+    const { item } = row;
+    const context = contextOf(item.context);
+    if (!context) return undefined;
+    return {
+      kind: "item",
+      context,
+      id: item.id,
+      title: item.title,
+      snippet: item.snippet,
+      matchStart: item.matchedStart,
+      matchEnd: item.matchedEnd,
+      priority: item.priority === 0 ? undefined : item.priority,
+      tags: item.tags,
+    };
+  }
+  const command = commandOf(row.action);
+  if (!command) return undefined;
+  return {
+    kind: "command",
+    command: command.kind,
+    label: row.label,
+    argument: command.argument,
+    context: command.context,
+    current: row.current,
+  };
+}
+
 /**
  * The Command Menu's state: the rows of what is typed (a Quick Add, which the
  * field shows and edits; call `refresh` after it changed) and the selection.
@@ -201,28 +290,23 @@ export class CommandMenuModel {
     try {
       const { tasks, notes, bookmarks } = this.sources.stores;
       const { canKeep, drawingOpen } = this.sources.diskFiles();
-      const drawings = this.sources
-        .drawings()
-        .flatMap((drawing) => [drawing.id, drawing.name, drawing.changed]);
-      const inputs = new CommandInputs(
-        this.sources.context(),
-        drawings,
-        this.clipboard,
-        this.sources.appearance(),
-        this.sources.recent().flatMap((item) => [item.context, item.id]),
+      this.search = CommandSearch.start(
+        tasks,
+        notes,
+        bookmarks,
+        {
+          drawings: this.sources.drawings(),
+          from: CONTEXTS[this.sources.context()],
+          clipboard: this.clipboard,
+          appearance: APPEARANCES[this.sources.appearance()],
+          recent: this.sources
+            .recent()
+            .map((item) => ({ context: CONTEXTS[item.context], id: item.id })),
+          canKeep,
+          drawingOpen,
+        },
+        this.quickAdd,
       );
-      inputs.setDiskFiles(canKeep, drawingOpen);
-      try {
-        this.search = new CommandSearch(
-          bridgeHandle(tasks),
-          bridgeHandle(notes),
-          bridgeHandle(bookmarks),
-          inputs,
-          bridgeHandle(this.quickAdd),
-        );
-      } finally {
-        inputs.free();
-      }
     } catch {
       this.search = undefined;
     }
@@ -335,16 +419,9 @@ export class CommandMenuModel {
       await this.yielding();
       const search = this.search;
       if (generation !== this.generation || !search) return;
-      const { tasks, notes, bookmarks } = this.sources.stores;
       const started = performance.now();
       let more: boolean;
-      do
-        more = search.step(
-          bridgeHandle(tasks),
-          bridgeHandle(notes),
-          bridgeHandle(bookmarks),
-          SLICE,
-        );
+      do more = search.step(SLICE);
       while (more && performance.now() - started < BUDGET);
       this.show(true);
       if (!more) return;
@@ -355,31 +432,7 @@ export class CommandMenuModel {
   private show(keepSelection: boolean): void {
     const kept = keepSelection ? this.rows[this.selected] : undefined;
     const found = this.search?.rows() ?? [];
-    this.rows = found.map((row) => {
-      const copy: Row =
-        row.kind === "item"
-          ? {
-              kind: "item",
-              context: row.context as ItemContext,
-              id: row.id,
-              title: row.title,
-              snippet: row.snippet,
-              matchStart: row.matchedStart,
-              matchEnd: row.matchedEnd,
-              priority: row.priority === 0 ? undefined : row.priority,
-              tags: row.tags,
-            }
-          : {
-              kind: "command",
-              command: row.kind as CommandKind,
-              label: row.title,
-              argument: row.id,
-              context: row.context === "" ? undefined : (row.context as ItemContext),
-              current: row.current,
-            };
-      row.free();
-      return copy;
-    });
+    this.rows = found.flatMap((row) => copyOf(row) ?? []);
     const at = kept ? this.rows.findIndex((row) => sameRow(row, kept)) : -1;
     this.selected = Math.max(at, 0);
     this.syncPreview();
