@@ -3,117 +3,22 @@
 
 use std::sync::{Arc, Mutex, MutexGuard};
 
-use penta_base::item_id::ItemId;
-use penta_drawing::palette::{self, ColorKind, ColorName};
 use penta_drawing::scene::{FillPattern, LineStyle};
 use penta_drawing::{
     Alignment, Command, ContextMenu, Cursor, DimensionLabel, Distribution, Edges, ExportScope,
-    Font, FontSize, ImageAttempt, ImageFile, ImageImport, MagnifyEvent, Modifiers, PencilDoubleTap,
-    PointerButton, PointerEvent, PointerKind, PointerPhase, Properties, Property, ScrollEvent,
-    Sections, Shortcut, Sloppiness, StrokeWidth, TextAlign, TextEditor, Tool, ZOrder,
+    Font, FontSize, ImageFile, MagnifyEvent, Modifiers, PencilDoubleTap, PointerButton,
+    PointerEvent, PointerKind, PointerPhase, Properties, Property, ScrollEvent, Sections,
+    Sloppiness, StrokeWidth, TextAlign, TextEditor, Tool, ZOrder,
 };
 
 use crate::{LoadError, Measurer, TextMeasurer};
 
-/// Whether two Drawings are one Drawing: they share an Element, or both have
-/// none. Bytes that are not a Drawing are no Drawing's.
-#[uniffi::export]
-pub fn are_same_drawing(a: Vec<u8>, b: Vec<u8>) -> bool {
-    penta_drawing::are_same_drawing(&a, &b).unwrap_or(false)
-}
-
-/// The Item ID of the Drawing `bytes`, or `nil` if they hold none (or are no
-/// Drawing).
-#[uniffi::export]
-pub fn drawing_item_id(bytes: Vec<u8>) -> Option<String> {
-    penta_drawing::item_id::of(&bytes).map(|id| id.to_string())
-}
-
-/// The Drawing `bytes` with `item_id` as its Item ID, everything else as it
-/// was. Fails if `bytes` are no Drawing or `item_id` is no Item ID.
-#[uniffi::export]
-pub fn drawing_with_item_id(bytes: Vec<u8>, item_id: String) -> Result<Vec<u8>, LoadError> {
-    let invalid = |message: String| LoadError::Invalid { message };
-    let id =
-        ItemId::parse(&item_id).ok_or_else(|| invalid(format!("not an Item ID: {item_id}")))?;
-    penta_drawing::item_id::with(&bytes, &id).map_err(|e| invalid(e.to_string()))
-}
-
-/// Whether `bytes` are a Drawing file; see [`penta_drawing::is_drawing`].
-#[uniffi::export]
-pub fn is_drawing(bytes: Vec<u8>) -> bool {
-    penta_drawing::is_drawing(&bytes)
-}
-
-/// The Drawing found in an Image File; see [`penta_drawing::Embedded`].
-#[derive(Debug, uniffi::Enum)]
-pub enum EmbeddedDrawing {
-    /// zlib-deflated `.excalidraw` document.
-    Compressed { bytes: Vec<u8> },
-    /// The `.excalidraw` document itself.
-    Plain { bytes: Vec<u8> },
-}
-
-/// `png` with the deflated Drawing embedded, `nil` if `png` is no PNG; see
-/// [`penta_drawing::embed_drawing`].
-#[uniffi::export]
-pub fn embed_drawing(png: Vec<u8>, deflated: Vec<u8>) -> Option<Vec<u8>> {
-    penta_drawing::embed_drawing(&png, &deflated)
-}
-
-/// The Drawing embedded in `png`, `nil` if there is none; see
-/// [`penta_drawing::extract_drawing`].
-#[uniffi::export]
-pub fn extract_drawing(png: Vec<u8>) -> Option<EmbeddedDrawing> {
-    Some(match penta_drawing::extract_drawing(&png)? {
-        penta_drawing::Embedded::Compressed(bytes) => EmbeddedDrawing::Compressed { bytes },
-        penta_drawing::Embedded::Plain(bytes) => EmbeddedDrawing::Plain { bytes },
-    })
-}
-
-/// What one exchange between a Drawing and its Disk File decided; see
-/// [`penta_drawing::DiskExchange`].
-#[derive(Debug, uniffi::Enum)]
-pub enum DiskExchange {
-    /// Write `app` and `disk` where they are present; keep `last_exchanged`
-    /// for the next exchange.
-    Exchanged {
-        app: Option<Vec<u8>>,
-        disk: Option<Vec<u8>>,
-        last_exchanged: Vec<u8>,
-    },
-    /// The Disk File is gone: the tie ends.
-    TieEnded,
-    /// The Disk File is no Drawing: nothing is overwritten.
-    NotADrawing,
-}
-
-/// Decides one exchange of the Drawing `app` with its Disk File `disk`
-/// (`nil` if gone), given the bytes at the `last_exchanged`; see
-/// [`penta_drawing::exchange_with_disk_file`].
-#[uniffi::export]
-pub fn exchange_with_disk_file(
-    app: Vec<u8>,
-    disk: Option<Vec<u8>>,
-    last_exchanged: Option<Vec<u8>>,
-) -> DiskExchange {
-    match penta_drawing::exchange_with_disk_file(&app, disk.as_deref(), last_exchanged.as_deref()) {
-        penta_drawing::DiskExchange::Exchanged {
-            app,
-            disk,
-            last_exchanged,
-        } => DiskExchange::Exchanged {
-            app,
-            disk,
-            last_exchanged,
-        },
-        penta_drawing::DiskExchange::TieEnded => DiskExchange::TieEnded,
-        penta_drawing::DiskExchange::NotADrawing => DiskExchange::NotADrawing,
-    }
-}
-
 // Input events are plain data: UniFFI mirrors the core's definitions as
 // records and enums, so there is exactly one definition of each.
+//
+// `Modifiers`, `Tool`, `Command`, `ZOrder`, `Alignment`, `Distribution` and `ImageFile` are
+// declared again for `shortcuts()` in `interface/shortcuts.bind`; ticket 26 moves the Editor to
+// the generated ones and these mirrors go.
 
 #[uniffi::remote(Record)]
 pub struct Modifiers {
@@ -351,70 +256,6 @@ pub enum Command {
 }
 
 #[uniffi::remote(Record)]
-pub struct Shortcut {
-    pub key: String,
-    pub modifiers: Modifiers,
-    pub command: Command,
-}
-
-/// How Excalidraw shows a CSS colour in its dark theme, for swatches; see
-/// [`penta_drawing::dark_mode_color`].
-#[uniffi::export]
-pub fn dark_mode_color(css: String) -> String {
-    penta_drawing::dark_mode_color(&css)
-}
-
-/// Which property a colour is picked for.
-#[uniffi::remote(Enum)]
-pub enum ColorKind {
-    Stroke,
-    Background,
-}
-
-/// What to call a colour of the palette; see [`palette::ColorName`].
-#[uniffi::remote(Record)]
-pub struct ColorName {
-    pub name: String,
-    pub shade: Option<u8>,
-}
-
-/// The five colours offered without opening the picker.
-#[uniffi::export]
-pub fn palette_top_picks(kind: ColorKind) -> Vec<String> {
-    palette::top_picks(kind)
-}
-
-/// The colour picker's grid, row by row (3 rows of 5).
-#[uniffi::export]
-pub fn palette_grid(kind: ColorKind) -> Vec<String> {
-    palette::grid(kind)
-}
-
-/// The five shades of the hue a colour belongs to; none outside the palette.
-#[uniffi::export]
-pub fn palette_shades(color: String) -> Option<Vec<String>> {
-    palette::shades(&color)
-}
-
-/// What to call a colour, in English; none outside the palette.
-#[uniffi::export]
-pub fn palette_color_name(color: String) -> Option<ColorName> {
-    palette::name(&color)
-}
-
-/// The colour a typed hex code stands for; none if it is none.
-#[uniffi::export]
-pub fn color_from_hex(input: String) -> Option<String> {
-    palette::from_hex(&input)
-}
-
-/// Every keyboard shortcut; see [`penta_drawing::shortcuts`].
-#[uniffi::export]
-pub fn shortcuts() -> Vec<Shortcut> {
-    penta_drawing::shortcuts()
-}
-
-#[uniffi::remote(Record)]
 pub struct Properties {
     pub stroke_color: Option<String>,
     pub background_color: Option<String>,
@@ -480,41 +321,6 @@ pub struct ImageFile {
     pub bytes: Vec<u8>,
     pub width: u32,
     pub height: u32,
-}
-
-/// How to make the file of an image to insert; see [`penta_drawing::ImageImport`].
-#[uniffi::remote(Enum)]
-pub enum ImageImport {
-    AsIs {
-        mime_type: String,
-    },
-    /// The first of `attempts` that gives at most `max_size` bytes.
-    Encoded {
-        mime_type: String,
-        attempts: Vec<ImageAttempt>,
-        max_size: u64,
-    },
-}
-
-/// One size (in pixels) and quality (0 to 1) to encode an image in.
-#[uniffi::remote(Record)]
-pub struct ImageAttempt {
-    pub long_side: u32,
-    pub quality: f64,
-}
-
-/// How to import the image of `width` x `height` pixels, as shown, whose file
-/// has `size` bytes and starts with `header` (`picture_header_length` bytes);
-/// see [`penta_drawing::import_image`].
-#[uniffi::export]
-pub fn import_image(
-    header: Vec<u8>,
-    size: u64,
-    width: u32,
-    height: u32,
-    has_alpha: Option<bool>,
-) -> ImageImport {
-    penta_drawing::import_image(&header, size, (width, height), has_alpha)
 }
 
 /// What the Canvas shows; see [`penta_drawing::Viewport`]. Small and
@@ -1166,23 +972,6 @@ impl Default for Editor {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn the_drawing_of_a_scope_goes_into_a_png_and_comes_out() {
-        let editor = Editor::new();
-        let drawing = editor.drawing_of(ExportScope::Scene).unwrap();
-        let mut png = b"\x89PNG\r\n\x1a\n".to_vec();
-        // IEND with its CRC.
-        png.extend_from_slice(b"\0\0\0\0IEND\xaeB`\x82");
-
-        let image_file = embed_drawing(png, drawing.clone()).unwrap();
-
-        assert!(matches!(
-            extract_drawing(image_file),
-            Some(EmbeddedDrawing::Compressed { bytes }) if bytes == drawing
-        ));
-        assert!(embed_drawing(b"no png".to_vec(), drawing).is_none());
-    }
 
     #[test]
     fn exported_addresses_point_at_the_cores_buffers_without_copying() {

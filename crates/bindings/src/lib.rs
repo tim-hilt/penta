@@ -8,6 +8,7 @@ mod cli;
 mod cloud;
 mod command_menu;
 mod drawing;
+mod drawing_files;
 mod drawing_name;
 mod item_id;
 mod markdown;

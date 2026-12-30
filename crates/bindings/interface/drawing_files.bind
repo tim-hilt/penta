@@ -1,0 +1,68 @@
+// The files of Drawings (ADR-0007, ADR-0017): Drawing files, Image Files, Disk Files, Item IDs and
+// importing images; the rules live in `penta_drawing`.
+
+/// Why a Drawing couldn't be made of bytes, in words fit for a user. The Editor's `LoadError`
+/// (ticket 26 gives it this one's place).
+error DrawingFileError = crate::LoadError {
+    Invalid { message: string },
+}
+
+/// Whether two Drawings are one Drawing: they share an Element, or both have none. Bytes that are
+/// not a Drawing are no Drawing's.
+fn are_same_drawing(a: bytes, b: bytes) -> bool = crate::drawing_files::are_same_drawing
+
+/// The Item ID of the Drawing `bytes`, or `nil` if they hold none (or are no Drawing).
+fn drawing_item_id(bytes: bytes) -> string? = crate::drawing_files::item_id
+
+/// The Drawing `bytes` with `item_id` as its Item ID, everything else as it was. Fails if `bytes`
+/// are no Drawing or `item_id` is no Item ID.
+fn drawing_with_item_id(bytes: bytes, item_id: string) -> bytes throws DrawingFileError = crate::drawing_files::with_item_id
+
+/// Whether `bytes` are a Drawing file; see `penta_drawing::is_drawing`.
+fn is_drawing(bytes: bytes) -> bool = penta_drawing::is_drawing
+
+/// The Drawing found in an Image File; see `penta_drawing::Embedded`.
+enum EmbeddedDrawing = penta_drawing::Embedded {
+    /// zlib-deflated `.excalidraw` document.
+    Compressed(bytes),
+    /// The `.excalidraw` document itself.
+    Plain(bytes),
+}
+
+/// `png` with the deflated Drawing embedded, `nil` if `png` is no PNG; see
+/// `penta_drawing::embed_drawing`.
+fn embed_drawing(png: bytes, deflated: bytes) -> bytes? = penta_drawing::embed_drawing
+
+/// The Drawing embedded in `png`, `nil` if there is none; see `penta_drawing::extract_drawing`.
+fn extract_drawing(png: bytes) -> EmbeddedDrawing? = penta_drawing::extract_drawing
+
+/// What one exchange between a Drawing and its Disk File decided; see `penta_drawing::DiskExchange`.
+enum DiskExchange = penta_drawing::DiskExchange {
+    /// Write `app` and `disk` where they are present; keep `last_exchanged` for the next exchange.
+    Exchanged { app: bytes?, disk: bytes?, last_exchanged: bytes },
+    /// The Disk File is gone: the tie ends.
+    TieEnded,
+    /// The Disk File is no Drawing: nothing is overwritten.
+    NotADrawing,
+}
+
+/// Decides one exchange of the Drawing `app` with its Disk File `disk` (`nil` if gone), given the
+/// bytes at the `last_exchanged`; see `penta_drawing::exchange_with_disk_file`.
+fn exchange_with_disk_file(app: bytes, disk: bytes?, last_exchanged: bytes?) -> DiskExchange = penta_drawing::exchange_with_disk_file
+
+/// How to make the file of an image to insert; see `penta_drawing::ImageImport`.
+enum ImageImport = penta_drawing::ImageImport {
+    AsIs { mime_type: string },
+    /// The first of `attempts` that gives at most `max_size` bytes.
+    Encoded { mime_type: string, attempts: [ImageAttempt], max_size: u64 },
+}
+
+/// One size (in pixels) and quality (0 to 1) to encode an image in.
+record ImageAttempt = penta_drawing::ImageAttempt {
+    long_side: u32,
+    quality: f64,
+}
+
+/// How to import the image of `width` x `height` pixels, as shown, whose file has `size` bytes and
+/// starts with `header` (`picture_header_length` bytes); see `penta_drawing::import_image`.
+fn import_image(header: bytes, size: u64, width: u32, height: u32, has_alpha: bool?) -> ImageImport = crate::drawing_files::import_image
