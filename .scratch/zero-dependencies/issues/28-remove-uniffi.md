@@ -7,7 +7,7 @@ Spec: .scratch/zero-dependencies/spec.md
 
 **Blocked by:** 19, 22, 24, 26, 27
 
-**Status:** in-review
+**Status:** done
 
 - [x] `uniffi`, `libc` and all crates only `uniffi` needed are gone from `Cargo.lock` and the allowlist, which now holds only what `wasm-bindgen` needs
 - [x] The generator binary, its feature, the rewriting of `public` with `sed` and the release profile's entries for it are gone

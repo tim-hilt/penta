@@ -7,7 +7,7 @@ Spec: .scratch/zero-dependencies/spec.md
 
 **Blocked by:** 15
 
-**Status:** in-review
+**Status:** done
 
 - [x] Functions with numbers and booleans, and records of them, from the same interface format, with documentation in the TypeScript declarations
 - [x] Records become plain read-only objects that need no `free()`; calls to it on them go. Names and types are otherwise as today

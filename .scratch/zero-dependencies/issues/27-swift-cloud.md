@@ -7,7 +7,7 @@ Spec: .scratch/zero-dependencies/spec.md
 
 **Blocked by:** 14, 18
 
-**Status:** in-review
+**Status:** done
 
 - [x] Sign-ins, Sync, their observers, the iCloud Drive downloader and the HTTP sender move; the `uniffi` declarations and mirrors are gone
 - [x] The CLI host's `send` takes and gives the transport's own types: `CliRequest`, `CliAnswer`, `CliHeader`, `CliSendError`, `HttpTransport.send(forCLI:)` in `CLIMode.swift` and `HostTransport` in `cli.rs` (ticket 18) are gone

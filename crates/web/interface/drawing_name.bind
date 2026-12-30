@@ -22,4 +22,4 @@ fn untitled_drawing_name(year: u32, month: u32, day: u32, hour: u32, minute: u32
 fn drawing_copy_name(name: string) -> string = penta_drawing::name::of_copy
 
 /// `wanted`, or the first of "<wanted> 2", … that isn't `taken`, whatever the case.
-fn free_drawing_name(wanted: string, taken: [string]) -> string = crate::drawing_name::free
+fn free_drawing_name(wanted: string, taken: [string]) -> string = penta_drawing::name::free

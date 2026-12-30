@@ -7,7 +7,7 @@ Spec: .scratch/zero-dependencies/spec.md
 
 **Blocked by:** 16, 29
 
-**Status:** in-review
+**Status:** done
 
 - [x] The same value types and buffer layout as the Swift backend; the Rust side of the runtime is shared, not copied
 - [x] Views onto wasm memory are renewed when memory grows, also when it grows during a call; tested on purpose
@@ -26,3 +26,4 @@ Spec: .scratch/zero-dependencies/spec.md
 - Test interface: `crates/bindings-test/interface` (web and Apple) and `interface-apple` (objects, callbacks, optionals of optionals); `penta-bindgen` takes several interface directories (`<backend> <out-dir> <interface-dir>...`) and `web-standalone` loads the wasm without `wasm-bindgen`. `make web-test` builds it as wasm (`scripts/build-web-bindings-test.sh`, `target/web-bindings-test`, never shipped) for `web/src/bindings/Bindings.test.ts`: round trips, lone surrogates, BigInt, growth during a call (`growWhileRunning`), allocations given back.
 - Benchmark: `make web-bindings-bench` (in `make bench`), ours over `wasm-bindgen`: scalar 1.00, enum 0.70, records of numbers 0.62, short strings 0.90, 10 MB ASCII 1.01, non-ASCII 1.00, 200,000 records 0.31. A first version was up to 1.7 over on short strings: values are now written into wasm memory directly, results are given as pointer and length, and views are renewed by a detached check.
 - `make check` and `make web-test-browser` pass; the Docker CGI test was skipped (Docker not running). `make sizes` not rerun: the web `.wasm` is 1,671,063 bytes raw before the bundler (was 1,672,234 after it in ticket 29's comment).
+- Review: `make sizes` (2026-12-30), against ticket 29: Mac and iOS unchanged, web `.wasm` 1,671,063 (−1,171), JavaScript 396,830 (−508). `make web-test-browser` passes (209). The web glue's pass-through `drawing_name::free` went; the interface names `penta_drawing::name::free`, as the Apple one does.

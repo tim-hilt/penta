@@ -13,10 +13,6 @@ pub fn from_file(file: &str) -> String {
     name::from_outside_file(file).to_owned()
 }
 
-pub fn free(wanted: &str, taken: Vec<&str>) -> String {
-    name::free(wanted, taken)
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -35,10 +31,5 @@ mod tests {
             from_file("Sketch.excalidraw"),
             name::from_outside_file("Sketch.excalidraw")
         );
-    }
-
-    #[test]
-    fn a_free_name_skips_the_taken_ones_whatever_the_case() {
-        assert_eq!(free("Sketch", vec!["sketch"]), "Sketch 2");
     }
 }

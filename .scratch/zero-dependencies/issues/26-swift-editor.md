@@ -7,7 +7,7 @@ Spec: .scratch/zero-dependencies/spec.md
 
 **Blocked by:** 18, 25
 
-**Status:** in-review
+**Status:** done
 
 - [x] The Editor, its input, Tool and Properties types, the text measurer callback and Geometry move; the `uniffi` declarations and mirrors, and what ticket 25 left, are gone
 - [x] Geometry is still read from raw buffers without copying; how long a buffer is valid is stated in the interface and holds
