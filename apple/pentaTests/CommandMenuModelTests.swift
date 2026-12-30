@@ -30,12 +30,14 @@ import Testing
         guard let held else { return menu }
         return CommandMenuModel { field in
             if field.text() == held { gate.wait() }
-            return try notes.withHandle {
-                try CommandSearch.start(
-                    tasks: tasks, notes: $0, bookmarks: bookmarks,
-                    opened: CommandOpened(
-                        drawings: drawings, books: [], from: .notes, clipboard: "",
-                        appearance: .system, recent: [], drawingOpen: false), field: field)
+            return try notes.withHandle { notes in
+                try bookmarks.withHandle { bookmarks in
+                    try CommandSearch.start(
+                        tasks: tasks, notes: notes, bookmarks: bookmarks,
+                        opened: CommandOpened(
+                            drawings: drawings, books: [], from: .notes, clipboard: "",
+                            appearance: .system, recent: [], drawingOpen: false), field: field)
+                }
             }
         }
     }

@@ -252,7 +252,7 @@
             for (address, title) in [("https://example.com/a", "Rust in Action"), ("https://example.org/b", "Design")] {
                 let details = Details(title: title, site: "example", cover: nil, excerpt: "", author: "", published: "")
                 _ = try? bookmarks.save(
-                    address: address, details: details, title: "", tags: [], article: nil, images: [:])
+                    address: address, details: details, title: "", tags: [], article: nil, images: [])
             }
         }
     }

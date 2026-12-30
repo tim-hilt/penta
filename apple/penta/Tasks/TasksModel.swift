@@ -399,8 +399,10 @@ final class TasksModel {
             bookmarks.tagRenamed(from: old, to: new)
         }
         return
-            (try? notes.store.withHandle {
-                try penta.renameTag(tasks: store, notes: $0, bookmarks: bookmarks.store, old: old, new: new)
+            (try? notes.store.withHandle { notes in
+                try bookmarks.store.withHandle { bookmarks in
+                    try penta.renameTag(tasks: store, notes: notes, bookmarks: bookmarks, old: old, new: new)
+                }
             }) != nil
     }
 

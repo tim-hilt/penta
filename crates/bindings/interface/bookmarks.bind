@@ -1,0 +1,225 @@
+// The Bookmarks (ADR-0007); the rules live in `penta_bookmarks`.
+
+/// Why the Bookmarks couldn't be read or saved.
+error BookmarksError = crate::bookmarks::BookmarksError {
+    Failed { message: string },
+}
+
+/// A Bookmark and its details, see `penta_bookmarks::Bookmark`.
+record Bookmark = penta_bookmarks::Bookmark {
+    id: string,
+    address: string,
+    title: string,
+    site: string,
+    cover: string?,
+    excerpt: string,
+    author: string,
+    published: string,
+    saved: string,
+    has_article: bool,
+    tags: [string],
+    progress: ArticleProgress?,
+}
+
+/// Where an Article was left, see `penta_bookmarks::ArticleProgress`.
+record ArticleProgress = penta_bookmarks::ArticleProgress {
+    offset: u64,
+    last_read: u64,
+    percent: u8,
+}
+
+/// The text of a page, see `penta_bookmarks::Article`.
+record Article = penta_bookmarks::Article {
+    markdown: string,
+    reads_like_article: bool,
+    images: [string],
+}
+
+/// What a page says about itself, see `penta_bookmarks::Details`.
+record Details = penta_bookmarks::Details {
+    title: string,
+    site: string,
+    cover: string?,
+    excerpt: string,
+    author: string,
+    published: string,
+}
+
+/// What Saving gave, see `penta_bookmarks::Saved`.
+record Saved = penta_bookmarks::Saved {
+    bookmark: Bookmark,
+    existing: bool,
+}
+
+/// An image downloaded for a Bookmark: its Cover or one of its Article's.
+record DownloadedImage = crate::bookmarks::DownloadedImage {
+    /// As in `Details.cover` and `Article.images`.
+    address: string,
+    bytes: bytes,
+}
+
+/// A color in sRGB, 8 bits per channel (named apart from the Books').
+record ArticleColor = penta_base::markup::Rgb {
+    r: u8,
+    g: u8,
+    b: u8,
+}
+
+/// A link of the Article Text: UTF-16 offsets `start` up to `end` of its text, and where it leads.
+record ArticleLink = crate::bookmarks::ArticleLink {
+    start: u64,
+    end: u64,
+    address: string,
+}
+
+/// A range of the Article, in UTF-16 offsets.
+record ArticleRange = crate::bookmarks::ArticleRange {
+    start: u64,
+    end: u64,
+}
+
+/// A passage of an Article marked in a color; its offsets are UTF-16, into the Article's Markdown.
+record ArticleHighlight = crate::bookmarks::ArticleHighlight {
+    id: string,
+    start: u64,
+    end: u64,
+    quoted_text: string,
+    color: ArticleColor,
+    created: u64,
+    comment: string?,
+}
+
+/// A Comment on a spot of an Article, `offset` being UTF-16, into its Markdown.
+record ArticleComment = crate::bookmarks::ArticleComment {
+    id: string,
+    offset: u64,
+    created: u64,
+    text: string,
+}
+
+/// Everything the user marked up on an Article, oldest first.
+record ArticleMarkup = crate::bookmarks::ArticleMarkup {
+    highlights: [ArticleHighlight],
+    page_comments: [ArticleComment],
+}
+
+/// The Details of the page at `address` whose HTML is `html`; pass an empty
+/// `html` where the download failed, for the Details of the Address alone.
+fn extract_details(html: string, address: string) -> Details = penta_bookmarks::extract
+
+/// The Article of the page at `address` whose HTML is `html`; empty where the page has no text.
+fn read_article(html: string, address: string) -> Article = penta_bookmarks::read_article
+
+/// The Address the user typed, without tracking parameters and `#` part;
+/// `https://` is assumed if it names no scheme. None if it is no `http` or `https` address.
+fn typed_address(text: string) -> string? = penta_bookmarks::typed_address
+
+/// Whether the Address names a PDF or EPUB, which has no page to download.
+fn is_document_address(address: string) -> bool = penta_bookmarks::is_document
+
+/// An Article as the Reader shows it, see `penta_bookmarks::ArticleText`. Offsets are UTF-16.
+object ArticleText = crate::bookmarks::ArticleText {
+    /// The Article Text of the Article `article`, the Markdown of `BookmarkStore.read_article`.
+    constructor new(article: string)
+
+    /// The Article with each link reduced to its text.
+    fn text(self) -> string
+
+    /// The links, as ranges of the Article Text, in order.
+    fn links(self) -> [ArticleLink]
+
+    /// The Article Text offset of an Article offset; where a removed link marker was, for one inside.
+    fn text_offset(self, article_offset: u64) -> u64
+
+    /// The Article offset of an Article Text offset, for a spot or the start of a range.
+    fn article_offset(self, text_offset: u64) -> u64
+
+    /// The Article offsets `(start, end)` of an Article Text range, with no link marker at either end.
+    fn article_range(self, start: u64, end: u64) -> ArticleRange
+
+    /// The Article's own text over the Article Text range, which is what a Highlight quotes.
+    fn quote(self, start: u64, end: u64) -> string
+}
+
+/// The Bookmarks in a folder, see `penta_bookmarks::Bookmarks`.
+object BookmarkStore = crate::bookmarks::BookmarkStore {
+    /// Opens the Bookmarks in the folder `root`, creating it if needed.
+    constructor open(root: string) throws BookmarksError
+
+    /// Saves the page at `address` with the user's `title` and `tags` unless it is Saved already,
+    /// which gives that Bookmark unchanged. A blank `title` leaves it to the page's; invalid Tags are
+    /// left out. `article` is the Article's Markdown if it is to have one; `images` those downloaded
+    /// for `Details.cover` and the addresses in `Article.images`: those that are missing are left out.
+    fn save(self, address: string, details: Details, title: string, tags: [string], article: string?, images: [DownloadedImage]) -> Saved throws BookmarksError
+
+    /// Every Bookmark, newest Saved first.
+    fn bookmarks(self) -> [Bookmark] throws BookmarksError
+
+    /// The Tags some Bookmark carries, by Relevance.
+    fn tags_in_use(self) -> [string] throws BookmarksError
+
+    /// Every Bookmark carrying the Tag, newest Saved first.
+    fn bookmarks_tagged(self, tag: string) -> [Bookmark] throws BookmarksError
+
+    fn read(self, id: string) -> Bookmark throws BookmarksError
+
+    /// The bytes of the Bookmark's Cover.
+    fn read_cover(self, id: string) -> bytes throws BookmarksError
+
+    /// The Markdown of the Bookmark's Article.
+    fn read_article(self, id: string) -> string throws BookmarksError
+
+    /// The bytes of the image `name` that the Bookmark's Article shows.
+    fn read_image(self, id: string, name: string) -> bytes throws BookmarksError
+
+    /// Renames the Bookmark; a blank `title` changes nothing.
+    fn rename(self, id: string, title: string) -> Bookmark throws BookmarksError
+
+    /// Sets the Bookmark's Tags to exactly these, in one write; refuses an
+    /// invalid Tag, saving nothing. New Tags join the Tags file.
+    fn set_tags(self, id: string, tags: [string]) -> Bookmark throws BookmarksError
+
+    /// Takes a Tag off every Bookmark, for Delete a Tag.
+    fn remove_tag_everywhere(self, tag: string) throws BookmarksError
+
+    /// Keeps `offset` (UTF-16, into the Article's Markdown) as where the Bookmark was left, and now as
+    /// its Last Read; fails for a Bookmark without an Article.
+    fn save_progress(self, id: string, offset: u64) -> Bookmark throws BookmarksError
+
+    /// The Markup of the Bookmark's Article; fails for a Bookmark without one.
+    fn markup(self, id: string) -> ArticleMarkup throws BookmarksError
+
+    /// Adds a Highlight of `quoted_text` from UTF-16 offset `start` to `end` of the Article's
+    /// Markdown, `created` in milliseconds since the Unix epoch; fails for an empty or out-of-range one.
+    fn add_highlight(self, id: string, start: u64, end: u64, quoted_text: string, color: ArticleColor, created: u64) -> ArticleHighlight throws BookmarksError
+
+    fn set_highlight_color(self, id: string, highlight: string, color: ArticleColor) throws BookmarksError
+
+    /// Empty `comment` deletes the Comment.
+    fn set_highlight_comment(self, id: string, highlight: string, comment: string) throws BookmarksError
+
+    fn remove_highlight(self, id: string, highlight: string) throws BookmarksError
+
+    /// Adds a Comment at UTF-16 `offset`, still without text: it isn't in the Markup until
+    /// `set_page_comment_text` gives it some.
+    fn add_page_comment(self, id: string, offset: u64, created: u64) -> ArticleComment throws BookmarksError
+
+    /// Empty `text` deletes the Comment.
+    fn set_page_comment_text(self, id: string, comment: string, text: string) throws BookmarksError
+
+    fn remove_page_comment(self, id: string, comment: string) throws BookmarksError
+
+    /// Gives a Bookmark without an Article the `article`, with its `images` as in `save`.
+    /// A Bookmark that has one keeps it.
+    fn add_article(self, id: string, article: string, images: [DownloadedImage]) -> Bookmark throws BookmarksError
+
+    /// Takes the Article and its images off the Bookmark.
+    fn drop_article(self, id: string) -> Bookmark throws BookmarksError
+
+    /// Moves every Bookmark of `other` here, as the Share extension hands over what it Saved;
+    /// gives how many were taken.
+    fn take_from(self, other: BookmarkStore) -> u64 throws BookmarksError
+
+    /// Deletes the Bookmark with its Cover and images.
+    fn delete(self, id: string) throws BookmarksError
+}

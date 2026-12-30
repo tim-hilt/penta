@@ -17,6 +17,11 @@ struct SaveDraft: Equatable {
     let failure: String?
 }
 
+extension [String: Data] {
+    /// These images, by address, as the core takes them.
+    fileprivate var downloaded: [DownloadedImage] { map { DownloadedImage(address: $0.key, bytes: $0.value) } }
+}
+
 /// What preparing an Address came to.
 enum Prepared: Equatable {
     case invalid
@@ -169,7 +174,7 @@ final class BookmarksModel {
         guard
             let saved = try? store.save(
                 address: draft.address, details: draft.details, title: title, tags: tags,
-                article: keepsArticle ? draft.article.markdown : nil, images: draft.images)
+                article: keepsArticle ? draft.article.markdown : nil, images: draft.images.downloaded)
         else { return nil }
         reload()
         return bookmarks.first { $0.id == saved.bookmark.id } ?? saved.bookmark
@@ -226,7 +231,9 @@ final class BookmarksModel {
         let page = await fetch(bookmark.address, url: url, html: html, withCover: false)
         guard page.failure == nil, !page.article.markdown.isEmpty else { return false }
         if isKnown(bookmark) {
-            guard (try? store.addArticle(id: bookmark.id, article: page.article.markdown, images: page.images)) != nil
+            guard
+                (try? store.addArticle(id: bookmark.id, article: page.article.markdown, images: page.images.downloaded))
+                    != nil
             else { return false }
         } else if save(page, title: bookmark.title, keepsArticle: true) == nil {
             return false
@@ -251,7 +258,7 @@ final class BookmarksModel {
 
     /// The Article Text of the Bookmark's Article, which the Reader shows; nil if it has none.
     func articleText(of bookmark: Bookmark) -> ArticleText? {
-        article(of: bookmark).map { ArticleText(article: $0) }
+        article(of: bookmark).map { ArticleText.new(article: $0) }
     }
 
     /// The image `name` of the Bookmark's Article, nil if it can't be read.
@@ -286,7 +293,7 @@ final class BookmarksModel {
 
     /// Highlights the UTF-16 `range` of the Article Text `text` in `color`, quoting the Article's own
     /// text; nil if the core refuses it, as for an empty range.
-    func highlight(_ range: NSRange, of text: ArticleText, in id: String, color: Rgb) -> ArticleHighlight? {
+    func highlight(_ range: NSRange, of text: ArticleText, in id: String, color: ArticleColor) -> ArticleHighlight? {
         let (start, end) = (UInt64(range.location), UInt64(range.upperBound))
         let article = text.articleRange(start: start, end: end)
         return try? store.addHighlight(
@@ -294,7 +301,7 @@ final class BookmarksModel {
             color: color, created: Self.now)
     }
 
-    func setColor(_ color: Rgb, ofHighlight highlight: String, in id: String) {
+    func setColor(_ color: ArticleColor, ofHighlight highlight: String, in id: String) {
         try? store.setHighlightColor(id: id, highlight: highlight, color: color)
     }
 

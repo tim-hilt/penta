@@ -480,16 +480,18 @@ impl TaskQuickAdd {
 /// Relevances): the Tags file first, then each Context, so that an interrupted
 /// Rename leaves `old` on some Items, grey, and renaming again finishes it.
 /// `InvalidTag`, changing nothing, for an unknown `old` or an invalid or
-/// unchanged `new`. `notes` is the handle of a `NoteStore` (see `bridge`).
+/// unchanged `new`. `notes` and `bookmarks` are the handles of a `NoteStore` and a
+/// `BookmarkStore` (see `bridge`).
 #[uniffi::export]
 pub fn rename_tag(
     tasks: &TaskStore,
     notes: u64,
-    bookmarks: &BookmarkStore,
+    bookmarks: u64,
     old: String,
     new: String,
 ) -> Result<(), TasksError> {
     let notes = bridge::object::<NoteStore>(notes);
+    let bookmarks = bridge::object::<BookmarkStore>(bookmarks);
     tasks.0.rename_tag(&old, &new).map_err(|e| match e.kind() {
         std::io::ErrorKind::InvalidInput => TasksError::InvalidTag,
         _ => e.into(),
@@ -987,7 +989,8 @@ mod tests {
         let store = TaskStore::open(path("Tasks")).unwrap();
         let notes = std::sync::Arc::new(NoteStore::open(&path("Notes")).unwrap());
         let lent = bridge::Lent::new(&notes);
-        let bookmarks = BookmarkStore::open(path("Bookmarks")).unwrap();
+        let bookmarks = std::sync::Arc::new(BookmarkStore::open(&path("Bookmarks")).unwrap());
+        let lent_bookmarks = bridge::Lent::new(&bookmarks);
         let task = store
             .create(
                 "t".into(),
@@ -1017,7 +1020,7 @@ mod tests {
         rename_tag(
             &store,
             lent.handle(),
-            &bookmarks,
+            lent_bookmarks.handle(),
             "wrok".into(),
             "work".into(),
         )
@@ -1035,7 +1038,13 @@ mod tests {
             ["work", "home"]
         );
         for (old, new) in [("wrok", "x"), ("work", "Bad"), ("work", "work")] {
-            let refused = rename_tag(&store, lent.handle(), &bookmarks, old.into(), new.into());
+            let refused = rename_tag(
+                &store,
+                lent.handle(),
+                lent_bookmarks.handle(),
+                old.into(),
+                new.into(),
+            );
             assert!(
                 matches!(refused, Err(TasksError::InvalidTag)),
                 "{old} {new}"
@@ -1051,7 +1060,8 @@ mod tests {
         let store = TaskStore::open(path("Tasks")).unwrap();
         let notes = std::sync::Arc::new(NoteStore::open(&path("Notes")).unwrap());
         let lent = bridge::Lent::new(&notes);
-        let bookmarks = BookmarkStore::open(path("Bookmarks")).unwrap();
+        let bookmarks = std::sync::Arc::new(BookmarkStore::open(&path("Bookmarks")).unwrap());
+        let lent_bookmarks = bridge::Lent::new(&bookmarks);
         store
             .create(
                 "t".into(),
@@ -1069,7 +1079,7 @@ mod tests {
         rename_tag(
             &store,
             lent.handle(),
-            &bookmarks,
+            lent_bookmarks.handle(),
             "wrok".into(),
             "work".into(),
         )

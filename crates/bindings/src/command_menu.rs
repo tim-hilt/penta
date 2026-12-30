@@ -249,16 +249,17 @@ struct Inputs {
 #[uniffi::export]
 impl CommandSearch {
     /// Searches the stores for what is typed in `field`, over what `opened` says;
-    /// `notes` is the handle of a `NoteStore` (see `bridge`).
+    /// `notes` and `bookmarks` are the handles of a `NoteStore` and a `BookmarkStore` (see `bridge`).
     #[uniffi::constructor]
     pub fn start(
         tasks: Arc<TaskStore>,
         notes: u64,
-        bookmarks: Arc<BookmarkStore>,
+        bookmarks: u64,
         opened: CommandOpened,
         field: &TaskQuickAdd,
     ) -> Result<Self, CommandMenuError> {
         let notes = bridge::object(notes);
+        let bookmarks = bridge::object(bookmarks);
         let inputs = Inputs {
             drawings: (opened.drawings.into_iter())
                 .map(|d| Drawing {
@@ -392,7 +393,7 @@ mod tests {
         (
             Arc::new(TaskStore::open(open("Tasks")).unwrap()),
             Arc::new(NoteStore::open(&open("Notes")).unwrap()),
-            Arc::new(BookmarkStore::open(open("Bookmarks")).unwrap()),
+            Arc::new(BookmarkStore::open(&open("Bookmarks")).unwrap()),
         )
     }
 
@@ -431,7 +432,7 @@ mod tests {
         let search = CommandSearch::start(
             tasks,
             bridge::Lent::new(&notes).handle(),
-            bookmarks,
+            bridge::Lent::new(&bookmarks).handle(),
             opened,
             &typed(text),
         )
@@ -466,7 +467,7 @@ mod tests {
         let search = CommandSearch::start(
             tasks,
             bridge::Lent::new(&notes).handle(),
-            bookmarks,
+            bridge::Lent::new(&bookmarks).handle(),
             opened,
             &typed("budget"),
         )
@@ -524,7 +525,7 @@ mod tests {
             let search = CommandSearch::start(
                 tasks,
                 bridge::Lent::new(&notes).handle(),
-                bookmarks,
+                bridge::Lent::new(&bookmarks).handle(),
                 opened,
                 &typed("save"),
             )

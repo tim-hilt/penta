@@ -278,7 +278,7 @@ extension TasksFolder {
         let details = Details(title: "T", site: "", cover: nil, excerpt: "", author: "", published: "")
         let saved = try bookmarks.store.save(
             address: "https://example.com/a", details: details, title: "", tags: ["wrok", "home"], article: nil,
-            images: [:])
+            images: [])
         notesWindow.tagFilter = "wrok"
         let bookmarksWindow = BookmarksWindow(over: bookmarks)
         bookmarksWindow.tagFilter = "wrok"

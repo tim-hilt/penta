@@ -36,7 +36,8 @@ extension BookmarksModel {
                 _ = try? store.save(
                     address: address, details: details, title: "",
                     tags: article == nil ? [] : ["rust", "reading/later"],
-                    article: article?.markdown, images: article == nil ? [:] : [sampleImageAddress: sampleImage])
+                    article: article?.markdown,
+                    images: article == nil ? [] : [DownloadedImage(address: sampleImageAddress, bytes: sampleImage)])
             }
         }
         let model = BookmarksModel(store: store)
@@ -50,7 +51,7 @@ extension BookmarksModel {
         guard let article = model.articleText(of: bookmark) else { return }
         let text = article.text() as NSString
         let id = bookmark.id
-        let yellow = Rgb(r: 255, g: 235, b: 60)
+        let yellow = ArticleColor(r: 255, g: 235, b: 60)
         let start = text.range(of: "compiler")
         let end = text.range(of: "Some patience")
         if start.location != NSNotFound, end.location != NSNotFound {
@@ -59,7 +60,7 @@ extension BookmarksModel {
         }
         let quote = text.range(of: "Make it work")
         if quote.location != NSNotFound,
-            let found = model.highlight(quote, of: article, in: id, color: Rgb(r: 102, g: 178, b: 255))
+            let found = model.highlight(quote, of: article, in: id, color: ArticleColor(r: 102, g: 178, b: 255))
         {
             model.setComment("Worth remembering", ofHighlight: found.id, in: id)
         }

@@ -71,7 +71,7 @@
                 let details = Details(title: "Oats", site: "", cover: nil, excerpt: "", author: "", published: "")
                 _ = try app.bookmarks.store.save(
                     address: "https://example.com/oats", details: details, title: "", tags: [],
-                    article: "Oats need water.", images: [:])
+                    article: "Oats need water.", images: [])
                 app.bookmarks.syncDidChange()
             }
             try await app.press(.starting("Oats, "))

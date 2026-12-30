@@ -142,7 +142,7 @@ import Testing
         let other = try BookmarkStore.open(root: root.appending(path: "Bookmarks").path)
         _ = try other.save(
             address: "https://example.com/other", details: draft.details, title: "Other", tags: [],
-            article: nil, images: [:])
+            article: nil, images: [])
 
         let text = try #require(model.articleText(of: saved))
         let markdown = try #require(model.article(of: saved)) as NSString
@@ -172,7 +172,7 @@ import Testing
         let markdown = try #require(model.article(of: saved)) as NSString
         let shown = text.text() as NSString
         let range = shown.range(of: "link. Plenty")
-        let yellow = Rgb(r: 255, g: 235, b: 60)
+        let yellow = ArticleColor(r: 255, g: 235, b: 60)
 
         let highlight = try #require(model.highlight(range, of: text, in: id, color: yellow))
         let start = markdown.range(of: "link](").location
@@ -315,8 +315,8 @@ import Testing
         _ = await model.addArticle(to: model.bookmarks[0])
         let article = try #require(model.articleText(of: model.bookmarks[0]))
         let word = (article.text() as NSString).range(of: "Welcome")
-        let yellow = Rgb(r: 255, g: 235, b: 60)
-        let green = Rgb(r: 126, g: 217, b: 87)
+        let yellow = ArticleColor(r: 255, g: 235, b: 60)
+        let green = ArticleColor(r: 126, g: 217, b: 87)
 
         let highlight = try #require(model.highlight(word, of: article, in: id, color: yellow))
         model.setColor(green, ofHighlight: highlight.id, in: id)

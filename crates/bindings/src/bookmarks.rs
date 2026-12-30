@@ -1,152 +1,65 @@
-//! The Bookmarks surface of the UniFFI library (ADR-0007): the Bookmarks store
-//! and the extraction of a page's details. The logic lives in `penta-bookmarks`.
+//! The Bookmarks store and the Article Text (`interface/bookmarks.bind`, ADR-0049). The logic
+//! lives in `penta-bookmarks`; this holds what the interface adds: the flat Markup the Reader
+//! shows and the errors as the bindings tell them.
 
 use penta_base::markup::Rgb;
 use penta_bookmarks::{
-    Anchor, Article, ArticleProgress, Bookmark, Bookmarks, Details, Highlight, Markup, PageComment,
-    Place, Saved,
+    Anchor, Bookmark, Bookmarks, Details, Highlight, Markup, PageComment, Place, Saved,
 };
 use std::collections::HashMap;
 use std::sync::Arc;
 
 /// Why the Bookmarks couldn't be read or saved.
-#[derive(Debug, uniffi::Error)]
-#[uniffi(flat_error)]
+#[derive(Debug)]
 pub enum BookmarksError {
-    Failed(String),
+    Failed { message: String },
 }
 
 impl std::fmt::Display for BookmarksError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let Self::Failed(message) = self;
+        let Self::Failed { message } = self;
         f.write_str(message)
     }
 }
 
 impl From<std::io::Error> for BookmarksError {
     fn from(e: std::io::Error) -> Self {
-        Self::Failed(e.to_string())
+        Self::Failed {
+            message: e.to_string(),
+        }
     }
 }
 
-/// A Bookmark and its details, see `penta_bookmarks::Bookmark`.
-#[uniffi::remote(Record)]
-pub struct Bookmark {
-    pub id: String,
+/// An image downloaded for a Bookmark, by its address.
+pub struct DownloadedImage {
     pub address: String,
-    pub title: String,
-    pub site: String,
-    pub cover: Option<String>,
-    pub excerpt: String,
-    pub author: String,
-    pub published: String,
-    pub saved: String,
-    pub has_article: bool,
-    pub tags: Vec<String>,
-    pub progress: Option<ArticleProgress>,
+    pub bytes: Vec<u8>,
 }
 
-/// Where an Article was left, see `penta_bookmarks::ArticleProgress`.
-#[uniffi::remote(Record)]
-pub struct ArticleProgress {
-    pub offset: u64,
-    pub last_read: u64,
-    pub percent: u8,
+/// `images` as the core takes them.
+fn by_address(images: Vec<DownloadedImage>) -> HashMap<String, Vec<u8>> {
+    images.into_iter().map(|i| (i.address, i.bytes)).collect()
 }
 
-/// The text of a page, see `penta_bookmarks::Article`.
-#[uniffi::remote(Record)]
-pub struct Article {
-    pub markdown: String,
-    pub reads_like_article: bool,
-    pub images: Vec<String>,
+/// `strings` as the core takes them.
+fn owned(strings: Vec<&str>) -> Vec<String> {
+    strings.into_iter().map(str::to_owned).collect()
 }
 
 /// A link of the Article Text: UTF-16 offsets `start` up to `end` of its text, and where it leads.
-#[derive(uniffi::Record)]
 pub struct ArticleLink {
     pub start: u64,
     pub end: u64,
     pub address: String,
 }
 
-/// An Article as the Reader shows it, see `penta_bookmarks::ArticleText`. Offsets are UTF-16.
-#[derive(uniffi::Object)]
-pub struct ArticleText(penta_bookmarks::ArticleText);
-
-#[uniffi::export]
-impl ArticleText {
-    /// The Article Text of the Article `article`, the Markdown of `BookmarkStore.read_article`.
-    #[uniffi::constructor]
-    pub fn new(article: String) -> Self {
-        Self(penta_bookmarks::ArticleText::new(&article))
-    }
-
-    /// The Article with each link reduced to its text.
-    pub fn text(&self) -> String {
-        self.0.text().to_owned()
-    }
-
-    /// The links, as ranges of the Article Text, in order.
-    pub fn links(&self) -> Vec<ArticleLink> {
-        (self.0.links().iter())
-            .map(|l| ArticleLink {
-                start: l.start,
-                end: l.end,
-                address: l.address.clone(),
-            })
-            .collect()
-    }
-
-    /// The Article Text offset of an Article offset; where a removed link marker was, for one inside.
-    pub fn text_offset(&self, article_offset: u64) -> u64 {
-        self.0.text_offset(article_offset)
-    }
-
-    /// The Article offset of an Article Text offset, for a spot or the start of a range.
-    pub fn article_offset(&self, text_offset: u64) -> u64 {
-        self.0.article_offset(text_offset)
-    }
-
-    /// The Article offsets `(start, end)` of an Article Text range, with no link marker at either end.
-    pub fn article_range(&self, start: u64, end: u64) -> ArticleRange {
-        let (start, end) = self.0.article_range(start, end);
-        ArticleRange { start, end }
-    }
-
-    /// The Article's own text over the Article Text range, which is what a Highlight quotes.
-    pub fn quote(&self, start: u64, end: u64) -> String {
-        self.0.quote(start, end)
-    }
-}
-
 /// A range of the Article, in UTF-16 offsets.
-#[derive(uniffi::Record)]
 pub struct ArticleRange {
     pub start: u64,
     pub end: u64,
 }
 
-/// What a page says about itself, see `penta_bookmarks::Details`.
-#[uniffi::remote(Record)]
-pub struct Details {
-    pub title: String,
-    pub site: String,
-    pub cover: Option<String>,
-    pub excerpt: String,
-    pub author: String,
-    pub published: String,
-}
-
-/// What Saving gave, see `penta_bookmarks::Saved`.
-#[uniffi::remote(Record)]
-pub struct Saved {
-    pub bookmark: Bookmark,
-    pub existing: bool,
-}
-
 /// A passage of an Article marked in a color; its offsets are UTF-16, into the Article's Markdown.
-#[derive(uniffi::Record)]
 pub struct ArticleHighlight {
     pub id: String,
     pub start: u64,
@@ -158,7 +71,6 @@ pub struct ArticleHighlight {
 }
 
 /// A Comment on a spot of an Article, `offset` being UTF-16, into its Markdown.
-#[derive(uniffi::Record)]
 pub struct ArticleComment {
     pub id: String,
     pub offset: u64,
@@ -167,7 +79,6 @@ pub struct ArticleComment {
 }
 
 /// Everything the user marked up on an Article, oldest first.
-#[derive(uniffi::Record)]
 pub struct ArticleMarkup {
     pub highlights: Vec<ArticleHighlight>,
     pub page_comments: Vec<ArticleComment>,
@@ -207,223 +118,201 @@ impl From<Markup> for ArticleMarkup {
     }
 }
 
-/// The Details of the page at `address` whose HTML is `html`; pass an empty
-/// `html` where the download failed, for the Details of the Address alone.
-#[uniffi::export]
-pub fn extract_details(html: String, address: String) -> Details {
-    penta_bookmarks::extract(&html, &address)
+/// An Article as the Reader shows it. What the interface file says about it; each method is the
+/// core's, in the shapes of the bindings.
+pub struct ArticleText(penta_bookmarks::ArticleText);
+
+impl ArticleText {
+    pub fn new(article: &str) -> Self {
+        Self(penta_bookmarks::ArticleText::new(article))
+    }
+
+    pub fn text(&self) -> String {
+        self.0.text().to_owned()
+    }
+
+    pub fn links(&self) -> Vec<ArticleLink> {
+        (self.0.links().iter())
+            .map(|l| ArticleLink {
+                start: l.start,
+                end: l.end,
+                address: l.address.clone(),
+            })
+            .collect()
+    }
+
+    pub fn text_offset(&self, article_offset: u64) -> u64 {
+        self.0.text_offset(article_offset)
+    }
+
+    pub fn article_offset(&self, text_offset: u64) -> u64 {
+        self.0.article_offset(text_offset)
+    }
+
+    pub fn article_range(&self, start: u64, end: u64) -> ArticleRange {
+        let (start, end) = self.0.article_range(start, end);
+        ArticleRange { start, end }
+    }
+
+    pub fn quote(&self, start: u64, end: u64) -> String {
+        self.0.quote(start, end)
+    }
 }
 
-/// The Article of the page at `address` whose HTML is `html`; empty where the page has no text.
-#[uniffi::export]
-pub fn read_article(html: String, address: String) -> Article {
-    penta_bookmarks::read_article(&html, &address)
-}
-
-/// The Address the user typed, without tracking parameters and `#` part;
-/// `https://` is assumed if it names no scheme. None if it is no `http` or `https` address.
-#[uniffi::export]
-pub fn typed_address(text: String) -> Option<String> {
-    penta_bookmarks::typed_address(&text)
-}
-
-/// Whether the Address names a PDF or EPUB, which has no page to download.
-#[uniffi::export]
-pub fn is_document_address(address: String) -> bool {
-    penta_bookmarks::is_document(&address)
-}
-
-/// The Bookmarks in a folder, see `penta_bookmarks::Bookmarks`.
-#[derive(uniffi::Object)]
+/// The Bookmarks in a folder. What the interface file says about it; each method is the
+/// core's, with the error as the bindings tell it.
 pub struct BookmarkStore(pub(crate) Bookmarks);
 
-#[uniffi::export]
 impl BookmarkStore {
-    /// Opens the Bookmarks in the folder `root`, creating it if needed.
-    #[uniffi::constructor]
-    pub fn open(root: String) -> Result<Self, BookmarksError> {
+    pub fn open(root: &str) -> Result<Self, BookmarksError> {
         Ok(Self(Bookmarks::open(root)?))
     }
 
-    /// Saves the page at `address` with the user's `title` and `tags` unless it is Saved already,
-    /// which gives that Bookmark unchanged. A blank `title` leaves it to the page's; invalid Tags are
-    /// left out. `article` is the Article's Markdown if it is to have one; `images` the bytes
-    /// downloaded for `Details.cover` and the addresses in `Article.images`, by address: those that
-    /// are missing are left out.
     pub fn save(
         &self,
-        address: String,
+        address: &str,
         details: Details,
-        title: String,
-        tags: Vec<String>,
-        article: Option<String>,
-        images: HashMap<String, Vec<u8>>,
+        title: &str,
+        tags: Vec<&str>,
+        article: Option<&str>,
+        images: Vec<DownloadedImage>,
     ) -> Result<Saved, BookmarksError> {
-        Ok(self.0.save(
-            &address,
-            &details,
-            &title,
-            &tags,
-            article.as_deref(),
-            &images,
-        )?)
+        let images = by_address(images);
+        Ok(self
+            .0
+            .save(address, &details, title, &owned(tags), article, &images)?)
     }
 
-    /// Every Bookmark, newest Saved first.
     pub fn bookmarks(&self) -> Result<Vec<Bookmark>, BookmarksError> {
         Ok(self.0.list()?)
     }
 
-    /// The Tags some Bookmark carries, by Relevance.
     pub fn tags_in_use(&self) -> Result<Vec<String>, BookmarksError> {
         Ok(self.0.tags_in_use()?)
     }
 
-    /// Every Bookmark carrying the Tag, newest Saved first.
-    pub fn bookmarks_tagged(&self, tag: String) -> Result<Vec<Bookmark>, BookmarksError> {
-        Ok(self.0.list_tagged(&tag)?)
+    pub fn bookmarks_tagged(&self, tag: &str) -> Result<Vec<Bookmark>, BookmarksError> {
+        Ok(self.0.list_tagged(tag)?)
     }
 
-    pub fn read(&self, id: String) -> Result<Bookmark, BookmarksError> {
-        Ok(self.0.read(&id)?)
+    pub fn read(&self, id: &str) -> Result<Bookmark, BookmarksError> {
+        Ok(self.0.read(id)?)
     }
 
-    /// The bytes of the Bookmark's Cover.
-    pub fn read_cover(&self, id: String) -> Result<Vec<u8>, BookmarksError> {
-        Ok(self.0.read_cover(&id)?)
+    pub fn read_cover(&self, id: &str) -> Result<Vec<u8>, BookmarksError> {
+        Ok(self.0.read_cover(id)?)
     }
 
-    /// The Markdown of the Bookmark's Article.
-    pub fn read_article(&self, id: String) -> Result<String, BookmarksError> {
-        Ok(self.0.read_article(&id)?)
+    pub fn read_article(&self, id: &str) -> Result<String, BookmarksError> {
+        Ok(self.0.read_article(id)?)
     }
 
-    /// The bytes of the image `name` that the Bookmark's Article shows.
-    pub fn read_image(&self, id: String, name: String) -> Result<Vec<u8>, BookmarksError> {
-        Ok(self.0.read_image(&id, &name)?)
+    pub fn read_image(&self, id: &str, name: &str) -> Result<Vec<u8>, BookmarksError> {
+        Ok(self.0.read_image(id, name)?)
     }
 
-    /// Renames the Bookmark; a blank `title` changes nothing.
-    pub fn rename(&self, id: String, title: String) -> Result<Bookmark, BookmarksError> {
-        Ok(self.0.rename(&id, &title)?)
+    pub fn rename(&self, id: &str, title: &str) -> Result<Bookmark, BookmarksError> {
+        Ok(self.0.rename(id, title)?)
     }
 
-    /// Sets the Bookmark's Tags to exactly these, in one write; refuses an
-    /// invalid Tag, saving nothing. New Tags join the Tags file.
-    pub fn set_tags(&self, id: String, tags: Vec<String>) -> Result<Bookmark, BookmarksError> {
-        Ok(self.0.set_tags(&id, &tags)?)
+    pub fn set_tags(&self, id: &str, tags: Vec<&str>) -> Result<Bookmark, BookmarksError> {
+        Ok(self.0.set_tags(id, &owned(tags))?)
     }
 
-    /// Takes a Tag off every Bookmark, for Delete a Tag.
-    pub fn remove_tag_everywhere(&self, tag: String) -> Result<(), BookmarksError> {
-        Ok(self.0.remove_tag_everywhere(&tag)?)
+    pub fn remove_tag_everywhere(&self, tag: &str) -> Result<(), BookmarksError> {
+        Ok(self.0.remove_tag_everywhere(tag)?)
     }
 
-    /// Keeps `offset` (UTF-16, into the Article's Markdown) as where the Bookmark was left, and now as
-    /// its Last Read; fails for a Bookmark without an Article.
-    pub fn save_progress(&self, id: String, offset: u64) -> Result<Bookmark, BookmarksError> {
-        Ok(self.0.save_progress(&id, offset)?)
+    pub fn save_progress(&self, id: &str, offset: u64) -> Result<Bookmark, BookmarksError> {
+        Ok(self.0.save_progress(id, offset)?)
     }
 
-    /// The Markup of the Bookmark's Article; fails for a Bookmark without one.
-    pub fn markup(&self, id: String) -> Result<ArticleMarkup, BookmarksError> {
-        Ok(self.0.markup(&id)?.into())
+    pub fn markup(&self, id: &str) -> Result<ArticleMarkup, BookmarksError> {
+        Ok(self.0.markup(id)?.into())
     }
 
-    /// Adds a Highlight of `quoted_text` from UTF-16 offset `start` to `end` of the Article's
-    /// Markdown, `created` in milliseconds since the Unix epoch; fails for an empty or out-of-range one.
     pub fn add_highlight(
         &self,
-        id: String,
+        id: &str,
         start: u64,
         end: u64,
-        quoted_text: String,
+        quoted_text: &str,
         color: Rgb,
         created: u64,
     ) -> Result<ArticleHighlight, BookmarksError> {
         let anchor = Anchor { start, end };
         Ok(self
             .0
-            .add_highlight(&id, anchor, &quoted_text, color, created)?
+            .add_highlight(id, anchor, quoted_text, color, created)?
             .into())
     }
 
     pub fn set_highlight_color(
         &self,
-        id: String,
-        highlight: String,
+        id: &str,
+        highlight: &str,
         color: Rgb,
     ) -> Result<(), BookmarksError> {
-        Ok(self.0.set_highlight_color(&id, &highlight, color)?)
+        Ok(self.0.set_highlight_color(id, highlight, color)?)
     }
 
-    /// Empty `comment` deletes the Comment.
     pub fn set_highlight_comment(
         &self,
-        id: String,
-        highlight: String,
-        comment: String,
+        id: &str,
+        highlight: &str,
+        comment: &str,
     ) -> Result<(), BookmarksError> {
-        Ok(self.0.set_highlight_comment(&id, &highlight, &comment)?)
+        Ok(self.0.set_highlight_comment(id, highlight, comment)?)
     }
 
-    pub fn remove_highlight(&self, id: String, highlight: String) -> Result<(), BookmarksError> {
-        Ok(self.0.remove_highlight(&id, &highlight)?)
+    pub fn remove_highlight(&self, id: &str, highlight: &str) -> Result<(), BookmarksError> {
+        Ok(self.0.remove_highlight(id, highlight)?)
     }
 
-    /// Adds a Comment at UTF-16 `offset`, still without text: it isn't in the Markup until
-    /// `set_page_comment_text` gives it some.
     pub fn add_page_comment(
         &self,
-        id: String,
+        id: &str,
         offset: u64,
         created: u64,
     ) -> Result<ArticleComment, BookmarksError> {
         Ok(self
             .0
-            .add_page_comment(&id, Place { offset }, created)?
+            .add_page_comment(id, Place { offset }, created)?
             .into())
     }
 
-    /// Empty `text` deletes the Comment.
     pub fn set_page_comment_text(
         &self,
-        id: String,
-        comment: String,
-        text: String,
+        id: &str,
+        comment: &str,
+        text: &str,
     ) -> Result<(), BookmarksError> {
-        Ok(self.0.set_page_comment_text(&id, &comment, &text)?)
+        Ok(self.0.set_page_comment_text(id, comment, text)?)
     }
 
-    pub fn remove_page_comment(&self, id: String, comment: String) -> Result<(), BookmarksError> {
-        Ok(self.0.remove_page_comment(&id, &comment)?)
+    pub fn remove_page_comment(&self, id: &str, comment: &str) -> Result<(), BookmarksError> {
+        Ok(self.0.remove_page_comment(id, comment)?)
     }
 
-    /// Gives a Bookmark without an Article the `article`, with its `images` as in `save`.
-    /// A Bookmark that has one keeps it.
     pub fn add_article(
         &self,
-        id: String,
-        article: String,
-        images: HashMap<String, Vec<u8>>,
+        id: &str,
+        article: &str,
+        images: Vec<DownloadedImage>,
     ) -> Result<Bookmark, BookmarksError> {
-        Ok(self.0.add_article(&id, &article, &images)?)
+        Ok(self.0.add_article(id, article, &by_address(images))?)
     }
 
-    /// Takes the Article and its images off the Bookmark.
-    pub fn drop_article(&self, id: String) -> Result<Bookmark, BookmarksError> {
-        Ok(self.0.drop_article(&id)?)
+    pub fn drop_article(&self, id: &str) -> Result<Bookmark, BookmarksError> {
+        Ok(self.0.drop_article(id)?)
     }
 
-    /// Moves every Bookmark of `other` here, as the Share extension hands over what it Saved;
-    /// gives how many were taken.
     pub fn take_from(&self, other: Arc<BookmarkStore>) -> Result<u64, BookmarksError> {
         Ok(self.0.take_from(&other.0)? as u64)
     }
 
-    /// Deletes the Bookmark with its Cover and images.
-    pub fn delete(&self, id: String) -> Result<(), BookmarksError> {
-        Ok(self.0.delete(&id)?)
+    pub fn delete(&self, id: &str) -> Result<(), BookmarksError> {
+        Ok(self.0.delete(id)?)
     }
 }
 
@@ -435,20 +324,19 @@ mod tests {
     fn a_page_saved_through_the_bindings_is_listed() {
         let dir =
             std::env::temp_dir().join(format!("penta-bindings-bookmarks-{}", std::process::id()));
-        let store =
-            BookmarkStore::open(dir.join("Bookmarks").to_string_lossy().into_owned()).unwrap();
-        let address = "https://example.com/a?utm_source=x".to_owned();
-        let details = extract_details("<title>Hi</title>".into(), address.clone());
+        let store = BookmarkStore::open(&dir.join("Bookmarks").to_string_lossy()).unwrap();
+        let address = "https://example.com/a?utm_source=x";
+        let details = penta_bookmarks::extract("<title>Hi</title>", address);
         let page = "<p>Some text, long enough to be kept.</p>";
-        let article = read_article(page.into(), address.clone());
+        let article = penta_bookmarks::read_article(page, address);
         let saved = store
             .save(
                 address,
                 details,
-                String::new(),
-                vec!["read".into()],
-                Some(article.markdown),
-                HashMap::new(),
+                "",
+                vec!["read"],
+                Some(&article.markdown),
+                vec![],
             )
             .unwrap();
         let rows = store.bookmarks().unwrap();
@@ -467,7 +355,7 @@ mod tests {
             )
         );
         assert_eq!(
-            store.read_article(rows[0].id.clone()).unwrap(),
+            store.read_article(&rows[0].id).unwrap(),
             "Some text, long enough to be kept.\n"
         );
         std::fs::remove_dir_all(dir).unwrap();
