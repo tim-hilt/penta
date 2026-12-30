@@ -1,6 +1,9 @@
 //! Three-way merge of texts by line (ADR-0032). Changes to different lines
 //! are all kept; where both sides changed the same lines, the newer side wins.
-//! Lines keep their terminators, so line endings survive the merge.
+//! Lines keep their terminators, so line endings survive the merge; whether
+//! the text ends with one is merged apart from its last line.
+
+use std::collections::HashMap;
 
 /// One of the two sides of a merge.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -25,6 +28,31 @@ impl Hunk<'_> {
 /// Merges `local` and `remote`, both derived from `base`. `newer` wins the
 /// lines both sides changed, whichever side is local.
 pub fn merge(base: &str, local: &str, remote: &str, newer: Side) -> String {
+    // A last line without its terminator is another line than the same one with
+    // a line after it: two appends would be edits of it, or run into each other.
+    let texts = [base, local, remote];
+    let ending = if texts.iter().any(|text| text.contains("\r\n")) {
+        "\r\n"
+    } else {
+        "\n"
+    };
+    let ends = texts.map(|text| text.is_empty() || text.ends_with('\n'));
+    let [base, local, remote] = [0, 1, 2].map(|i| match ends[i] {
+        true => texts[i].to_owned(),
+        false => format!("{}{ending}", texts[i]),
+    });
+    let mut merged = merge_lines(&base, &local, &remote, newer);
+    // The side that changed it since the base; both can only have changed it alike.
+    let ends = if ends[1] == ends[0] { ends[2] } else { ends[1] };
+    if !ends {
+        let end = merged.strip_suffix('\n').unwrap_or(&merged);
+        merged.truncate(end.strip_suffix('\r').unwrap_or(end).len());
+    }
+    merged
+}
+
+/// `merge` for texts whose lines all have their terminator.
+fn merge_lines(base: &str, local: &str, remote: &str, newer: Side) -> String {
     let base: Vec<&str> = base.split_inclusive('\n').collect();
     let mut hunks: Vec<(Side, Hunk)> = Vec::new();
     for (side, text) in [(Side::Local, local), (Side::Remote, remote)] {
@@ -108,50 +136,112 @@ fn diff<'a>(old: &[&str], new: &[&'a str]) -> Vec<Hunk<'a>> {
         .count();
     let (o, n) = (&old[head..old.len() - tail], &new[head..new.len() - tail]);
 
-    // lcs[a][b]: common length of o[a..] and n[b..].
-    let width = n.len() + 1;
-    let mut lcs = vec![0u32; (o.len() + 1) * width];
-    for a in (0..o.len()).rev() {
-        for b in (0..n.len()).rev() {
-            lcs[a * width + b] = if o[a] == n[b] {
+    let mut hunks: Vec<Hunk> = Vec::new();
+    let mut open = (0, 0); // where the old and new lines after the last match start
+    let end = (o.len(), n.len());
+    for (a, b) in common_lines(o, n).into_iter().chain([end]) {
+        if (a, b) != open {
+            hunks.push(Hunk {
+                start: head + open.0,
+                end: head + a,
+                lines: n[open.1..b].to_vec(),
+            });
+        }
+        open = (a + 1, b + 1);
+    }
+    hunks
+}
+
+/// The largest table of `common_in` (4 MB); more lines are split first.
+const MAX_TABLE: usize = 1 << 20;
+
+/// A longest common subsequence of the lines of `old` and `new`: the indices
+/// of each pair, ascending.
+fn common_lines<'a>(old: &[&'a str], new: &[&'a str]) -> Vec<(usize, usize)> {
+    // Numbers compare faster than lines.
+    let mut numbers: HashMap<&str, u32> = HashMap::new();
+    let mut number = |lines: &[&'a str]| -> Vec<u32> {
+        (lines.iter())
+            .map(|line| {
+                let next = numbers.len() as u32;
+                *numbers.entry(line).or_insert(next)
+            })
+            .collect()
+    };
+    let (old, new) = (number(old), number(new));
+    let mut pairs = Vec::new();
+    common_in(&old, &new, (0, 0), &mut pairs);
+    pairs
+}
+
+/// Adds the pairs of `common_lines` to `pairs`, `at` being where `old` and
+/// `new` start. Memory grows with the number of lines, not its square
+/// (Hirschberg): `old` is halved, and `new` where both halves have most in
+/// common, until a table fits.
+fn common_in(old: &[u32], new: &[u32], at: (usize, usize), pairs: &mut Vec<(usize, usize)>) {
+    // Halves of an edited text are often equal, which needs no table.
+    let head = old.iter().zip(new).take_while(|(a, b)| a == b).count();
+    pairs.extend((0..head).map(|i| (at.0 + i, at.1 + i)));
+    let (old, new, at) = (&old[head..], &new[head..], (at.0 + head, at.1 + head));
+    if old.is_empty() || new.is_empty() {
+        return;
+    }
+    if old.len() > 1 && (old.len() + 1).saturating_mul(new.len() + 1) > MAX_TABLE {
+        let half = old.len() / 2;
+        let before = common_lengths(old[..half].iter(), new.iter());
+        let after = common_lengths(old[half..].iter().rev(), new.iter().rev());
+        let split = (0..=new.len())
+            .max_by_key(|&b| before[b] + after[new.len() - b])
+            .unwrap_or(0);
+        common_in(&old[..half], &new[..split], at, pairs);
+        let rest = (at.0 + half, at.1 + split);
+        common_in(&old[half..], &new[split..], rest, pairs);
+        return;
+    }
+    // lcs[a][b]: common length of old[a..] and new[b..].
+    let width = new.len() + 1;
+    let mut lcs = vec![0u32; (old.len() + 1) * width];
+    for a in (0..old.len()).rev() {
+        for b in (0..new.len()).rev() {
+            lcs[a * width + b] = if old[a] == new[b] {
                 lcs[(a + 1) * width + b + 1] + 1
             } else {
                 lcs[(a + 1) * width + b].max(lcs[a * width + b + 1])
             };
         }
     }
-
-    let mut hunks: Vec<Hunk> = Vec::new();
     let (mut a, mut b) = (0, 0);
-    let mut open: Option<(usize, usize)> = None; // (old start, new start)
-    while a < o.len() || b < n.len() {
-        if a < o.len() && b < n.len() && o[a] == n[b] {
-            if let Some((os, ns)) = open.take() {
-                hunks.push(Hunk {
-                    start: head + os,
-                    end: head + a,
-                    lines: n[ns..b].to_vec(),
-                });
-            }
-            a += 1;
-            b += 1;
-            continue;
-        }
-        open.get_or_insert((a, b));
-        if b == n.len() || (a < o.len() && lcs[(a + 1) * width + b] >= lcs[a * width + b + 1]) {
+    while a < old.len() && b < new.len() {
+        if old[a] == new[b] {
+            pairs.push((at.0 + a, at.1 + b));
+            (a, b) = (a + 1, b + 1);
+        } else if lcs[(a + 1) * width + b] >= lcs[a * width + b + 1] {
             a += 1;
         } else {
             b += 1;
         }
     }
-    if let Some((os, ns)) = open {
-        hunks.push(Hunk {
-            start: head + os,
-            end: head + a,
-            lines: n[ns..b].to_vec(),
-        });
+}
+
+/// `lengths[b]`: the common length of all of `old` and the first `b` of `new`.
+fn common_lengths<'a>(
+    old: impl Iterator<Item = &'a u32>,
+    new: impl ExactSizeIterator<Item = &'a u32> + Clone,
+) -> Vec<u32> {
+    let mut lengths = vec![0u32; new.len() + 1];
+    for line in old {
+        let mut diagonal = 0; // of the row before, one to the left
+        for (b, other) in new.clone().enumerate() {
+            let above = lengths[b + 1];
+            lengths[b + 1] = if line == other {
+                diagonal + 1
+            } else {
+                above.max(lengths[b])
+            };
+            diagonal = above;
+        }
     }
-    hunks
+    lengths
 }
 
 #[cfg(test)]
@@ -232,7 +322,54 @@ mod tests {
     }
 
     #[test]
-    fn missing_trailing_newline_is_part_of_the_last_line() {
+    fn lines_added_on_both_sides_after_an_unterminated_last_line_are_both_kept() {
+        // As a Note is typed: no line break at its end.
+        assert_eq!(merge("a", "a\nL", "a\nR", Remote), "a\nL\nR");
+        assert_eq!(merge("a", "a\nL", "a\nR", Local), "a\nR\nL");
+        assert_eq!(merge("a\n", "a\nL", "a\nR", Remote), "a\nL\nR");
+        assert_eq!(merge("", "L", "R", Remote), "L\nR");
+        assert_eq!(merge("a\nb", "A\nb", "a\nb\nR", Remote), "A\nb\nR");
+        assert_eq!(
+            merge("a\r\nb", "a\r\nb\r\nL", "a\r\nb\r\nR", Remote),
+            "a\r\nb\r\nL\r\nR"
+        );
+    }
+
+    #[test]
+    fn long_texts_merge_as_short_ones_do_in_little_memory() {
+        // Edited at both ends, which leaves all lines between to compare.
+        let base: String = (0..2000).map(|i| format!("line {i}\n")).collect();
+        let edit = |text: &str, from: &str, to: &str| text.replace(from, to);
+        let local = edit(&edit(&base, "line 0\n", "L\n"), "line 1500\n", "");
+        let remote = edit(&edit(&base, "line 1000\n", "R\n"), "line 1999\n", "end\n");
+        let both = edit(&edit(&local, "line 1000\n", "R\n"), "line 1999\n", "end\n");
+        assert_eq!(merge(&base, &local, &remote, Local), both);
+        assert_eq!(merge(&base, &remote, &local, Remote), both);
+    }
+
+    #[test]
+    fn splitting_the_lines_finds_as_many_in_common() {
+        let mut random = 7u32;
+        let mut lines = |count: usize| -> Vec<u32> {
+            (0..count)
+                .map(|_| {
+                    random = random.wrapping_mul(1_103_515_245).wrapping_add(12_345);
+                    random >> 16 & 7
+                })
+                .collect()
+        };
+        let (old, new) = (lines(1500), lines(1400));
+        let mut pairs = Vec::new();
+        common_in(&old, &new, (0, 0), &mut pairs);
+        assert!((old.len() + 1) * (new.len() + 1) > MAX_TABLE);
+        assert!(pairs.is_sorted_by(|a, b| a.0 < b.0 && a.1 < b.1));
+        assert!(pairs.iter().all(|&(a, b)| old[a] == new[b]));
+        let longest = common_lengths(old.iter(), new.iter())[new.len()];
+        assert_eq!(pairs.len(), longest as usize);
+    }
+
+    #[test]
+    fn missing_trailing_newline_is_merged_apart_from_the_last_line() {
         assert_eq!(merge("a\nb", "A\nb", "a\nb", Local), "A\nb");
         assert_eq!(merge("a\nb", "a\nb\n", "A\nb", Local), "A\nb\n");
         assert_eq!(merge("a\nb", "a\nb\n", "A\nb", Remote), "A\nb\n");
