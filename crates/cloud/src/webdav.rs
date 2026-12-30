@@ -2,24 +2,24 @@
 //! Any WebDAV server works, e.g. `rclone serve webdav`.
 //!
 //! The protocol (`webdav_protocol`) says what to send and what the answers
-//! mean; this sends it with ureq: HTTPS only, blocking (no async runtime).
+//! mean; this sends it through an `HttpSender`: HTTPS only, blocking (no async
+//! runtime).
 
-use crate::http::tls_config;
+use crate::http::{Http, HttpSender};
 use crate::storage::{Blob, ConnectError, Storage, check_name, unique_name};
-use crate::webdav_protocol::{Exchange, HttpAnswer, HttpRequest, Turn, WebDav};
+use crate::webdav_protocol::{Exchange, Turn, WebDav};
 use std::fmt;
-use std::io::{self, Cursor, Read};
+use std::io::{self, Read};
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
-use ureq::Agent;
-use ureq::http::Request;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 /// The folder of a Context in the `penta` folder of a WebDAV server
 /// (`penta/Drawings`). A rejected login (HTTP 401) is an
 /// `io::ErrorKind::PermissionDenied` error, a full server (507) is
 /// `StorageFull`, anything else that fails to connect is another kind.
 pub struct WebDavStorage {
-    agent: Agent,
+    http: Http,
     protocol: WebDav,
     /// Whether the `.incoming` folder is known to exist.
     incoming_exists: AtomicBool,
@@ -36,84 +36,33 @@ impl fmt::Debug for WebDavStorage {
 impl WebDavStorage {
     /// Connects to the WebDAV server at `url` and checks the details. Creates
     /// the `penta` folder inside `url` and the folder of `context` ("Drawings")
-    /// in it if they're missing; uses them if not.
+    /// in it if they're missing; uses them if not. Sends with `sender`.
     pub fn connect(
         url: &str,
         username: &str,
         password: &str,
         context: &str,
+        sender: Arc<dyn HttpSender>,
     ) -> Result<Self, ConnectError> {
-        Self::connect_with(url, username, password, context, tls_config())
+        let storage = Self::resume(url, username, password, context, sender)?;
+        storage.run(storage.protocol.connect())?;
+        Ok(storage)
     }
 
     /// The storage of a server that was connected before, e.g. at the last
-    /// launch. Contacts nobody, so it works offline; errors show on use.
+    /// launch. Contacts nobody, so it works offline; errors show on use. The
+    /// `url` must be https.
     pub fn resume(
         url: &str,
         username: &str,
         password: &str,
         context: &str,
+        sender: Arc<dyn HttpSender>,
     ) -> Result<Self, ConnectError> {
-        Self::new(url, username, password, context, tls_config())
-    }
-
-    fn connect_with(
-        url: &str,
-        username: &str,
-        password: &str,
-        context: &str,
-        tls: ureq::tls::TlsConfig,
-    ) -> Result<Self, ConnectError> {
-        let storage = Self::new(url, username, password, context, tls)?;
-        storage.run(storage.protocol.connect())?;
-        Ok(storage)
-    }
-
-    /// The storage for `url`, which must be https, without any request.
-    fn new(
-        url: &str,
-        username: &str,
-        password: &str,
-        context: &str,
-        tls: ureq::tls::TlsConfig,
-    ) -> Result<Self, ConnectError> {
-        let protocol = WebDav::new(url, username, password, context)?;
-        let config = Agent::config_builder()
-            .https_only(true)
-            // PROPFIND, MKCOL and MOVE.
-            .allow_non_standard_methods(true)
-            .http_status_as_error(false)
-            .tls_config(tls)
-            .timeout_connect(Some(Duration::from_secs(10)))
-            .timeout_recv_response(Some(Duration::from_secs(30)))
-            .build();
         Ok(Self {
-            agent: Agent::new_with_config(config),
-            protocol,
+            http: Http::new(sender),
+            protocol: WebDav::new(url, username, password, context)?,
             incoming_exists: AtomicBool::new(false),
-        })
-    }
-
-    /// Sends one request; any answer is returned, whatever its status.
-    fn send(&self, request: &HttpRequest) -> io::Result<HttpAnswer> {
-        let mut builder = Request::builder().method(request.method).uri(&request.url);
-        for (name, value) in &request.headers {
-            builder = builder.header(*name, value);
-        }
-        let mut body = request.body.as_slice();
-        let built = builder
-            .body(ureq::SendBody::from_reader(&mut body))
-            .map_err(io::Error::other)?;
-        let response = self.agent.run(built).map_err(ureq::Error::into_io)?;
-        let status = response.status().as_u16();
-        let mut answer = Vec::new();
-        response
-            .into_body()
-            .into_reader()
-            .read_to_end(&mut answer)?;
-        Ok(HttpAnswer {
-            status,
-            body: answer,
         })
     }
 
@@ -121,7 +70,7 @@ impl WebDavStorage {
     fn run<E: Exchange>(&self, mut exchange: E) -> E::Output {
         let mut request = exchange.start();
         loop {
-            let answer = match self.send(&request) {
+            let answer = match self.http.send(&request) {
                 Ok(answer) => answer,
                 Err(error) => return exchange.failed(error),
             };
@@ -153,7 +102,7 @@ impl Storage for WebDavStorage {
     fn get(&self, name: &str) -> io::Result<Option<Box<dyn Read + Send>>> {
         check_name(name)?;
         let body = self.run(self.protocol.get(name))?;
-        Ok(body.map(|bytes| Box::new(Cursor::new(bytes)) as Box<dyn Read + Send>))
+        Ok(body.map(|body| Box::new(body) as Box<dyn Read + Send>))
     }
 
     fn list(&self) -> io::Result<Vec<Blob>> {
@@ -177,7 +126,13 @@ mod tests {
     use std::process::{Child, Command, Stdio};
     use std::sync::mpsc;
     use std::thread;
-    use std::time::Instant;
+    use std::time::{Duration, Instant};
+
+    use crate::http::UreqSender;
+
+    fn native() -> Arc<dyn HttpSender> {
+        Arc::new(UreqSender::new())
+    }
 
     const USER: &str = "reader";
     const PASSWORD: &str = "s3cret";
@@ -264,8 +219,12 @@ mod tests {
         }
 
         fn connect_as(&self, user: &str, pass: &str) -> Result<WebDavStorage, ConnectError> {
-            let tls = trusting(&self.cert);
-            WebDavStorage::connect_with(&self.url, user, pass, "Drawings", tls)
+            WebDavStorage::connect(&self.url, user, pass, "Drawings", self.trusted())
+        }
+
+        /// A sender that trusts the certificate of this server.
+        fn trusted(&self) -> Arc<dyn HttpSender> {
+            Arc::new(UreqSender::trusting(&pem_to_der(&self.cert)))
         }
 
         fn stop(&mut self) {
@@ -307,17 +266,6 @@ mod tests {
             printed.push('\n');
         }
         Err(printed)
-    }
-
-    fn trusting(cert: &str) -> ureq::tls::TlsConfig {
-        let der = pem_to_der(cert);
-        let roots = ureq::tls::RootCerts::new_with_certs(&[
-            ureq::tls::Certificate::from_der(&der).to_owned()
-        ]);
-        ureq::tls::TlsConfig::builder()
-            .provider(tls_config().provider())
-            .root_certs(roots)
-            .build()
     }
 
     /// The DER bytes of the one certificate in `pem`.
@@ -364,7 +312,7 @@ mod tests {
             "",
             "https:/x",
         ] {
-            let error = WebDavStorage::connect(url, "u", "p", "Drawings").unwrap_err();
+            let error = WebDavStorage::connect(url, "u", "p", "Drawings", native()).unwrap_err();
             assert_eq!(error, ConnectError::NotHttps, "{url:?}");
         }
     }
@@ -372,11 +320,13 @@ mod tests {
     #[test]
     fn resuming_needs_an_https_url_but_contacts_no_server() {
         assert_eq!(
-            WebDavStorage::resume("http://example.com", "u", "p", "Drawings").unwrap_err(),
+            WebDavStorage::resume("http://example.com", "u", "p", "Drawings", native())
+                .unwrap_err(),
             ConnectError::NotHttps
         );
         // Nobody listens there: resuming works offline, using it fails.
-        let storage = WebDavStorage::resume("https://127.0.0.1:1", "u", "p", "Drawings").unwrap();
+        let storage =
+            WebDavStorage::resume("https://127.0.0.1:1", "u", "p", "Drawings", native()).unwrap();
         assert!(storage.list().is_err());
     }
 
@@ -388,7 +338,7 @@ mod tests {
             .unwrap()
             .port();
         let url = format!("https://127.0.0.1:{port}");
-        let error = WebDavStorage::connect(&url, "u", "p", "Drawings").unwrap_err();
+        let error = WebDavStorage::connect(&url, "u", "p", "Drawings", native()).unwrap_err();
         assert_eq!(error, ConnectError::Unreachable);
     }
 
@@ -416,7 +366,8 @@ mod tests {
         let Some(server) = Rclone::webdav() else {
             return;
         };
-        let error = WebDavStorage::connect(&server.url, USER, PASSWORD, "Drawings").unwrap_err();
+        let error =
+            WebDavStorage::connect(&server.url, USER, PASSWORD, "Drawings", native()).unwrap_err();
         assert_eq!(error, ConnectError::Unreachable);
     }
 
@@ -447,8 +398,8 @@ mod tests {
         };
         server.connect().unwrap();
         // An update brings Tasks; the connection is resumed, not made again.
-        let tls = trusting(&server.cert);
-        let tasks = WebDavStorage::new(&server.url, USER, PASSWORD, "Tasks", tls).unwrap();
+        let tasks =
+            WebDavStorage::resume(&server.url, USER, PASSWORD, "Tasks", server.trusted()).unwrap();
         tasks.put("task.md", &mut &b"kept"[..]).unwrap();
         let folder = server.dir.0.join(FOLDER).join("Tasks");
         assert_eq!(fs::read(folder.join("task.md")).unwrap(), b"kept");
@@ -463,8 +414,7 @@ mod tests {
 
         let url = format!("{}/my%20files/", server.url);
         let storage =
-            WebDavStorage::connect_with(&url, USER, PASSWORD, "Drawings", trusting(&server.cert))
-                .unwrap();
+            WebDavStorage::connect(&url, USER, PASSWORD, "Drawings", server.trusted()).unwrap();
         storage.put("blob", &mut &b"x"[..]).unwrap();
 
         assert!(server.dir.0.join("my files/penta/Drawings/blob").is_file());

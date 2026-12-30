@@ -8,9 +8,9 @@ use std::time::{Duration, Instant};
 const FILES: usize = 5000;
 const RUNS: usize = 5;
 
-/// A `207` answer listing the folder and `FILES` files, with an ETag for
+/// The body of a `207` answer listing the folder and `FILES` files, with an ETag for
 /// every other one and escaped characters in some names.
-fn answer() -> HttpAnswer {
+fn answer() -> Vec<u8> {
     let mut xml = String::from(
         r#"<?xml version="1.0" encoding="utf-8"?><D:multistatus xmlns:D="DAV:">
 <D:response><D:href>/dav/penta/Books/</D:href><D:propstat><D:prop><D:resourcetype><D:collection/></D:resourcetype></D:prop><D:status>HTTP/1.1 200 OK</D:status></D:propstat></D:response>"#,
@@ -28,10 +28,7 @@ fn answer() -> HttpAnswer {
         ));
     }
     xml.push_str("</D:multistatus>");
-    HttpAnswer {
-        status: 207,
-        body: xml.into_bytes(),
-    }
+    xml.into_bytes()
 }
 
 #[test]
@@ -44,7 +41,7 @@ fn a_webdav_listing_of_5000_files_is_read() {
     for _ in 0..RUNS {
         let mut list = dav.list();
         list.start();
-        let given = answer.clone();
+        let given = HttpAnswer::new(207, answer.clone());
         let start = Instant::now();
         let Turn::Done(blobs) = list.answer(given) else {
             panic!("the listing asks for more");
@@ -54,7 +51,7 @@ fn a_webdav_listing_of_5000_files_is_read() {
     }
     println!(
         "WebDAV listing of {FILES} files, {:.1} MB (best of {RUNS}): {best:?}",
-        answer.body.len() as f64 / 1e6
+        answer.len() as f64 / 1e6
     );
     assert_eq!(listed, FILES);
 }

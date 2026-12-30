@@ -11,13 +11,12 @@ use std::io::{self, Read};
 use std::sync::{Arc, Mutex};
 
 use penta_base::json::{self, Object, Value};
-use ureq::Body;
-use ureq::http::Response;
 
-use crate::http::api_agent;
+use crate::http::{Http, HttpSender};
 use crate::oauth::{OAuthConfig, OnRotate, Session, SignIn as OAuthSignIn};
 use crate::percent::encode;
 use crate::storage::{Blob, ConnectError, Storage, check_name, unique_name};
+use crate::webdav_protocol::HttpAnswer;
 
 /// The folder in My Drive that holds everything the app stores, a folder per
 /// Context in it.
@@ -56,10 +55,6 @@ impl Hosts {
         }
     }
 
-    fn https_only(&self) -> bool {
-        self.token.starts_with("https://")
-    }
-
     /// The scheme Google redirects to after sign-in is the client ID reversed
     /// (`123-abc.apps.googleusercontent.com` → `com.googleusercontent.apps.123-abc`).
     fn config(&self, client_id: &str) -> OAuthConfig {
@@ -96,18 +91,23 @@ pub struct Account {
 pub struct SignIn {
     inner: OAuthSignIn,
     hosts: Hosts,
+    http: Http,
 }
 
 impl SignIn {
     /// Starts signing in with the OAuth client `client_id`.
-    pub fn start(client_id: &str) -> Result<Self, ConnectError> {
-        Self::start_with(Hosts::google(), client_id)
+    pub fn start(client_id: &str, sender: Arc<dyn HttpSender>) -> Result<Self, ConnectError> {
+        Self::start_with(Hosts::google(), client_id, Http::new(sender))
     }
 
-    pub(crate) fn start_with(hosts: Hosts, client_id: &str) -> Result<Self, ConnectError> {
+    pub(crate) fn start_with(
+        hosts: Hosts,
+        client_id: &str,
+        http: Http,
+    ) -> Result<Self, ConnectError> {
         let inner =
             OAuthSignIn::start(hosts.config(client_id)).map_err(|_| ConnectError::SignInFailed)?;
-        Ok(Self { inner, hosts })
+        Ok(Self { inner, hosts, http })
     }
 
     /// The sign-in page.
@@ -124,10 +124,7 @@ impl SignIn {
     /// makes sure `My Drive/penta` exists and tells the account.
     /// Refusing consent is `AccessDenied`. Blocks while it talks to Google.
     pub fn finish(self, redirect: &str) -> Result<Account, ConnectError> {
-        let agent = api_agent(self.hosts.https_only());
-        let session = self
-            .inner
-            .finish(agent.clone(), redirect, Arc::new(|_| {}))?;
+        let session = self.inner.finish(self.http, redirect, Arc::new(|_| {}))?;
         let storage = GoogleDriveStorage::from_session(self.hosts, session, "");
         storage
             .folder_in("root", FOLDER)
@@ -170,6 +167,7 @@ impl GoogleDriveStorage {
         client_id: &str,
         refresh_token: &str,
         context: &str,
+        sender: Arc<dyn HttpSender>,
         on_rotate: impl Fn(&str) + Send + Sync + 'static,
     ) -> Self {
         Self::resume_with(
@@ -177,6 +175,7 @@ impl GoogleDriveStorage {
             client_id,
             refresh_token,
             context,
+            Http::new(sender),
             Arc::new(on_rotate),
         )
     }
@@ -186,11 +185,11 @@ impl GoogleDriveStorage {
         client_id: &str,
         refresh_token: &str,
         context: &str,
+        http: Http,
         on_rotate: OnRotate,
     ) -> Self {
-        let agent = api_agent(hosts.https_only());
         let session = Session::resume(
-            agent.clone(),
+            http,
             hosts.config(client_id),
             refresh_token.to_owned(),
             on_rotate,
@@ -212,39 +211,33 @@ impl GoogleDriveStorage {
     /// not about this request) and a full Drive.
     fn send(
         &self,
-        method: &str,
+        method: &'static str,
         url: &str,
         content_type: Option<&str>,
         body: &[u8],
-    ) -> io::Result<Response<Body>> {
+    ) -> io::Result<HttpAnswer> {
         let headers: Vec<_> = content_type
             .map(|t| ("Content-Type", t))
             .into_iter()
             .collect();
-        let mut response = self.session.send(method, url, &headers, body)?;
-        if response.status().as_u16() == 403 {
-            let text = response
-                .body_mut()
-                .read_to_string()
-                .map_err(ureq::Error::into_io)?;
+        let response = self.session.send(method, url, &headers, body)?;
+        if response.status == 403 {
+            let text = response.body.into_text()?;
             return Err(forbidden(&text));
         }
         Ok(response)
     }
 
     /// The JSON answer to a request, which must succeed.
-    fn json(&self, method: &str, url: &str, body: Option<&Value>) -> io::Result<Value> {
+    fn json(&self, method: &'static str, url: &str, body: Option<&Value>) -> io::Result<Value> {
         let body = body.map(Value::to_json).unwrap_or_default();
         let content_type = (!body.is_empty()).then_some("application/json");
-        let mut response = self.send(method, url, content_type, body.as_bytes())?;
-        let status = response.status().as_u16();
+        let response = self.send(method, url, content_type, body.as_bytes())?;
+        let status = response.status;
         if !(200..300).contains(&status) {
             return Err(unexpected(method, status));
         }
-        let text = response
-            .body_mut()
-            .read_to_string()
-            .map_err(ureq::Error::into_io)?;
+        let text = response.body.into_text()?;
         json::parse(&text).map_err(io::Error::other)
     }
 
@@ -370,7 +363,7 @@ impl GoogleDriveStorage {
         let url = format!("{}/files?uploadType=multipart&fields=id", self.hosts.upload);
         let content_type = format!("multipart/related; boundary={boundary}");
         let response = self.send("POST", &url, Some(&content_type), &body)?;
-        Ok(response.status().as_u16())
+        Ok(response.status)
     }
 }
 
@@ -423,8 +416,7 @@ impl Storage for GoogleDriveStorage {
             Some(id) => {
                 let url = format!("{}/files/{id}?uploadType=media", self.hosts.upload);
                 self.send("PATCH", &url, Some(DRAWING_TYPE), &content)?
-                    .status()
-                    .as_u16()
+                    .status
             }
             None => self.create(name, &content)?,
         };
@@ -445,8 +437,8 @@ impl Storage for GoogleDriveStorage {
         };
         let url = format!("{}/files/{id}?alt=media", self.hosts.api);
         let response = self.send("GET", &url, None, &[])?;
-        match response.status().as_u16() {
-            200..=299 => Ok(Some(Box::new(response.into_body().into_reader()))),
+        match response.status {
+            200..=299 => Ok(Some(Box::new(response.body))),
             404 => Ok(None),
             status => Err(unexpected("GET", status)),
         }
@@ -480,7 +472,7 @@ impl Storage for GoogleDriveStorage {
             None,
             &[],
         )?;
-        match response.status().as_u16() {
+        match response.status {
             200..=299 | 404 => Ok(()),
             status => Err(unexpected("DELETE", status)),
         }
@@ -491,12 +483,13 @@ impl Storage for GoogleDriveStorage {
 mod tests {
     use super::*;
     use crate::fake_google::{CLIENT_ID, EMAIL, FakeGoogle};
+    use crate::http::{UreqSender, test_http};
     use crate::storage::contract::{names, put_bytes, storage_contract_tests};
     use crate::storage::get_bytes;
 
     /// Signs in at `fake` as the user does: consenting on the page.
     fn sign_in(fake: &FakeGoogle) -> Account {
-        let sign_in = SignIn::start_with(fake.hosts(), CLIENT_ID).unwrap();
+        let sign_in = SignIn::start_with(fake.hosts(), CLIENT_ID, test_http()).unwrap();
         let redirect = fake.browser(sign_in.url(), true);
         sign_in.finish(&redirect).unwrap()
     }
@@ -507,6 +500,7 @@ mod tests {
             CLIENT_ID,
             refresh_token,
             "Drawings",
+            test_http(),
             Arc::new(|_| {}),
         )
     }
@@ -540,7 +534,7 @@ mod tests {
 
     #[test]
     fn the_sign_in_page_asks_for_the_file_scope_only_and_listens_for_the_reversed_client_id() {
-        let sign_in = SignIn::start(CLIENT_ID).unwrap();
+        let sign_in = SignIn::start(CLIENT_ID, Arc::new(UreqSender::new())).unwrap();
 
         assert!(
             sign_in
@@ -561,7 +555,7 @@ mod tests {
     #[test]
     fn refusing_consent_is_access_denied_and_touches_nothing() {
         let fake = FakeGoogle::start();
-        let sign_in = SignIn::start_with(fake.hosts(), CLIENT_ID).unwrap();
+        let sign_in = SignIn::start_with(fake.hosts(), CLIENT_ID, test_http()).unwrap();
         let redirect = fake.browser(sign_in.url(), false);
 
         assert_eq!(
@@ -575,16 +569,16 @@ mod tests {
     #[test]
     fn a_redirect_that_answers_another_sign_in_is_refused() {
         let fake = FakeGoogle::start();
-        let other = SignIn::start_with(fake.hosts(), CLIENT_ID).unwrap();
+        let other = SignIn::start_with(fake.hosts(), CLIENT_ID, test_http()).unwrap();
         let redirect = fake.browser(other.url(), true);
-        let sign_in = SignIn::start_with(fake.hosts(), CLIENT_ID).unwrap();
+        let sign_in = SignIn::start_with(fake.hosts(), CLIENT_ID, test_http()).unwrap();
 
         assert_eq!(
             sign_in.finish(&redirect).unwrap_err(),
             ConnectError::SignInFailed
         );
         assert_eq!(
-            SignIn::start_with(fake.hosts(), CLIENT_ID)
+            SignIn::start_with(fake.hosts(), CLIENT_ID, test_http())
                 .unwrap()
                 .finish("https://evil.example/?code=x")
                 .unwrap_err(),
@@ -597,7 +591,7 @@ mod tests {
     fn an_unreachable_google_is_unreachable() {
         let fake = FakeGoogle::start();
         let hosts = fake.hosts();
-        let sign_in = SignIn::start_with(hosts, CLIENT_ID).unwrap();
+        let sign_in = SignIn::start_with(hosts, CLIENT_ID, test_http()).unwrap();
         let redirect = fake.browser(sign_in.url(), true);
         drop(fake);
 
@@ -745,6 +739,7 @@ mod tests {
             CLIENT_ID,
             &account.refresh_token,
             "Drawings",
+            test_http(),
             Arc::new(move |token| log.lock().unwrap().push(token.to_owned())),
         );
 

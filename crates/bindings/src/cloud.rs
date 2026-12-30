@@ -8,8 +8,8 @@ use std::sync::{Arc, Mutex};
 
 use penta_cloud::folders;
 use penta_cloud::{
-    ConnectError, DirStorage, GoogleDriveStorage, Observer, OneDriveStorage, Progress, Status,
-    Storage, SyncFolder, SyncLoop, SyncState, Timing, WebDavStorage,
+    ConnectError, DirStorage, GoogleDriveStorage, HttpSender, Observer, OneDriveStorage, Progress,
+    Status, Storage, SyncFolder, SyncLoop, SyncState, Timing, UreqSender, WebDavStorage,
 };
 
 /// Why Connecting to a Cloud Provider failed; the client words the message.
@@ -26,14 +26,20 @@ pub enum ConnectError {
     UnsupportedAccount,
 }
 
+/// What every Cloud Provider sends its HTTP with.
+fn sender() -> Arc<dyn HttpSender> {
+    Arc::new(UreqSender::new())
+}
+
 /// Connects to the WebDAV server at `url` as `username` with `password`, which
 /// checks the server and creates the `penta` folder under `url`, and the
 /// folders of Drawings, Books, Bookmarks, Tasks, Notes, Tags, Colors and Filters in it, if they are missing. Blocks while it talks to the
 /// server, so call it off the main thread. Keeps nothing: the client keeps the credentials.
 #[uniffi::export]
 pub fn connect_webdav(url: String, username: String, password: String) -> Result<(), ConnectError> {
+    let sender = sender();
     for folder in folders::cloud_folders() {
-        WebDavStorage::connect(&url, &username, &password, folder)?;
+        WebDavStorage::connect(&url, &username, &password, folder, sender.clone())?;
     }
     Ok(())
 }
@@ -73,7 +79,7 @@ impl GoogleDriveSignIn {
     /// Starts signing in with the app's Google OAuth client `client_id`.
     #[uniffi::constructor]
     pub fn start(client_id: String) -> Result<Arc<Self>, ConnectError> {
-        let sign_in = penta_cloud::gdrive::SignIn::start(&client_id)?;
+        let sign_in = penta_cloud::gdrive::SignIn::start(&client_id, sender())?;
         Ok(Arc::new(Self {
             url: sign_in.url().to_owned(),
             callback_scheme: sign_in.callback_scheme(),
@@ -135,7 +141,7 @@ impl OneDriveSignIn {
     /// Starts signing in with the app's Microsoft OAuth client `client_id`.
     #[uniffi::constructor]
     pub fn start(client_id: String) -> Result<Arc<Self>, ConnectError> {
-        let sign_in = penta_cloud::onedrive::SignIn::start(&client_id)?;
+        let sign_in = penta_cloud::onedrive::SignIn::start(&client_id, sender())?;
         Ok(Arc::new(Self {
             url: sign_in.url().to_owned(),
             callback_scheme: sign_in.callback_scheme(),
@@ -190,6 +196,7 @@ fn google_drive_storage(
         client_id,
         refresh_token,
         context,
+        sender(),
         move |token| tokens.refresh_token_rotated(token.to_owned()),
     ))
 }
@@ -204,6 +211,7 @@ fn one_drive_storage(
         client_id,
         refresh_token,
         context,
+        sender(),
         move |token| tokens.refresh_token_rotated(token.to_owned()),
     ))
 }
@@ -508,7 +516,7 @@ fn webdav_storage(
     password: &str,
     context: &str,
 ) -> Result<Arc<dyn Storage>, SyncStartError> {
-    let storage = WebDavStorage::resume(url, username, password, context)
+    let storage = WebDavStorage::resume(url, username, password, context, sender())
         .map_err(|_| SyncStartError::NotHttps)?;
     Ok(Arc::new(storage))
 }

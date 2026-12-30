@@ -1,6 +1,6 @@
 //! Cloud Providers (ADR-0012): the storage interface, the directory storage,
 //! the WebDAV protocol and storage, iCloud Drive, Google Drive and OneDrive with the OAuth
-//! sign-in and the HTTP client they share, and the Sync engine and loop on
+//! sign-in and the HTTP interface they share, and the Sync engine and loop on
 //! top of them, which Sync one folder per Context (ADR-0020). Blocking, no async runtime. What needs the operating system or
 //! a blocking network sits behind the `native` feature (on by default); without
 //! it the crate builds for `wasm32-unknown-unknown` (ADR-0016).
@@ -42,6 +42,8 @@ mod fake_onedrive;
 
 #[cfg(feature = "native")]
 pub use gdrive::GoogleDriveStorage;
+#[cfg(feature = "native")]
+pub use http::{HttpSender, UreqSender};
 pub use merge::{
     BookStates, BookmarkStates, Bookmarks, Books, ColorsFile, Drawings, Filters, Merge, Notes,
     TagsFile, Tasks,

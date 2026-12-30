@@ -6,7 +6,7 @@ use std::sync::Arc;
 use wasm_bindgen::prelude::*;
 
 use penta_cloud::ConnectError;
-use penta_cloud::webdav_protocol::{Exchange, HttpAnswer, HttpRequest, Turn, WebDav};
+use penta_cloud::webdav_protocol::{Body, Exchange, HttpAnswer, HttpRequest, Turn, WebDav};
 
 /// A request for the client to send with `fetch`.
 #[wasm_bindgen]
@@ -178,7 +178,7 @@ impl DavExchange {
 
     /// The next request, or nothing when the operation is over.
     pub fn answer(&mut self, status: u16, body: Vec<u8>) -> Option<DavRequest> {
-        match self.operation.answer(HttpAnswer { status, body }) {
+        match self.operation.answer(HttpAnswer::new(status, body)) {
             Turn::Send(request) => Some(DavRequest(request)),
             Turn::Done(outcome) => {
                 self.outcome = Some(outcome);
@@ -320,6 +320,8 @@ impl WebDavProtocol {
 
     pub fn get(&self, name: &str) -> DavExchange {
         DavExchange::new(self.0.get(name), |result| {
+            // The whole body is read here: the client takes it in one piece.
+            let result = result.and_then(|body| body.map(Body::into_bytes).transpose());
             DavOutcome::of(result, |data, outcome| outcome.data = data)
         })
     }

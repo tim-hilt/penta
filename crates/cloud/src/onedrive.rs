@@ -12,14 +12,12 @@ use std::fmt;
 use std::io::{self, Read};
 use std::sync::Arc;
 
-use penta_base::json::{self, Value};
-use ureq::Body;
-use ureq::http::Response;
-
-use crate::http::api_agent;
+use crate::http::{Http, HttpSender};
 use crate::oauth::{OAuthConfig, OnRotate, Session, SignIn as OAuthSignIn};
 use crate::percent::encode;
 use crate::storage::{Blob, ConnectError, Storage, check_name};
+use crate::webdav_protocol::HttpAnswer;
+use penta_base::json::{self, Value};
 
 const SCOPE: &str = "Files.ReadWrite.AppFolder offline_access";
 
@@ -62,10 +60,6 @@ impl Hosts {
         }
     }
 
-    fn https_only(&self) -> bool {
-        self.token.starts_with("https://")
-    }
-
     fn config(&self, client_id: &str) -> OAuthConfig {
         OAuthConfig {
             client_id: client_id.to_owned(),
@@ -93,18 +87,23 @@ pub struct Account {
 pub struct SignIn {
     inner: OAuthSignIn,
     hosts: Hosts,
+    http: Http,
 }
 
 impl SignIn {
     /// Starts signing in with the OAuth client `client_id`.
-    pub fn start(client_id: &str) -> Result<Self, ConnectError> {
-        Self::start_with(Hosts::microsoft(), client_id)
+    pub fn start(client_id: &str, sender: Arc<dyn HttpSender>) -> Result<Self, ConnectError> {
+        Self::start_with(Hosts::microsoft(), client_id, Http::new(sender))
     }
 
-    pub(crate) fn start_with(hosts: Hosts, client_id: &str) -> Result<Self, ConnectError> {
+    pub(crate) fn start_with(
+        hosts: Hosts,
+        client_id: &str,
+        http: Http,
+    ) -> Result<Self, ConnectError> {
         let inner =
             OAuthSignIn::start(hosts.config(client_id)).map_err(|_| ConnectError::SignInFailed)?;
-        Ok(Self { inner, hosts })
+        Ok(Self { inner, hosts, http })
     }
 
     /// The sign-in page.
@@ -122,8 +121,7 @@ impl SignIn {
     /// school account is `UnsupportedAccount`. Blocks while it talks to
     /// Microsoft.
     pub fn finish(self, redirect: &str) -> Result<Account, ConnectError> {
-        let agent = api_agent(self.hosts.https_only());
-        let session = self.inner.finish(agent, redirect, Arc::new(|_| {}))?;
+        let session = self.inner.finish(self.http, redirect, Arc::new(|_| {}))?;
         let storage = OneDriveStorage::from_session(self.hosts, session, "");
         let email = storage.account().map_err(|e| match e {
             AccountError::Unsupported => ConnectError::UnsupportedAccount,
@@ -171,6 +169,7 @@ impl OneDriveStorage {
         client_id: &str,
         refresh_token: &str,
         context: &str,
+        sender: Arc<dyn HttpSender>,
         on_rotate: impl Fn(&str) + Send + Sync + 'static,
     ) -> Self {
         Self::resume_with(
@@ -178,6 +177,7 @@ impl OneDriveStorage {
             client_id,
             refresh_token,
             context,
+            Http::new(sender),
             Arc::new(on_rotate),
         )
     }
@@ -187,10 +187,11 @@ impl OneDriveStorage {
         client_id: &str,
         refresh_token: &str,
         context: &str,
+        http: Http,
         on_rotate: OnRotate,
     ) -> Self {
         let session = Session::resume(
-            api_agent(hosts.https_only()),
+            http,
             hosts.config(client_id),
             refresh_token.to_owned(),
             on_rotate,
@@ -227,16 +228,16 @@ impl OneDriveStorage {
     /// for refused access (see `Session::send`, or a 403) and a full OneDrive.
     fn send(
         &self,
-        method: &str,
+        method: &'static str,
         url: &str,
-        headers: &[(&str, &str)],
+        headers: &[(&'static str, &str)],
         body: &[u8],
-    ) -> io::Result<Response<Body>> {
+    ) -> io::Result<HttpAnswer> {
         refuse(self.session.send(method, url, headers, body)?)
     }
 
     /// The JSON answer to a request, which must succeed.
-    fn json(&self, method: &str, url: &str, body: Option<&Value>) -> io::Result<Value> {
+    fn json(&self, method: &'static str, url: &str, body: Option<&Value>) -> io::Result<Value> {
         let body = body.map(Value::to_json).unwrap_or_default();
         let headers: &[_] = if body.is_empty() {
             &[]
@@ -297,7 +298,7 @@ impl OneDriveStorage {
                 &[("Content-Range", &range)],
                 &content[start..end],
             )?;
-            match (response.status().as_u16(), end == total) {
+            match (response.status, end == total) {
                 (202, false) | (200 | 201, true) => {}
                 (status, _) => return Err(unexpected("upload", status)),
             }
@@ -307,15 +308,12 @@ impl OneDriveStorage {
     }
 }
 
-fn read_json(mut response: Response<Body>, what: &str) -> io::Result<Value> {
-    let status = response.status().as_u16();
+fn read_json(response: HttpAnswer, what: &str) -> io::Result<Value> {
+    let status = response.status;
     if !(200..300).contains(&status) {
         return Err(unexpected(what, status));
     }
-    let text = response
-        .body_mut()
-        .read_to_string()
-        .map_err(ureq::Error::into_io)?;
+    let text = response.body.into_text()?;
     json::parse(&text).map_err(io::Error::other)
 }
 
@@ -326,14 +324,14 @@ fn unexpected(what: &str, status: u16) -> io::Error {
 /// The error a refusal stands for: a 507, or a 403 saying the quota is
 /// reached, is `StorageFull`; any other 403 is a lost permission. Throttling
 /// is not told from being offline, so Sync retries.
-fn refuse(mut response: Response<Body>) -> io::Result<Response<Body>> {
-    match response.status().as_u16() {
+fn refuse(response: HttpAnswer) -> io::Result<HttpAnswer> {
+    match response.status {
         507 => Err(io::Error::new(
             io::ErrorKind::StorageFull,
             "OneDrive is full",
         )),
         403 => {
-            let text = response.body_mut().read_to_string().unwrap_or_default();
+            let text = response.body.into_text().unwrap_or_default();
             if text.contains("quotaLimitReached") {
                 Err(io::Error::new(
                     io::ErrorKind::StorageFull,
@@ -364,7 +362,7 @@ impl Storage for OneDriveStorage {
         }
         let headers = [("Content-Type", "application/octet-stream")];
         let response = self.send("PUT", &self.blob_url(name, "/content"), &headers, &content)?;
-        match response.status().as_u16() {
+        match response.status {
             200..=299 => Ok(()),
             status => Err(unexpected("PUT", status)),
         }
@@ -373,19 +371,18 @@ impl Storage for OneDriveStorage {
     fn get(&self, name: &str) -> io::Result<Option<Box<dyn Read + Send>>> {
         check_name(name)?;
         let mut response = self.send("GET", &self.blob_url(name, "/content"), &[], &[])?;
-        if matches!(response.status().as_u16(), 301 | 302 | 303 | 307 | 308) {
+        if matches!(response.status, 301 | 302 | 303 | 307 | 308) {
             // To a download URL that is authorized already, and refuses a token.
             let location = response
-                .headers()
-                .get("location")
-                .and_then(|location| location.to_str().ok())
-                .ok_or_else(|| io::Error::other("the download has no URL"))?;
+                .header("location")
+                .ok_or_else(|| io::Error::other("the download has no URL"))?
+                .to_owned();
             response = self
                 .session
-                .send_to_handed_out_url("GET", location, &[], &[])?;
+                .send_to_handed_out_url("GET", &location, &[], &[])?;
         }
-        match response.status().as_u16() {
-            200..=299 => Ok(Some(Box::new(response.into_body().into_reader()))),
+        match response.status {
+            200..=299 => Ok(Some(Box::new(response.body))),
             404 => Ok(None),
             status => Err(unexpected("GET", status)),
         }
@@ -401,7 +398,7 @@ impl Storage for OneDriveStorage {
         while let Some(url) = next {
             let response = self.send("GET", &url, &[], &[])?;
             // Graph makes the folder with the first upload.
-            if response.status().as_u16() == 404 {
+            if response.status == 404 {
                 return Ok(blobs);
             }
             let page = read_json(response, "GET")?;
@@ -429,7 +426,7 @@ impl Storage for OneDriveStorage {
     fn delete(&self, name: &str) -> io::Result<()> {
         check_name(name)?;
         let response = self.send("DELETE", &self.blob_url(name, ""), &[], &[])?;
-        match response.status().as_u16() {
+        match response.status {
             200..=299 | 404 => Ok(()),
             status => Err(unexpected("DELETE", status)),
         }
@@ -440,13 +437,14 @@ impl Storage for OneDriveStorage {
 mod tests {
     use super::*;
     use crate::fake_onedrive::{CLIENT_ID, EMAIL, FakeMicrosoft};
+    use crate::http::{UreqSender, test_http};
     use crate::storage::contract::{names, put_bytes, storage_contract_tests};
     use crate::storage::get_bytes;
     use std::sync::Mutex;
 
     /// Signs in at `fake` as the user does: consenting on the page.
     fn sign_in(fake: &FakeMicrosoft) -> Account {
-        let sign_in = SignIn::start_with(fake.hosts(), CLIENT_ID).unwrap();
+        let sign_in = SignIn::start_with(fake.hosts(), CLIENT_ID, test_http()).unwrap();
         let redirect = fake.browser(sign_in.url(), true);
         sign_in.finish(&redirect).unwrap()
     }
@@ -457,6 +455,7 @@ mod tests {
             CLIENT_ID,
             refresh_token,
             "Drawings",
+            test_http(),
             Arc::new(|_| {}),
         )
     }
@@ -485,7 +484,7 @@ mod tests {
 
     #[test]
     fn the_sign_in_page_asks_for_the_app_folder_scope_only_and_for_personal_accounts() {
-        let sign_in = SignIn::start(CLIENT_ID).unwrap();
+        let sign_in = SignIn::start(CLIENT_ID, Arc::new(UreqSender::new())).unwrap();
 
         assert!(
             sign_in
@@ -503,7 +502,7 @@ mod tests {
     #[test]
     fn refusing_consent_is_access_denied_and_touches_nothing() {
         let fake = FakeMicrosoft::start();
-        let sign_in = SignIn::start_with(fake.hosts(), CLIENT_ID).unwrap();
+        let sign_in = SignIn::start_with(fake.hosts(), CLIENT_ID, test_http()).unwrap();
         let redirect = fake.browser(sign_in.url(), false);
 
         assert_eq!(
@@ -517,9 +516,9 @@ mod tests {
     #[test]
     fn a_redirect_that_answers_another_sign_in_is_refused() {
         let fake = FakeMicrosoft::start();
-        let other = SignIn::start_with(fake.hosts(), CLIENT_ID).unwrap();
+        let other = SignIn::start_with(fake.hosts(), CLIENT_ID, test_http()).unwrap();
         let redirect = fake.browser(other.url(), true);
-        let sign_in = SignIn::start_with(fake.hosts(), CLIENT_ID).unwrap();
+        let sign_in = SignIn::start_with(fake.hosts(), CLIENT_ID, test_http()).unwrap();
 
         assert_eq!(
             sign_in.finish(&redirect).unwrap_err(),
@@ -532,7 +531,7 @@ mod tests {
     fn a_work_or_school_account_is_not_supported() {
         let fake = FakeMicrosoft::start();
         fake.make_work_account();
-        let sign_in = SignIn::start_with(fake.hosts(), CLIENT_ID).unwrap();
+        let sign_in = SignIn::start_with(fake.hosts(), CLIENT_ID, test_http()).unwrap();
         let redirect = fake.browser(sign_in.url(), true);
 
         assert_eq!(
@@ -544,7 +543,7 @@ mod tests {
     #[test]
     fn an_unreachable_microsoft_is_unreachable() {
         let fake = FakeMicrosoft::start();
-        let sign_in = SignIn::start_with(fake.hosts(), CLIENT_ID).unwrap();
+        let sign_in = SignIn::start_with(fake.hosts(), CLIENT_ID, test_http()).unwrap();
         let redirect = fake.browser(sign_in.url(), true);
         drop(fake);
 
@@ -645,6 +644,7 @@ mod tests {
             CLIENT_ID,
             &account.refresh_token,
             "Drawings",
+            test_http(),
             Arc::new(move |token| log.lock().unwrap().push(token.to_owned())),
         );
 

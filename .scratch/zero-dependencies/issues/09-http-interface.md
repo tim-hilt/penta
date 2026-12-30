@@ -7,13 +7,13 @@ Spec: .scratch/zero-dependencies/spec.md
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** in-review
 
-- [ ] A request has method, URL, headers, body, and whether redirects are followed; an answer has status, headers and a body to read. The types the WebDAV protocol already has are extended, not duplicated
-- [ ] The body is read as a stream, so a large Book is never in memory whole
-- [ ] https is enforced in one place, whatever the sender; only tests can lift it
-- [ ] Failures keep the difference between unreachable and everything else, so that `ConnectError` and the Sync status stay the same
-- [ ] Timeouts, redirects per provider and `Authorization` handling are part of the interface's documentation, since every sender must keep them
-- [ ] Senders are passed in where storages are made, not kept in a global
-- [ ] The web app's build and its `fetch` sending are unchanged
-- [ ] All existing tests pass with unchanged assertions; `make check` passes
+- [x] A request has method, URL, headers, body, and whether redirects are followed; an answer has status, headers and a body to read. The types the WebDAV protocol already has are extended, not duplicated
+- [x] The body is read as a stream, so a large Book is never in memory whole
+- [x] https is enforced in one place, whatever the sender; only tests can lift it
+- [x] Failures keep the difference between unreachable and everything else, so that `ConnectError` and the Sync status stay the same
+- [x] Timeouts, redirects per provider and `Authorization` handling are part of the interface's documentation, since every sender must keep them
+- [x] Senders are passed in where storages are made, not kept in a global
+- [x] The web app's build and its `fetch` sending are unchanged
+- [x] All existing tests pass with unchanged assertions; `make check` passes

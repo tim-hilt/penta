@@ -1,7 +1,8 @@
 //! The WebDAV protocol (ADR-0012, ADR-0016), without any sending: which
 //! request to send for connect, list, get, put and delete, and what each
-//! answer means. The native WebDAV storage sends with ureq, the web app with
-//! `fetch`; both run the same `Exchange`.
+//! answer means. The native WebDAV storage sends through an `HttpSender`, the
+//! web app with `fetch`; both run the same `Exchange`. The request and answer
+//! types are shared with the other Cloud Providers (see `http`).
 //!
 //! An `Exchange` is one operation: `start` gives its first request, `answer`
 //! takes the status and body of the answer and gives the next request or the
@@ -18,7 +19,7 @@ use crate::percent::{decode, encode};
 use crate::storage::{Blob, ConnectError};
 use penta_base::base64;
 use penta_base::xml::{Error as XmlError, Event, Reader};
-use std::io;
+use std::io::{self, Read};
 
 /// The folder in the Server URL that holds everything the app stores.
 pub const FOLDER: &str = "penta";
@@ -36,13 +37,83 @@ pub struct HttpRequest {
     pub url: String,
     pub headers: Vec<(&'static str, String)>,
     pub body: Vec<u8>,
+    /// Whether a redirect is followed (WebDAV) or is the answer (the OAuth
+    /// providers, whose redirects lead to URLs that refuse the token).
+    pub follow_redirects: bool,
 }
 
-/// What the server answered.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// What the server answered, whatever its status.
+#[derive(Debug)]
 pub struct HttpAnswer {
     pub status: u16,
-    pub body: Vec<u8>,
+    /// Names as the server sent them; look up with `header`.
+    pub headers: Vec<(String, String)>,
+    /// Read as it arrives, so a large file is never in memory whole.
+    pub body: Body,
+}
+
+impl HttpAnswer {
+    /// An answer without headers whose body is all there.
+    pub fn new(status: u16, body: Vec<u8>) -> Self {
+        Self {
+            status,
+            headers: Vec::new(),
+            body: Body::from_bytes(body),
+        }
+    }
+
+    /// The value of the header `name`, in any case.
+    pub fn header(&self, name: &str) -> Option<&str> {
+        self.headers
+            .iter()
+            .find(|(n, _)| n.eq_ignore_ascii_case(name))
+            .map(|(_, value)| value.as_str())
+    }
+}
+
+/// The body of an answer: bytes to read until they end.
+pub struct Body(Box<dyn Read + Send>);
+
+impl Body {
+    pub fn new(reader: impl Read + Send + 'static) -> Self {
+        Self(Box::new(reader))
+    }
+
+    pub fn from_bytes(bytes: Vec<u8>) -> Self {
+        Self::new(io::Cursor::new(bytes))
+    }
+
+    /// Everything, in memory; for small answers.
+    pub fn into_bytes(mut self) -> io::Result<Vec<u8>> {
+        let mut bytes = Vec::new();
+        self.read_to_end(&mut bytes)?;
+        Ok(bytes)
+    }
+
+    /// Everything as UTF-8 text; anything else is `InvalidData`.
+    pub fn into_text(mut self) -> io::Result<String> {
+        let mut text = String::new();
+        self.read_to_string(&mut text)?;
+        Ok(text)
+    }
+}
+
+impl Read for Body {
+    fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
+        self.0.read(buf)
+    }
+}
+
+impl std::fmt::Debug for Body {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        f.debug_struct("Body").finish_non_exhaustive()
+    }
+}
+
+/// Whether `url` starts with `https://`, in any case.
+pub(crate) fn is_https(url: &str) -> bool {
+    url.get(..8)
+        .is_some_and(|scheme| scheme.eq_ignore_ascii_case("https://"))
 }
 
 /// What an operation does next.
@@ -95,10 +166,7 @@ impl WebDav {
         context: &str,
     ) -> Result<Self, ConnectError> {
         let url = url.trim();
-        if !url
-            .get(..8)
-            .is_some_and(|scheme| scheme.eq_ignore_ascii_case("https://"))
-        {
+        if !is_https(url) {
             return Err(ConnectError::NotHttps);
         }
         let base = url.trim_end_matches('/').to_owned();
@@ -132,14 +200,15 @@ impl WebDav {
                     404 => return Ok(Vec::new()),
                     status => return Err(unexpected("PROPFIND", status)),
                 }
-                let xml = String::from_utf8_lossy(&answer.body);
+                let xml = String::from_utf8_lossy(&answer.body.into_bytes()?).into_owned();
                 parse_listing(&xml).map_err(io::Error::other)
             },
         }
     }
 
-    /// The content of the blob `name`; none if there is no such blob.
-    pub fn get(&self, name: &str) -> impl Exchange<Output = io::Result<Option<Vec<u8>>>> + use<> {
+    /// The content of the blob `name`, to read as it arrives; none if there is
+    /// no such blob.
+    pub fn get(&self, name: &str) -> impl Exchange<Output = io::Result<Option<Body>>> + use<> {
         Single {
             request: Some(self.request("GET", self.url(name), &[], Vec::new())),
             read: |answer: HttpAnswer| {
@@ -217,6 +286,7 @@ impl WebDav {
             url,
             headers: all,
             body,
+            follow_redirects: true,
         }
     }
 
@@ -568,11 +638,18 @@ mod tests {
         WebDav::new(" https://host/dav/ ", "u", "p", "Drawings").unwrap()
     }
 
-    fn answer(status: u16, body: &str) -> HttpAnswer {
-        HttpAnswer {
-            status,
-            body: body.as_bytes().to_vec(),
+    /// An answer to give more than once.
+    #[derive(Clone)]
+    struct Canned(u16, String);
+
+    impl From<Canned> for HttpAnswer {
+        fn from(Canned(status, body): Canned) -> Self {
+            HttpAnswer::new(status, body.into_bytes())
         }
+    }
+
+    fn answer(status: u16, body: &str) -> Canned {
+        Canned(status, body.to_owned())
     }
 
     /// The method and URL of a request, and that it carries the login.
@@ -583,10 +660,10 @@ mod tests {
 
     /// Runs `exchange` against the canned `answers`, returning the requests
     /// sent and the result.
-    fn run<E: Exchange>(mut exchange: E, answers: &[HttpAnswer]) -> (Vec<String>, E::Output) {
+    fn run<E: Exchange>(mut exchange: E, answers: &[Canned]) -> (Vec<String>, E::Output) {
         let mut sent = vec![line(&exchange.start())];
         for given in answers {
-            match exchange.answer(given.clone()) {
+            match exchange.answer(given.clone().into()) {
                 Turn::Send(request) => sent.push(line(&request)),
                 Turn::Done(output) => return (sent, output),
             }
@@ -681,7 +758,7 @@ mod tests {
         assert!(request.headers.contains(&("Depth", "1".to_owned())));
         let xml = r#"<D:multistatus xmlns:D="DAV:"><D:response><D:href>/a</D:href>
             <D:propstat><D:prop><D:getetag>"e"</D:getetag></D:prop></D:propstat></D:response></D:multistatus>"#;
-        let Turn::Done(Ok(blobs)) = list.answer(answer(207, xml)) else {
+        let Turn::Done(Ok(blobs)) = list.answer(answer(207, xml).into()) else {
             panic!("not done");
         };
         assert_eq!(
@@ -711,8 +788,8 @@ mod tests {
     fn getting_gives_the_body_none_or_an_error() {
         let (sent, result) = run(dav().get("a b"), &[answer(200, "hi")]);
         assert_eq!(sent, ["GET https://host/dav/penta/Drawings/a%20b"]);
-        assert_eq!(result.unwrap(), Some(b"hi".to_vec()));
-        assert_eq!(run(dav().get("x"), &[answer(404, "")]).1.unwrap(), None);
+        assert_eq!(result.unwrap().unwrap().into_bytes().unwrap(), b"hi");
+        assert!(run(dav().get("x"), &[answer(404, "")]).1.unwrap().is_none());
         let error = run(dav().get("x"), &[answer(401, "")]).1.unwrap_err();
         assert_eq!(error.kind(), io::ErrorKind::PermissionDenied);
         assert!(run(dav().get("x"), &[answer(500, "")]).1.is_err());
@@ -736,7 +813,7 @@ mod tests {
             "PUT https://host/dav/penta/Drawings/.incoming/t1"
         );
         assert_eq!(upload.body, b"data");
-        let Turn::Send(moved) = put.answer(answer(201, "")) else {
+        let Turn::Send(moved) = put.answer(answer(201, "").into()) else {
             panic!("no move");
         };
         assert_eq!(
@@ -748,7 +825,10 @@ mod tests {
             "https://host/dav/penta/Drawings/a".to_owned()
         )));
         assert!(moved.headers.contains(&("Overwrite", "T".to_owned())));
-        assert!(matches!(put.answer(answer(204, "")), Turn::Done(Ok(()))));
+        assert!(matches!(
+            put.answer(answer(204, "").into()),
+            Turn::Done(Ok(()))
+        ));
     }
 
     #[test]
@@ -807,7 +887,7 @@ mod tests {
 
     #[test]
     fn a_failed_upload_deletes_the_temporary_blob_and_reports_why() {
-        let put = |answers: &[HttpAnswer]| run(dav().put("a", "t", Vec::new(), true), answers);
+        let put = |answers: &[Canned]| run(dav().put("a", "t", Vec::new(), true), answers);
         for (answers, kind, last) in [
             (
                 vec![answer(507, ""), answer(204, "")],
@@ -845,7 +925,7 @@ mod tests {
     fn a_failed_cleanup_keeps_the_first_error() {
         let mut put = dav().put("a", "t", Vec::new(), true);
         put.start();
-        let Turn::Send(_) = put.answer(answer(507, "")) else {
+        let Turn::Send(_) = put.answer(answer(507, "").into()) else {
             panic!("no cleanup");
         };
         let error = put.failed(io::Error::other("offline"));

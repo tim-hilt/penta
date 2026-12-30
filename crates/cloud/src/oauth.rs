@@ -10,13 +10,12 @@ use std::io::{self, Read};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use penta_base::json;
-use ureq::http::{Request, Response};
-use ureq::{Agent, Body, SendBody};
-
+use crate::http::Http;
 use crate::percent::{decode, encode};
 use crate::storage::ConnectError;
+use crate::webdav_protocol::{HttpAnswer, HttpRequest};
 use penta_base::base64;
+use penta_base::json;
 use penta_base::sha256::sha256;
 
 /// An access token is refreshed this long before it expires.
@@ -92,7 +91,7 @@ impl SignIn {
     /// `SignInFailed`, and the code is exchanged for a `Session`.
     pub fn finish(
         self,
-        agent: Agent,
+        http: Http,
         redirect: &str,
         on_rotate: OnRotate,
     ) -> Result<Session, ConnectError> {
@@ -118,7 +117,7 @@ impl SignIn {
         }
         let code = param("code").ok_or(ConnectError::SignInFailed)?;
         let tokens = request_tokens(
-            &agent,
+            &http,
             &self.config.token_url,
             &[
                 ("grant_type", "authorization_code"),
@@ -134,7 +133,7 @@ impl SignIn {
         })?;
         let refresh_token = tokens.refresh_token.ok_or(ConnectError::SignInFailed)?;
         Ok(Session {
-            agent,
+            http,
             config: self.config,
             on_rotate,
             tokens: Mutex::new(Held {
@@ -166,18 +165,20 @@ fn form(pairs: &[(&str, &str)]) -> String {
     parts.join("&")
 }
 
-fn request_tokens(agent: &Agent, url: &str, params: &[(&str, &str)]) -> Result<Tokens, TokenError> {
-    let body = form(params);
-    let mut response = agent
-        .post(url)
-        .header("Content-Type", "application/x-www-form-urlencoded")
-        .send(body.as_bytes())
-        .map_err(|e| TokenError::Unreachable(e.into_io()))?;
-    let status = response.status().as_u16();
-    let text = response
-        .body_mut()
-        .read_to_string()
-        .map_err(|e| TokenError::Unreachable(e.into_io()))?;
+fn request_tokens(http: &Http, url: &str, params: &[(&str, &str)]) -> Result<Tokens, TokenError> {
+    let request = HttpRequest {
+        method: "POST",
+        url: url.to_owned(),
+        headers: vec![(
+            "Content-Type",
+            "application/x-www-form-urlencoded".to_owned(),
+        )],
+        body: form(params).into_bytes(),
+        follow_redirects: false,
+    };
+    let response = http.send(&request).map_err(TokenError::Unreachable)?;
+    let status = response.status;
+    let text = response.body.into_text().map_err(TokenError::Unreachable)?;
     let value = json::parse(&text).ok();
     let field = |name: &str| value.as_ref()?.get(name)?.as_str().map(str::to_owned);
     match status {
@@ -209,7 +210,7 @@ struct Held {
 /// A signed-in account: hands out access tokens, refreshing them when they
 /// are about to expire.
 pub(crate) struct Session {
-    agent: Agent,
+    http: Http,
     config: OAuthConfig,
     on_rotate: OnRotate,
     tokens: Mutex<Held>,
@@ -219,13 +220,13 @@ impl Session {
     /// The session of an account signed in before, from its refresh token.
     /// Contacts nobody: the first access token is fetched on use.
     pub fn resume(
-        agent: Agent,
+        http: Http,
         config: OAuthConfig,
         refresh_token: String,
         on_rotate: OnRotate,
     ) -> Self {
         Self {
-            agent,
+            http,
             config,
             on_rotate,
             tokens: Mutex::new(Held {
@@ -251,7 +252,7 @@ impl Session {
             return Ok(token.clone());
         }
         let refreshed = request_tokens(
-            &self.agent,
+            &self.http,
             &self.config.token_url,
             &[
                 ("grant_type", "refresh_token"),
@@ -287,15 +288,15 @@ impl Session {
     /// sent once more, and a second 401 is `PermissionDenied`.
     pub fn send(
         &self,
-        method: &str,
+        method: &'static str,
         url: &str,
-        headers: &[(&str, &str)],
+        headers: &[(&'static str, &str)],
         body: &[u8],
-    ) -> io::Result<Response<Body>> {
+    ) -> io::Result<HttpAnswer> {
         for attempt in 0..2 {
             let token = self.access_token()?;
             let response = self.send_with(Some(&token), method, url, headers, body)?;
-            match response.status().as_u16() {
+            match response.status {
                 401 if attempt == 0 => self.expire(),
                 401 => {
                     return Err(io::Error::new(
@@ -314,34 +315,39 @@ impl Session {
     /// refuses a token on top.
     pub fn send_to_handed_out_url(
         &self,
-        method: &str,
+        method: &'static str,
         url: &str,
-        headers: &[(&str, &str)],
+        headers: &[(&'static str, &str)],
         body: &[u8],
-    ) -> io::Result<Response<Body>> {
+    ) -> io::Result<HttpAnswer> {
         self.send_with(None, method, url, headers, body)
     }
 
     fn send_with(
         &self,
         token: Option<&str>,
-        method: &str,
+        method: &'static str,
         url: &str,
-        headers: &[(&str, &str)],
+        headers: &[(&'static str, &str)],
         body: &[u8],
-    ) -> io::Result<Response<Body>> {
-        let mut request = Request::builder().method(method).uri(url);
+    ) -> io::Result<HttpAnswer> {
+        let mut all = Vec::new();
         if let Some(token) = token {
-            request = request.header("Authorization", format!("Bearer {token}"));
+            all.push(("Authorization", format!("Bearer {token}")));
         }
-        for (name, value) in headers {
-            request = request.header(*name, *value);
-        }
-        let mut reader = body;
-        let request = request
-            .body(SendBody::from_reader(&mut reader))
-            .map_err(io::Error::other)?;
-        self.agent.run(request).map_err(ureq::Error::into_io)
+        all.extend(
+            headers
+                .iter()
+                .map(|(name, value)| (*name, (*value).to_owned())),
+        );
+        self.http.send(&HttpRequest {
+            method,
+            url: url.to_owned(),
+            headers: all,
+            body: body.to_vec(),
+            // A redirect is an answer too, see `http`.
+            follow_redirects: false,
+        })
     }
 }
 

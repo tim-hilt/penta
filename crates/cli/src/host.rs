@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::sync::Arc;
 
-use penta_cloud::{ConnectError, Storage, WebDavStorage};
+use penta_cloud::{ConnectError, Storage, UreqSender, WebDavStorage};
 
 /// The WebDAV account a Device Syncs with.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -36,8 +36,13 @@ pub trait Host {
         account: &Account,
         folder: &str,
     ) -> Result<Arc<dyn Storage>, ConnectError> {
-        let storage =
-            WebDavStorage::connect(&account.url, &account.user, &account.password, folder)?;
+        let storage = WebDavStorage::connect(
+            &account.url,
+            &account.user,
+            &account.password,
+            folder,
+            Arc::new(UreqSender::new()),
+        )?;
         Ok(Arc::new(storage))
     }
     /// The storage of a server that was connected before; contacts nobody.
@@ -46,8 +51,13 @@ pub trait Host {
         account: &Account,
         folder: &str,
     ) -> Result<Arc<dyn Storage>, ConnectError> {
-        let storage =
-            WebDavStorage::resume(&account.url, &account.user, &account.password, folder)?;
+        let storage = WebDavStorage::resume(
+            &account.url,
+            &account.user,
+            &account.password,
+            folder,
+            Arc::new(UreqSender::new()),
+        )?;
         Ok(Arc::new(storage))
     }
     /// Asks the user for the password with `prompt`, without echoing it.
