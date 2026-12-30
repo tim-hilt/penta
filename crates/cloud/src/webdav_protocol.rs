@@ -165,18 +165,32 @@ impl WebDav {
         password: &str,
         context: &str,
     ) -> Result<Self, ConnectError> {
-        let url = url.trim();
-        if !is_https(url) {
+        if !is_https(url.trim()) {
             return Err(ConnectError::NotHttps);
         }
-        let base = url.trim_end_matches('/').to_owned();
+        Ok(Self::build(url, username, password, context))
+    }
+
+    /// For the servers of tests on localhost, which have no certificate.
+    #[cfg(test)]
+    pub(crate) fn new_allowing_http(
+        url: &str,
+        username: &str,
+        password: &str,
+        context: &str,
+    ) -> Self {
+        Self::build(url, username, password, context)
+    }
+
+    fn build(url: &str, username: &str, password: &str, context: &str) -> Self {
+        let base = url.trim().trim_end_matches('/').to_owned();
         let parent = format!("{base}/{FOLDER}");
-        Ok(Self {
+        Self {
             root: format!("{parent}/{}", encode(context)),
             parent,
             base,
             auth: basic_auth(username, password),
-        })
+        }
     }
 
     /// Checks that the server is a WebDAV server that accepts the login, and

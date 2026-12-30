@@ -80,33 +80,11 @@ pub struct UreqSender {
 
 impl UreqSender {
     pub fn new() -> Self {
-        Self::with_tls(tls_config(), true)
-    }
-
-    /// For the fake servers on localhost, which speak plain http.
-    #[cfg(test)]
-    pub(crate) fn allowing_http() -> Self {
-        Self::with_tls(tls_config(), false)
-    }
-
-    /// Trusts only the certificate `der`, for tests with a self-signed server.
-    #[cfg(test)]
-    pub(crate) fn trusting(der: &[u8]) -> Self {
-        let roots = ureq::tls::RootCerts::new_with_certs(&[
-            ureq::tls::Certificate::from_der(der).to_owned()
-        ]);
-        let tls = ureq::tls::TlsConfig::builder()
-            .provider(tls_config().provider())
-            .root_certs(roots)
-            .build();
-        Self::with_tls(tls, true)
-    }
-
-    fn with_tls(tls: ureq::tls::TlsConfig, https_only: bool) -> Self {
+        let tls = tls_config();
         let agent = |redirects: u32| {
             let config = ureq::Agent::config_builder()
                 // Redirects to http are refused whatever the first URL was.
-                .https_only(https_only)
+                .https_only(true)
                 // PROPFIND, MKCOL and MOVE.
                 .allow_non_standard_methods(true)
                 .http_status_as_error(false)
@@ -175,7 +153,7 @@ fn tls_config() -> ureq::tls::TlsConfig {
 /// An `Http` for the fake servers on localhost, which speak plain http.
 #[cfg(test)]
 pub(crate) fn test_http() -> Http {
-    Http::new(Arc::new(UreqSender::allowing_http())).allowing_http()
+    Http::new(Arc::new(crate::test_sender::TcpSender::new())).allowing_http()
 }
 
 #[cfg(test)]

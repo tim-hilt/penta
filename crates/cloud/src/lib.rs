@@ -33,6 +33,10 @@ pub mod webdav_protocol;
 #[cfg(test)]
 mod benchmarks;
 
+#[cfg(all(feature = "native", any(test, feature = "test-sender")))]
+#[doc(hidden)]
+pub mod test_sender;
+
 #[cfg(all(test, feature = "native"))]
 mod fake_google;
 #[cfg(all(test, feature = "native"))]

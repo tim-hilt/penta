@@ -28,6 +28,9 @@ penta-notes = { path = "../notes" }
 # `wasm32-unknown-unknown` (ADR-0016).
 default = ["native"]
 native = ["dep:ureq"]
+# `test_sender::TcpSender`, for the tests of other crates (ADR-0012). Only
+# dev-dependencies turn it on, so a release build can't reach it.
+test-sender = ["native"]
 
 # TLS: the system's on Apple platforms, rustls elsewhere.
 [target.'cfg(target_vendor = "apple")'.dependencies]

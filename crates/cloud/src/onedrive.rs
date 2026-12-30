@@ -437,9 +437,10 @@ impl Storage for OneDriveStorage {
 mod tests {
     use super::*;
     use crate::fake_onedrive::{CLIENT_ID, EMAIL, FakeMicrosoft};
-    use crate::http::{UreqSender, test_http};
+    use crate::http::test_http;
     use crate::storage::contract::{names, put_bytes, storage_contract_tests};
     use crate::storage::get_bytes;
+    use crate::test_sender::TcpSender;
     use std::sync::Mutex;
 
     /// Signs in at `fake` as the user does: consenting on the page.
@@ -484,7 +485,7 @@ mod tests {
 
     #[test]
     fn the_sign_in_page_asks_for_the_app_folder_scope_only_and_for_personal_accounts() {
-        let sign_in = SignIn::start(CLIENT_ID, Arc::new(UreqSender::new())).unwrap();
+        let sign_in = SignIn::start(CLIENT_ID, Arc::new(TcpSender::new())).unwrap();
 
         assert!(
             sign_in

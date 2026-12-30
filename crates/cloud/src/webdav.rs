@@ -119,6 +119,7 @@ impl Storage for WebDavStorage {
 mod tests {
     use super::*;
     use crate::storage::contract::{Scratch, storage_contract_tests};
+    use crate::webdav_protocol::WebDav;
     use crate::webdav_protocol::{FOLDER, basic_auth};
     use std::fs;
     use std::io::{BufRead, BufReader};
@@ -128,67 +129,61 @@ mod tests {
     use std::thread;
     use std::time::{Duration, Instant};
 
-    use crate::http::UreqSender;
+    use crate::test_sender::TcpSender;
 
-    fn native() -> Arc<dyn HttpSender> {
-        Arc::new(UreqSender::new())
+    fn sender() -> Arc<dyn HttpSender> {
+        Arc::new(TcpSender::new())
+    }
+
+    /// Like `WebDavStorage::resume` for a plain http URL, which only tests
+    /// may use: the servers on localhost have no certificate.
+    fn resume_plain(url: &str, user: &str, pass: &str, context: &str) -> WebDavStorage {
+        WebDavStorage {
+            http: Http::new(sender()).allowing_http(),
+            protocol: WebDav::new_allowing_http(url, user, pass, context),
+            incoming_exists: AtomicBool::new(false),
+        }
+    }
+
+    fn connect_plain(
+        url: &str,
+        user: &str,
+        pass: &str,
+        context: &str,
+    ) -> Result<WebDavStorage, ConnectError> {
+        let storage = resume_plain(url, user, pass, context);
+        storage.run(storage.protocol.connect())?;
+        Ok(storage)
     }
 
     const USER: &str = "reader";
     const PASSWORD: &str = "s3cret";
 
-    /// An `rclone serve` process on localhost with a fresh self-signed
-    /// certificate, serving a directory. None when rclone or openssl isn't
-    /// installed, so tests skip. The certificate is short-lived because Apple's
-    /// TLS refuses long validity periods.
+    /// An `rclone serve` process on localhost, serving a directory over plain
+    /// http. None when rclone isn't installed, so tests skip.
     struct Rclone {
         child: Child,
         url: String,
-        cert: String,
         dir: Scratch,
-        _certs: Scratch,
     }
 
     impl Rclone {
         fn start(protocol: &str) -> Option<Self> {
-            let installed = |tool: &str, arg: &str| {
-                Command::new(tool)
-                    .arg(arg)
-                    .stdout(Stdio::null())
-                    .status()
-                    .is_ok_and(|status| status.success())
-            };
-            if !installed("rclone", "version") || !installed("openssl", "version") {
-                eprintln!("skipped: rclone or openssl is not installed");
+            let installed = Command::new("rclone")
+                .arg("version")
+                .stdout(Stdio::null())
+                .status()
+                .is_ok_and(|status| status.success());
+            if !installed {
+                eprintln!("skipped: rclone is not installed");
                 return None;
             }
             let dir = Scratch::new("webdav-served");
-            let certs = Scratch::new("webdav-certs");
-            let cert = certs.0.join("localhost.crt");
-            let key = certs.0.join("localhost.key");
-            let made = Command::new("openssl")
-                .args(["req", "-x509", "-newkey", "ec", "-pkeyopt"])
-                .args(["ec_paramgen_curve:prime256v1", "-nodes", "-days", "30"])
-                .args(["-subj", "/CN=localhost"])
-                .args(["-addext", "subjectAltName=DNS:localhost,IP:127.0.0.1"])
-                .args(["-addext", "extendedKeyUsage=serverAuth"])
-                .arg("-keyout")
-                .arg(&key)
-                .arg("-out")
-                .arg(&cert)
-                .stderr(Stdio::null())
-                .status()
-                .unwrap();
-            assert!(made.success(), "openssl could not make a certificate");
             let mut child = Command::new("rclone")
                 .args(["serve", protocol])
                 .arg(&dir.0)
                 .args(["--addr", "127.0.0.1:0"])
                 .args(["--user", USER, "--pass", PASSWORD])
-                .arg("--cert")
-                .arg(&cert)
-                .arg("--key")
-                .arg(&key)
                 .stdout(Stdio::null())
                 .stderr(Stdio::piped())
                 .spawn()
@@ -201,13 +196,7 @@ mod tests {
                     panic!("rclone did not start; it printed:\n{printed}");
                 }
             };
-            Some(Self {
-                child,
-                url,
-                cert: fs::read_to_string(&cert).unwrap(),
-                dir,
-                _certs: certs,
-            })
+            Some(Self { child, url, dir })
         }
 
         fn webdav() -> Option<Self> {
@@ -219,12 +208,7 @@ mod tests {
         }
 
         fn connect_as(&self, user: &str, pass: &str) -> Result<WebDavStorage, ConnectError> {
-            WebDavStorage::connect(&self.url, user, pass, "Drawings", self.trusted())
-        }
-
-        /// A sender that trusts the certificate of this server.
-        fn trusted(&self) -> Arc<dyn HttpSender> {
-            Arc::new(UreqSender::trusting(&pem_to_der(&self.cert)))
+            connect_plain(&self.url, user, pass, "Drawings")
         }
 
         fn stop(&mut self) {
@@ -240,7 +224,7 @@ mod tests {
     }
 
     /// The URL `rclone` serves on, read from its start message
-    /// ("... started on [https://127.0.0.1:PORT/]") on `log`, so the OS picks
+    /// ("... started on [http://127.0.0.1:PORT/]") on `log`, so the OS picks
     /// the port and nobody can take it first. Err holds what it printed
     /// when it said nothing like that within `START_TIMEOUT`. A thread keeps
     /// draining `log` afterwards so `rclone` never blocks on a full pipe.
@@ -268,30 +252,6 @@ mod tests {
         Err(printed)
     }
 
-    /// The DER bytes of the one certificate in `pem`.
-    fn pem_to_der(pem: &str) -> Vec<u8> {
-        let body: String = pem.lines().filter(|l| !l.starts_with("-----")).collect();
-        let mut out = Vec::new();
-        let mut bits = 0u32;
-        let mut count = 0;
-        for c in body.bytes().filter(|c| *c != b'=') {
-            let value = match c {
-                b'A'..=b'Z' => c - b'A',
-                b'a'..=b'z' => c - b'a' + 26,
-                b'0'..=b'9' => c - b'0' + 52,
-                b'+' => 62,
-                _ => 63,
-            };
-            bits = bits << 6 | u32::from(value);
-            count += 6;
-            if count >= 8 {
-                count -= 8;
-                out.push((bits >> count) as u8);
-            }
-        }
-        out
-    }
-
     fn webdav_storage() -> Option<(Rclone, WebDavStorage)> {
         let server = Rclone::webdav()?;
         let storage = server.connect().unwrap();
@@ -312,7 +272,7 @@ mod tests {
             "",
             "https:/x",
         ] {
-            let error = WebDavStorage::connect(url, "u", "p", "Drawings", native()).unwrap_err();
+            let error = WebDavStorage::connect(url, "u", "p", "Drawings", sender()).unwrap_err();
             assert_eq!(error, ConnectError::NotHttps, "{url:?}");
         }
     }
@@ -320,14 +280,19 @@ mod tests {
     #[test]
     fn resuming_needs_an_https_url_but_contacts_no_server() {
         assert_eq!(
-            WebDavStorage::resume("http://example.com", "u", "p", "Drawings", native())
+            WebDavStorage::resume("http://example.com", "u", "p", "Drawings", sender())
                 .unwrap_err(),
             ConnectError::NotHttps
         );
+        assert!(
+            WebDavStorage::resume("https://example.com", "u", "p", "Drawings", sender()).is_ok()
+        );
         // Nobody listens there: resuming works offline, using it fails.
-        let storage =
-            WebDavStorage::resume("https://127.0.0.1:1", "u", "p", "Drawings", native()).unwrap();
-        assert!(storage.list().is_err());
+        assert!(
+            resume_plain("http://127.0.0.1:1", "u", "p", "Drawings")
+                .list()
+                .is_err()
+        );
     }
 
     #[test]
@@ -337,8 +302,8 @@ mod tests {
             .local_addr()
             .unwrap()
             .port();
-        let url = format!("https://127.0.0.1:{port}");
-        let error = WebDavStorage::connect(&url, "u", "p", "Drawings", native()).unwrap_err();
+        let url = format!("http://127.0.0.1:{port}");
+        let error = connect_plain(&url, "u", "p", "Drawings").unwrap_err();
         assert_eq!(error, ConnectError::Unreachable);
     }
 
@@ -359,16 +324,6 @@ mod tests {
             return;
         };
         assert_eq!(server.connect().unwrap_err(), ConnectError::NotWebDav);
-    }
-
-    #[test]
-    fn a_certificate_nobody_vouches_for_is_unreachable() {
-        let Some(server) = Rclone::webdav() else {
-            return;
-        };
-        let error =
-            WebDavStorage::connect(&server.url, USER, PASSWORD, "Drawings", native()).unwrap_err();
-        assert_eq!(error, ConnectError::Unreachable);
     }
 
     #[test]
@@ -398,8 +353,7 @@ mod tests {
         };
         server.connect().unwrap();
         // An update brings Tasks; the connection is resumed, not made again.
-        let tasks =
-            WebDavStorage::resume(&server.url, USER, PASSWORD, "Tasks", server.trusted()).unwrap();
+        let tasks = resume_plain(&server.url, USER, PASSWORD, "Tasks");
         tasks.put("task.md", &mut &b"kept"[..]).unwrap();
         let folder = server.dir.0.join(FOLDER).join("Tasks");
         assert_eq!(fs::read(folder.join("task.md")).unwrap(), b"kept");
@@ -413,8 +367,7 @@ mod tests {
         fs::create_dir(server.dir.0.join("my files")).unwrap();
 
         let url = format!("{}/my%20files/", server.url);
-        let storage =
-            WebDavStorage::connect(&url, USER, PASSWORD, "Drawings", server.trusted()).unwrap();
+        let storage = connect_plain(&url, USER, PASSWORD, "Drawings").unwrap();
         storage.put("blob", &mut &b"x"[..]).unwrap();
 
         assert!(server.dir.0.join("my files/penta/Drawings/blob").is_file());

@@ -7,11 +7,11 @@ Spec: .scratch/zero-dependencies/spec.md
 
 **Blocked by:** 09
 
-**Status:** ready-for-agent
+**Status:** in-review
 
-- [ ] It speaks HTTP/1.1 properly: `Content-Length`, chunked and until-close bodies, answers without a body, interim 1xx answers, both redirect policies, dropping `Authorization` for another host, and timeouts
-- [ ] It is tested itself against a server that sends each of these, and malformed answers
-- [ ] It is compiled for tests only, usable from the tests of `penta-cli` too, and a release build can't reach it; the check that production URLs are https stays covered by tests
-- [ ] `rclone` serves plain HTTP on localhost; `openssl` is no longer needed, and the tests still skip without `rclone`
-- [ ] Every assertion about the protocols is kept; the TLS cases move to the Swift tests of ticket 11, and are listed there
-- [ ] `make check` passes
+- [x] It speaks HTTP/1.1 properly: `Content-Length`, chunked and until-close bodies, answers without a body, interim 1xx answers, both redirect policies, dropping `Authorization` for another host, and timeouts
+- [x] It is tested itself against a server that sends each of these, and malformed answers
+- [x] It is compiled for tests only, usable from the tests of `penta-cli` too, and a release build can't reach it; the check that production URLs are https stays covered by tests
+- [x] `rclone` serves plain HTTP on localhost; `openssl` is no longer needed, and the tests still skip without `rclone`
+- [x] Every assertion about the protocols is kept; the TLS cases move to the Swift tests of ticket 11, and are listed there
+- [x] `make check` passes

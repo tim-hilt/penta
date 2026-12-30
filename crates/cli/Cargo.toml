@@ -16,3 +16,7 @@ penta-base = { path = "../base" }
 penta-tasks = { path = "../tasks" }
 # Cloud Backing and Sync (ADR-0012).
 penta-cloud = { path = "../cloud" }
+
+[dev-dependencies]
+# Sends HTTP in tests without TLS; no release build reaches it.
+penta-cloud = { path = "../cloud", features = ["test-sender"] }
