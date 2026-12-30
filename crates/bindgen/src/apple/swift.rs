@@ -3,10 +3,12 @@
 
 use super::{
     Export, GENERATED, MODULE, RUNTIME_SWIFT, camel_case, doc_comment, exports, release_function,
-    swift_type,
+    retain_function, swift_type, vtable_type,
 };
 use crate::check::lower_first;
-use crate::model::{Enumeration, Field, Interface, MemberKind, Object, Record, Type, Variant};
+use crate::model::{
+    Callback, Enumeration, Field, Function, Interface, MemberKind, Object, Record, Type, Variant,
+};
 
 pub fn swift(interface: &Interface) -> String {
     let mut out =
@@ -27,6 +29,10 @@ pub fn swift(interface: &Interface) -> String {
         out.push('\n');
         out.push_str(&class_of(interface, object));
     }
+    for callback in &interface.callbacks {
+        out.push('\n');
+        out.push_str(&protocol_of(callback));
+    }
     for export in exports(interface).iter().filter(|e| e.member.is_none()) {
         out.push('\n');
         out.push_str(&func_of(interface, export, ""));
@@ -36,7 +42,12 @@ pub fn swift(interface: &Interface) -> String {
 
 /// `try Type.read(from: &reader)`
 fn read(ty: &Type) -> String {
-    format!("try {}.read(from: &reader)", swift_type(ty))
+    read_from(ty, "reader")
+}
+
+/// `try Type.read(from: &name)`
+fn read_from(ty: &Type, reader: &str) -> String {
+    format!("try {}.read(from: &{reader})", swift_type(ty))
 }
 
 fn struct_of(record: &Record) -> String {
@@ -165,10 +176,102 @@ fn class_of(interface: &Interface, object: &Object) -> String {
         out.push_str(&func_of(interface, export, "    "));
     }
     out.push_str(&format!(
-        "}}\n\nextension {name}: Wire {{\n    func write(to writer: inout WireWriter) {{\n        writer.put(handle)\n    }}\n\n\
-         \x20   static func read(from reader: inout WireReader) throws -> {name} {{\n        {name}(handle: try reader.get(UInt64.self))\n    }}\n}}\n"
+        "}}\n\nextension {name}: Wire {{\n    func write(to writer: inout WireWriter) {{\n        if writer.givesObjects {{ {}(handle) }}\n        writer.put(handle)\n    }}\n\n\
+         \x20   static func read(from reader: inout WireReader) throws -> {name} {{\n        {name}(handle: try reader.get(UInt64.self))\n    }}\n}}\n",
+        retain_function(object),
     ));
     out
+}
+
+/// A callback is a protocol that the app implements, with a method for each
+/// of the core's, and a vtable of the functions that Rust calls them with. It is
+/// `Sendable` because Rust calls it from any thread. A method that may fail
+/// `throws` the error's type, so that Swift cannot throw another: nothing it
+/// doesn't declare can be written. `put` passes an object of the protocol to Rust.
+fn protocol_of(callback: &Callback) -> String {
+    let name = &callback.name;
+    let mut out = doc_comment(&callback.docs, "");
+    out.push_str(&format!("protocol {name}: AnyObject, Sendable {{\n"));
+    let declarations: Vec<String> = (callback.methods.iter())
+        .map(|method| {
+            format!(
+                "{}    func {}\n",
+                doc_comment(&method.docs, "    "),
+                declaration(method)
+            )
+        })
+        .collect();
+    out.push_str(&declarations.join("\n"));
+    let table = camel_case(&crate::check::lower_first(name)) + "VTable";
+    let thunks: String = (callback.methods.iter())
+        .map(|method| thunk_of(name, method))
+        .collect();
+    out.push_str(&format!(
+        "}}\n\nextension WireWriter {{\n    /// Gives Rust a reference to `target`, which Rust gives up when it drops its last.\n\
+         \x20   mutating func put(_ target: any {name}) {{\n        put(callbackHandle(target, as: (any {name}).self))\n        put(UInt64(UInt(bitPattern: {table})))\n    }}\n}}\n\n\
+         nonisolated(unsafe) private let {table} = makeVTable({}(\n    release: {{ callbackRelease($0, (any {name}).self) }}{thunks}\n))\n",
+        vtable_type(callback),
+    ));
+    out
+}
+
+/// A method as the protocol declares it: `name(label: Type) throws(Error) -> Type`.
+fn declaration(method: &Function) -> String {
+    let params: Vec<String> = (method.params.iter())
+        .map(|p| format!("{}: {}", camel_case(&p.name), swift_type(&p.ty)))
+        .collect();
+    let throws =
+        (method.throws.as_ref()).map_or(String::new(), |error| format!(" throws({error})"));
+    let returns =
+        (method.returns.as_ref()).map_or(String::new(), |ty| format!(" -> {}", swift_type(ty)));
+    format!(
+        "{}({}){throws}{returns}",
+        camel_case(&method.name),
+        params.join(", ")
+    )
+}
+
+/// The function of the vtable for a method: reads the arguments, calls the
+/// object, and writes what it gives back or throws.
+fn thunk_of(callback: &str, method: &Function) -> String {
+    let mut body = String::new();
+    for param in &method.params {
+        body.push_str(&format!(
+            "            let {} = {}\n",
+            camel_case(&param.name),
+            read_from(&param.ty, "__reader")
+        ));
+    }
+    let arguments: Vec<String> = (method.params.iter())
+        .map(|p| format!("{0}: {0}", camel_case(&p.name)))
+        .collect();
+    let call = format!(
+        "__target.{}({})",
+        camel_case(&method.name),
+        arguments.join(", ")
+    );
+    let bind = if method.returns.is_some() {
+        "let __value = "
+    } else {
+        ""
+    };
+    match &method.throws {
+        Some(error) => body.push_str(&format!(
+            "            do throws({error}) {{\n                {bind}try {call}\n                UInt8(0).write(to: &__writer)\n{}\
+             \x20           }} catch {{\n                UInt8(1).write(to: &__writer)\n                error.write(to: &__writer)\n            }}\n",
+            if method.returns.is_some() { "                __value.write(to: &__writer)\n" } else { "" },
+        )),
+        None => {
+            body.push_str(&format!("            {bind}{call}\n"));
+            if method.returns.is_some() {
+                body.push_str("            __value.write(to: &__writer)\n");
+            }
+        }
+    }
+    format!(
+        ",\n    {}: {{ __handle, __args, __length in\n        serveCallback(__handle, __args, __length, (any {callback}).self) {{ __target, __reader, __writer in\n{body}        }}\n    }}",
+        method.name
+    )
 }
 
 /// A free function, or a member of an object, indented by `indent`.
@@ -196,10 +299,11 @@ fn func_of(interface: &Interface, export: &Export, indent: &str) -> String {
         lines.push_str(&format!("{body}var __writer = WireWriter()\n"));
     }
     for param in &buffered {
-        lines.push_str(&format!(
-            "{body}{}.write(to: &__writer)\n",
-            camel_case(&param.name)
-        ));
+        let name = camel_case(&param.name);
+        lines.push_str(&match param.ty {
+            Type::Callback(_) => format!("{body}__writer.put({name})\n"),
+            _ => format!("{body}{name}.write(to: &__writer)\n"),
+        });
     }
     let mut arguments: Vec<String> = (export.scalar_params().into_iter())
         .map(|(name, _)| {

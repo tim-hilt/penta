@@ -1,4 +1,5 @@
 use super::runtime::*;
+use std::sync::Arc;
 
 fn written<T: Encode>(value: &T) -> Vec<u8> {
     let mut writer = Writer::new();
@@ -155,4 +156,70 @@ fn an_object_that_is_read_is_a_reference_of_its_own() {
     // The reference of the handle is Swift's, given up by its release.
     release::<String>(u64::from_le_bytes(bytes.try_into().unwrap()));
     assert_eq!(std::sync::Arc::strong_count(&object), 1);
+}
+
+/// A method of a callback that gives back a copy of its arguments, as the client's would.
+extern "C" fn echo_method(_: u64, args: *const u8, len: u64) -> Buffer {
+    penta_buffer_copy(args, len)
+}
+
+#[test]
+fn a_method_is_called_with_its_arguments_and_read_back() {
+    let mut args = Writer::new();
+    Encode::encode(&Some("é".to_owned()), &mut args);
+    let back: Option<String> = call(echo_method, 7, args);
+    assert_eq!(back.as_deref(), Some("é"));
+}
+
+#[test]
+fn a_method_that_may_fail_gives_a_result() {
+    let mut ok = Writer::new();
+    Encode::encode(&0u8, &mut ok);
+    Encode::encode(&5u32, &mut ok);
+    assert_eq!(call::<Result<u32, String>>(echo_method, 0, ok), Ok(5));
+    let mut err = Writer::new();
+    Encode::encode(&1u8, &mut err);
+    Encode::encode(&"no".to_owned(), &mut err);
+    assert_eq!(
+        call::<Result<u32, String>>(echo_method, 0, err),
+        Err("no".to_owned())
+    );
+    assert_eq!(call::<()>(echo_method, 0, Writer::new()), ());
+}
+
+#[test]
+#[should_panic(expected = "a callback's result is as the interface says")]
+fn a_result_that_is_not_as_the_interface_says_is_a_bug() {
+    let mut args = Writer::new();
+    Encode::encode(&2u8, &mut args);
+    let _ = call::<Result<u32, u8>>(echo_method, 0, args);
+}
+
+#[test]
+#[should_panic(expected = "more than the interface says")]
+fn a_result_with_bytes_left_is_a_bug() {
+    let mut args = Writer::new();
+    Encode::encode(&1u8, &mut args);
+    Encode::encode(&2u8, &mut args);
+    let _ = call::<u8>(echo_method, 0, args);
+}
+
+#[test]
+fn what_swift_gives_to_rust_is_taken_over_and_what_it_keeps_is_shared() {
+    let object = Arc::new(5u32);
+    let handle = handle_of(&object);
+    assert_eq!(Arc::strong_count(&object), 2);
+    // Swift keeps its reference: reading shares.
+    let bytes = written(&handle);
+    let shared: Arc<u32> = Reader::new(&bytes).read().unwrap();
+    assert_eq!(Arc::strong_count(&object), 3);
+    drop(shared);
+    // Swift retained one for Rust, as for a result: reading adopts it, and nothing is left over.
+    retain::<u32>(handle);
+    assert_eq!(Arc::strong_count(&object), 3);
+    let adopted: Arc<u32> = Reader::adopting(&bytes).read().unwrap();
+    assert_eq!(Arc::strong_count(&object), 3);
+    drop(adopted);
+    release::<u32>(handle);
+    assert_eq!(Arc::strong_count(&object), 1);
 }

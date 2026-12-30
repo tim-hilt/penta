@@ -49,12 +49,24 @@ pub enum Type {
     Enum(String),
     /// A reference counted object of the core, by the name it is declared with.
     Object(String),
+    /// An object that the client implements, by the name it is declared with.
+    /// Only a function's parameter can be one.
+    Callback(String),
 }
 
 impl Type {
     /// Whether it crosses the boundary as it is, and not in a buffer.
     pub fn is_scalar(&self) -> bool {
         matches!(self, Type::Scalar(_))
+    }
+
+    /// Whether it is, or holds, a callback.
+    pub fn contains_callback(&self) -> bool {
+        match self {
+            Type::Callback(_) => true,
+            Type::Optional(inner) | Type::List(inner) => inner.contains_callback(),
+            _ => false,
+        }
     }
 }
 
@@ -148,6 +160,18 @@ pub struct Object {
     pub members: Vec<Member>,
 }
 
+/// An interface that the client implements and the core calls, from any thread.
+/// `rust` is the path of the core's trait, which must be `Send + Sync`. Its
+/// methods are the checked functions of the callback: each `rust` is the
+/// method's name, and they take and give owned values, as the trait's do.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Callback {
+    pub docs: String,
+    pub name: String,
+    pub rust: String,
+    pub methods: Vec<Function>,
+}
+
 /// Everything the interface files declare, in the order of the files (by name)
 /// and of the declarations in them, so that output is deterministic.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -156,18 +180,21 @@ pub struct Interface {
     pub enums: Vec<Enumeration>,
     pub errors: Vec<Enumeration>,
     pub objects: Vec<Object>,
+    pub callbacks: Vec<Callback>,
     pub functions: Vec<Function>,
 }
 
 impl Interface {
-    /// The path of the core's type that the record, enum, error or object `name` stands for.
+    /// The path of the core's type or trait that the record, enum, error, object or callback `name` stands for.
     pub fn rust_path(&self, name: &str) -> &str {
         let records = self.records.iter().map(|r| (&r.name, &r.rust));
         let enums = (self.enums.iter().chain(&self.errors)).map(|e| (&e.name, &e.rust));
         let objects = self.objects.iter().map(|o| (&o.name, &o.rust));
+        let callbacks = self.callbacks.iter().map(|c| (&c.name, &c.rust));
         (records
             .chain(enums)
             .chain(objects)
+            .chain(callbacks)
             .find(|(declared, _)| *declared == name))
         .map(|(_, rust)| rust.as_str())
         .expect("the checker resolved every type")
@@ -181,7 +208,7 @@ impl Interface {
 
     fn holds_object_seen<'a>(&'a self, ty: &'a Type, seen: &mut Vec<&'a str>) -> bool {
         match ty {
-            Type::Scalar(_) | Type::String | Type::Bytes => false,
+            Type::Scalar(_) | Type::String | Type::Bytes | Type::Callback(_) => false,
             Type::Object(_) => true,
             Type::Optional(inner) | Type::List(inner) => self.holds_object_seen(inner, seen),
             Type::Record(name) | Type::Enum(name) => {

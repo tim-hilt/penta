@@ -183,7 +183,7 @@ enum Kind {
     Enum,
     Error,
     Object,
-    Other,
+    Callback,
 }
 
 #[derive(Default)]
@@ -219,7 +219,8 @@ impl Checker {
                 Item::Enum(_) => Kind::Enum,
                 Item::Error(_) => Kind::Error,
                 Item::Object(_) => Kind::Object,
-                _ => Kind::Other,
+                Item::Callback(_) => Kind::Callback,
+                Item::Function(_) => return,
             };
             self.kinds.insert(name.text.clone(), kind);
         }
@@ -238,21 +239,13 @@ impl Checker {
                 self.interface.errors.push(checked);
             }
             Item::Object(object) => self.object(file, object),
-            Item::Callback(_) => {
-                let name = item.name();
-                let message = format!(
-                    "`{}`: {} declarations are not generated yet",
-                    name.text,
-                    item.keyword()
-                );
-                self.error(file, name.pos, message);
-            }
+            Item::Callback(callback) => self.callback(file, callback),
         }
     }
 
     fn record(&mut self, file: &File, record: &syntax::Record) {
         self.type_name(file, &record.name);
-        let fields = self.fields(file, &record.fields);
+        let fields = self.fields(file, &record.fields, false);
         self.interface.records.push(model::Record {
             docs: record.docs.clone(),
             name: record.name.text.clone(),
@@ -287,7 +280,7 @@ impl Checker {
             variants.push(model::Variant {
                 docs: variant.docs.clone(),
                 name: variant.name.text.clone(),
-                fields: self.fields(file, &variant.fields),
+                fields: self.fields(file, &variant.fields, false),
             });
         }
         model::Enumeration {
@@ -304,21 +297,25 @@ impl Checker {
             &function.docs,
             &function.signature,
             &function.rust.text,
+            true,
         );
         self.interface.functions.push(checked);
     }
 
-    /// A function, or a member of an object, whose core function is `rust`.
+    /// A function, a member of an object or a method of a callback, whose core
+    /// function is `rust`. Its parameters may be callbacks if `callbacks`.
     fn signature(
         &mut self,
         file: &File,
         docs: &str,
         signature: &syntax::Signature,
         rust: &str,
+        callbacks: bool,
     ) -> model::Function {
         self.lower_name(file, &signature.name);
-        let params = self.fields(file, &signature.params);
-        let returns = signature.returns.as_ref().and_then(|ty| self.ty(file, ty));
+        let params = self.fields(file, &signature.params, callbacks);
+        let returns =
+            (signature.returns.as_ref()).and_then(|ty| self.ty_without_callback(file, ty));
         let throws =
             signature
                 .throws
@@ -358,7 +355,7 @@ impl Checker {
                     rust,
                 } => {
                     let rust = rust.as_ref().unwrap_or(&signature.name);
-                    let mut function = self.signature(file, docs, signature, &rust.text);
+                    let mut function = self.signature(file, docs, signature, &rust.text, true);
                     if signature.returns.is_some() {
                         let message = "a constructor gives its object, nothing else";
                         self.error(file, signature.name.pos, message);
@@ -372,7 +369,7 @@ impl Checker {
                     rust,
                 } => {
                     let rust = rust.as_ref().unwrap_or(&signature.name);
-                    let function = self.signature(file, docs, signature, &rust.text);
+                    let function = self.signature(file, docs, signature, &rust.text, true);
                     (&signature.name, model::MemberKind::Method, function)
                 }
                 syntax::Member::Getter {
@@ -388,7 +385,7 @@ impl Checker {
                         name: name.text.clone(),
                         rust: rust.text.clone(),
                         params: Vec::new(),
-                        returns: self.ty(file, ty),
+                        returns: self.ty_without_callback(file, ty),
                         throws: None,
                     };
                     (name, model::MemberKind::Getter, function)
@@ -414,7 +411,42 @@ impl Checker {
         });
     }
 
-    fn fields(&mut self, file: &File, fields: &[syntax::Field]) -> Vec<model::Field> {
+    /// A callback gets the checks of a method of an object too, and its methods are
+    /// what the core calls: a trait's methods, which the client implements.
+    fn callback(&mut self, file: &File, callback: &syntax::Callback) {
+        self.type_name(file, &callback.name);
+        let mut seen: Vec<&str> = Vec::new();
+        let mut methods = Vec::new();
+        for (docs, signature) in &callback.methods {
+            let name = &signature.name;
+            methods.push(self.signature(file, docs, signature, &name.text, false));
+            // The vtable of the callback has this field of its own.
+            if name.text == "release" {
+                let message = "`release` is the name of the callback's own function";
+                self.error(file, name.pos, message);
+            }
+            if seen.contains(&name.text.as_str()) {
+                let message = format!("`{}` is declared twice", name.text);
+                self.error(file, name.pos, message);
+            }
+            seen.push(&name.text);
+        }
+        self.interface.callbacks.push(model::Callback {
+            docs: callback.docs.clone(),
+            name: callback.name.text.clone(),
+            rust: callback.rust.text.clone(),
+            methods,
+        });
+    }
+
+    /// Fields of a record or variant, or parameters; these may be callbacks if `callbacks`,
+    /// directly and not inside an optional or a list.
+    fn fields(
+        &mut self,
+        file: &File,
+        fields: &[syntax::Field],
+        callbacks: bool,
+    ) -> Vec<model::Field> {
         let mut seen: Vec<&str> = Vec::new();
         let mut checked = Vec::new();
         for field in fields {
@@ -424,7 +456,14 @@ impl Checker {
                 self.error(file, field.name.pos, message);
             }
             seen.push(&field.name.text);
-            if let Some(ty) = self.ty(file, &field.ty) {
+            let ty = match callbacks {
+                true => self.ty(file, &field.ty).filter(|ty| {
+                    let direct = matches!(ty, model::Type::Callback(_));
+                    direct || self.reject_callback(file, &field.ty, ty)
+                }),
+                false => self.ty_without_callback(file, &field.ty),
+            };
+            if let Some(ty) = ty {
                 checked.push(model::Field {
                     docs: field.docs.clone(),
                     name: field.name.text.clone(),
@@ -433,6 +472,21 @@ impl Checker {
             }
         }
         checked
+    }
+
+    /// The type where a callback cannot be, or `None` after reporting why not.
+    fn ty_without_callback(&mut self, file: &File, ty: &syntax::Type) -> Option<model::Type> {
+        self.ty(file, ty)
+            .filter(|checked| self.reject_callback(file, ty, checked))
+    }
+
+    /// Whether `checked` holds no callback; if one does, it is reported.
+    fn reject_callback(&mut self, file: &File, ty: &syntax::Type, checked: &model::Type) -> bool {
+        if checked.contains_callback() {
+            let message = "a callback can only be a parameter of a function or method";
+            self.error(file, ty.pos, message);
+        }
+        !checked.contains_callback()
     }
 
     /// The type, or `None` after reporting why it cannot be used here.
@@ -455,13 +509,9 @@ impl Checker {
             (_, Some(Kind::Record)) => Some(model::Type::Record(name.clone())),
             (_, Some(Kind::Enum)) => Some(model::Type::Enum(name.clone())),
             (_, Some(Kind::Object)) => Some(model::Type::Object(name.clone())),
+            (_, Some(Kind::Callback)) => Some(model::Type::Callback(name.clone())),
             (_, Some(Kind::Error)) => {
                 let message = format!("`{name}` is an error: it can only be thrown");
-                self.error(file, ty.pos, message);
-                None
-            }
-            (_, Some(Kind::Other)) => {
-                let message = format!("type `{name}` is not generated here yet");
                 self.error(file, ty.pos, message);
                 None
             }
@@ -673,16 +723,60 @@ mod tests {
     }
 
     #[test]
-    fn what_is_not_generated_yet_is_refused_with_a_message() {
-        let found = problems(
-            "callback C = c::C { }
-             fn f(c: C) = c::f",
+    fn a_callback_has_methods_and_is_a_type_of_parameters() {
+        let interface = checked(&[(
+            "t.bind",
+            "error Bad = c::Bad { Failed }
+             record Pair = c::Pair { a: u8 }
+             /// Measures.
+             callback Measure = c::Measure {
+                 /// The width.
+                 fn width(text: string) -> f64
+                 fn check(pair: Pair) throws Bad
+             }
+             callback Measure2 = c::Measure2 { fn nothing() }
+             object O = c::O { fn use_it(self, m: Measure) }
+             fn run(m: Measure, n: u8) -> f64 = c::run",
+        )])
+        .unwrap();
+        let measure = &interface.callbacks[0];
+        assert_eq!(
+            (measure.name.as_str(), measure.docs.as_str()),
+            ("Measure", "Measures.")
         );
+        assert_eq!(measure.methods[0].docs, "The width.");
+        assert_eq!(measure.methods[0].rust, "width");
+        assert_eq!(measure.methods[1].throws.as_deref(), Some("Bad"));
+        assert_eq!(
+            interface.functions[0].params[0].ty,
+            model::Type::Callback("Measure".into())
+        );
+        assert_eq!(interface.rust_path("Measure"), "c::Measure");
+    }
+
+    #[test]
+    fn a_callback_is_only_a_parameter_of_a_function_or_method() {
+        let found = problems(
+            "callback C = c::C { fn a(other: C) fn release() fn b() -> C fn b() }
+             record R = c::R { c: C }
+             enum E = c::E { A { c: C } }
+             fn f(l: [C], o: C?) -> C = c::f
+             object O = c::O { get c: C }",
+        );
+        let only = "a callback can only be a parameter of a function or method";
         assert_eq!(
             found,
             [
-                "t.bind:1:10: `C`: callback declarations are not generated yet",
-                "t.bind:2:22: type `C` is not generated here yet",
+                format!("t.bind:1:33: {only}"),
+                "t.bind:1:39: `release` is the name of the callback's own function".to_owned(),
+                format!("t.bind:1:59: {only}"),
+                "t.bind:1:64: `b` is declared twice".to_owned(),
+                format!("t.bind:2:35: {only}"),
+                format!("t.bind:3:37: {only}"),
+                format!("t.bind:4:22: {only}"),
+                format!("t.bind:4:30: {only}"),
+                format!("t.bind:4:37: {only}"),
+                format!("t.bind:5:39: {only}"),
             ]
         );
     }

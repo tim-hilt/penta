@@ -308,6 +308,123 @@ pub fn counters(count: u32) -> Vec<Arc<Counter>> {
         .collect()
 }
 
+/// What Swift implements; see the callback `Probe` in the interface.
+pub trait Probe: Send + Sync {
+    fn bump(&self, n: i64) -> i64;
+    fn describe(
+        &self,
+        scalars: Scalars,
+        shape: Shape,
+        tags: Vec<Option<String>>,
+        data: Vec<u8>,
+        maybe: Option<u8>,
+    ) -> String;
+    fn echo_outer(&self, v: Outer) -> Outer;
+    fn check(&self, ok: bool) -> Result<u32, Failure>;
+    fn refuse(&self, which: u8) -> Result<(), Failure>;
+    fn nothing(&self);
+    fn counters(&self, counter: Arc<Counter>, all: Vec<Option<Arc<Counter>>>) -> Vec<Arc<Counter>>;
+    fn add_to(&self, counter: Arc<Counter>, by: i64);
+}
+
+pub fn probe_bump(probe: Arc<dyn Probe>, n: i64) -> i64 {
+    probe.bump(n)
+}
+
+pub fn probe_bump_threaded(probe: Arc<dyn Probe>, threads: u32, calls: u32) -> i64 {
+    let workers: Vec<_> = (0..threads)
+        .map(|_| {
+            let probe = Arc::clone(&probe);
+            std::thread::spawn(move || (0..calls).map(|n| probe.bump(n.into())).sum::<i64>())
+        })
+        .collect();
+    workers
+        .into_iter()
+        .map(|worker| worker.join().expect("a worker does not panic"))
+        .sum()
+}
+
+pub fn probe_describe(
+    probe: Arc<dyn Probe>,
+    scalars: Scalars,
+    shape: Shape,
+    tags: Vec<Option<&str>>,
+    data: &[u8],
+    maybe: Option<u8>,
+) -> String {
+    let tags = tags.into_iter().map(|t| t.map(str::to_owned)).collect();
+    probe.describe(scalars, shape, tags, data.to_vec(), maybe)
+}
+
+pub fn probe_echo_outer(probe: Arc<dyn Probe>, v: Outer) -> Outer {
+    probe.echo_outer(v)
+}
+
+pub fn probe_check(probe: Arc<dyn Probe>, ok: bool) -> Result<u32, Failure> {
+    probe.check(ok)
+}
+
+pub fn probe_refuse(probe: Arc<dyn Probe>, which: u8) -> Result<(), Failure> {
+    probe.refuse(which)
+}
+
+pub fn probe_nothing(probe: Arc<dyn Probe>) {
+    probe.nothing();
+}
+
+pub fn probe_counters(
+    probe: Arc<dyn Probe>,
+    counter: Arc<Counter>,
+    all: Vec<Option<Arc<Counter>>>,
+) -> Vec<Arc<Counter>> {
+    probe.counters(counter, all)
+}
+
+pub fn probe_add_to(probe: Arc<dyn Probe>, counter: Arc<Counter>, by: i64) {
+    probe.add_to(counter, by);
+}
+
+pub fn probe_drop_elsewhere(probe: Arc<dyn Probe>) {
+    std::thread::spawn(move || drop(probe))
+        .join()
+        .expect("dropping does not panic");
+}
+
+/// Keeps probes.
+#[derive(Default)]
+pub struct Keeper {
+    probes: Mutex<Vec<Arc<dyn Probe>>>,
+}
+
+impl Keeper {
+    pub fn new() -> Keeper {
+        Keeper::default()
+    }
+
+    fn probes(&self) -> std::sync::MutexGuard<'_, Vec<Arc<dyn Probe>>> {
+        self.probes.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub fn keep(&self, probe: Arc<dyn Probe>) {
+        self.probes().push(probe);
+    }
+
+    pub fn clear(&self) {
+        // Dropped after the lock is, so that a probe that calls back cannot deadlock.
+        let probes = std::mem::take(&mut *self.probes());
+        drop(probes);
+    }
+
+    pub fn bump_all(&self, n: i64) -> i64 {
+        let probes = self.probes().clone();
+        probes.iter().map(|probe| probe.bump(n)).sum()
+    }
+
+    pub fn count(&self) -> u32 {
+        self.probes().len() as u32
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::generated::*;

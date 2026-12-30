@@ -24,7 +24,7 @@ pub use header::{c_header, module_map};
 pub use rust::rust_glue;
 pub use swift::swift;
 
-use crate::model::{Function, Interface, Member, MemberKind, Object, Scalar, Type};
+use crate::model::{Callback, Function, Interface, Member, MemberKind, Object, Scalar, Type};
 
 /// Prefix of every C name, so that they cannot clash with the other bindings' or the system's.
 const C_PREFIX: &str = "penta_";
@@ -108,6 +108,16 @@ fn release_function(object: &Object) -> String {
     c_function(&format!("{}_release", snake_case(&object.name)))
 }
 
+/// The C function that gives Rust another reference to the object, for Swift to give up.
+fn retain_function(object: &Object) -> String {
+    c_function(&format!("{}_retain", snake_case(&object.name)))
+}
+
+/// The C struct of the functions that Rust calls to reach a callback in Swift.
+fn vtable_type(callback: &Callback) -> String {
+    c_function(&format!("{}VTable", callback.name))
+}
+
 /// `some_name` as `someName`.
 fn camel_case(name: &str) -> String {
     let mut out = String::new();
@@ -189,6 +199,7 @@ fn swift_type(ty: &Type) -> String {
         Type::Optional(inner) => format!("{}?", swift_type(inner)),
         Type::List(inner) => format!("[{}]", swift_type(inner)),
         Type::Record(name) | Type::Enum(name) | Type::Object(name) => name.clone(),
+        Type::Callback(name) => format!("any {name}"),
     }
 }
 
@@ -202,6 +213,7 @@ fn rust_type(interface: &Interface, ty: &Type) -> String {
         Type::List(inner) => format!("Vec<{}>", rust_type(interface, inner)),
         Type::Record(name) | Type::Enum(name) => interface.rust_path(name).to_owned(),
         Type::Object(name) => format!("std::sync::Arc<{}>", interface.rust_path(name)),
+        Type::Callback(name) => format!("std::sync::Arc<dyn {}>", interface.rust_path(name)),
     }
 }
 
@@ -236,7 +248,13 @@ mod tests {
                           get label: string
                       }
                       record Shelf = core::Shelf { store: Store }
-                      fn adopt(shelf: Shelf, n: u8) = core::adopt";
+                      fn adopt(shelf: Shelf, n: u8) = core::adopt
+                      /// Measures.\ncallback Measure = core::Measure {
+                          /// The width.\nfn width(text: string, size: f64) -> f64
+                          fn merge(store: Store) -> Store throws Failure
+                          fn done()
+                      }
+                      fn run(measure: Measure, n: u8) -> f64 = core::run";
         let (items, errors) = parser::parse("t.bind", source);
         assert!(errors.is_empty(), "{errors:?}");
         check::check(&[check::File {
@@ -391,6 +409,66 @@ mod tests {
             "let mode: Option<core::Mode> = __args.arg();",
         ] {
             assert!(rust.contains(line), "{line}\n{rust}");
+        }
+    }
+
+    #[test]
+    fn a_callback_is_a_vtable_that_swift_gives_with_a_handle() {
+        let header = c_header(&interface());
+        for declaration in [
+            "penta_Buffer penta_buffer_copy(const uint8_t *, uint64_t);",
+            "void (*release)(uint64_t handle);",
+            "penta_Buffer (*width)(uint64_t handle, const uint8_t *, uint64_t);",
+            "penta_Buffer (*done)(uint64_t handle, const uint8_t *, uint64_t);",
+            "} penta_MeasureVTable;",
+            "void penta_store_retain(uint64_t handle);",
+            "double penta_run(uint8_t n, const uint8_t *, uint64_t);",
+        ] {
+            assert!(header.contains(declaration), "{declaration}\n{header}");
+        }
+    }
+
+    #[test]
+    fn rust_implements_the_trait_over_swifts_functions() {
+        let rust = rust_glue(&interface());
+        for line in [
+            "mod measure_callback {",
+            "impl<'a> Decode<'a> for std::sync::Arc<dyn core::Measure> {",
+            "impl core::Measure for Proxy {",
+            "fn width(&self, text: String, size: f64) -> f64 {",
+            "Encode::encode(&text, &mut __args);",
+            "runtime::call(self.vtable.width, self.handle, __args)",
+            "fn merge(&self, store: std::sync::Arc<core::Store>) -> Result<std::sync::Arc<core::Store>, core::Failure> {",
+            "fn done(&self) {",
+            "(self.vtable.release)(self.handle);",
+            "let measure: std::sync::Arc<dyn core::Measure> = __args.arg();",
+            "runtime::retain::<core::Store>(handle);",
+        ] {
+            assert!(rust.contains(line), "{line}\n{rust}");
+        }
+    }
+
+    #[test]
+    fn swift_declares_a_protocol_whose_errors_are_typed_and_serves_every_method() {
+        let swift = swift(&interface());
+        for line in [
+            "protocol Measure: AnyObject, Sendable {",
+            "/// The width.",
+            "func width(text: String, size: Double) -> Double",
+            "func merge(store: Store) throws(Failure) -> Store",
+            "func done()",
+            "mutating func put(_ target: any Measure) {",
+            "put(callbackHandle(target, as: (any Measure).self))",
+            "nonisolated(unsafe) private let measureVTable = makeVTable(penta_MeasureVTable(",
+            "release: { callbackRelease($0, (any Measure).self) },",
+            "let __value = __target.width(text: text, size: size)",
+            "do throws(Failure) {",
+            "let __value = try __target.merge(store: store)",
+            "func run(measure: any Measure, n: UInt8) -> Double {",
+            "__writer.put(measure)",
+            "if writer.givesObjects { penta_store_retain(handle) }",
+        ] {
+            assert!(swift.contains(line), "{line}\n{swift}");
         }
     }
 }

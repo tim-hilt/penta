@@ -289,6 +289,179 @@ func objects() throws {
     expectEqual(slowResult.value, 41)
 }
 
+/// What the core calls: counts its calls and how many of it are alive, which is on whatever thread.
+final class TestProbe: Probe, @unchecked Sendable {
+    private static let lock = NSLock()
+    nonisolated(unsafe) private static var alive = 0
+    nonisolated(unsafe) private static var released = 0
+
+    static var live: Int { lock.withLock { alive } }
+    static var totalReleased: Int { lock.withLock { released } }
+
+    private let lock = NSLock()
+    private var calls = 0
+    private(set) var threads = Set<Thread>()
+
+    init() { Self.lock.withLock { Self.alive += 1 } }
+
+    deinit {
+        Self.lock.withLock {
+            Self.alive -= 1
+            Self.released += 1
+        }
+    }
+
+    var callCount: Int { lock.withLock { calls } }
+
+    private func called() {
+        lock.withLock {
+            calls += 1
+            threads.insert(Thread.current)
+        }
+    }
+
+    func bump(n: Int64) -> Int64 {
+        called()
+        return n + 1
+    }
+
+    func describe(scalars: Scalars, shape: Shape, tags: [String?], data: Data, maybe: UInt8?) -> String {
+        called()
+        let tags = tags.map { $0 ?? "nil" }.joined(separator: ",")
+        return "\(scalars.large) \(scalars.signedLarge) \(scalars.wide) \(shape) [\(tags)] \(data.count) \(maybe.map(String.init) ?? "nil")"
+    }
+
+    func echoOuter(v: Outer) -> Outer {
+        called()
+        return v
+    }
+
+    func check(ok: Bool) throws(Failure) -> UInt32 {
+        called()
+        guard ok else { throw .invalid(message: "no ✗", code: 9) }
+        return 7
+    }
+
+    func refuse(which: UInt8) throws(Failure) {
+        called()
+        switch which {
+        case 0: throw .notFound
+        case 1: throw .invalid(message: "invalid ✗", code: -1)
+        case 2: throw .nested(inner: Inner(name: "n", data: Data([1, 2, 3]), tags: ["t"]))
+        default: return
+        }
+    }
+
+    func nothing() { called() }
+
+    func counters(counter: Counter, all: [Counter?]) -> [Counter] {
+        called()
+        return all.compactMap { $0 } + [counter]
+    }
+
+    func addTo(counter: Counter, by: Int64) {
+        called()
+        // Into the core and back out again, from within a call of the core.
+        _ = counter.add(by: by)
+        expectEqual(echoString(v: "inside ✓"), "inside ✓")
+        expectEqual(Counter.new(start: by, name: "inside").value, by)
+    }
+}
+
+/// Callbacks: every kind of value both ways, errors, objects, calls from other threads, calls back into
+/// the core and release.
+func callbacks() throws {
+    let probe = TestProbe()
+    // Whatever the static type of what is passed, a callback is called through its protocol.
+    let existential: any Probe = TestProbe()
+    expectEqual(probeBump(probe: existential, n: 1), 2)
+    expectEqual(probeBump(probe: probe, n: 41), 42)
+    expectEqual(probeBump(probe: probe, n: .min), .min + 1)
+    probeNothing(probe: probe)
+
+    // Values in and out.
+    let shape = Shape.labeled(label: "ℵ", tags: [nil, "a"])
+    let described = probeDescribe(
+        probe: probe, scalars: extremes, shape: shape, tags: ["日本", nil, "🇩🇪", ""], data: Data([1, 2, 3]), maybe: 9)
+    expectEqual(
+        described,
+        "18446744073709551615 -9223372036854775808 -inf labeled(label: \"ℵ\", tags: [nil, Optional(\"a\")]) [日本,nil,🇩🇪,] 3 9")
+    expectEqual(
+        probeDescribe(probe: probe, scalars: extremes, shape: .empty, tags: [], data: Data(), maybe: nil),
+        "18446744073709551615 -9223372036854775808 -inf empty [] 0 nil")
+    let outer = Outer(
+        id: .max, inner: inner("x"), maybe: nil, items: [nil, inner("z", 0)], shape: .group(members: [shape]),
+        shapes: [.empty, .circle(radius: 2.5)], matrix: [[], [1], [.max]])
+    expectEqual(probeEchoOuter(probe: probe, v: outer), outer)
+    let big = (0..<20_000).map { inner("item \($0)", $0 % 5) }
+    var bigOuter = outer
+    bigOuter.items = big
+    expectEqual(probeEchoOuter(probe: probe, v: bigOuter), bigOuter)
+
+    // Errors that the callback throws come back as the core's, and its values as values.
+    expectEqual(try probeCheck(probe: probe, ok: true), 7)
+    expectThrows(Failure.invalid(message: "no ✗", code: 9)) { _ = try probeCheck(probe: probe, ok: false) }
+    expectThrows(Failure.notFound) { try probeRefuse(probe: probe, which: 0) }
+    expectThrows(Failure.invalid(message: "invalid ✗", code: -1)) { try probeRefuse(probe: probe, which: 1) }
+    expectThrows(Failure.nested(inner: Inner(name: "n", data: Data([1, 2, 3]), tags: ["t"]))) {
+        try probeRefuse(probe: probe, which: 2)
+    }
+    try probeRefuse(probe: probe, which: 3)
+
+    // Objects in both directions, and calls back into the core from within a callback.
+    let before = liveCounters()
+    do {
+        let first = Counter.new(start: 1, name: "first")
+        let second = Counter.new(start: 2, name: "second")
+        let given = probeCounters(probe: probe, counter: first, all: [second, nil, first])
+        expectEqual(given, [second, first, first])
+        expectEqual(given.map(\.name), ["second", "first", "first"])
+        probeAddTo(probe: probe, counter: first, by: 10)
+        expectEqual(first.value, 11)
+        expectEqual(liveCounters(), before + 2)
+    }
+    // What the callback gave back is released with the last reference.
+    expectEqual(liveCounters(), before)
+
+    // From many threads at once: the sum of n + 1 for n in 0..<calls, on every thread.
+    let threaded = TestProbe()
+    expectEqual(probeBumpThreaded(probe: threaded, threads: 16, calls: 500), 16 * (500 * 499 / 2 + 500))
+    expectEqual(threaded.callCount, 16 * 500)
+    expect(threaded.threads.count > 1, "the calls came from several threads")
+    expect(!threaded.threads.contains(Thread.current), "and not from this one")
+    // And Swift calls the core from many threads, which call back.
+    let both = TestProbe()
+    DispatchQueue.concurrentPerform(iterations: 16) { _ in
+        expectEqual(probeBumpThreaded(probe: both, threads: 4, calls: 50), 4 * (50 * 49 / 2 + 50))
+    }
+    expectEqual(both.callCount, 16 * 4 * 50)
+
+    // Release: Swift's object lives while Rust holds it, and is released once, when Rust's last reference goes.
+    let released = TestProbe.totalReleased
+    var live = Optional(TestProbe())
+    let keeper = Keeper.new()
+    keeper.keep(probe: live!)
+    keeper.keep(probe: live!)
+    expectEqual(keeper.count, 2)
+    live = nil
+    expectEqual(keeper.bumpAll(n: 1), 4)
+    expectEqual(TestProbe.totalReleased, released)
+    keeper.clear()
+    expectEqual(TestProbe.totalReleased, released + 1)
+    expectEqual(keeper.count, 0)
+    // A probe that Rust gave up on at once, and one whose last reference goes on another thread.
+    probeNothing(probe: TestProbe())
+    expectEqual(TestProbe.totalReleased, released + 2)
+    probeDropElsewhere(probe: TestProbe())
+    expectEqual(TestProbe.totalReleased, released + 3)
+    // Swift's reference goes while Rust's lives on in the keeper.
+    keeper.keep(probe: TestProbe())
+    expectEqual(TestProbe.totalReleased, released + 3)
+    keeper.clear()
+    expectEqual(TestProbe.totalReleased, released + 4)
+    expectEqual(TestProbe.live, 4)  // probe, existential, threaded and both
+}
+
 final class SlowResult: @unchecked Sendable {
     private let done = DispatchSemaphore(value: 0)
     private(set) var value: Int64 = 0
@@ -340,6 +513,8 @@ func reading() {
 // The first calls may allocate for good, in Rust's runtime.
 _ = echoString(v: "warm up")
 _ = try? failNumber(ok: false)
+// Rust's runtime allocates once for the first thread it starts.
+_ = probeBumpThreaded(probe: TestProbe(), threads: 1, calls: 1)
 let alive = liveAllocations()
 
 scalars()
@@ -350,6 +525,7 @@ optionals()
 mixedParameters()
 try errors()
 try objects()
+try callbacks()
 reading()
 // The sanitizer of threads is slow with the 50 MB values, and they have no threads.
 if !CommandLine.arguments.contains("--quick") { large() }

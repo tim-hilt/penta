@@ -53,8 +53,10 @@ final class AppCliHost: CliHost, Sendable {
         URL.applicationSupportDirectory.appending(path: "Sync", directoryHint: .isDirectory).path
     }
 
-    /// The app's one sender; made on first use, so a command that sends nothing creates no session.
-    func transport() -> any HttpTransport { URLSessionSender.shared }
+    /// Through the app's one sender, made on first use, so a command that sends nothing creates no session.
+    func send(request: CliRequest) throws(CliSendError) -> CliAnswer {
+        try URLSessionSender.shared.send(forCLI: request)
+    }
 
     func readStdin() -> Data { FileHandle.standardInput.readDataToEndOfFile() }
 
@@ -67,4 +69,30 @@ final class AppCliHost: CliHost, Sendable {
     }
 
     func clearAccount() { credentials.forget() }
+}
+
+/// The CLI's request and answer are the transport's under names of their own, for as long as the Cloud is
+/// bound by `uniffi` (ticket 27 gives it the generated ones, and this goes).
+extension HttpTransport {
+    func send(forCLI request: CliRequest) throws(CliSendError) -> CliAnswer {
+        let transport = TransportRequest(
+            method: request.method, url: request.url,
+            headers: request.headers.map { HttpHeader(name: $0.name, value: $0.value) }, body: request.body,
+            followRedirects: request.followRedirects)
+        do {
+            let answer = try send(request: transport)
+            return CliAnswer(
+                status: answer.status, headers: answer.headers.map { CliHeader(name: $0.name, value: $0.value) },
+                bodyFile: answer.bodyFile)
+        } catch let error as TransportError {
+            switch error {
+            case .Offline: throw .offline
+            case .TimedOut: throw .timedOut
+            case .Refused(let reason): throw .refused(reason: reason)
+            case .Failed(let reason): throw .failed(reason: reason)
+            }
+        } catch {
+            throw .failed(reason: error.localizedDescription)
+        }
+    }
 }

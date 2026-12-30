@@ -1,4 +1,4 @@
-//! The `penta` CLI (ADR-0043) of the UniFFI library: the app runs it when its
+//! The `penta` CLI (ADR-0043) of the app's bindings: the app runs it when its
 //! executable gets a subcommand. The logic lives in `penta-cli`.
 
 use std::io;
@@ -8,40 +8,28 @@ use std::sync::Arc;
 use penta_cli::Account;
 use penta_cloud::HttpSender;
 
-use crate::transport::{HttpTransport, TransportSender};
-
-/// The WebDAV account of the Connection.
-#[derive(Debug, uniffi::Record)]
-pub struct CliAccount {
-    pub url: String,
-    pub user: String,
-    pub password: String,
-}
+use crate::transport::{
+    HttpTransport, TransportAnswer, TransportError, TransportRequest, TransportSender,
+};
 
 /// What the CLI needs of the platform; implemented by the app over its own
-/// folders and credentials. See [`penta_cli::Host`].
-#[uniffi::export(with_foreign)]
+/// folders and credentials (the callback `CliHost` of `interface/cli.bind`).
+/// See [`penta_cli::Host`].
 pub trait CliHost: Send + Sync {
-    /// The folder of the Task files.
     fn tasks_folder(&self) -> String;
-    /// The folder of the Sync state.
     fn sync_state_folder(&self) -> String;
-    /// All of standard input, to its end. Called only by a command that
-    /// reads it, at most once.
+    /// All of standard input, to its end; called at most once.
     fn read_stdin(&self) -> Vec<u8>;
-    /// The saved account, if there is one.
-    fn load_account(&self) -> Option<CliAccount>;
-    /// What the CLI sends HTTP with. Called only by a command that talks to a
-    /// server, so that any other need not create it; it must be the app's one.
-    fn transport(&self) -> Arc<dyn HttpTransport>;
+    fn load_account(&self) -> Option<Account>;
+    /// Sends with the app's one sender; called only by a command that talks to a server.
+    fn send(&self, request: TransportRequest) -> Result<TransportAnswer, TransportError>;
     /// False if the account could not be kept.
-    fn save_account(&self, account: CliAccount) -> bool;
-    /// Forgets the account; fine if there is none.
+    fn save_account(&self, account: Account) -> bool;
     fn clear_account(&self);
 }
 
 /// How a run of the CLI ended.
-#[derive(Debug, uniffi::Record)]
+#[derive(Debug)]
 pub struct CliOutput {
     /// The exit code: 0 for success, 1 for a failure, 2 for a usage error.
     pub code: u8,
@@ -51,8 +39,8 @@ pub struct CliOutput {
 
 /// Runs the command `args` (without the program name) and returns what it
 /// printed and its exit code.
-#[uniffi::export]
-pub fn run_cli(args: Vec<String>, host: Arc<dyn CliHost>) -> CliOutput {
+pub fn run_cli(args: Vec<&str>, host: Arc<dyn CliHost>) -> CliOutput {
+    let args: Vec<String> = args.into_iter().map(str::to_owned).collect();
     let (mut stdout, mut stderr) = (Vec::new(), Vec::new());
     let mut stdin = LazyStdin {
         host: Arc::clone(&host),
@@ -102,30 +90,34 @@ impl penta_cli::Host for ForeignHost {
     }
 
     fn load_account(&self) -> io::Result<Option<Account>> {
-        Ok(self.0.load_account().map(|a| Account {
-            url: a.url,
-            user: a.user,
-            password: a.password,
-        }))
+        Ok(self.0.load_account())
     }
 
     fn save_account(&self, account: &Account) -> io::Result<()> {
-        let kept = self.0.save_account(CliAccount {
-            url: account.url.clone(),
-            user: account.user.clone(),
-            password: account.password.clone(),
-        });
-        kept.then_some(())
+        (self.0.save_account(account.clone()))
+            .then_some(())
             .ok_or_else(|| io::Error::other("the account could not be saved"))
     }
 
     fn sender(&self) -> Arc<dyn HttpSender> {
-        Arc::new(TransportSender(self.0.transport()))
+        Arc::new(TransportSender(Arc::new(HostTransport(Arc::clone(
+            &self.0,
+        )))))
     }
 
     fn clear_account(&self) -> io::Result<()> {
         self.0.clear_account();
         Ok(())
+    }
+}
+
+/// The host's `send` as the transport that `TransportSender` turns into an
+/// `HttpSender`; goes with the `uniffi` transport (ticket 27).
+struct HostTransport(Arc<dyn CliHost>);
+
+impl HttpTransport for HostTransport {
+    fn send(&self, request: TransportRequest) -> Result<TransportAnswer, TransportError> {
+        self.0.send(request)
     }
 }
 
@@ -147,13 +139,13 @@ mod tests {
         fn sync_state_folder(&self) -> String {
             self.0.join("Sync").to_string_lossy().into_owned()
         }
-        fn transport(&self) -> Arc<dyn HttpTransport> {
-            panic!("a command that sends nothing made a transport")
+        fn send(&self, _: TransportRequest) -> Result<TransportAnswer, TransportError> {
+            panic!("a command that sends nothing sent")
         }
-        fn load_account(&self) -> Option<CliAccount> {
+        fn load_account(&self) -> Option<Account> {
             None
         }
-        fn save_account(&self, _: CliAccount) -> bool {
+        fn save_account(&self, _: Account) -> bool {
             true
         }
         fn clear_account(&self) {}
@@ -161,8 +153,7 @@ mod tests {
 
     /// Runs `args`; a command that reads stdin panics.
     fn run(root: &Path, args: &[&str]) -> CliOutput {
-        let args = args.iter().map(|a| a.to_string()).collect();
-        run_cli(args, Arc::new(TempHost(root.to_path_buf())))
+        run_cli(args.to_vec(), Arc::new(TempHost(root.to_path_buf())))
     }
 
     #[test]

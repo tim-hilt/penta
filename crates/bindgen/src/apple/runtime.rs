@@ -24,6 +24,7 @@
 //! | enum, error | `u32` index of the variant in the order of declaration, then its fields |
 //!
 //! | object | `u64` handle |
+//! | callback (a parameter) | `u64` handle, then `u64` address of its vtable |
 //!
 //! The functions of the core get `string` and `bytes` parameters borrowed from
 //! the buffer, also in optionals and lists, so that long ones are not copied.
@@ -40,6 +41,26 @@
 //! is called on, alive until the call returns, so that no reference can go in
 //! the meantime; this is the only promise that the memory safety of a handle
 //! rests on, along with the handle being one the core gave.
+//!
+//! # Callbacks
+//!
+//! A callback is an interface that Swift implements and the core calls, from
+//! any thread. Swift passes it as a parameter: a handle (a retained box that
+//! holds its object) and the address of a vtable, a C struct of one function
+//! for each method, plus `release`, that Swift allocates once for the callback's
+//! kind and never frees. Rust makes a proxy of the two, which implements the
+//! core's trait, and calls `release` when the last `Arc` of it is dropped, so
+//! that Swift's object lives until then and is released exactly once.
+//!
+//! Every method of a callback gets one buffer of arguments (pointer and length,
+//! laid out as above, objects as new references that Swift gives up) and gives
+//! one [`Buffer`] back, which Swift makes with `penta_buffer_copy` and Rust
+//! frees. It holds the result as the layout says, with a byte before it (0 and the
+//! value, or 1 and the error) if the method may fail, and nothing for no value. An
+//! object that Swift gives back is a reference that Swift retained for Rust
+//! (`Reader::adopting` takes it over). Methods that may fail say so in Swift's
+//! types, so Swift cannot throw anything else; Rust cannot unwind into Swift, and a
+//! result that doesn't read as the interface says ends the app like a panic.
 
 use std::mem::ManuallyDrop;
 use std::ops::Deref;
@@ -80,6 +101,19 @@ pub extern "C" fn penta_buffer_free(buffer: Buffer) {
     drop(buffer.into_bytes());
 }
 
+/// Gives the bytes to the client as a buffer that it can free with `penta_buffer_free`,
+/// which is how Swift gives back what a callback returns.
+#[unsafe(no_mangle)]
+pub extern "C" fn penta_buffer_copy(ptr: *const u8, len: u64) -> Buffer {
+    let bytes = if len == 0 || ptr.is_null() {
+        &[]
+    } else {
+        // SAFETY: the generated Swift passes the pointer and length of a live array.
+        unsafe { slice::from_raw_parts(ptr, len as usize) }
+    };
+    Buffer::of(bytes.to_vec())
+}
+
 /// The object that a handle stands for, for the time of a call, without a
 /// reference of its own.
 pub struct Borrowed<T>(ManuallyDrop<Arc<T>>);
@@ -112,6 +146,19 @@ pub fn handle_of<T>(object: &Arc<T>) -> u64 {
     Arc::into_raw(Arc::clone(object)) as usize as u64
 }
 
+/// Another reference to the object of `handle`, which Swift passes to Rust in
+/// the result of a callback; [`adopt`] takes it over.
+pub fn retain<T>(handle: u64) {
+    // SAFETY: see `borrow`; Swift holds a reference, so the object is alive.
+    unsafe { Arc::increment_strong_count(handle as usize as *const T) };
+}
+
+/// The reference that Swift [`retain`]ed for Rust, as an `Arc` of its own.
+pub fn adopt<T>(handle: u64) -> Arc<T> {
+    // SAFETY: see `borrow`; this takes over the one reference that `retain` added.
+    unsafe { Arc::from_raw(handle as usize as *const T) }
+}
+
 /// Gives up the reference that Swift held; it calls this exactly once for each handle it got.
 pub fn release<T>(handle: u64) {
     // SAFETY: see `borrow`; this is the one time that the reference is given up.
@@ -134,6 +181,9 @@ pub struct Reader<'a> {
     rest: &'a [u8],
     /// Whether the strings in the bytes are known to be UTF-8, as those of Swift are.
     utf8: bool,
+    /// Whether an object in the bytes is a reference that Swift retained for Rust,
+    /// as in the result of a callback; else it is one that Swift keeps.
+    adopts: bool,
 }
 
 impl<'a> Reader<'a> {
@@ -141,6 +191,16 @@ impl<'a> Reader<'a> {
         Reader {
             rest: bytes,
             utf8: false,
+            adopts: false,
+        }
+    }
+
+    /// The reader of what a callback gave back, whose objects are references
+    /// that it retained for Rust.
+    pub fn adopting(bytes: &'a [u8]) -> Reader<'a> {
+        Reader {
+            adopts: true,
+            ..Reader::new(bytes)
         }
     }
 
@@ -156,7 +216,11 @@ impl<'a> Reader<'a> {
             // generated Swift, which passes those of a live array for the time of the call.
             unsafe { slice::from_raw_parts(ptr, len as usize) }
         };
-        Reader { rest, utf8: true }
+        Reader {
+            rest,
+            utf8: true,
+            adopts: false,
+        }
     }
 
     pub fn remaining(&self) -> usize {
@@ -198,6 +262,34 @@ impl<'a> Reader<'a> {
             _ => Err(Malformed::BadTag),
         }
     }
+}
+
+/// What a method of a callback is in the vtable that Swift gives: it is called
+/// with the callback's handle and the buffer of its arguments.
+pub type Method = extern "C" fn(handle: u64, args: *const u8, len: u64) -> Buffer;
+
+/// Calls a method of a callback in Swift with `args`, and reads what it gave
+/// back as `R`: the value, or a `Result` of it if the method may fail.
+pub fn call<R: for<'a> Decode<'a>>(method: Method, handle: u64, args: Writer) -> R {
+    let args = args.finish().into_bytes();
+    let result = method(handle, args.as_ptr(), args.len() as u64).into_bytes();
+    let mut reader = Reader::adopting(&result);
+    let value = reader
+        .read()
+        .expect("a callback's result is as the interface says");
+    assert_eq!(
+        reader.remaining(),
+        0,
+        "a callback gave more than the interface says"
+    );
+    value
+}
+
+/// The vtable of a callback at the `address` that Swift passed.
+pub fn vtable<T>(address: u64) -> &'static T {
+    // SAFETY: the generated Swift passes the address of a vtable of the type that the
+    // callback declares, which it allocates once and never frees.
+    unsafe { &*(address as usize as *const T) }
 }
 
 /// Collects what is written, to become a [`Buffer`].
@@ -381,7 +473,29 @@ impl<T> Encode for Arc<T> {
 
 impl<'a, T> Decode<'a> for Arc<T> {
     fn decode(reader: &mut Reader<'a>) -> Result<Self, Malformed> {
-        Ok(share(reader.read()?))
+        let handle = reader.read()?;
+        Ok(if reader.adopts {
+            adopt(handle)
+        } else {
+            share(handle)
+        })
+    }
+}
+
+impl<'a> Decode<'a> for () {
+    fn decode(_: &mut Reader<'a>) -> Result<Self, Malformed> {
+        Ok(())
+    }
+}
+
+/// What a method that may fail gives back: 0 and the value, or 1 and the error.
+impl<'a, T: Decode<'a>, E: Decode<'a>> Decode<'a> for Result<T, E> {
+    fn decode(reader: &mut Reader<'a>) -> Result<Self, Malformed> {
+        match reader.read::<u8>()? {
+            0 => Ok(Ok(reader.read()?)),
+            1 => Ok(Err(reader.read()?)),
+            _ => Err(Malformed::BadTag),
+        }
     }
 }
 

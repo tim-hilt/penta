@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Usage: scripts/bindings-test.sh [test|bench]   (normally via `make bindings-test` / `make bindings-bench`)
 # The Swift backend of the bindings generator (ADR-0049) outside the app. `test`
-# round-trips the values and objects of crates/bindings-test/interface between Rust
+# round-trips the values, objects and callbacks of crates/bindings-test/interface between Rust
 # and Swift under Address Sanitizer, and again without the large values under
 # Thread Sanitizer, and checks that nothing leaks. `bench` compares the
 # generated bindings with those of `uniffi` for small values, long strings and
@@ -49,6 +49,15 @@ if [ "$mode" = test ]; then
     -L "$lib" -lpenta_bindings_test
   # Rust's code is not instrumented, so it is only the Swift side that is watched.
   "$out/test-threads" --quick
+  # What a callback isn't declared to throw can't be written: these must not compile, for the reason they name.
+  for snippet in "$crate"/swift/rejects/*.swift; do
+    expected=$(sed -n '1s|^// expect: ||p' "$snippet")
+    if swiftc "${flags[@]}" -swift-version 6 -parse-as-library -typecheck "$out/pentaBindings.swift" "$snippet" 2>"$out/rejected.txt"; then
+      echo "$snippet compiles, but must not" >&2
+      exit 1
+    fi
+    grep -qF "$expected" "$out/rejected.txt" || { echo "$snippet fails, but not with: $expected" >&2; cat "$out/rejected.txt" >&2; exit 1; }
+  done
 else
   target/release/uniffi-bindgen generate --language swift --metadata-no-deps \
     --out-dir "$out" "$lib/libpenta_bindings_test.a"

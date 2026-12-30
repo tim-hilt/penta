@@ -15,8 +15,12 @@ enum WireMalformed: Error, Equatable {
 /// Collects what is written for the core.
 struct WireWriter {
     private(set) var bytes: [UInt8] = []
+    /// Whether an object that is written is given to Rust as a reference of its own, as in the
+    /// result of a callback, which Rust takes over; else Rust only borrows it for the call.
+    let givesObjects: Bool
 
-    init() {
+    init(givesObjects: Bool = false) {
+        self.givesObjects = givesObjects
         bytes.reserveCapacity(64)
     }
 
@@ -281,4 +285,55 @@ extension Handled {
     func withHandle<R>(_ body: (UInt64) throws -> R) rethrows -> R {
         try withExtendedLifetime(self) { try body(handle) }
     }
+}
+
+/// What Rust holds of an object that Swift implements as a callback: a retained box
+/// around it, whose address is the handle.
+private final class CallbackBox<T> {
+    let target: T
+    init(_ target: T) { self.target = target }
+}
+
+/// The handle of a new reference to `target` that Rust gives up with `callbackRelease`. `T` is
+/// the protocol's existential, named so that Swift doesn't open it to the type of the object:
+/// `callbackRelease` and `serveCallback` read the box as that of `T`.
+func callbackHandle<T>(_ target: T, as _: T.Type) -> UInt64 {
+    UInt64(UInt(bitPattern: Unmanaged.passRetained(CallbackBox<T>(target)).toOpaque()))
+}
+
+private func callbackBox<T>(_ handle: UInt64, _: T.Type) -> Unmanaged<CallbackBox<T>> {
+    Unmanaged.fromOpaque(UnsafeRawPointer(bitPattern: UInt(handle))!)
+}
+
+/// Gives up the reference of `callbackHandle`; Rust calls it exactly once for each.
+func callbackRelease<T>(_ handle: UInt64, _ type: T.Type) {
+    callbackBox(handle, type).release()
+}
+
+/// Allocates the vtable of a kind of callback, once; it lives as long as the process.
+func makeVTable<T>(_ table: T) -> UnsafePointer<T> {
+    let pointer = UnsafeMutablePointer<T>.allocate(capacity: 1)
+    pointer.initialize(to: table)
+    return UnsafePointer(pointer)
+}
+
+/// Runs one call of Rust into a callback, from any thread: `body` reads the arguments
+/// and writes the result, which is given back as a buffer that Rust frees. Rust keeps
+/// its reference to the callback for the call. Whatever the callback may throw is
+/// written by `body` as its result, so that nothing leaves it; arguments that don't read
+/// as the interface says are a bug in the core, and end the app like a panic.
+func serveCallback<T>(
+    _ handle: UInt64, _ args: UnsafePointer<UInt8>?, _ length: UInt64, _ type: T.Type,
+    _ body: (T, inout WireReader, inout WireWriter) throws -> Void
+) -> penta_Buffer {
+    let target = callbackBox(handle, type).takeUnretainedValue().target
+    var reader = WireReader(UnsafeRawBufferPointer(start: args, count: Int(length)))
+    var writer = WireWriter(givesObjects: true)
+    do {
+        try body(target, &reader, &writer)
+        try reader.finish()
+    } catch {
+        fatalError("the core gave arguments that are not as its interface says: \(error)")
+    }
+    return writer.withBytes { penta_buffer_copy($0, $1) }
 }

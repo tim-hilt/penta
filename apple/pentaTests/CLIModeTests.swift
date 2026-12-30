@@ -24,22 +24,22 @@ import Testing
 
 /// The CLI's Cloud commands, run through the app's `runCli` with the app's sender.
 @Suite struct CLIModeSyncTests {
-    /// A CLI host in a folder of its own that counts how often it is asked for a sender.
+    /// A CLI host in a folder of its own that counts how often it sends.
     private final class Host: CliHost, @unchecked Sendable {
         let root = FileManager.default.temporaryDirectory.appending(path: "penta-cli-\(UUID().uuidString)")
         let sender: any HttpTransport
         var input = Data()
         private let lock = NSLock()
         private var account: CliAccount?
-        private var asked = 0
+        private var sent = 0
 
         init(sender: any HttpTransport = URLSessionSender()) { self.sender = sender }
         deinit { try? FileManager.default.removeItem(at: root) }
 
-        var senderRequests: Int { lock.withLock { asked } }
-        func transport() -> any HttpTransport {
-            lock.withLock { asked += 1 }
-            return sender
+        var sends: Int { lock.withLock { sent } }
+        func send(request: CliRequest) throws(CliSendError) -> CliAnswer {
+            lock.withLock { sent += 1 }
+            return try sender.send(forCLI: request)
         }
         func tasksFolder() -> String { root.appending(path: "Tasks").path() }
         func syncStateFolder() -> String { root.appending(path: "Sync").path() }
@@ -61,16 +61,21 @@ import Testing
         }
     }
 
-    @Test func theAppHandsItsOneSenderToTheCLI() {
-        #expect(AppCliHost().transport() as AnyObject === URLSessionSender.shared)
+    @Test func theAppSendsForTheCLIThroughItsSenderWithItsRules() {
+        let request = CliRequest(
+            method: "GET", url: "http://dav.example.com/", headers: [], body: Data(), followRedirects: false)
+
+        #expect(throws: CliSendError.refused(reason: "http://dav.example.com/ is not an https URL")) {
+            try AppCliHost().send(request: request)
+        }
     }
 
-    @Test func aCommandThatDoesNotSyncMakesNoSender() {
+    @Test func aCommandThatDoesNotSyncSendsNothing() {
         let host = Host()
 
         #expect(host.run("tasks", "new", "Buy milk").code == 0)
         #expect(host.run("tasks", "list").out.contains("Buy milk"))
-        #expect(host.senderRequests == 0)
+        #expect(host.sends == 0)
     }
 
     #if os(macOS)

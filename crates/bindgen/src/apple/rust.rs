@@ -1,8 +1,13 @@
 //! The Rust side: encoding and decoding of the core's types, and `extern "C"`
 //! functions that call the core's real functions.
 
-use super::{Export, GENERATED, RUNTIME_RUST, exports, release_function, rust_scalar, rust_type};
-use crate::model::{Enumeration, Field, Interface, MemberKind, Object, Record, Type, Variant};
+use super::{
+    Export, GENERATED, RUNTIME_RUST, exports, release_function, retain_function, rust_scalar,
+    rust_type, snake_case,
+};
+use crate::model::{
+    Callback, Enumeration, Field, Function, Interface, MemberKind, Object, Record, Type, Variant,
+};
 
 /// The source of the module that `penta-bindings` includes: the runtime, then the glue.
 pub fn rust_glue(interface: &Interface) -> String {
@@ -22,6 +27,10 @@ pub fn rust_glue(interface: &Interface) -> String {
         out.push('\n');
         out.push_str(&release(object));
     }
+    for callback in &interface.callbacks {
+        out.push('\n');
+        out.push_str(&proxy(interface, callback));
+    }
     for export in exports(interface) {
         out.push('\n');
         out.push_str(&extern_function(interface, &export));
@@ -30,14 +39,71 @@ pub fn rust_glue(interface: &Interface) -> String {
 }
 
 /// What the object's core type must be to be shared between threads, which the
-/// compiler checks; and the function that gives up a handle, which Swift calls
-/// when its last reference goes.
+/// compiler checks; the function that gives up a handle, which Swift calls
+/// when its last reference goes; and the one that adds a reference for Rust to
+/// take over, which Swift calls for an object that a callback gives back.
 fn release(object: &Object) -> String {
     let core = &object.rust;
     format!(
         "const _: fn() = || {{\n    fn assert_send_sync<T: Send + Sync>() {{}}\n    assert_send_sync::<{core}>();\n}};\n\n\
-         #[unsafe(no_mangle)]\npub extern \"C\" fn {}(handle: u64) {{\n    runtime::release::<{core}>(handle);\n}}\n",
+         #[unsafe(no_mangle)]\npub extern \"C\" fn {}(handle: u64) {{\n    runtime::release::<{core}>(handle);\n}}\n\n\
+         #[unsafe(no_mangle)]\npub extern \"C\" fn {}(handle: u64) {{\n    runtime::retain::<{core}>(handle);\n}}\n",
         release_function(object),
+        retain_function(object),
+    )
+}
+
+/// A callback in Swift, as the core's trait: a proxy of Swift's handle and vtable
+/// (the C struct of the functions that Swift gives), which calls Swift's method
+/// for each of the trait's, and gives the handle up when it is dropped. It is
+/// in a module of its own, so that its names cannot clash with the interface's.
+fn proxy(interface: &Interface, callback: &Callback) -> String {
+    let core = &callback.rust;
+    let module = format!("{}_callback", snake_case(&callback.name));
+    let fields: String = (callback.methods.iter())
+        .map(|m| format!("        {}: runtime::Method,\n", m.name))
+        .collect();
+    let methods: String = (callback.methods.iter())
+        .map(|method| proxy_method(interface, method))
+        .collect::<Vec<_>>()
+        .join("\n");
+    format!(
+        "mod {module} {{\n    use super::runtime::{{self, Decode, Encode, Malformed, Reader, Writer}};\n\n\
+         \x20   /// The functions that Swift gives for the callback; see the C header.\n\
+         \x20   #[repr(C)]\n    struct VTable {{\n        release: extern \"C\" fn(handle: u64),\n{fields}    }}\n\n\
+         \x20   /// Swift's object, for as long as Rust holds a reference.\n\
+         \x20   struct Proxy {{\n        handle: u64,\n        vtable: &'static VTable,\n    }}\n\n\
+         \x20   impl Drop for Proxy {{\n        fn drop(&mut self) {{\n            (self.vtable.release)(self.handle);\n        }}\n    }}\n\n\
+         \x20   impl<'a> Decode<'a> for std::sync::Arc<dyn {core}> {{\n        fn decode(reader: &mut Reader<'a>) -> Result<Self, Malformed> {{\n\
+         \x20           let handle = reader.read()?;\n\
+         \x20           let vtable = runtime::vtable(reader.read()?);\n\
+         \x20           Ok(std::sync::Arc::new(Proxy {{ handle, vtable }}))\n        }}\n    }}\n\n\
+         \x20   impl {core} for Proxy {{\n{methods}    }}\n}}\n",
+    )
+}
+
+/// A method of the trait, which writes its arguments, has Swift run the method
+/// and reads what it gave back.
+fn proxy_method(interface: &Interface, method: &Function) -> String {
+    let params: String = (method.params.iter())
+        .map(|p| format!(", {}: {}", p.name, rust_type(interface, &p.ty)))
+        .collect();
+    let value = method
+        .returns
+        .as_ref()
+        .map_or("()".to_owned(), |ty| rust_type(interface, ty));
+    let returns = match (&method.throws, value.as_str()) {
+        (Some(error), _) => format!(" -> Result<{value}, {}>", interface.rust_path(error)),
+        (None, "()") => String::new(),
+        (None, _) => format!(" -> {value}"),
+    };
+    let writes: String = (method.params.iter())
+        .map(|p| format!("            Encode::encode(&{}, &mut __args);\n", p.name))
+        .collect();
+    format!(
+        "        fn {}(&self{params}){returns} {{\n            let mut __args = Writer::new();\n{writes}\
+         \x20           runtime::call(self.vtable.{0}, self.handle, __args)\n        }}\n",
+        method.name,
     )
 }
 
