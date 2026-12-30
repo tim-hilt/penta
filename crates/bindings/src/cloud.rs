@@ -10,7 +10,7 @@ use crate::transport::{HttpTransport, TransportSender};
 use penta_cloud::folders;
 use penta_cloud::{
     ConnectError, DirStorage, GoogleDriveStorage, HttpSender, Observer, OneDriveStorage, Progress,
-    Status, Storage, SyncFolder, SyncLoop, SyncState, Timing, UreqSender, WebDavStorage,
+    Status, Storage, SyncFolder, SyncLoop, SyncState, Timing, WebDavStorage,
 };
 
 /// Why Connecting to a Cloud Provider failed; the client words the message.
@@ -27,9 +27,9 @@ pub enum ConnectError {
     UnsupportedAccount,
 }
 
-/// What every Cloud Provider but WebDAV sends its HTTP with.
-fn sender() -> Arc<dyn HttpSender> {
-    Arc::new(UreqSender::new())
+/// What a Cloud Provider sends its HTTP with: the client's `transport`.
+fn sender(transport: &Arc<dyn HttpTransport>) -> Arc<dyn HttpSender> {
+    Arc::new(TransportSender(transport.clone()))
 }
 
 /// Connects to the WebDAV server at `url` as `username` with `password`, which
@@ -43,7 +43,7 @@ pub fn connect_webdav(
     password: String,
     transport: Arc<dyn HttpTransport>,
 ) -> Result<(), ConnectError> {
-    let sender: Arc<dyn HttpSender> = Arc::new(TransportSender(transport));
+    let sender = sender(&transport);
     for folder in folders::cloud_folders() {
         WebDavStorage::connect(&url, &username, &password, folder, sender.clone())?;
     }
@@ -84,8 +84,11 @@ pub struct GoogleDriveAccount {
 impl GoogleDriveSignIn {
     /// Starts signing in with the app's Google OAuth client `client_id`.
     #[uniffi::constructor]
-    pub fn start(client_id: String) -> Result<Arc<Self>, ConnectError> {
-        let sign_in = penta_cloud::gdrive::SignIn::start(&client_id, sender())?;
+    pub fn start(
+        client_id: String,
+        transport: Arc<dyn HttpTransport>,
+    ) -> Result<Arc<Self>, ConnectError> {
+        let sign_in = penta_cloud::gdrive::SignIn::start(&client_id, sender(&transport))?;
         Ok(Arc::new(Self {
             url: sign_in.url().to_owned(),
             callback_scheme: sign_in.callback_scheme(),
@@ -146,8 +149,11 @@ pub struct OneDriveAccount {
 impl OneDriveSignIn {
     /// Starts signing in with the app's Microsoft OAuth client `client_id`.
     #[uniffi::constructor]
-    pub fn start(client_id: String) -> Result<Arc<Self>, ConnectError> {
-        let sign_in = penta_cloud::onedrive::SignIn::start(&client_id, sender())?;
+    pub fn start(
+        client_id: String,
+        transport: Arc<dyn HttpTransport>,
+    ) -> Result<Arc<Self>, ConnectError> {
+        let sign_in = penta_cloud::onedrive::SignIn::start(&client_id, sender(&transport))?;
         Ok(Arc::new(Self {
             url: sign_in.url().to_owned(),
             callback_scheme: sign_in.callback_scheme(),
@@ -197,12 +203,13 @@ fn google_drive_storage(
     refresh_token: &str,
     context: &str,
     tokens: Arc<dyn TokenObserver>,
+    transport: &Arc<dyn HttpTransport>,
 ) -> Arc<GoogleDriveStorage> {
     Arc::new(GoogleDriveStorage::resume(
         client_id,
         refresh_token,
         context,
-        sender(),
+        sender(transport),
         move |token| tokens.refresh_token_rotated(token.to_owned()),
     ))
 }
@@ -212,12 +219,13 @@ fn one_drive_storage(
     refresh_token: &str,
     context: &str,
     tokens: Arc<dyn TokenObserver>,
+    transport: &Arc<dyn HttpTransport>,
 ) -> Arc<OneDriveStorage> {
     Arc::new(OneDriveStorage::resume(
         client_id,
         refresh_token,
         context,
-        sender(),
+        sender(transport),
         move |token| tokens.refresh_token_rotated(token.to_owned()),
     ))
 }
@@ -407,6 +415,7 @@ impl CloudSync {
         client_id: String,
         refresh_token: String,
         tokens: Arc<dyn TokenObserver>,
+        transport: Arc<dyn HttpTransport>,
         directories: SyncDirectories,
         observer: Arc<dyn SyncObserver>,
     ) -> Result<Arc<Self>, SyncStartError> {
@@ -416,6 +425,7 @@ impl CloudSync {
                 &refresh_token,
                 folder,
                 tokens.clone(),
+                &transport,
             ))
         })?;
         Self::start_contexts(directories, storages, observer)
@@ -429,6 +439,7 @@ impl CloudSync {
         client_id: String,
         refresh_token: String,
         tokens: Arc<dyn TokenObserver>,
+        transport: Arc<dyn HttpTransport>,
         directories: SyncDirectories,
         observer: Arc<dyn SyncObserver>,
     ) -> Result<Arc<Self>, SyncStartError> {
@@ -438,6 +449,7 @@ impl CloudSync {
                 &refresh_token,
                 folder,
                 tokens.clone(),
+                &transport,
             ))
         })?;
         Self::start_contexts(directories, storages, observer)
@@ -473,6 +485,7 @@ impl CloudSync {
         client_id: String,
         refresh_token: String,
         tokens: Arc<dyn TokenObserver>,
+        transport: Arc<dyn HttpTransport>,
     ) {
         let Ok(storages) = folders::open_storages(|folder| {
             Ok::<_, Infallible>(one_drive_storage(
@@ -480,6 +493,7 @@ impl CloudSync {
                 &refresh_token,
                 folder,
                 tokens.clone(),
+                &transport,
             ))
         });
         self.sync_loop.reconnect(storages);
@@ -491,6 +505,7 @@ impl CloudSync {
         client_id: String,
         refresh_token: String,
         tokens: Arc<dyn TokenObserver>,
+        transport: Arc<dyn HttpTransport>,
     ) {
         let Ok(storages) = folders::open_storages(|folder| {
             Ok::<_, Infallible>(google_drive_storage(
@@ -498,6 +513,7 @@ impl CloudSync {
                 &refresh_token,
                 folder,
                 tokens.clone(),
+                &transport,
             ))
         });
         self.sync_loop.reconnect(storages);

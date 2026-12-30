@@ -7,10 +7,10 @@ Spec: .scratch/zero-dependencies/spec.md
 
 **Blocked by:** 11
 
-**Status:** ready-for-agent
+**Status:** in-review
 
-- [ ] Sign-in, token renewal, listing, chunked uploads, downloads and deletes go through it; all provider tests pass
-- [ ] The provider APIs' redirects are handed back, not followed, and the download URL is asked without the API's token: tested with the Swift sender against a local server
-- [ ] A rotated refresh token still reaches the keychain
-- [ ] Sign-in, token renewal and a Sync with each provider are tested end to end through the Swift sender against local fake servers; real accounts are not needed here and are left to ticket 41
-- [ ] `make check`, `make test` and the affected tests of `make test-ios` pass
+- [x] Sign-in, token renewal, listing, chunked uploads, downloads and deletes go through it; all provider tests pass
+- [x] The provider APIs' redirects are handed back, not followed, and the download URL is asked without the API's token: tested with the Swift sender against a local server
+- [x] A rotated refresh token still reaches the keychain
+- [x] Sign-in, token renewal and a Sync with each provider are tested end to end through the Swift sender against local fake servers; real accounts are not needed here and are left to ticket 41
+- [x] `make check`, `make test` and the affected tests of `make test-ios` pass

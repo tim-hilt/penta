@@ -186,6 +186,7 @@ final class CloudBackingModel {
     var hasProblem: Bool { status == .accessLost || status == .full }
 
     @ObservationIgnored private let credentials: CloudCredentials
+    @ObservationIgnored private let transport: HttpTransport
     @ObservationIgnored private let checkWebDAV: @Sendable (String, String, String) throws -> Void
     @ObservationIgnored private let showSignInPage: @MainActor (URL, String) async throws -> URL
 
@@ -214,8 +215,10 @@ final class CloudBackingModel {
     /// saved there is shown again without contacting the server, so launching
     /// offline works. `checkWebDAV` is the core's Connect and `showSignInPage`
     /// shows a provider's sign-in page and returns the redirect; tests replace them.
+    /// Providers send through `transport`.
     init(
         credentials: CloudCredentials = .forLaunch(),
+        transport: HttpTransport = URLSessionSender.shared,
         checkWebDAV: @escaping @Sendable (String, String, String) throws -> Void = {
             try connectWebdav(url: $0, username: $1, password: $2, transport: URLSessionSender.shared)
         },
@@ -224,6 +227,7 @@ final class CloudBackingModel {
         }
     ) {
         self.credentials = credentials
+        self.transport = transport
         self.checkWebDAV = checkWebDAV
         self.showSignInPage = showSignInPage
         connection = savedConnection()
@@ -300,7 +304,7 @@ final class CloudBackingModel {
     /// Signs in on Google's page. Nil if the user closed it. Throws a
     /// `ConnectError` otherwise (`AccessDenied` if consent was refused).
     private func signInToGoogle() async throws -> GoogleDriveAccount? {
-        let signIn = try GoogleDriveSignIn.start(clientId: GoogleOAuth.clientID)
+        let signIn = try GoogleDriveSignIn.start(clientId: GoogleOAuth.clientID, transport: transport)
         guard let redirect = try await redirect(fromSignInPage: signIn.url(), callbackScheme: signIn.callbackScheme())
         else { return nil }
         return try await Task.detached { try signIn.finish(redirect: redirect.absoluteString) }.value
@@ -310,7 +314,7 @@ final class CloudBackingModel {
     /// `ConnectError` otherwise (`AccessDenied` if consent was refused,
     /// `UnsupportedAccount` for a work or school account).
     private func signInToOneDrive() async throws -> OneDriveAccount? {
-        let signIn = try OneDriveSignIn.start(clientId: OneDriveOAuth.clientID)
+        let signIn = try OneDriveSignIn.start(clientId: OneDriveOAuth.clientID, transport: transport)
         guard let redirect = try await redirect(fromSignInPage: signIn.url(), callbackScheme: signIn.callbackScheme())
         else { return nil }
         return try await Task.detached { try signIn.finish(redirect: redirect.absoluteString) }.value
@@ -329,7 +333,8 @@ final class CloudBackingModel {
             CloudConnection(provider: .googleDrive, detail: account.email),
             resume: {
                 $0.reconnectGoogleDrive(
-                    clientId: GoogleOAuth.clientID, refreshToken: account.refreshToken, tokens: tokens)
+                    clientId: GoogleOAuth.clientID, refreshToken: account.refreshToken, tokens: tokens,
+                    transport: self.transport)
             },
             save: { credentials.saveGoogle(account) })
     }
@@ -346,7 +351,8 @@ final class CloudBackingModel {
             CloudConnection(provider: .oneDrive, detail: account.email),
             resume: {
                 $0.reconnectOneDrive(
-                    clientId: OneDriveOAuth.clientID, refreshToken: account.refreshToken, tokens: tokens)
+                    clientId: OneDriveOAuth.clientID, refreshToken: account.refreshToken, tokens: tokens,
+                    transport: self.transport)
             },
             save: { credentials.saveOneDrive(account) })
     }
@@ -468,7 +474,7 @@ final class CloudBackingModel {
     private func startGoogleDriveSync(account: GoogleDriveAccount, target: SyncTarget) -> CloudSync? {
         try? CloudSync.startGoogleDrive(
             clientId: GoogleOAuth.clientID, refreshToken: account.refreshToken,
-            tokens: RotatedTokens.google(credentials),
+            tokens: RotatedTokens.google(credentials), transport: transport,
             directories: target.directories,
             observer: observer(for: target))
     }
@@ -476,7 +482,7 @@ final class CloudBackingModel {
     private func startOneDriveSync(account: OneDriveAccount, target: SyncTarget) -> CloudSync? {
         try? CloudSync.startOneDrive(
             clientId: OneDriveOAuth.clientID, refreshToken: account.refreshToken,
-            tokens: RotatedTokens.oneDrive(credentials),
+            tokens: RotatedTokens.oneDrive(credentials), transport: transport,
             directories: target.directories,
             observer: observer(for: target))
     }
@@ -484,7 +490,7 @@ final class CloudBackingModel {
     private func startWebDAVSync(account: WebDAVAccount, target: SyncTarget) -> CloudSync? {
         try? CloudSync.startWebdav(
             url: account.url, username: account.username, password: account.password,
-            directories: target.directories, transport: URLSessionSender.shared,
+            directories: target.directories, transport: transport,
             observer: observer(for: target))
     }
 

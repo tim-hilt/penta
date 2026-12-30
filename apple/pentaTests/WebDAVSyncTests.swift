@@ -74,7 +74,7 @@
             try connectWebdav(
                 url: server.url, username: RcloneServer.user, password: RcloneServer.password, transport: sender())
             try server.write("penta/Notes/from-cloud.md", note("aaaaaaaaaaaa"))
-            let device = try Device()
+            let device = try SyncDevice()
             try device.write("Notes/from-device.md", note("bbbbbbbbbbbb"))
 
             let sync = try device.startSync(server, transport: sender())
@@ -90,7 +90,7 @@
             let server = try RcloneServer()
             try connectWebdav(
                 url: server.url, username: RcloneServer.user, password: RcloneServer.password, transport: sender())
-            let device = try Device()
+            let device = try SyncDevice()
 
             let sync = try device.startSync(server, password: "wrong", transport: sender())
             #expect(device.eventually { device.events.statuses.contains(.accessLost) })
@@ -107,7 +107,7 @@
             try connectWebdav(
                 url: server.url, username: RcloneServer.user, password: RcloneServer.password, transport: sender())
             try server.write("penta/Books/large.epub", Data(count: 300 << 20))
-            let device = try Device()
+            let device = try SyncDevice()
 
             var sync: CloudSync? = try device.startSync(server, transport: sender())
             #expect(device.eventually { device.events.statuses.contains(.syncing) })
@@ -192,63 +192,20 @@
         }
 
         func eventually(timeout: TimeInterval = 30, _ condition: () -> Bool) -> Bool {
-            poll(timeout, condition)
+            pollUntil(timeout, condition)
         }
     }
 
     enum RcloneError: Error { case didNotStart(String) }
 
-    private func poll(_ timeout: TimeInterval, _ condition: () -> Bool) -> Bool {
-        let deadline = Date(timeIntervalSinceNow: timeout)
-        while !condition() {
-            guard Date() < deadline else { return false }
-            Thread.sleep(forTimeInterval: 0.05)
-        }
-        return true
-    }
-
-    /// What a Device holds: Context folders and Sync state in a folder of its own.
-    final class Device: @unchecked Sendable {
-        let root = FileManager.default.temporaryDirectory.appending(path: "penta-device-\(UUID().uuidString)")
-        let events = SyncEvents()
-
-        init() throws { try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true) }
-
-        deinit { try? FileManager.default.removeItem(at: root) }
-
-        func write(_ path: String, _ text: String) throws {
-            let file = root.appending(path: "Contexts").appending(path: path)
-            try FileManager.default.createDirectory(
-                at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
-            try Data(text.utf8).write(to: file)
-        }
-
-        func exists(_ path: String) -> Bool {
-            FileManager.default.fileExists(atPath: root.appending(path: "Contexts").appending(path: path).path())
-        }
-
-        func eventually(timeout: TimeInterval = 30, _ condition: () -> Bool) -> Bool { poll(timeout, condition) }
-
-        func startSync(
+    extension SyncDevice {
+        fileprivate func startSync(
             _ server: RcloneServer, password: String = RcloneServer.password, transport: HttpTransport
         ) throws -> CloudSync {
             try CloudSync.startWebdav(
                 url: server.url, username: RcloneServer.user, password: password,
-                directories: SyncDirectories(
-                    root: root.appending(path: "Contexts").path(), state: root.appending(path: "State").path()),
-                transport: transport, observer: events)
+                directories: directories, transport: transport, observer: events)
         }
-    }
-
-    /// Remembers what Sync reported, from the thread of its loop.
-    final class SyncEvents: SyncObserver, @unchecked Sendable {
-        private let lock = NSLock()
-        private var seen: [SyncStatus] = []
-        var statuses: [SyncStatus] { lock.withLock { seen } }
-
-        func changed(context: SyncContext, names: [String]) {}
-        func progress(done: UInt32, total: UInt32) {}
-        func status(status: SyncStatus) { lock.withLock { seen.append(status) } }
     }
 
     private final class LockedBox<Value: RangeReplaceableCollection>: @unchecked Sendable
