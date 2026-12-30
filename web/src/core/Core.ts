@@ -94,7 +94,7 @@ import init, {
   SyncRound,
   SyncSchedule,
   syncFolders,
-} from "../../generated/penta_web.js";
+} from "../../generated/penta.js";
 import { type TextMeasurer } from "../drawings/text/Typeface";
 import {
   type GeometryBuffers,
@@ -110,7 +110,7 @@ export type {
   Details,
   Palette,
   QuickShortcut,
-} from "../../generated/penta_web.js";
+} from "../../generated/penta.js";
 
 export {
   Alignment,

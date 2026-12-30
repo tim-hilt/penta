@@ -113,7 +113,6 @@ pub fn is_attachment_file(name: &str) -> bool {
 }
 
 // Declared after the macros: a `macro_rules!` is only in scope below it.
-mod accent;
 mod bookmarks;
 mod cloud;
 mod command_menu;
@@ -123,3 +122,9 @@ mod markdown;
 mod notes;
 mod pictures;
 mod tasks;
+
+// What `penta-bindgen` writes from `interface/` (ADR-0049): exports without `wasm-bindgen`,
+// which the generated `web/generated/penta.js` calls.
+mod generated {
+    include!(concat!(env!("OUT_DIR"), "/generated.rs"));
+}

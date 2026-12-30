@@ -19,7 +19,7 @@ flags=(-swift-version 5 -Xcc "-fmodule-map-file=$out/pentaBindingsFFI.modulemap"
 cargo build --locked -q -p penta-bindings-test
 lib=target/debug
 
-cargo run --locked -q -p penta-bindgen -- "$crate/interface" "$out"
+cargo run --locked -q -p penta-bindgen -- apple "$crate/interface" "$out"
 
 swiftc "${flags[@]}" -Onone -sanitize=address -o "$out/test" \
   "$crate/swift/test/main.swift" "$out/pentaBindings.swift" \

@@ -50,7 +50,7 @@ const colors: readonly ChromeColor[] = [
  */
 export function chromeColors(dark: boolean, accent: string): Record<string, string> {
   const shades = accentShades(Number.parseInt(accent.slice(1), 16), dark);
-  const chrome = {
+  return {
     ...Object.fromEntries(colors.map((c) => [c.property, dark ? c.dark : c.light])),
     "--accent": hex(shades.accent),
     "--checked-fill": hex(shades.checkedFill),
@@ -58,8 +58,6 @@ export function chromeColors(dark: boolean, accent: string): Record<string, stri
     // Between tool groups.
     "--divider": hex(shades.divider),
   };
-  shades.free();
-  return chrome;
 }
 
 /** Shows `element` (the page's root) and everything in it in the chrome's colours with `accent` in Light or Dark mode, form controls and scroll bars included. */

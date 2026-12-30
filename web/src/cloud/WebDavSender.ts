@@ -1,4 +1,4 @@
-import type { DavExchange } from "../../generated/penta_web.js";
+import type { DavExchange } from "../../generated/penta.js";
 
 /** Sends one request; `fetch`'s shape, so tests replace it. */
 export type Fetch = (input: string, init: RequestInit) => Promise<Response>;

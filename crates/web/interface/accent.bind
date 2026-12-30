@@ -1,0 +1,15 @@
+// The Accent Color (ADR-0047); see `penta_base::accent`.
+
+/// The Accent Color as Light or Dark mode shows it, as `0xRRGGBB`; see [`accent::Shades`].
+record AccentShades = penta_base::accent::Shades {
+    accent: u32,
+    checked_fill: u32,
+    checked_ink: u32,
+    divider: u32,
+}
+
+/// The shades of `accent` (`0xRRGGBB`), adjusted to read well in Dark or Light mode.
+fn accent_shades(accent: u32, dark: bool) -> AccentShades = penta_base::accent::shades
+
+/// The Accent Color until the user picks one, as `0xRRGGBB`.
+fn default_accent() -> u32 = penta_base::accent::default_accent

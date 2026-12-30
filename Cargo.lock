@@ -127,6 +127,7 @@ name = "penta-web"
 version = "0.1.0"
 dependencies = [
  "penta-base",
+ "penta-bindgen",
  "penta-bookmarks",
  "penta-cloud",
  "penta-command-menu",

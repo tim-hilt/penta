@@ -1,4 +1,4 @@
-import type { SyncFolder, SyncRound, SyncRun, SyncSchedule } from "../../generated/penta_web.js";
+import type { SyncFolder, SyncRound, SyncRun, SyncSchedule } from "../../generated/penta.js";
 import type { Core } from "../core/Core";
 import type { DrawingStore } from "../drawings/gallery/DrawingStore";
 import type { FileStorage } from "../storage/FileStorage";

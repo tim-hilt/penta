@@ -1,6 +1,9 @@
 #!/usr/bin/env bash
 # Builds crates/web for the browser into web/generated: cargo for
-# wasm32-unknown-unknown with the `web` profile, then `wasm-bindgen --target web`.
+# wasm32-unknown-unknown with the `web` profile, then `wasm-bindgen --target web`,
+# and the module of penta-bindgen (penta.js and penta.d.ts, ADR-0049) that the app
+# imports: it loads the wasm and re-exports what wasm-bindgen makes. The exports
+# of penta-bindgen's glue stay in the wasm that wasm-bindgen writes.
 # The CLI must be the version of the `wasm-bindgen` crate in Cargo.lock; it is
 # installed (once per version) if missing.
 set -euo pipefail
@@ -20,6 +23,7 @@ rm -rf web/generated
 mkdir -p web/generated
 wasm-bindgen --target web --remove-name-section --remove-producers-section --out-dir web/generated \
     target/wasm32-unknown-unknown/web/penta_web.wasm
+cargo run --locked -q -p penta-bindgen -- web crates/web/interface web/generated
 # Only the JS needs the wasm's types; the bundler treats the .wasm as an asset.
 rm web/generated/penta_web_bg.wasm.d.ts
 cp apple/penta/Resources/sample.excalidraw web/generated/

@@ -17,6 +17,8 @@ import {
   PointerKind,
   PointerPhase,
   Tool,
+  accentShades,
+  defaultAccent,
   loadCore,
 } from "./Core";
 
@@ -32,6 +34,21 @@ beforeAll(async () => {
 
 const drawing = (elements: string) =>
   new TextEncoder().encode(`{"type":"excalidraw","version":2,"elements":[${elements}]}`);
+
+describe("the generated bindings", () => {
+  it("give records as plain read-only objects that need no free()", () => {
+    const shades = accentShades(defaultAccent(), false);
+    expect(Object.keys(shades)).toEqual(["accent", "checkedFill", "checkedInk", "divider"]);
+    expect(shades).not.toHaveProperty("free");
+    expect(Object.isFrozen(shades)).toBe(true);
+    expect(shades.accent).toBe(0x2d6a4f);
+  });
+
+  it("pass numbers and booleans as they are", () => {
+    expect(defaultAccent()).toBe(0x2d6a4f);
+    expect(accentShades(0xd6336c, true)).not.toEqual(accentShades(0xd6336c, false));
+  });
+});
 
 describe("the core as wasm", () => {
   it("round-trips a Scene and keeps what it does not know", () => {

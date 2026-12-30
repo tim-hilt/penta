@@ -10,8 +10,10 @@ pub mod check;
 pub mod diagnostic;
 pub mod lexer;
 pub mod model;
+pub mod naming;
 pub mod parser;
 pub mod syntax;
+pub mod web;
 
 use std::path::Path;
 use std::process::exit;
@@ -57,10 +59,13 @@ pub fn load(dir: &Path) -> Result<Interface, Vec<Diagnostic>> {
 /// way both of the generator's callers, `penta-bindings`' build and the
 /// command, want to end.
 pub fn load_or_exit(dir: &Path) -> Interface {
-    load(dir).unwrap_or_else(|errors| {
-        for error in errors {
-            eprintln!("error: {error}");
-        }
-        exit(1)
-    })
+    load(dir).unwrap_or_else(|errors| exit_with(errors))
+}
+
+/// Every problem on stderr and exit code 1.
+pub fn exit_with(problems: impl IntoIterator<Item = impl fmt::Display>) -> ! {
+    for problem in problems {
+        eprintln!("error: {problem}");
+    }
+    exit(1)
 }
