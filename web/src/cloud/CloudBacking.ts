@@ -165,13 +165,9 @@ export class CloudBacking {
       throw new ConnectFailed("notHttps");
     }
     try {
-      const checked = new Set<string>();
-      for (const folder of folders) {
-        if (checked.has(folder.cloud)) continue;
-        checked.add(folder.cloud);
-        const result = await runExchange(folder.dav.connect(), this.send);
-        if (result.error) throw new ConnectFailed(result.error as ConnectReason);
-      }
+      // Any folder's will do: connecting checks the server and `penta`.
+      const result = await runExchange(folders[0].dav.connect(), this.send);
+      if (result.error) throw new ConnectFailed(result.error as ConnectReason);
     } finally {
       freeFolders(folders);
     }
@@ -411,6 +407,10 @@ export class CloudBacking {
           files: this.filesOf(folder.local),
           state: this.stateOf(folder.state),
           incoming: this.incomingOf(folder.cloud),
+          forgetCloudFolder: async () => {
+            for (const { cloud, state } of folders)
+              if (cloud === folder.cloud) await this.stateOf(state).clear();
+          },
           send: this.send,
           cancelled: () => this.schedule !== schedule,
           onAnswered: () => {

@@ -35,8 +35,9 @@ impl fmt::Debug for WebDavStorage {
 
 impl WebDavStorage {
     /// Connects to the WebDAV server at `url` and checks the details. Creates
-    /// the `penta` folder inside `url` and the folder of `context` ("Drawings")
-    /// in it if they're missing; uses them if not. Sends with `sender`.
+    /// the `penta` folder inside `url` if it's missing; uses it if not. The
+    /// folder of `context` ("Drawings") in it is made by the first `put`. Sends
+    /// with `sender`.
     pub fn connect(
         url: &str,
         username: &str,
@@ -105,8 +106,12 @@ impl Storage for WebDavStorage {
         Ok(body.map(|body| Box::new(body) as Box<dyn Read + Send>))
     }
 
-    fn list(&self) -> io::Result<Vec<Blob>> {
-        self.run(self.protocol.list())
+    fn list(&self) -> io::Result<Option<Vec<Blob>>> {
+        let blobs = self.run(self.protocol.list())?;
+        if blobs.is_none() {
+            self.incoming_exists.store(false, Relaxed);
+        }
+        Ok(blobs)
     }
 
     fn delete(&self, name: &str) -> io::Result<()> {
@@ -327,15 +332,16 @@ mod tests {
     }
 
     #[test]
-    fn connecting_creates_the_context_folder_and_reuses_it() {
+    fn connecting_creates_the_penta_folder_and_reuses_what_is_in_it() {
         let Some(server) = Rclone::webdav() else {
             return;
         };
-        let folder = server.dir.0.join(FOLDER).join("Drawings");
-        assert!(!folder.exists());
+        let penta = server.dir.0.join(FOLDER);
+        let folder = penta.join("Drawings");
+        assert!(!penta.exists());
 
         let first = server.connect().unwrap();
-        assert!(folder.is_dir());
+        assert!(penta.is_dir() && !folder.exists());
         first.put("blob", &mut &b"kept"[..]).unwrap();
 
         let second = server.connect().unwrap();

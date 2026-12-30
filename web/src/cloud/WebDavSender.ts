@@ -12,6 +12,8 @@ export interface DavResult {
   data?: Uint8Array;
   /** What a `list` found. */
   blobs: { name: string; marker: string }[];
+  /** Whether a `list` found no folder at all. */
+  folderMissing: boolean;
 }
 
 /**
@@ -58,6 +60,7 @@ export async function runExchange(exchange: DavExchange, send: Fetch): Promise<D
       message: outcome.message,
       data: exchange.takeData(),
       blobs: outcome.names.map((name, i) => ({ name, marker: outcome.markers[i] })),
+      folderMissing: outcome.folderMissing,
     };
   } finally {
     exchange.free();

@@ -17,6 +17,8 @@ export interface StepContext {
   state: SyncState;
   /** Set once a put has found the folder for uploads there; shared by the steps of one cloud folder. */
   incoming: { known: boolean };
+  /** Forgets what is remembered of the cloud folder, also by the other folders that share it. */
+  forgetCloudFolder: () => Promise<void>;
   /** Ask before every request: a step whose connection was dropped stops. */
   cancelled: () => boolean;
   /** Called after every answer, for the round to tell how far it is. */
@@ -46,13 +48,14 @@ export async function runSyncStep(context: StepContext): Promise<boolean> {
 async function answer(
   run: SyncRun,
   request: SyncRequest,
-  { protocol, send, files, state, incoming }: StepContext,
+  { protocol, send, files, state, incoming, forgetCloudFolder }: StepContext,
 ): Promise<SyncRequest | undefined> {
   const { kind, file } = request;
   switch (kind) {
     case "listCloud": {
       const result = await runExchange(protocol.list(), send);
       if (result.error) return run.fail(result.error, result.message);
+      if (result.folderMissing) return run.answerNoCloudFolder();
       return run.answerCloud(
         result.blobs.map((b) => b.name),
         result.blobs.map((b) => b.marker),
@@ -83,6 +86,10 @@ async function answer(
       return run.answerDone();
     case "writeStamp":
       await state.rememberStamp(file, request.stamp);
+      return run.answerDone();
+    case "forgetCloudFolder":
+      incoming.known = false;
+      await forgetCloudFolder();
       return run.answerDone();
     case "forgetSynced":
       await state.forget(file);

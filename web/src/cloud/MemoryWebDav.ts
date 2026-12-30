@@ -115,14 +115,22 @@ export class MemoryWebDav {
     return found;
   }
 
-  /** Puts a file in the folder `inside` as another Device would have. */
+  /** Puts a file in the folder `inside`, made if missing, as another Device would have. */
   put(inside: string, name: string, bytes: Uint8Array): void {
+    for (let folder = inside; folder; folder = parent(folder)) this.folders.add(folder);
     this.store(inside ? `${inside}/${name}` : name, bytes);
   }
 
   /** Whether the folder `inside` exists. */
   hasFolder(inside: string): boolean {
     return this.folders.has(inside);
+  }
+
+  /** Loses the folder `inside` with everything in it, as a server whose disk is gone. */
+  lose(inside: string): void {
+    const isIn = (path: string) => path === inside || path.startsWith(`${inside}/`);
+    for (const path of this.files.keys()) if (isIn(path)) this.files.delete(path);
+    for (const path of this.folders) if (isIn(path)) this.folders.delete(path);
   }
 
   private store(path: string, bytes: Uint8Array): void {

@@ -271,26 +271,48 @@ impl GoogleDriveStorage {
         }
     }
 
+    /// The ID of the Context's folder in `penta`; none if it is not there.
+    fn find_folder(&self) -> io::Result<Option<String>> {
+        let mut known = self.folder.lock().unwrap();
+        if known.is_none()
+            && let Some(app) = self.find_folder_in("root", FOLDER)?
+        {
+            *known = self.find_folder_in(&app, &self.context)?;
+        }
+        Ok(known.clone())
+    }
+
     /// The ID of the Context's folder in `penta`: found, or created now, with
     /// `penta` itself.
-    fn folder_id(&self) -> io::Result<String> {
-        let mut known = self.folder.lock().unwrap();
-        if let Some(id) = &*known {
-            return Ok(id.clone());
+    fn make_folder(&self) -> io::Result<String> {
+        if let Some(id) = self.find_folder()? {
+            return Ok(id);
         }
         let app = self.folder_in("root", FOLDER)?;
         let id = self.folder_in(&app, &self.context)?;
-        *known = Some(id.clone());
+        *self.folder.lock().unwrap() = Some(id.clone());
         Ok(id)
     }
 
-    /// The ID of the folder `name` in folder `parent`: found, or created now.
-    fn folder_in(&self, parent: &str, name: &str) -> io::Result<String> {
+    /// Looks for the folder anew the next time: it may be gone.
+    fn forget_folder(&self) {
+        *self.folder.lock().unwrap() = None;
+    }
+
+    /// The ID of the folder `name` in folder `parent`, the oldest if there are
+    /// two; none if there is none.
+    fn find_folder_in(&self, parent: &str, name: &str) -> io::Result<Option<String>> {
         let q = format!(
             "mimeType = '{FOLDER_TYPE}' and name = '{}' and '{parent}' in parents and trashed = false",
             escape(name)
         );
-        if let Some((id, ..)) = self.query(&q, Some(1))?.into_iter().next() {
+        let found = self.query(&q, Some(1))?.into_iter().next();
+        Ok(found.map(|(id, ..)| id))
+    }
+
+    /// The ID of the folder `name` in folder `parent`: found, or created now.
+    fn folder_in(&self, parent: &str, name: &str) -> io::Result<String> {
+        if let Some(id) = self.find_folder_in(parent, name)? {
             return Ok(id);
         }
         let mut meta = Object::new();
@@ -314,10 +336,12 @@ impl GoogleDriveStorage {
 
     /// The ID of the file `name` in the folder; the oldest if there are two.
     fn file_id(&self, name: &str) -> io::Result<Option<String>> {
+        let Some(folder) = self.find_folder()? else {
+            return Ok(None);
+        };
         let q = format!(
-            "name = '{}' and '{}' in parents and trashed = false",
+            "name = '{}' and '{folder}' in parents and trashed = false",
             escape(name),
-            self.folder_id()?
         );
         Ok(self
             .query(&q, Some(1))?
@@ -350,7 +374,7 @@ impl GoogleDriveStorage {
         meta.insert("mimeType".into(), Value::String(DRAWING_TYPE.into()));
         meta.insert(
             "parents".into(),
-            Value::Array(vec![Value::String(self.folder_id()?)]),
+            Value::Array(vec![Value::String(self.make_folder()?)]),
         );
         let boundary = format!("penta-{}", unique_name());
         let mut body = format!(
@@ -425,7 +449,7 @@ impl Storage for GoogleDriveStorage {
         }
         if status == 404 {
             // The folder was deleted from outside: look for it anew.
-            *self.folder.lock().unwrap() = None;
+            self.forget_folder();
         }
         Err(unexpected("PUT", status))
     }
@@ -444,11 +468,24 @@ impl Storage for GoogleDriveStorage {
         }
     }
 
-    fn list(&self) -> io::Result<Vec<Blob>> {
-        let q = format!("'{}' in parents and trashed = false", self.folder_id()?);
+    fn list(&self) -> io::Result<Option<Vec<Blob>>> {
+        let Some(folder) = self.find_folder()? else {
+            return Ok(None);
+        };
+        let q = format!("'{folder}' in parents and trashed = false");
+        let files = self.query(&q, None).inspect_err(|_| self.forget_folder())?;
+        if files.is_empty() {
+            // So does a folder list that was deleted from outside.
+            self.forget_folder();
+            match self.find_folder()? {
+                None => return Ok(None),
+                Some(now) if now != folder => return self.list(),
+                Some(_) => {}
+            }
+        }
         let mut seen = HashSet::new();
         let mut blobs = Vec::new();
-        for (_, name, version) in self.query(&q, None)? {
+        for (_, name, version) in files {
             // Two files of one name: the oldest counts, as for `get`.
             if check_name(&name).is_ok() && seen.insert(name.clone()) {
                 blobs.push(Blob {
@@ -457,7 +494,7 @@ impl Storage for GoogleDriveStorage {
                 });
             }
         }
-        Ok(blobs)
+        Ok(Some(blobs))
     }
 
     fn delete(&self, name: &str) -> io::Result<()> {
@@ -658,9 +695,9 @@ mod tests {
         assert_eq!(names(&storage).len(), 2);
     }
 
-    /// The ID of the Context's folder, which the first call makes.
+    /// The ID of the Context's folder, made if it is not there.
     fn drawings_folder(fake: &FakeGoogle, storage: &GoogleDriveStorage) -> String {
-        storage.list().unwrap();
+        storage.make_folder().unwrap();
         let files = fake.files();
         files
             .iter()
@@ -678,7 +715,7 @@ mod tests {
             fake.add_file(&format!("D{i}.excalidraw"), &folder, b"{}");
         }
 
-        assert_eq!(storage.list().unwrap().len(), 1005);
+        assert_eq!(names(&storage).len(), 1005);
     }
 
     #[test]
@@ -688,7 +725,7 @@ mod tests {
         fake.add_file("Sketch.excalidraw", &folder, b"old");
         fake.add_file("Sketch.excalidraw", &folder, b"new");
 
-        assert_eq!(storage.list().unwrap().len(), 1);
+        assert_eq!(names(&storage).len(), 1);
         assert_eq!(
             get_bytes(&storage, "Sketch.excalidraw").unwrap().unwrap(),
             b"old"
@@ -800,6 +837,15 @@ mod tests {
 
         assert_ne!(error.kind(), io::ErrorKind::PermissionDenied);
         assert_ne!(error.kind(), io::ErrorKind::StorageFull);
+    }
+
+    #[test]
+    fn a_folder_deleted_from_outside_lists_as_missing_not_as_empty() {
+        let (fake, storage) = drive_storage().unwrap();
+        put_bytes(&storage, "Sketch.excalidraw", b"{}");
+        fake.remove_all();
+
+        assert_eq!(storage.list().unwrap(), None);
     }
 
     #[test]

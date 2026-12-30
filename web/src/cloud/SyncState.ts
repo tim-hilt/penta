@@ -59,6 +59,11 @@ export class SyncState {
     await this.storage.write(`${this.folder}/stamps/${file}`, encode(stamp));
   }
 
+  /** Forgets every name. */
+  async clear(): Promise<void> {
+    await this.storage.remove(this.folder);
+  }
+
   async forget(file: string): Promise<void> {
     for (const kind of ["stamps", "markers", "bytes"]) {
       await this.storage.remove(`${this.folder}/${kind}/${file}`);

@@ -388,7 +388,7 @@ impl Storage for OneDriveStorage {
         }
     }
 
-    fn list(&self) -> io::Result<Vec<Blob>> {
+    fn list(&self) -> io::Result<Option<Vec<Blob>>> {
         let mut next = Some(format!(
             "{}:/{}:/children?$select=name,file,eTag&$top=200",
             self.root_url(),
@@ -399,7 +399,7 @@ impl Storage for OneDriveStorage {
             let response = self.send("GET", &url, &[], Vec::new())?;
             // Graph makes the folder with the first upload.
             if response.status == 404 {
-                return Ok(blobs);
+                return Ok(None);
             }
             let page = read_json(response, "GET")?;
             for item in page.get("value").and_then(Value::as_array).unwrap_or(&[]) {
@@ -420,7 +420,7 @@ impl Storage for OneDriveStorage {
                 .and_then(Value::as_str)
                 .map(str::to_owned);
         }
-        Ok(blobs)
+        Ok(Some(blobs))
     }
 
     fn delete(&self, name: &str) -> io::Result<()> {
@@ -580,7 +580,7 @@ mod tests {
             fake.add_file(&format!("Drawings/D{i}.excalidraw"), b"{}");
         }
 
-        assert_eq!(storage.list().unwrap().len(), 5);
+        assert_eq!(names(&storage).len(), 5);
     }
 
     #[test]

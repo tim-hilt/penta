@@ -194,28 +194,29 @@ impl WebDav {
     }
 
     /// Checks that the server is a WebDAV server that accepts the login, and
-    /// that the Context's folder in `penta` is there, creating them if not.
+    /// that `penta` is there, creating it if not. The Context's folder is left
+    /// to the first `put`: a Reconnect that made it would show Sync an empty
+    /// folder where one is missing.
     pub fn connect(&self) -> impl Exchange<Output = Result<(), ConnectError>> + use<> {
         Connect {
             dav: self.clone(),
             phase: ConnectPhase::Server,
-            folder: 0,
         }
     }
 
-    /// The blobs in the folder.
-    pub fn list(&self) -> impl Exchange<Output = io::Result<Vec<Blob>>> + use<> {
+    /// The blobs in the folder; none if it is not there.
+    pub fn list(&self) -> impl Exchange<Output = io::Result<Option<Vec<Blob>>>> + use<> {
         Single {
             request: Some(self.propfind(&self.root, "1")),
             read: |answer: HttpAnswer| {
                 refuse(answer.status)?;
                 match answer.status {
                     207 => {}
-                    404 => return Ok(Vec::new()),
+                    404 => return Ok(None),
                     status => return Err(unexpected("PROPFIND", status)),
                 }
                 let xml = String::from_utf8_lossy(&answer.body.into_bytes()?).into_owned();
-                parse_listing(&xml).map_err(io::Error::other)
+                parse_listing(&xml).map(Some).map_err(io::Error::other)
             },
         }
     }
@@ -254,7 +255,7 @@ impl WebDav {
     /// upload uses, in the `.incoming` folder, then moves it over `name`.
     /// `incoming_exists` says the folder is known to be there; if not it is
     /// created first, with the Context's folder and `penta` if they are missing
-    /// too: a Context added to the app after connecting has no folder yet. A
+    /// too: connecting makes only `penta`. A
     /// failed upload deletes what it left at `temp`.
     pub fn put(
         &self,
@@ -358,26 +359,6 @@ enum ConnectPhase {
 struct Connect {
     dav: WebDav,
     phase: ConnectPhase,
-    /// Which of the folders to make sure of the phase is about.
-    folder: usize,
-}
-
-impl Connect {
-    /// Makes sure of the folders in turn: `penta`, then the Context's inside it.
-    fn folder_url(&self) -> &str {
-        [&self.dav.parent, &self.dav.root][self.folder]
-    }
-
-    /// The folder is there: on to the next, or done.
-    fn found(&mut self) -> Turn<Result<(), ConnectError>> {
-        self.phase = ConnectPhase::Folder;
-        self.folder += 1;
-        if self.folder < 2 {
-            Turn::Send(self.dav.propfind(self.folder_url(), "0"))
-        } else {
-            Turn::Done(Ok(()))
-        }
-    }
 }
 
 impl Exchange for Connect {
@@ -397,25 +378,25 @@ impl Exchange for Connect {
         match self.phase {
             ConnectPhase::Server => match status {
                 207 => {
-                    // Its folders are there, or are created now.
+                    // `penta` is there, or is created now.
                     self.phase = ConnectPhase::Folder;
-                    Turn::Send(self.dav.propfind(self.folder_url(), "0"))
+                    Turn::Send(self.dav.propfind(&self.dav.parent, "0"))
                 }
                 500..=599 => fail(ConnectError::Unreachable),
                 _ => fail(ConnectError::NotWebDav),
             },
             ConnectPhase::Folder => match status {
-                207 => self.found(),
+                207 => Turn::Done(Ok(())),
                 404 => {
                     self.phase = ConnectPhase::MakeFolder;
-                    Turn::Send(self.dav.mkcol(self.folder_url()))
+                    Turn::Send(self.dav.mkcol(&self.dav.parent))
                 }
                 507 => fail(ConnectError::Unreachable),
                 _ => fail(ConnectError::NotWebDav),
             },
             ConnectPhase::MakeFolder => match status {
                 // 405: it exists already.
-                200..=299 | 405 => self.found(),
+                200..=299 | 405 => Turn::Done(Ok(())),
                 _ => fail(ConnectError::NotWebDav),
             },
         }
@@ -496,8 +477,10 @@ impl Exchange for Put {
                 // 405: it exists already.
                 (_, 200..=299 | 405) if folder == INCOMING_FOLDER => Turn::Send(self.upload()),
                 (_, 200..=299 | 405) => Turn::Send(self.make_folder(folder + 1, true)),
-                // 409: the folder above is missing.
-                (_, 409) if folder > 0 && !made => Turn::Send(self.make_folder(folder - 1, false)),
+                // 409, or 404 from some servers: the folder above is missing.
+                (_, 404 | 409) if folder > 0 && !made => {
+                    Turn::Send(self.make_folder(folder - 1, false))
+                }
                 _ => Turn::Done(Err(unexpected("MKCOL", status))),
             },
             PutPhase::Upload => match (refused, status) {
@@ -699,42 +682,28 @@ mod tests {
 
     #[test]
     fn connecting_checks_the_server_then_finds_the_folder() {
-        let answers = [answer(207, ""), answer(207, ""), answer(207, "")];
+        let answers = [answer(207, ""), answer(207, "")];
         let (sent, result) = run(dav().connect(), &answers);
         assert_eq!(
             sent,
             [
                 "PROPFIND https://host/dav",
-                "PROPFIND https://host/dav/penta",
-                "PROPFIND https://host/dav/penta/Drawings"
+                "PROPFIND https://host/dav/penta"
             ]
         );
         assert_eq!(result, Ok(()));
     }
 
     #[test]
-    fn connecting_creates_a_missing_folder() {
-        let answers = [
-            answer(207, ""),
-            answer(404, ""),
-            answer(201, ""),
-            answer(404, ""),
-            answer(201, ""),
-        ];
+    fn connecting_creates_a_missing_penta_folder_but_not_the_contexts() {
+        let answers = [answer(207, ""), answer(404, ""), answer(201, "")];
         let (sent, result) = run(dav().connect(), &answers);
+        assert_eq!(sent.len(), 3);
         assert_eq!(sent[2], "MKCOL https://host/dav/penta");
-        assert_eq!(sent[3], "PROPFIND https://host/dav/penta/Drawings");
-        assert_eq!(sent[4], "MKCOL https://host/dav/penta/Drawings");
         assert_eq!(result, Ok(()));
 
-        // `penta` exists already (405), and so does the Context's folder.
-        let answers = [
-            answer(207, ""),
-            answer(404, ""),
-            answer(405, ""),
-            answer(404, ""),
-            answer(405, ""),
-        ];
+        // `penta` exists already (405).
+        let answers = [answer(207, ""), answer(404, ""), answer(405, "")];
         assert_eq!(run(dav().connect(), &answers).1, Ok(()));
     }
 
@@ -772,7 +741,7 @@ mod tests {
         assert!(request.headers.contains(&("Depth", "1".to_owned())));
         let xml = r#"<D:multistatus xmlns:D="DAV:"><D:response><D:href>/a</D:href>
             <D:propstat><D:prop><D:getetag>"e"</D:getetag></D:prop></D:propstat></D:response></D:multistatus>"#;
-        let Turn::Done(Ok(blobs)) = list.answer(answer(207, xml).into()) else {
+        let Turn::Done(Ok(Some(blobs))) = list.answer(answer(207, xml).into()) else {
             panic!("not done");
         };
         assert_eq!(
@@ -785,8 +754,8 @@ mod tests {
     }
 
     #[test]
-    fn listing_a_missing_folder_is_empty_and_problems_are_errors() {
-        assert!(run(dav().list(), &[answer(404, "")]).1.unwrap().is_empty());
+    fn listing_a_missing_folder_gives_none_and_problems_are_errors() {
+        assert_eq!(run(dav().list(), &[answer(404, "")]).1.unwrap(), None);
         let kind = |status| {
             run(dav().list(), &[answer(status, "")])
                 .1

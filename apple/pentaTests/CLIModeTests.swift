@@ -97,7 +97,7 @@ import Testing
             let connected = connect(host, server)
             #expect((connected.code, connected.err) == (0, ""))
             #expect(connected.out.hasPrefix("Connected to"))
-            #expect(try server.listing("penta").contains("Tasks"))
+            #expect(try server.listing() == ["penta"])
 
             let added = host.run("tasks", "new", "Buy milk")
             #expect((added.code, added.err) == (0, ""))

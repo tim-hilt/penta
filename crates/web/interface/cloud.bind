@@ -43,6 +43,8 @@ record DavOutcome = crate::cloud::DavOutcome {
     names: [string],
     /// Their markers, in the order of `names`.
     markers: [string],
+    /// Whether a `list` found no folder at all, which is not an empty one.
+    folder_missing: bool,
 }
 
 /// One operation against the server: `start` gives the first request, `answer` the next one until it
@@ -87,7 +89,7 @@ object WebDavProtocol = crate::cloud::WebDavProtocol {
 ///
 /// Kinds: `listCloud`, `listLocal`, `readLocal` (file), `readMarks` (file), `readSynced` (file),
 /// `listSynced`, `writeSynced` (file, bytes, marker), `writeStamp` (file, stamp), `forgetSynced`
-/// (file), `download` (file), `upload` (file, bytes), `deleteCloud` (file), `writeLocal` (file,
+/// (file), `forgetCloudFolder` (everything remembered of the cloud folder, by all that share it), `download` (file), `upload` (file, bytes), `deleteCloud` (file), `writeLocal` (file,
 /// bytes, expected: none means only if absent), `renameLocal` (file, to, expected) and `deleteLocal`
 /// (file, expected). Names are file names.
 record SyncRequest = crate::cloud::SyncRequest {
@@ -112,6 +114,9 @@ object SyncRun = crate::cloud::SyncRun {
 
     /// The blobs of the cloud folder: names and markers in the same order.
     fn answer_cloud(self, names: [string], markers: [string]) -> SyncRequest?
+
+    /// There is no cloud folder.
+    fn answer_no_cloud_folder(self) -> SyncRequest?
 
     /// The local Drawings: file names, stamps and modification times (ms) in the same order.
     fn answer_local(self, files: [string], stamps: [string], mtimes: [f64]) -> SyncRequest?

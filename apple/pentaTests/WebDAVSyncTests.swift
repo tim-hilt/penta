@@ -21,15 +21,15 @@
             URLSessionSender(trusting: [try TLSServer.root()])
         }
 
-        @Test(.enabled(if: rclone != nil)) func connectingCreatesTheFoldersInsideTheUrl() throws {
+        @Test(.enabled(if: rclone != nil)) func connectingCreatesThePentaFolderInsideTheUrl() throws {
             let server = try RcloneServer()
 
             try connectWebdav(
                 url: server.url, username: RcloneServer.user, password: RcloneServer.password, transport: sender())
 
-            #expect(try server.listing().contains("penta"))
-            #expect(try server.listing("penta").contains("Notes"))
             #expect(try server.listing() == ["penta"])
+            // An empty folder in it would read as everything deleted.
+            #expect(try server.listing("penta").isEmpty)
         }
 
         @Test(.enabled(if: rclone != nil)) func wrongCredentialsAreToldApart() throws {

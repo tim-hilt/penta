@@ -34,6 +34,7 @@ pub struct DavOutcome {
     pub message: String,
     pub names: Vec<String>,
     pub markers: Vec<String>,
+    pub folder_missing: bool,
 }
 
 /// An [`DavOutcome`] and the content of a `get`, which the client takes apart.
@@ -218,6 +219,8 @@ impl WebDavProtocol {
     pub fn list(&self) -> Arc<DavExchange> {
         DavExchange::new(self.0.list(), |result| {
             Ended::of(result, |blobs, ended| {
+                ended.outcome.folder_missing = blobs.is_none();
+                let blobs = blobs.unwrap_or_default();
                 (ended.outcome.names, ended.outcome.markers) =
                     blobs.into_iter().map(|b| (b.name, b.marker)).unzip();
             })
@@ -355,6 +358,7 @@ impl SyncRequest {
                 },
                 plain,
             ),
+            Request::ForgetCloudFolder => (Self::of("forgetCloudFolder"), plain),
             Request::ForgetSynced { file } => (named("forgetSynced", file), plain),
             Request::Download { file } => (named("download", file), plain),
             Request::Upload { file, bytes } => (
@@ -455,7 +459,11 @@ impl SyncRun {
                 marker: marker.to_owned(),
             })
             .collect();
-        self.advance(Some(Ok(Response::Cloud(blobs))))
+        self.advance(Some(Ok(Response::Cloud(Some(blobs)))))
+    }
+
+    pub fn answer_no_cloud_folder(&self) -> Option<SyncRequest> {
+        self.advance(Some(Ok(Response::Cloud(None))))
     }
 
     pub fn answer_local(

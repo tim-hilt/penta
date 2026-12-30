@@ -59,14 +59,14 @@ fn a_first_sync_holds_a_few_books_at_a_time_not_the_library() {
             Next::Request(request) => request,
         };
         reply = Some(Ok(match request {
-            Request::ListCloud => Response::Cloud(
+            Request::ListCloud => Response::Cloud(Some(
                 (uploaded.iter())
                     .map(|name| Blob {
                         name: name.clone(),
                         marker: "1".into(),
                     })
                     .collect(),
-            ),
+            )),
             Request::ListLocal => Response::Local(
                 (0..BOOKS)
                     .map(|book| penta_cloud::step::LocalFile {

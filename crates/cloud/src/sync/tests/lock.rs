@@ -43,7 +43,7 @@ impl Storage for Probe {
     fn get(&self, name: &str) -> io::Result<Option<Box<dyn Read + Send>>> {
         self.inner.get(name)
     }
-    fn list(&self) -> io::Result<Vec<Blob>> {
+    fn list(&self) -> io::Result<Option<Vec<Blob>>> {
         self.lists.fetch_add(1, SeqCst);
         let now = self.inside.fetch_add(1, SeqCst) + 1;
         self.most.fetch_max(now, SeqCst);

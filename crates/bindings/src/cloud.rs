@@ -19,20 +19,17 @@ fn sender(transport: &Arc<dyn HttpTransport>) -> Arc<dyn HttpSender> {
 }
 
 /// Connects to the WebDAV server at `url` as `username` with `password`, which
-/// checks the server and creates the `penta` folder under `url`, and the
-/// folders of Drawings, Books, Bookmarks, Tasks, Notes, Tags, Colors and Filters in it, if they are missing. Blocks while it talks to the
-/// server, so call it off the main thread. Keeps nothing: the client keeps the credentials.
+/// checks the server and creates the `penta` folder under `url` if it is
+/// missing. Blocks while it talks to the server, so call it off the main thread. Keeps nothing: the client keeps the credentials.
 pub fn connect_webdav(
     url: &str,
     username: &str,
     password: &str,
     transport: Arc<dyn HttpTransport>,
 ) -> Result<(), ConnectError> {
-    let sender = sender(&transport);
-    for folder in folders::cloud_folders() {
-        WebDavStorage::connect(url, username, password, folder, sender.clone())?;
-    }
-    Ok(())
+    // Any Context's will do: connecting checks the server and `penta`.
+    let context = folders::FOLDERS[0].cloud;
+    WebDavStorage::connect(url, username, password, context, sender(&transport)).map(drop)
 }
 
 /// Connects to iCloud Drive through `granted_directory`, the folder the user
@@ -187,7 +184,10 @@ fn icloud_storage(
     context: &str,
     downloader: Arc<dyn Downloader>,
 ) -> Result<Arc<DirStorage>, SyncStartError> {
-    DirStorage::open_downloading(Path::new(folder).join(context), move |path| {
+    let folder = Path::new(folder);
+    // The folder that was granted.
+    let root = folder.parent().unwrap_or(folder);
+    DirStorage::open_downloading(root, folder.join(context), move |path| {
         downloader.download(path.to_string_lossy().into_owned());
     })
     .map(Arc::new)

@@ -111,8 +111,8 @@ pub const FOLDERS: [Folder; 10] = [
     },
 ];
 
-/// Every cloud folder once, in order: what Connect makes sure exists.
-pub fn cloud_folders() -> impl Iterator<Item = &'static str> {
+/// Every cloud folder once, in order.
+fn cloud_folders() -> impl Iterator<Item = &'static str> {
     FOLDERS
         .iter()
         .enumerate()
@@ -186,10 +186,10 @@ mod tests {
     }
 
     #[test]
-    fn connect_covers_every_cloud_folder_once() {
-        let connected: Vec<_> = cloud_folders().collect();
-        assert_eq!(connected.len(), 8);
-        assert!(FOLDERS.iter().all(|f| connected.contains(&f.cloud)));
+    fn every_cloud_folder_is_listed_once() {
+        let folders: Vec<_> = cloud_folders().collect();
+        assert_eq!(folders.len(), 8);
+        assert!(FOLDERS.iter().all(|f| folders.contains(&f.cloud)));
     }
 
     #[test]

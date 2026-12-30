@@ -46,7 +46,7 @@ fn a_webdav_listing_of_5000_files_is_read() {
         let Turn::Done(blobs) = list.answer(given) else {
             panic!("the listing asks for more");
         };
-        listed = blobs.unwrap().len();
+        listed = blobs.unwrap().unwrap().len();
         best = best.min(start.elapsed());
     }
     println!(

@@ -58,7 +58,7 @@ impl Storage for Flaky {
         self.check(&self.all_fail)?;
         self.inner.get(name)
     }
-    fn list(&self) -> io::Result<Vec<Blob>> {
+    fn list(&self) -> io::Result<Option<Vec<Blob>>> {
         self.check(&self.all_fail)?;
         self.inner.list()
     }

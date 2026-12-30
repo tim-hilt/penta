@@ -68,8 +68,7 @@ callback HttpTransport = crate::transport::HttpTransport {
 }
 
 /// Connects to the WebDAV server at `url` as `username` with `password`, which
-/// checks the server and creates the `penta` folder under `url`, and the
-/// folders of Drawings, Books, Bookmarks, Tasks, Notes, Tags, Colors and Filters in it, if they are missing. Blocks while it talks to the
+/// checks the server and creates the `penta` folder under `url` if it is missing. Blocks while it talks to the
 /// server, so call it off the main thread. Keeps nothing: the client keeps the credentials.
 fn connect_webdav(url: string, username: string, password: string, transport: HttpTransport) throws ConnectError = crate::cloud::connect_webdav
 

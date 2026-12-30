@@ -109,6 +109,11 @@ impl SyncState {
         Ok(())
     }
 
+    /// Forgets every name. Unlike `forget`, it keeps the folder and its lock.
+    fn clear(&self) -> io::Result<()> {
+        self.files()?.iter().try_for_each(|file| self.remove(file))
+    }
+
     fn files(&self) -> io::Result<Vec<String>> {
         Ok(
             files_in(&self.dir.join("markers"), |name| !name.starts_with('.'))?
@@ -151,6 +156,7 @@ fn now_ms() -> u64 {
 pub struct ContextFolder<'a> {
     pub dir: &'a Path,
     pub state: &'a SyncState,
+    /// Folders that share a cloud folder share its storage, the same object.
     pub storage: &'a dyn Storage,
     pub merge: Arc<dyn Merge>,
 }
@@ -264,7 +270,7 @@ fn sync_folders(
 ) -> Vec<StepOutcome> {
     let round = RefCell::new(Round::default());
     for folder in folders {
-        let outcome = sync_context_folder(folder, cancel, &|p| {
+        let outcome = sync_context_folder(folder, folders, cancel, &|p| {
             let all = round.borrow_mut().progress(p);
             progress(all);
         });
@@ -326,8 +332,10 @@ pub fn sync_step_reporting(
     outcomes.into_iter().next().unwrap_or_default()
 }
 
+/// One step for `folder`, one of `all` the folders of the round.
 fn sync_context_folder(
     folder: &ContextFolder,
+    all: &[ContextFolder],
     cancel: &AtomicBool,
     progress: &dyn Fn(Progress),
 ) -> StepOutcome {
@@ -335,6 +343,10 @@ fn sync_context_folder(
         dir: folder.dir,
         state: folder.state,
         storage: folder.storage,
+        sharing: (all.iter())
+            .filter(|other| std::ptr::addr_eq(other.storage, folder.storage))
+            .map(|other| other.state)
+            .collect(),
         merge: &*folder.merge,
         cancel,
     };
@@ -371,6 +383,9 @@ struct Runner<'a> {
     dir: &'a Path,
     state: &'a SyncState,
     storage: &'a dyn Storage,
+    /// What is remembered of the cloud folder: this folder's state, and that
+    /// of the others that share it.
+    sharing: Vec<&'a SyncState>,
     merge: &'a dyn Merge,
     cancel: &'a AtomicBool,
 }
@@ -401,6 +416,10 @@ impl Runner<'_> {
             }
             Request::ForgetSynced { file } => {
                 self.state.remove(&file)?;
+                Response::Done
+            }
+            Request::ForgetCloudFolder => {
+                self.sharing.iter().try_for_each(|state| state.clear())?;
                 Response::Done
             }
             Request::Download { file } => Response::Bytes(self.download(&file)?),

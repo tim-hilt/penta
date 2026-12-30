@@ -241,7 +241,7 @@ fn run_step(
 mod tests {
     use super::*;
     use crate::DirStorage;
-    use crate::storage::contract::{Scratch, put_bytes};
+    use crate::storage::contract::{Scratch, names, put_bytes};
     use std::io::{self, Read};
 
     /// Waits up to 5 s for `done`.
@@ -322,7 +322,7 @@ mod tests {
         eventually(|| *told.changed.lock().unwrap() == ["Sketch"]);
         std::fs::write(drawings.0.join("New.excalidraw"), b"new").unwrap();
         sync.local_change();
-        eventually(|| storage.list().unwrap().len() == 2);
+        eventually(|| names(&*storage).len() == 2);
     }
 
     #[test]
@@ -371,7 +371,7 @@ mod tests {
             self.check()?;
             self.inner.get(name)
         }
-        fn list(&self) -> io::Result<Vec<crate::Blob>> {
+        fn list(&self) -> io::Result<Option<Vec<crate::Blob>>> {
             self.check()?;
             self.inner.list()
         }
@@ -472,11 +472,11 @@ mod tests {
         fn get(&self, _: &str) -> io::Result<Option<Box<dyn Read + Send>>> {
             Ok(Some(Box::new(Trickle(Arc::clone(&self.started)))))
         }
-        fn list(&self) -> io::Result<Vec<crate::Blob>> {
-            Ok(vec![crate::Blob {
+        fn list(&self) -> io::Result<Option<Vec<crate::Blob>>> {
+            Ok(Some(vec![crate::Blob {
                 name: "Big.excalidraw".into(),
                 marker: "1".into(),
-            }])
+            }]))
         }
         fn delete(&self, _: &str) -> io::Result<()> {
             Ok(())

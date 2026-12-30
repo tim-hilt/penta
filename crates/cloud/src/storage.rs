@@ -81,8 +81,10 @@ pub trait Storage: Send + Sync {
     /// The content of blob `name`; none if there is no such blob.
     fn get(&self, name: &str) -> io::Result<Option<Box<dyn Read + Send>>>;
 
-    /// All blobs, in no order.
-    fn list(&self) -> io::Result<Vec<Blob>>;
+    /// All blobs, in no order; none if the folder itself is not there, which
+    /// says nothing about the blobs: Sync must not take them for deleted. The
+    /// folder is made by the first `put`, never by listing it.
+    fn list(&self) -> io::Result<Option<Vec<Blob>>>;
 
     /// Deletes blob `name`. Deleting a blob that isn't there does nothing.
     fn delete(&self, name: &str) -> io::Result<()>;
@@ -133,6 +135,19 @@ pub(crate) fn write_file_atomically(path: &Path, bytes: &[u8]) -> io::Result<()>
 const INCOMING: &str = ".incoming";
 
 #[cfg(feature = "native")]
+/// The marker of a blob that is in iCloud Drive only: no downloaded one has it.
+const NOT_DOWNLOADED: &str = "not downloaded";
+
+#[cfg(feature = "native")]
+/// The entries of the directory `dir`; none if it is not there.
+fn entries(dir: &Path) -> io::Result<Option<fs::ReadDir>> {
+    match fs::read_dir(dir) {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
+        entries => entries.map(Some),
+    }
+}
+
+#[cfg(feature = "native")]
 /// Asks the system to download a file that is in iCloud Drive only.
 type RequestDownload = Arc<dyn Fn(&Path) + Send + Sync>;
 
@@ -140,10 +155,14 @@ type RequestDownload = Arc<dyn Fn(&Path) + Send + Sync>;
 /// A storage in a directory of the file system.
 ///
 /// In iCloud Drive a file that is not on the Device is a hidden placeholder,
-/// `.name.icloud`. Such a blob is absent until it is downloaded: listing or
-/// reading it asks the client to download it, and a later call finds it.
+/// `.name.icloud`. Such a blob is listed, as it is not deleted, but reads as
+/// absent until it is downloaded: listing or reading it asks the client to
+/// download it, and a later call finds it.
 pub struct DirStorage {
     root: PathBuf,
+    /// The directory the storage's folders are made in, which is never made:
+    /// without it the storage can't be reached.
+    mount: Option<PathBuf>,
     request_download: Option<RequestDownload>,
 }
 
@@ -158,15 +177,14 @@ impl fmt::Debug for DirStorage {
 
 #[cfg(feature = "native")]
 impl DirStorage {
-    /// The storage in directory `root`, created if missing. Leftovers of
-    /// `put`s that never finished are deleted, except those of this process:
-    /// they belong to another storage in the same directory that is writing.
+    /// The storage in directory `root`, which the first `put` makes if it is
+    /// missing. Leftovers of `put`s that never finished are deleted, except
+    /// those of this process: they belong to another storage in the same
+    /// directory that is writing.
     pub fn open(root: impl Into<PathBuf>) -> io::Result<Self> {
         let root = root.into();
-        let incoming = root.join(INCOMING);
-        fs::create_dir_all(&incoming)?;
         let own = format!("{}-", std::process::id());
-        for entry in fs::read_dir(&incoming)? {
+        for entry in entries(&root.join(INCOMING))?.into_iter().flatten() {
             let entry = entry?;
             if !entry.file_name().to_string_lossy().starts_with(&own) {
                 match fs::remove_file(entry.path()) {
@@ -177,20 +195,36 @@ impl DirStorage {
         }
         Ok(Self {
             root,
+            mount: None,
             request_download: None,
         })
     }
 
-    /// Like `open`, for a directory in iCloud Drive: `request_download` is
+    /// Like `open`, for a directory below `mount`, iCloud Drive's root, which
+    /// must be there now and for every call: `request_download` is
     /// called with the path a not-yet-downloaded blob will have once the
     /// system has downloaded it.
     pub fn open_downloading(
+        mount: impl Into<PathBuf>,
         root: impl Into<PathBuf>,
         request_download: impl Fn(&Path) + Send + Sync + 'static,
     ) -> io::Result<Self> {
         let mut storage = Self::open(root)?;
+        storage.mount = Some(mount.into());
         storage.request_download = Some(Arc::new(request_download));
+        storage.check_mount()?;
         Ok(storage)
+    }
+
+    /// Fails if `mount` is gone, e.g. iCloud Drive was turned off.
+    fn check_mount(&self) -> io::Result<()> {
+        match &self.mount {
+            Some(mount) if !mount.is_dir() => Err(io::Error::new(
+                io::ErrorKind::NotConnected,
+                "the storage is not there",
+            )),
+            _ => Ok(()),
+        }
     }
 
     /// The placeholder `.<name>.icloud` of blob `name`.
@@ -220,6 +254,8 @@ impl DirStorage {
     /// Streams `data` into a new file in `INCOMING`, then renames it to
     /// `path`. A failure leaves no staged file.
     fn write_atomically(&self, path: &Path, data: &mut dyn Read) -> io::Result<()> {
+        self.check_mount()?;
+        fs::create_dir_all(self.root.join(INCOMING))?;
         let staged = self.root.join(INCOMING).join(unique_name());
         let written = (|| {
             let mut file = File::create_new(&staged)?;
@@ -255,14 +291,22 @@ impl Storage for DirStorage {
         }
     }
 
-    fn list(&self) -> io::Result<Vec<Blob>> {
+    fn list(&self) -> io::Result<Option<Vec<Blob>>> {
+        self.check_mount()?;
+        let Some(entries) = entries(&self.root)? else {
+            return Ok(None);
+        };
         let mut blobs = Vec::new();
-        for entry in fs::read_dir(&self.root)? {
+        for entry in entries {
             let entry = entry?;
             let meta = entry.metadata()?;
             let name = entry.file_name().to_string_lossy().into_owned();
             if let Some(target) = Self::placeholder_target(&name) {
                 self.download(target);
+                blobs.push(Blob {
+                    name: target.to_owned(),
+                    marker: NOT_DOWNLOADED.to_owned(),
+                });
             } else if meta.is_file() && !name.starts_with('.') {
                 let modified = meta
                     .modified()?
@@ -274,7 +318,7 @@ impl Storage for DirStorage {
                 });
             }
         }
-        Ok(blobs)
+        Ok(Some(blobs))
     }
 
     fn delete(&self, name: &str) -> io::Result<()> {
@@ -336,20 +380,23 @@ pub(crate) mod contract {
         storage.put(name, &mut &bytes[..]).unwrap();
     }
 
+    /// The blobs; none also if the folder is not there yet.
+    pub fn blobs(storage: &dyn Storage) -> Vec<Blob> {
+        storage.list().unwrap().unwrap_or_default()
+    }
+
     pub fn names(storage: &dyn Storage) -> Vec<String> {
-        let mut names: Vec<_> = storage
-            .list()
-            .unwrap()
-            .into_iter()
-            .map(|b| b.name)
-            .collect();
+        let mut names: Vec<_> = blobs(storage).into_iter().map(|b| b.name).collect();
         names.sort();
         names
     }
 
     fn marker(storage: &dyn Storage, name: &str) -> String {
-        let blobs = storage.list().unwrap();
-        blobs.into_iter().find(|b| b.name == name).unwrap().marker
+        blobs(storage)
+            .into_iter()
+            .find(|b| b.name == name)
+            .unwrap()
+            .marker
     }
 
     /// Yields `bytes`, then fails; asks `during` after the first read.
@@ -386,7 +433,7 @@ pub(crate) mod contract {
         put_bytes(storage, "blob", b"first version");
         put_bytes(storage, "blob", b"second");
         assert_eq!(get_bytes(storage, "blob").unwrap().unwrap(), b"second");
-        assert_eq!(storage.list().unwrap().len(), 1);
+        assert_eq!(blobs(storage).len(), 1);
     }
 
     pub fn a_deleted_blob_is_gone(storage: &dyn Storage) {
@@ -402,6 +449,19 @@ pub(crate) mod contract {
         put_bytes(storage, "Sketch 2.excalidraw", b"1");
         put_bytes(storage, "Ünï.excalidraw", b"22");
         assert_eq!(names(storage), ["Sketch 2.excalidraw", "Ünï.excalidraw"]);
+    }
+
+    pub fn an_emptied_folder_is_still_there(storage: &dyn Storage) {
+        put_bytes(storage, "blob", b"1");
+        storage.delete("blob").unwrap();
+        assert_eq!(storage.list().unwrap(), Some(Vec::new()));
+    }
+
+    pub fn a_folder_nothing_was_put_in_is_not_there(storage: &dyn Storage) {
+        assert_eq!(storage.list().unwrap(), None);
+        assert_eq!(storage.list().unwrap(), None, "listing makes no folder");
+        assert!(get_bytes(storage, "blob").unwrap().is_none());
+        storage.delete("blob").unwrap();
     }
 
     pub fn the_marker_changes_when_the_blob_is_overwritten(storage: &dyn Storage) {
@@ -441,7 +501,7 @@ pub(crate) mod contract {
         };
         assert!(storage.put("new", &mut data).is_err());
         assert!(get_bytes(storage, "new").unwrap().is_none());
-        assert!(storage.list().unwrap().is_empty());
+        assert!(blobs(storage).is_empty());
     }
 
     macro_rules! storage_contract_tests {
@@ -453,6 +513,8 @@ pub(crate) mod contract {
                 putting_again_replaces_the_blob,
                 a_deleted_blob_is_gone,
                 listing_gives_the_names_of_all_blobs,
+                an_emptied_folder_is_still_there,
+                a_folder_nothing_was_put_in_is_not_there,
                 the_marker_changes_when_the_blob_is_overwritten,
                 a_blob_is_not_visible_while_it_is_written,
                 a_failed_put_leaves_nothing_behind
@@ -481,7 +543,7 @@ mod tests {
 
     fn scratch_storage() -> Option<(Scratch, DirStorage)> {
         let scratch = Scratch::new("storage");
-        let storage = DirStorage::open(&scratch.0).unwrap();
+        let storage = DirStorage::open(scratch.0.join("Drawings")).unwrap();
         Some((scratch, storage))
     }
 
@@ -495,7 +557,7 @@ mod tests {
         let scratch = Scratch::new("placeholders");
         let asked = Arc::new(Mutex::new(Vec::new()));
         let log = Arc::clone(&asked);
-        let storage = DirStorage::open_downloading(&scratch.0, move |path| {
+        let storage = DirStorage::open_downloading(&scratch.0, &scratch.0, move |path| {
             log.lock().unwrap().push(path.to_path_buf());
         })
         .unwrap();
@@ -503,11 +565,11 @@ mod tests {
     }
 
     #[test]
-    fn a_placeholder_is_absent_while_its_download_is_requested() {
+    fn a_placeholder_is_listed_but_has_no_content_while_its_download_is_requested() {
         let (alive, storage, asked) = storage_asking_downloads();
         fs::write(alive.0.join(".Sketch.excalidraw.icloud"), b"stub").unwrap();
 
-        assert!(storage.list().unwrap().is_empty());
+        assert_eq!(contract::names(&storage), ["Sketch.excalidraw"]);
         assert!(get_bytes(&storage, "Sketch.excalidraw").unwrap().is_none());
 
         let asked = asked.lock().unwrap();
@@ -524,13 +586,14 @@ mod tests {
         let (alive, storage, _asked) = storage_asking_downloads();
         let placeholder = alive.0.join(".Sketch.excalidraw.icloud");
         fs::write(&placeholder, b"stub").unwrap();
-        assert!(storage.list().unwrap().is_empty());
+        let before = contract::blobs(&storage).remove(0).marker;
 
         // What the system does when the download is done.
         fs::remove_file(&placeholder).unwrap();
         fs::write(alive.0.join("Sketch.excalidraw"), b"{}").unwrap();
 
         assert_eq!(contract::names(&storage), ["Sketch.excalidraw"]);
+        assert_ne!(contract::blobs(&storage)[0].marker, before);
         assert_eq!(
             get_bytes(&storage, "Sketch.excalidraw").unwrap().unwrap(),
             b"{}"
@@ -549,12 +612,29 @@ mod tests {
     }
 
     #[test]
+    fn without_its_mount_a_storage_is_out_of_reach_and_makes_nothing() {
+        let scratch = Scratch::new("mount");
+        let mount = scratch.0.join("CloudDocs");
+        let open = || DirStorage::open_downloading(&mount, mount.join("penta/Drawings"), |_| {});
+        assert!(open().is_err());
+        fs::create_dir(&mount).unwrap();
+        let storage = open().unwrap();
+        contract::put_bytes(&storage, "blob", b"1");
+
+        fs::remove_dir_all(&mount).unwrap();
+
+        assert!(storage.list().is_err(), "not missing: unreachable");
+        assert!(storage.put("blob", &mut &b"2"[..]).is_err());
+        assert!(!mount.exists());
+    }
+
+    #[test]
     fn other_hidden_files_are_neither_listed_nor_downloaded() {
         let (alive, storage, asked) = storage_asking_downloads();
         fs::write(alive.0.join(".DS_Store"), b"x").unwrap();
         fs::write(alive.0.join(".icloud"), b"x").unwrap();
 
-        assert!(storage.list().unwrap().is_empty());
+        assert!(contract::blobs(&storage).is_empty());
         assert!(asked.lock().unwrap().is_empty());
     }
 
@@ -586,32 +666,36 @@ mod tests {
         let error = storage.put("blob", &mut NoSpace).unwrap_err();
 
         assert_eq!(error.kind(), io::ErrorKind::StorageFull);
-        assert!(storage.list().unwrap().is_empty());
+        assert!(contract::blobs(&storage).is_empty());
     }
 
     #[test]
     fn opening_discards_puts_that_never_finished() {
-        let (alive, storage) = scratch_storage().unwrap();
-        fs::write(alive.0.join(INCOMING).join("stale"), b"half").unwrap();
+        let (_alive, storage) = scratch_storage().unwrap();
+        contract::put_bytes(&storage, "blob", b"1");
+        storage.delete("blob").unwrap();
+        let root = storage.root.clone();
+        fs::write(root.join(INCOMING).join("stale"), b"half").unwrap();
         drop(storage);
 
-        let storage = DirStorage::open(&alive.0).unwrap();
+        let storage = DirStorage::open(&root).unwrap();
 
-        let incoming = fs::read_dir(alive.0.join(INCOMING)).unwrap();
+        let incoming = fs::read_dir(root.join(INCOMING)).unwrap();
         assert_eq!(incoming.count(), 0);
-        assert!(storage.list().unwrap().is_empty());
+        assert!(contract::blobs(&storage).is_empty());
     }
 
     #[test]
     fn opening_keeps_the_puts_this_process_is_writing() {
-        let (alive, _first) = scratch_storage().unwrap();
-        let writing = alive
-            .0
+        let (_alive, first) = scratch_storage().unwrap();
+        contract::put_bytes(&first, "blob", b"1");
+        let writing = first
+            .root
             .join(INCOMING)
             .join(format!("{}-7", std::process::id()));
         fs::write(&writing, b"half").unwrap();
 
-        let _second = DirStorage::open(&alive.0).unwrap();
+        let _second = DirStorage::open(&first.root).unwrap();
 
         assert!(writing.exists());
     }

@@ -33,6 +33,10 @@
 //! stamps (opaque strings the client supplies, `LocalFile`): a Drawing whose cloud marker and local stamp are the ones
 //! remembered is unchanged and is not read.
 //!
+//! A cloud folder that is not there holds no Deletes: somebody removed the
+//! folder, or the server lost its disk. The step forgets what it remembers of
+//! the folder, so every local Drawing counts as new and is uploaded again.
+//!
 //! A file that can't be parsed never replaces a Drawing on the other side: it
 //! is skipped, and left as it is on both sides.
 //!
@@ -92,7 +96,7 @@ pub struct Marks {
 /// `StorageFull` for a full cloud.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Request {
-    /// List the cloud folder. Answer `Response::Cloud`.
+    /// List the cloud folder, none if it is not there. Answer `Response::Cloud`.
     ListCloud,
     /// List the local Drawings with their stamps. Answer `Response::Local`.
     ListLocal,
@@ -117,6 +121,10 @@ pub enum Request {
     WriteStamp { file: String, stamp: String },
     /// Forget everything remembered of a name. Answer `Done`.
     ForgetSynced { file: String },
+    /// The cloud folder is gone: forget everything remembered of it, also by
+    /// the other Sync folders that share it (a Context's state files), which
+    /// would find their files missing once this one's are back. Answer `Done`.
+    ForgetCloudFolder,
     /// Download a blob, none if it is gone. Answer `Response::Bytes`.
     Download { file: String },
     /// Upload bytes as a blob, replacing any. Answer `Done`.
@@ -145,7 +153,7 @@ pub enum Request {
 /// The result of a `Request`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Response {
-    Cloud(Vec<Blob>),
+    Cloud(Option<Vec<Blob>>),
     Local(Vec<LocalFile>),
     Names(Vec<String>),
     Bytes(Option<Vec<u8>>),
@@ -369,7 +377,13 @@ impl Engine {
     }
 
     async fn run(&mut self) -> io::Result<()> {
-        self.remote = self.items_of(&self.list_cloud().await?);
+        self.remote = match self.list_cloud().await? {
+            Some(blobs) => self.items_of(&blobs),
+            None => {
+                self.ask(Request::ForgetCloudFolder).await?;
+                HashMap::new()
+            }
+        };
         // Taken before any Drawing is read: a stamp shows what was read only
         // if the file didn't change between the two.
         let stamps: HashMap<String, LocalFile> = self
@@ -486,7 +500,8 @@ impl Engine {
         !path.contains('/') && self.merge.accepts(path)
     }
 
-    async fn list_cloud(&self) -> io::Result<Vec<Blob>> {
+    /// The cloud's blobs; none if its folder is not there.
+    async fn list_cloud(&self) -> io::Result<Option<Vec<Blob>>> {
         match self.ask(Request::ListCloud).await? {
             Response::Cloud(blobs) => Ok(blobs),
             _ => Err(unexpected()),
@@ -855,7 +870,7 @@ impl Engine {
         if self.uploaded.is_empty() {
             return Ok(());
         }
-        let markers = self.items_of(&self.list_cloud().await?);
+        let markers = self.items_of(&self.list_cloud().await?.unwrap_or_default());
         for (file, uploaded) in std::mem::take(&mut self.uploaded) {
             let Some(marker) = markers.get(&file) else {
                 continue;
@@ -956,7 +971,7 @@ mod tests {
         fn answer(&mut self, request: Request) -> Response {
             self.requests.push(request.clone());
             match request {
-                Request::ListCloud => Response::Cloud(
+                Request::ListCloud => Response::Cloud(Some(
                     self.cloud
                         .iter()
                         .map(|(name, bytes)| Blob {
@@ -964,7 +979,7 @@ mod tests {
                             marker: Self::marker(bytes),
                         })
                         .collect(),
-                ),
+                )),
                 Request::ListLocal => Response::Local(
                     self.local
                         .iter()
@@ -993,6 +1008,11 @@ mod tests {
                 }
                 Request::WriteStamp { file, stamp } => {
                     self.marks.entry(file).or_default().stamp = Some(stamp);
+                    Response::Done
+                }
+                Request::ForgetCloudFolder => {
+                    self.marks.clear();
+                    self.synced.clear();
                     Response::Done
                 }
                 Request::ForgetSynced { file } => {

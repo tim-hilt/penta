@@ -345,6 +345,7 @@ mod tests {
 
     impl Device {
         fn new(server: &Path) -> Self {
+            fs::create_dir_all(server).unwrap();
             let root = scratch();
             Self {
                 local: TestHost::at(&root),
@@ -376,7 +377,7 @@ mod tests {
         fn get(&self, _: &str) -> io::Result<Option<Box<dyn Read + Send>>> {
             Err(io::Error::other("offline"))
         }
-        fn list(&self) -> io::Result<Vec<Blob>> {
+        fn list(&self) -> io::Result<Option<Vec<Blob>>> {
             Err(io::Error::other("offline"))
         }
         fn delete(&self, _: &str) -> io::Result<()> {

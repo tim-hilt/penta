@@ -3,7 +3,7 @@
 //! memory, and can be made to revoke access, rotate refresh tokens, run out of
 //! space or belong to a work account.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::{Arc, Mutex};
 
 use penta_base::json::Value;
@@ -34,6 +34,8 @@ struct State {
     next_id: u32,
     /// The blobs, by name below the app root.
     files: BTreeMap<String, File>,
+    /// The folders something was uploaded to, which stay when emptied.
+    folders: BTreeSet<String>,
     uploads: HashMap<String, Upload>,
     /// Code → the PKCE challenge it was issued for.
     codes: HashMap<String, String>,
@@ -51,6 +53,12 @@ impl State {
     fn id(&mut self, prefix: &str) -> String {
         self.next_id += 1;
         format!("{prefix}{}", self.next_id)
+    }
+
+    fn make_folder_of(&mut self, blob: &str) {
+        if let Some((folder, _)) = blob.rsplit_once('/') {
+            self.folders.insert(folder.to_owned());
+        }
     }
 }
 
@@ -75,6 +83,7 @@ impl FakeMicrosoft {
         let state = Arc::new(Mutex::new(State {
             next_id: 0,
             files: BTreeMap::new(),
+            folders: BTreeSet::new(),
             uploads: HashMap::new(),
             codes: HashMap::new(),
             refresh_tokens: Vec::new(),
@@ -165,7 +174,9 @@ impl FakeMicrosoft {
             data: data.to_vec(),
             version: 1,
         };
-        self.state.lock().unwrap().files.insert(name.into(), file);
+        let mut fake = self.state.lock().unwrap();
+        fake.make_folder_of(name);
+        fake.files.insert(name.into(), file);
     }
 }
 
@@ -257,6 +268,7 @@ fn token(request: &Request, fake: &mut State) -> Answer {
 
 /// A finished upload: 201 if the blob is new.
 fn store(fake: &mut State, name: &str, data: Vec<u8>) -> Answer {
+    fake.make_folder_of(name);
     let version = fake.files.get(name).map_or(0, |f| f.version) + 1;
     let created = fake
         .files
@@ -348,8 +360,8 @@ fn graph(request: &Request, base: &str, fake: &mut State) -> Answer {
 }
 
 /// The blobs in folder `folder` of the app folder, two to a page, the link to
-/// the next page carrying the offset. A folder with no blobs doesn't exist,
-/// as Graph makes it with the first upload.
+/// the next page carrying the offset. Graph makes a folder with the first
+/// upload to it.
 fn children(folder: &str, request: &Request, base: &str, fake: &State) -> Answer {
     const PAGE: usize = 2;
     let prefix = format!("{folder}/");
@@ -358,7 +370,7 @@ fn children(folder: &str, request: &Request, base: &str, fake: &State) -> Answer
         .iter()
         .filter_map(|(name, file)| Some((name.strip_prefix(&prefix)?, file)))
         .collect();
-    if blobs.is_empty() {
+    if !fake.folders.contains(folder) {
         return failure(404, "itemNotFound");
     }
     let start: usize = request

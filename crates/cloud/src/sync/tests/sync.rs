@@ -73,7 +73,7 @@ impl Storage for Counting {
         self.calls.lock().unwrap().gets.push(name.into());
         self.inner.get(name)
     }
-    fn list(&self) -> io::Result<Vec<Blob>> {
+    fn list(&self) -> io::Result<Option<Vec<Blob>>> {
         self.calls.lock().unwrap().lists += 1;
         self.inner.list()
     }
@@ -1461,11 +1461,11 @@ fn a_drawing_deleted_while_disconnected_comes_back_on_the_next_connect() {
 }
 
 #[test]
-fn an_icloud_placeholder_is_absent_until_downloaded_and_a_later_step_finds_the_file() {
+fn an_icloud_placeholder_is_left_alone_until_a_later_step_finds_the_file_downloaded() {
     let cloud_dir = Scratch::new("icloud");
     let asked = std::sync::Arc::new(Mutex::new(Vec::new()));
     let log = std::sync::Arc::clone(&asked);
-    let storage = DirStorage::open_downloading(&cloud_dir.0, move |path| {
+    let storage = DirStorage::open_downloading(&cloud_dir.0, &cloud_dir.0, move |path| {
         log.lock().unwrap().push(path.to_path_buf());
     })
     .unwrap();
@@ -1498,6 +1498,56 @@ fn an_icloud_placeholder_is_absent_until_downloaded_and_a_later_step_finds_the_f
 
     assert_eq!(step(&device), ["Sketch"]);
     assert_eq!(device.read("Sketch.excalidraw").unwrap(), b"one");
+
+    // The system took it off the Device again to make room: not a Delete.
+    fs::remove_file(cloud_dir.0.join("Sketch.excalidraw")).unwrap();
+    fs::write(cloud_dir.0.join(".Sketch.excalidraw.icloud"), b"stub").unwrap();
+    assert!(step(&device).is_empty());
+    assert_eq!(device.read("Sketch.excalidraw").unwrap(), b"one");
+}
+
+#[test]
+fn a_shared_cloud_folder_that_is_gone_deletes_neither_the_books_nor_their_state() {
+    let (cloud, phone) = (Cloud::new(), Device::new());
+    let book = b"%PDF-1.7 book";
+    let state = state_with(
+        BOOK_ID,
+        "Emma.pdf",
+        &sha(book),
+        &highlight_json("h", 1, None),
+        "null",
+        "",
+    );
+    let file = format!("{BOOK_ID}.json");
+    phone.write_book("Emma.pdf", book);
+    phone.write_book_state(&file, &state);
+    phone.sync_books(&cloud);
+    fs::remove_dir_all(&cloud.dir.0).unwrap();
+
+    // The Book uploaded first makes the folder again, without the state.
+    phone.sync_books(&cloud);
+
+    assert_eq!(phone.read_book("Emma.pdf").unwrap(), book);
+    assert_eq!(phone.read_book_state(&file).unwrap(), state);
+    assert_eq!(cloud.files().len(), 2);
+}
+
+#[test]
+fn a_cloud_folder_that_is_gone_deletes_nothing_here_and_is_filled_again() {
+    let (cloud, phone, tablet) = two_devices_apart();
+    let sketch = phone.read("Sketch.excalidraw").unwrap();
+    fs::remove_dir_all(&cloud.dir.0).unwrap();
+
+    assert!(phone.sync(&cloud).is_empty());
+    assert_eq!(phone.read("Sketch.excalidraw").unwrap(), sketch);
+    assert_eq!(cloud.read("Sketch.excalidraw").unwrap(), sketch);
+
+    // The other Device finds the folder filled, and a Delete is one again.
+    tablet.sync(&cloud);
+    assert_eq!(tablet.files(), cloud.files());
+    cloud.remove("Sketch.excalidraw");
+    assert_eq!(phone.sync(&cloud), ["Sketch"]);
+    assert!(phone.files().is_empty());
 }
 
 // --- Characterization -------------------------------------------------------

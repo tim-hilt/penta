@@ -64,10 +64,10 @@ describe.skipIf(!hasRclone)("a real WebDAV server", () => {
     expect(cloud.connection).toBeUndefined();
   });
 
-  it("connects, makes the folders and Syncs a Drawing both ways", async () => {
+  it("connects, makes the penta folder and Syncs a Drawing both ways", async () => {
     const mine = await device();
     await mine.cloud.connect(url, "user", "secret");
-    expect(await commands.listWebDavFolder("penta")).toContain("Drawings");
+    expect(await commands.listWebDavFolder("")).toEqual(["penta"]);
 
     await mine.store.save(bytes(drawing), "Up");
     await expect

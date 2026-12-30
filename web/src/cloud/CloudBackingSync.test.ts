@@ -116,6 +116,23 @@ describe("changes made on one side only", () => {
     expect(text(await browser.store.open("Sketch"))).toBe("three");
   });
 
+  it("a server that lost its folders gets the Drawings back, and none is deleted here", async () => {
+    const browser = await device();
+    await browser.store.save(bytes("one"), "Sketch");
+    await settle();
+    server.lose("penta");
+
+    await sync(browser);
+    expect(await names(browser)).toEqual(["Sketch"]);
+    expect(text(cloudFile("Sketch"))).toBe("one");
+
+    // So it is if Connecting again made the folder first.
+    server.lose("penta");
+    await browser.cloud.reconnect("secret");
+    await sync(browser);
+    expect(await names(browser)).toEqual(["Sketch"]);
+  });
+
   it("a rename reaches the other Device in both directions", async () => {
     const browser = await device();
     const tablet = await device();
