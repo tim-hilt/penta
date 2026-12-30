@@ -1,8 +1,8 @@
 //! The Rust side: encoding and decoding of the core's types, and `extern "C"`
 //! functions that call the core's real functions.
 
-use super::{GENERATED, RUNTIME_RUST, c_function, rust_scalar, rust_type};
-use crate::model::{Enumeration, Field, Function, Interface, Record, Type, Variant};
+use super::{Export, GENERATED, RUNTIME_RUST, exports, release_function, rust_scalar, rust_type};
+use crate::model::{Enumeration, Field, Interface, MemberKind, Object, Record, Type, Variant};
 
 /// The source of the module that `penta-bindings` includes: the runtime, then the glue.
 pub fn rust_glue(interface: &Interface) -> String {
@@ -18,11 +18,27 @@ pub fn rust_glue(interface: &Interface) -> String {
         out.push('\n');
         out.push_str(&enum_impls(enumeration));
     }
-    for function in &interface.functions {
+    for object in &interface.objects {
         out.push('\n');
-        out.push_str(&extern_function(interface, function));
+        out.push_str(&release(object));
+    }
+    for export in exports(interface) {
+        out.push('\n');
+        out.push_str(&extern_function(interface, &export));
     }
     out
+}
+
+/// What the object's core type must be to be shared between threads, which the
+/// compiler checks; and the function that gives up a handle, which Swift calls
+/// when its last reference goes.
+fn release(object: &Object) -> String {
+    let core = &object.rust;
+    format!(
+        "const _: fn() = || {{\n    fn assert_send_sync<T: Send + Sync>() {{}}\n    assert_send_sync::<{core}>();\n}};\n\n\
+         #[unsafe(no_mangle)]\npub extern \"C\" fn {}(handle: u64) {{\n    runtime::release::<{core}>(handle);\n}}\n",
+        release_function(object),
+    )
 }
 
 /// Encoding and decoding of the core's struct. Written with every field named,
@@ -97,10 +113,10 @@ fn writes(fields: &[Field], indent: &str) -> String {
         .collect()
 }
 
-fn extern_function(interface: &Interface, function: &Function) -> String {
-    let mut params: Vec<String> = (function.params.iter())
-        .filter(|p| p.ty.is_scalar())
-        .map(|p| format!("{}: {}", p.name, rust_type(interface, &p.ty)))
+fn extern_function(interface: &Interface, export: &Export) -> String {
+    let function = export.function;
+    let mut params: Vec<String> = (export.scalar_params().into_iter())
+        .map(|(name, scalar)| format!("{name}: {}", rust_scalar(scalar)))
         .collect();
     let mut body = String::new();
     if function.takes_buffer() {
@@ -116,11 +132,33 @@ fn extern_function(interface: &Interface, function: &Function) -> String {
         ));
     }
     let arguments: Vec<&str> = function.params.iter().map(|p| p.name.as_str()).collect();
+    let arguments = arguments.join(", ");
+    let call = match export.member {
+        None => format!("{}({arguments})", function.rust),
+        Some((object, MemberKind::Constructor)) => {
+            format!("{}::{}({arguments})", object.rust, function.rust)
+        }
+        Some((object, _)) => {
+            // Borrowed for the call: Swift keeps its reference until the call returns.
+            body.push_str(&format!(
+                "    let __self = runtime::borrow::<{}>(handle);\n",
+                object.rust
+            ));
+            format!("__self.{}({arguments})", function.rust)
+        }
+    };
+    // A constructor's core function gives the object itself, shared from here on.
+    let call = match (export.member, &function.throws) {
+        (Some((_, MemberKind::Constructor)), Some(_)) => {
+            format!("{call}.map(std::sync::Arc::new)")
+        }
+        (Some((_, MemberKind::Constructor)), None) => format!("std::sync::Arc::new({call})"),
+        _ => call,
+    };
     let value = function
         .returns
         .as_ref()
         .map_or("()".to_owned(), |ty| rust_type(interface, ty));
-    let call = format!("{}({})", function.rust, arguments.join(", "));
     let (returns, finish) = match (&function.throws, &function.returns) {
         (Some(error), _) => {
             body.push_str(&format!(
@@ -141,14 +179,14 @@ fn extern_function(interface: &Interface, function: &Function) -> String {
             });
             return format!(
                 "#[unsafe(no_mangle)]\npub extern \"C\" fn {}({}){ty} {{\n{body}    __value\n}}\n",
-                c_function(&function.name),
+                export.c_name,
                 params.join(", "),
             );
         }
     };
     format!(
         "#[unsafe(no_mangle)]\npub extern \"C\" fn {}({}) -> {returns} {{\n{body}{finish}}}\n",
-        c_function(&function.name),
+        export.c_name,
         params.join(", "),
     )
 }

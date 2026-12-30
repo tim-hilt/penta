@@ -5,6 +5,7 @@ use penta_base::markdown::{
     Block, BlockSpan, Description, Inline, InlineSpan, Ligature, LinkSpan, TextEdit, TextRange,
     Title,
 };
+use penta_search::Needle;
 
 /// What an inline span is formatted as.
 #[uniffi::remote(Enum)]
@@ -91,6 +92,17 @@ pub struct TextRange {
     pub end: u32,
 }
 
+/// Where Search first finds `query` in `text` (ignoring case and accents), in UTF-16 units of
+/// `text` as written; `None` if it is not there or blank. Where a Note opens when found by its Body.
+#[uniffi::export]
+pub fn first_match(text: String, query: String) -> Option<TextRange> {
+    let range = Needle::new(&query)?.find_all(&text).into_iter().next()?;
+    Some(TextRange {
+        start: range.start as u32,
+        end: range.end as u32,
+    })
+}
+
 /// The blocks, Inline formatting and links of a Description.
 #[uniffi::export]
 pub fn parse_description(text: String) -> Description {
@@ -175,4 +187,17 @@ pub struct Ligature {
 #[uniffi::export]
 pub fn ligatures(text: String) -> Vec<Ligature> {
     penta_base::markdown::ligatures(&text)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_first_match_ignores_case_and_accents_and_counts_utf16_units() {
+        let found = first_match("😀 a Café, a CAFE".into(), "cafe".into()).unwrap();
+        assert_eq!((found.start, found.end), (5, 9));
+        assert!(first_match("tea".into(), "coffee".into()).is_none());
+        assert!(first_match("tea".into(), "  ".into()).is_none());
+    }
 }

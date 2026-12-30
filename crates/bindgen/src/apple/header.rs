@@ -1,7 +1,7 @@
 //! The C side: the header Swift imports, and its module map.
 
-use super::{GENERATED, MODULE, c_function, c_scalar};
-use crate::model::{Function, Interface, Type};
+use super::{Export, GENERATED, MODULE, c_scalar, exports, release_function};
+use crate::model::{Interface, Type};
 
 pub fn c_header(interface: &Interface) -> String {
     let mut out = format!(
@@ -10,38 +10,39 @@ pub fn c_header(interface: &Interface) -> String {
          typedef struct {{\n    uint8_t *ptr;\n    uint64_t len;\n    uint64_t cap;\n}} penta_Buffer;\n\n\
          void penta_buffer_free(penta_Buffer buffer);\n"
     );
-    if !interface.functions.is_empty() {
+    let exports = exports(interface);
+    if !exports.is_empty() || !interface.objects.is_empty() {
         out.push('\n');
     }
-    for function in &interface.functions {
+    for object in &interface.objects {
+        out.push_str(&format!(
+            "void {}(uint64_t handle);\n",
+            release_function(object)
+        ));
+    }
+    for export in &exports {
+        let function = export.function;
         let returns = match &function.returns {
             _ if function.gives_buffer() => "penta_Buffer",
             None => "void",
-            Some(ty) => scalar(ty),
+            Some(Type::Scalar(scalar)) => c_scalar(*scalar),
+            Some(_) => unreachable!("only scalars cross as they are"),
         };
         out.push_str(&format!(
             "{returns} {}({});\n",
-            c_function(&function.name),
-            c_params(function)
+            export.c_name,
+            c_params(export)
         ));
     }
     out
 }
 
-fn scalar(ty: &Type) -> &'static str {
-    match ty {
-        Type::Scalar(scalar) => c_scalar(*scalar),
-        _ => unreachable!("only scalars cross as they are"),
-    }
-}
-
-/// The scalars, then pointer and length of the buffer of the other parameters.
-fn c_params(function: &Function) -> String {
-    let mut params: Vec<String> = (function.params.iter())
-        .filter(|p| p.ty.is_scalar())
-        .map(|p| format!("{} {}", scalar(&p.ty), p.name))
+/// The handle and the scalars, then pointer and length of the buffer of the other parameters.
+fn c_params(export: &Export) -> String {
+    let mut params: Vec<String> = (export.scalar_params().into_iter())
+        .map(|(name, scalar)| format!("{} {name}", c_scalar(scalar)))
         .collect();
-    if function.takes_buffer() {
+    if export.function.takes_buffer() {
         params.push("const uint8_t *, uint64_t".to_owned());
     }
     if params.is_empty() {

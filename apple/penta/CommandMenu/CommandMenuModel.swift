@@ -63,13 +63,15 @@ final class CommandMenuModel {
         recent: [CommandRecent] = [], drawingOpen: Bool = false
     ) {
         self.init { field in
-            try CommandSearch.start(
-                tasks: tasks, notes: notes, bookmarks: bookmarks,
-                opened: CommandOpened(
-                    drawings: drawings, books: books, from: context.commandContext, clipboard: clipboard,
-                    appearance: appearance.commandAppearance,
-                    recent: recent, drawingOpen: drawingOpen),
-                field: field)
+            try notes.withHandle {
+                try CommandSearch.start(
+                    tasks: tasks, notes: $0, bookmarks: bookmarks,
+                    opened: CommandOpened(
+                        drawings: drawings, books: books, from: context.commandContext, clipboard: clipboard,
+                        appearance: appearance.commandAppearance,
+                        recent: recent, drawingOpen: drawingOpen),
+                    field: field)
+            }
         }
     }
 

@@ -100,7 +100,6 @@ const RESERVED: &[&str] = &[
     "internal",
     "is",
     "nil",
-    "open",
     "operator",
     "precedencegroup",
     "private",
@@ -123,6 +122,7 @@ const RESERVED: &[&str] = &[
     "Double",
     "Error",
     "Float",
+    "Handled",
     "Int8",
     "Int16",
     "Int32",
@@ -182,6 +182,7 @@ enum Kind {
     Record,
     Enum,
     Error,
+    Object,
     Other,
 }
 
@@ -217,6 +218,7 @@ impl Checker {
                 Item::Record(_) => Kind::Record,
                 Item::Enum(_) => Kind::Enum,
                 Item::Error(_) => Kind::Error,
+                Item::Object(_) => Kind::Object,
                 _ => Kind::Other,
             };
             self.kinds.insert(name.text.clone(), kind);
@@ -235,7 +237,8 @@ impl Checker {
                 let checked = self.enumeration(file, enumeration);
                 self.interface.errors.push(checked);
             }
-            Item::Object(_) | Item::Callback(_) => {
+            Item::Object(object) => self.object(file, object),
+            Item::Callback(_) => {
                 let name = item.name();
                 let message = format!(
                     "`{}`: {} declarations are not generated yet",
@@ -296,7 +299,23 @@ impl Checker {
     }
 
     fn function(&mut self, file: &File, function: &syntax::Function) {
-        let signature = &function.signature;
+        let checked = self.signature(
+            file,
+            &function.docs,
+            &function.signature,
+            &function.rust.text,
+        );
+        self.interface.functions.push(checked);
+    }
+
+    /// A function, or a member of an object, whose core function is `rust`.
+    fn signature(
+        &mut self,
+        file: &File,
+        docs: &str,
+        signature: &syntax::Signature,
+        rust: &str,
+    ) -> model::Function {
         self.lower_name(file, &signature.name);
         let params = self.fields(file, &signature.params);
         let returns = signature.returns.as_ref().and_then(|ty| self.ty(file, ty));
@@ -317,13 +336,81 @@ impl Checker {
                         None
                     }
                 });
-        self.interface.functions.push(model::Function {
-            docs: function.docs.clone(),
+        model::Function {
+            docs: docs.to_owned(),
             name: signature.name.text.clone(),
-            rust: function.rust.text.clone(),
+            rust: rust.to_owned(),
             params,
             returns,
             throws,
+        }
+    }
+
+    fn object(&mut self, file: &File, object: &syntax::Object) {
+        self.type_name(file, &object.name);
+        let mut seen: Vec<&str> = Vec::new();
+        let mut members = Vec::new();
+        for member in &object.members {
+            let (name, kind, function) = match member {
+                syntax::Member::Constructor {
+                    docs,
+                    signature,
+                    rust,
+                } => {
+                    let rust = rust.as_ref().unwrap_or(&signature.name);
+                    let mut function = self.signature(file, docs, signature, &rust.text);
+                    if signature.returns.is_some() {
+                        let message = "a constructor gives its object, nothing else";
+                        self.error(file, signature.name.pos, message);
+                    }
+                    function.returns = Some(model::Type::Object(object.name.text.clone()));
+                    (&signature.name, model::MemberKind::Constructor, function)
+                }
+                syntax::Member::Method {
+                    docs,
+                    signature,
+                    rust,
+                } => {
+                    let rust = rust.as_ref().unwrap_or(&signature.name);
+                    let function = self.signature(file, docs, signature, &rust.text);
+                    (&signature.name, model::MemberKind::Method, function)
+                }
+                syntax::Member::Getter {
+                    docs,
+                    name,
+                    ty,
+                    rust,
+                } => {
+                    self.lower_name(file, name);
+                    let rust = rust.as_ref().unwrap_or(name);
+                    let function = model::Function {
+                        docs: docs.clone(),
+                        name: name.text.clone(),
+                        rust: rust.text.clone(),
+                        params: Vec::new(),
+                        returns: self.ty(file, ty),
+                        throws: None,
+                    };
+                    (name, model::MemberKind::Getter, function)
+                }
+            };
+            // The Swift class has this property of its own.
+            if name.text == "handle" {
+                let message = "`handle` is the name of the object's own property";
+                self.error(file, name.pos, message);
+            }
+            if seen.contains(&name.text.as_str()) {
+                let message = format!("`{}` is declared twice", name.text);
+                self.error(file, name.pos, message);
+            }
+            seen.push(&name.text);
+            members.push(model::Member { kind, function });
+        }
+        self.interface.objects.push(model::Object {
+            docs: object.docs.clone(),
+            name: object.name.text.clone(),
+            rust: object.rust.text.clone(),
+            members,
         });
     }
 
@@ -367,6 +454,7 @@ impl Checker {
             ("bytes", _) => Some(model::Type::Bytes),
             (_, Some(Kind::Record)) => Some(model::Type::Record(name.clone())),
             (_, Some(Kind::Enum)) => Some(model::Type::Enum(name.clone())),
+            (_, Some(Kind::Object)) => Some(model::Type::Object(name.clone())),
             (_, Some(Kind::Error)) => {
                 let message = format!("`{name}` is an error: it can only be thrown");
                 self.error(file, ty.pos, message);
@@ -587,18 +675,90 @@ mod tests {
     #[test]
     fn what_is_not_generated_yet_is_refused_with_a_message() {
         let found = problems(
-            "object O = c::O { }
-             callback C = c::C { }
-             fn f(o: O) = c::f",
+            "callback C = c::C { }
+             fn f(c: C) = c::f",
         );
         assert_eq!(
             found,
             [
-                "t.bind:1:8: `O`: object declarations are not generated yet",
-                "t.bind:2:23: `C`: callback declarations are not generated yet",
-                "t.bind:3:22: type `O` is not generated here yet",
+                "t.bind:1:10: `C`: callback declarations are not generated yet",
+                "t.bind:2:22: type `C` is not generated here yet",
             ]
         );
+    }
+
+    #[test]
+    fn objects_have_constructors_methods_and_getters_and_are_types() {
+        let interface = checked(&[(
+            "t.bind",
+            "error Bad = c::Bad { Failed { message: string } }
+             record Holder = c::Holder { store: Store?, all: [Store] }
+             /// The store.
+             object Store = c::Store {
+                 constructor open(path: string) throws Bad
+                 constructor empty() = blank
+                 /// Reads.
+                 fn read(self, other: Store) -> [Store] throws Bad
+                 get size: u64 = len
+             }
+             fn make(s: Store) -> Store = c::make",
+        )])
+        .unwrap();
+        let store = &interface.objects[0];
+        assert_eq!(
+            (store.name.as_str(), store.docs.as_str()),
+            ("Store", "The store.")
+        );
+        let kinds: Vec<_> = store.members.iter().map(|m| m.kind).collect();
+        use model::MemberKind::*;
+        assert_eq!(kinds, [Constructor, Constructor, Method, Getter]);
+        assert_eq!(store.members[0].function.throws.as_deref(), Some("Bad"));
+        assert_eq!(store.members[1].function.rust, "blank");
+        assert_eq!(store.members[3].function.rust, "len");
+        assert_eq!(
+            store.members[1].function.returns,
+            Some(model::Type::Object("Store".into()))
+        );
+        assert_eq!(
+            interface.functions[0].returns,
+            Some(model::Type::Object("Store".into()))
+        );
+        assert_eq!(interface.rust_path("Store"), "c::Store");
+        let holder = model::Type::Record("Holder".into());
+        assert!(interface.holds_object(&holder));
+        assert!(!interface.holds_object(&model::Type::List(Box::new(model::Type::String))));
+    }
+
+    #[test]
+    fn what_is_wrong_with_an_object_is_reported() {
+        let found = problems(
+            "object O = c::O {
+                 constructor new() -> O
+                 fn a(self)
+                 fn a(self)
+                 get handle: u8
+                 get b: Nope
+             }",
+        );
+        assert_eq!(
+            found,
+            [
+                "t.bind:2:30: a constructor gives its object, nothing else",
+                "t.bind:4:21: `a` is declared twice",
+                "t.bind:5:22: `handle` is the name of the object's own property",
+                "t.bind:6:25: unknown type `Nope`",
+            ]
+        );
+    }
+
+    #[test]
+    fn an_enum_that_holds_itself_is_searched_once() {
+        let interface = checked(&[(
+            "t.bind",
+            "enum Tree = c::Tree { Leaf, Node { children: [Tree] } }",
+        )])
+        .unwrap();
+        assert!(!interface.holds_object(&model::Type::Enum("Tree".into())));
     }
 
     #[test]

@@ -5,6 +5,7 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 
 use crate::bookmarks::BookmarkStore;
+use crate::bridge;
 use crate::notes::NoteStore;
 use penta_base::tags::{Entry as TagEntry, Suggestions as TagSuggestions, Tags};
 use penta_tasks::{
@@ -479,15 +480,16 @@ impl TaskQuickAdd {
 /// Relevances): the Tags file first, then each Context, so that an interrupted
 /// Rename leaves `old` on some Items, grey, and renaming again finishes it.
 /// `InvalidTag`, changing nothing, for an unknown `old` or an invalid or
-/// unchanged `new`.
+/// unchanged `new`. `notes` is the handle of a `NoteStore` (see `bridge`).
 #[uniffi::export]
 pub fn rename_tag(
     tasks: &TaskStore,
-    notes: &NoteStore,
+    notes: u64,
     bookmarks: &BookmarkStore,
     old: String,
     new: String,
 ) -> Result<(), TasksError> {
+    let notes = bridge::object::<NoteStore>(notes);
     tasks.0.rename_tag(&old, &new).map_err(|e| match e.kind() {
         std::io::ErrorKind::InvalidInput => TasksError::InvalidTag,
         _ => e.into(),
@@ -983,7 +985,8 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("penta-bindings-ren-{}", std::process::id()));
         let path = |name: &str| dir.join(name).to_string_lossy().into_owned();
         let store = TaskStore::open(path("Tasks")).unwrap();
-        let notes = NoteStore::open(path("Notes")).unwrap();
+        let notes = std::sync::Arc::new(NoteStore::open(&path("Notes")).unwrap());
+        let lent = bridge::Lent::new(&notes);
         let bookmarks = BookmarkStore::open(path("Bookmarks")).unwrap();
         let task = store
             .create(
@@ -1011,7 +1014,14 @@ mod tests {
             .set_tag_color("wrok".into(), Some("#d0021b".into()))
             .unwrap();
 
-        rename_tag(&store, &notes, &bookmarks, "wrok".into(), "work".into()).unwrap();
+        rename_tag(
+            &store,
+            lent.handle(),
+            &bookmarks,
+            "wrok".into(),
+            "work".into(),
+        )
+        .unwrap();
 
         let listed = store.tasks().unwrap();
         assert_eq!(listed[0].id, task.id);
@@ -1025,7 +1035,7 @@ mod tests {
             ["work", "home"]
         );
         for (old, new) in [("wrok", "x"), ("work", "Bad"), ("work", "work")] {
-            let refused = rename_tag(&store, &notes, &bookmarks, old.into(), new.into());
+            let refused = rename_tag(&store, lent.handle(), &bookmarks, old.into(), new.into());
             assert!(
                 matches!(refused, Err(TasksError::InvalidTag)),
                 "{old} {new}"
@@ -1039,7 +1049,8 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("penta-bindings-merge-{}", std::process::id()));
         let path = |name: &str| dir.join(name).to_string_lossy().into_owned();
         let store = TaskStore::open(path("Tasks")).unwrap();
-        let notes = NoteStore::open(path("Notes")).unwrap();
+        let notes = std::sync::Arc::new(NoteStore::open(&path("Notes")).unwrap());
+        let lent = bridge::Lent::new(&notes);
         let bookmarks = BookmarkStore::open(path("Bookmarks")).unwrap();
         store
             .create(
@@ -1055,7 +1066,14 @@ mod tests {
             .set_tag_color("work".into(), Some("#00ff00".into()))
             .unwrap();
 
-        rename_tag(&store, &notes, &bookmarks, "wrok".into(), "work".into()).unwrap();
+        rename_tag(
+            &store,
+            lent.handle(),
+            &bookmarks,
+            "wrok".into(),
+            "work".into(),
+        )
+        .unwrap();
 
         assert_eq!(
             colors(&store.tasks().unwrap()[0]),

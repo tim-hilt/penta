@@ -1,9 +1,12 @@
 //! The Swift side: the callers' names and types, over the C functions. All of
 //! it is internal, so that what a target doesn't use is stripped from it.
 
-use super::{GENERATED, MODULE, RUNTIME_SWIFT, c_function, camel_case, doc_comment, swift_type};
+use super::{
+    Export, GENERATED, MODULE, RUNTIME_SWIFT, camel_case, doc_comment, exports, release_function,
+    swift_type,
+};
 use crate::check::lower_first;
-use crate::model::{Enumeration, Field, Function, Interface, Record, Type, Variant};
+use crate::model::{Enumeration, Field, Interface, MemberKind, Object, Record, Type, Variant};
 
 pub fn swift(interface: &Interface) -> String {
     let mut out =
@@ -20,9 +23,13 @@ pub fn swift(interface: &Interface) -> String {
         out.push('\n');
         out.push_str(&enum_of(error, "Error, Equatable, Hashable, Sendable"));
     }
-    for function in &interface.functions {
+    for object in &interface.objects {
         out.push('\n');
-        out.push_str(&func_of(function));
+        out.push_str(&class_of(interface, object));
+    }
+    for export in exports(interface).iter().filter(|e| e.member.is_none()) {
+        out.push('\n');
+        out.push_str(&func_of(interface, export, ""));
     }
     out
 }
@@ -130,7 +137,44 @@ fn write_case(index: usize, variant: &Variant) -> String {
     out
 }
 
-fn func_of(function: &Function) -> String {
+/// An object is a class that holds the handle, gives it up in `deinit` and
+/// offers the members. It is `Sendable` because the core's type is `Send + Sync`,
+/// which the Rust glue makes the compiler check. Two are equal if they are the
+/// same object of the core, which lets records that hold objects stay `Equatable`
+/// and `Hashable`.
+fn class_of(interface: &Interface, object: &Object) -> String {
+    let name = &object.name;
+    let mut out = doc_comment(&object.docs, "");
+    out.push_str(&format!(
+        "final class {name}: Handled, Equatable, Hashable, @unchecked Sendable {{\n\
+         \x20   /// The reference to the core's object that this holds, given up in `deinit`.\n\
+         \x20   let handle: UInt64\n\n\
+         \x20   /// Takes over a reference that the core gave.\n\
+         \x20   init(handle: UInt64) {{\n        self.handle = handle\n    }}\n\n\
+         \x20   deinit {{\n        {}(handle)\n    }}\n\n\
+         \x20   static func == (lhs: {name}, rhs: {name}) -> Bool {{\n        lhs.handle == rhs.handle\n    }}\n\n\
+         \x20   func hash(into hasher: inout Hasher) {{\n        hasher.combine(handle)\n    }}\n",
+        release_function(object),
+    ));
+    let all = exports(interface);
+    for export in all
+        .iter()
+        .filter(|e| matches!(e.member, Some((o, _)) if o.name == *name))
+    {
+        out.push('\n');
+        out.push_str(&func_of(interface, export, "    "));
+    }
+    out.push_str(&format!(
+        "}}\n\nextension {name}: Wire {{\n    func write(to writer: inout WireWriter) {{\n        writer.put(handle)\n    }}\n\n\
+         \x20   static func read(from reader: inout WireReader) throws -> {name} {{\n        {name}(handle: try reader.get(UInt64.self))\n    }}\n}}\n"
+    ));
+    out
+}
+
+/// A free function, or a member of an object, indented by `indent`.
+fn func_of(interface: &Interface, export: &Export, indent: &str) -> String {
+    let function = export.function;
+    let member = export.member.map(|(_, kind)| kind);
     let params: Vec<String> = (function.params.iter())
         .map(|p| format!("{}: {}", camel_case(&p.name), swift_type(&p.ty)))
         .collect();
@@ -143,26 +187,30 @@ fn func_of(function: &Function) -> String {
         .returns
         .as_ref()
         .map_or(String::new(), |ty| format!(" -> {}", swift_type(ty)));
-    let mut body = String::new();
-    let buffered: Vec<&Field> = function
-        .params
-        .iter()
+    let body = indent.to_owned() + "    ";
+    let mut lines = String::new();
+    let buffered: Vec<&Field> = (function.params.iter())
         .filter(|p| !p.ty.is_scalar())
         .collect();
     if !buffered.is_empty() {
-        body.push_str("    var __writer = WireWriter()\n");
+        lines.push_str(&format!("{body}var __writer = WireWriter()\n"));
     }
     for param in &buffered {
-        body.push_str(&format!(
-            "    {}.write(to: &__writer)\n",
+        lines.push_str(&format!(
+            "{body}{}.write(to: &__writer)\n",
             camel_case(&param.name)
         ));
     }
-    let mut arguments: Vec<String> = (function.params.iter())
-        .filter(|p| p.ty.is_scalar())
-        .map(|p| camel_case(&p.name))
+    let mut arguments: Vec<String> = (export.scalar_params().into_iter())
+        .map(|(name, _)| {
+            if name == "handle" {
+                name
+            } else {
+                camel_case(&name)
+            }
+        })
         .collect();
-    let c = c_function(&function.name);
+    let c = &export.c_name;
     let call = if buffered.is_empty() {
         format!("{c}({})", arguments.join(", "))
     } else {
@@ -177,16 +225,52 @@ fn func_of(function: &Function) -> String {
         (None, Some(ty)) if !ty.is_scalar() => format!("take({call})"),
         _ => call,
     };
+    // What the call passes to the core must live until it returns: the object
+    // it is on, and every object in its arguments, however deep.
+    let alive: Vec<String> = (export.takes_handle().then(|| "self".to_owned()).into_iter())
+        .chain(
+            (function.params.iter())
+                .filter(|p| interface.holds_object(&p.ty))
+                .map(|p| camel_case(&p.name)),
+        )
+        .collect();
+    let result = match alive.as_slice() {
+        [] => result,
+        [one] => format!(
+            "{}withExtendedLifetime({one}) {{ {result} }}",
+            try_of(throws)
+        ),
+        many => format!(
+            "{}withExtendedLifetime(({})) {{ {result} }}",
+            try_of(throws),
+            many.join(", ")
+        ),
+    };
     let keyword = if function.returns.is_some() {
         "return "
     } else {
         ""
     };
-    body.push_str(&format!("    {keyword}{result}\n"));
-    format!(
-        "{}func {}({}){throws}{returns} {{\n{body}}}\n",
-        doc_comment(&function.docs, ""),
-        camel_case(&function.name),
-        params.join(", "),
-    )
+    lines.push_str(&format!("{body}{keyword}{result}\n"));
+    let docs = doc_comment(&function.docs, indent);
+    let name = camel_case(&function.name);
+    match member {
+        Some(MemberKind::Getter) => {
+            let ty = swift_type(function.returns.as_ref().expect("a getter gives a value"));
+            format!("{docs}{indent}var {name}: {ty} {{\n{lines}{indent}}}\n")
+        }
+        Some(MemberKind::Constructor) => format!(
+            "{docs}{indent}static func {name}({}){throws}{returns} {{\n{lines}{indent}}}\n",
+            params.join(", ")
+        ),
+        _ => format!(
+            "{docs}{indent}func {name}({}){throws}{returns} {{\n{lines}{indent}}}\n",
+            params.join(", ")
+        ),
+    }
+}
+
+/// `try ` before a call that rethrows what its body throws.
+fn try_of(throws: &str) -> &'static str {
+    if throws.is_empty() { "" } else { "try " }
 }

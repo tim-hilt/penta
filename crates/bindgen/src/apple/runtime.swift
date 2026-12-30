@@ -269,3 +269,16 @@ func takeThrowingVoid<E: Wire & Error>(_ buffer: penta_Buffer, _ error: E.Type) 
     }
     try result.get()
 }
+
+/// An object of the core, which what is still bound by `uniffi` gets by its
+/// handle (until ticket 22 of the zero-dependencies spec removes it). `withHandle`
+/// keeps the object alive until `body` returns.
+protocol Handled: AnyObject {
+    var handle: UInt64 { get }
+}
+
+extension Handled {
+    func withHandle<R>(_ body: (UInt64) throws -> R) rethrows -> R {
+        try withExtendedLifetime(self) { try body(handle) }
+    }
+}

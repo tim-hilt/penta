@@ -6,7 +6,9 @@
 pub mod bench;
 
 use std::alloc::{GlobalAlloc, Layout, System};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
 
 uniffi::setup_scaffolding!("pentaBench");
 
@@ -186,6 +188,126 @@ pub fn fail_number(ok: bool) -> Result<u32, Failure> {
     if ok { Ok(7) } else { Err(Failure::NotFound) }
 }
 
+/// How many counters are alive.
+static COUNTERS: AtomicU64 = AtomicU64::new(0);
+
+pub fn live_counters() -> u64 {
+    COUNTERS.load(Ordering::SeqCst)
+}
+
+/// Counts in a number that every thread shares.
+pub struct Counter {
+    value: AtomicI64,
+    name: String,
+}
+
+impl Counter {
+    pub fn new(start: i64, name: &str) -> Counter {
+        COUNTERS.fetch_add(1, Ordering::SeqCst);
+        Counter {
+            value: AtomicI64::new(start),
+            name: name.to_owned(),
+        }
+    }
+
+    pub fn checked(start: i64) -> Result<Counter, Failure> {
+        if start < 0 {
+            return Err(Failure::Invalid {
+                message: "negative".to_owned(),
+                code: start as i32,
+            });
+        }
+        Ok(Counter::new(start, "checked"))
+    }
+
+    pub fn add(&self, by: i64) -> i64 {
+        self.value.fetch_add(by, Ordering::SeqCst) + by
+    }
+
+    pub fn require(&self, ok: bool) -> Result<(), Failure> {
+        fail_unless(ok, &self.name).map(|_| ())
+    }
+
+    pub fn slow_value(&self, millis: u32) -> i64 {
+        std::thread::sleep(Duration::from_millis(millis.into()));
+        self.value()
+    }
+
+    pub fn is_same(&self, other: Arc<Counter>) -> bool {
+        std::ptr::eq(self, &*other)
+    }
+
+    pub fn merged(&self, other: Arc<Counter>, name: &str) -> Arc<Counter> {
+        Arc::new(Counter::new(self.value() + other.value(), name))
+    }
+
+    pub fn value(&self) -> i64 {
+        self.value.load(Ordering::SeqCst)
+    }
+
+    pub fn name(&self) -> String {
+        self.name.clone()
+    }
+}
+
+impl Drop for Counter {
+    fn drop(&mut self) {
+        COUNTERS.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
+#[derive(Clone)]
+pub struct Tagged {
+    pub label: String,
+    pub counter: Arc<Counter>,
+}
+
+/// Keeps counters.
+#[derive(Default)]
+pub struct Shelf {
+    counters: Mutex<Vec<Arc<Counter>>>,
+}
+
+impl Shelf {
+    pub fn new() -> Shelf {
+        Shelf::default()
+    }
+
+    fn counters(&self) -> std::sync::MutexGuard<'_, Vec<Arc<Counter>>> {
+        self.counters.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub fn put(&self, counter: Arc<Counter>) {
+        self.counters().push(counter);
+    }
+
+    pub fn at(&self, index: u32) -> Option<Arc<Counter>> {
+        self.counters().get(index as usize).cloned()
+    }
+
+    pub fn all(&self) -> Vec<Arc<Counter>> {
+        self.counters().clone()
+    }
+
+    pub fn clear(&self) {
+        self.counters().clear();
+    }
+
+    pub fn count(&self) -> u32 {
+        self.counters().len() as u32
+    }
+}
+
+pub fn total(counters: Vec<Arc<Counter>>) -> i64 {
+    counters.iter().map(|c| c.value()).sum()
+}
+
+pub fn counters(count: u32) -> Vec<Arc<Counter>> {
+    (0..count)
+        .map(|n| Arc::new(Counter::new(n.into(), &n.to_string())))
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::generated::*;
@@ -230,6 +352,21 @@ mod tests {
         assert_eq!(bytes[0], 1);
         let mut reader = Reader::new(&bytes[1..]);
         assert_eq!(Failure::decode(&mut reader), Ok(Failure::NotFound));
+    }
+
+    #[test]
+    fn an_object_lives_until_its_last_handle_is_released() {
+        let before = live_counters();
+        let wire = args(&"c".to_owned());
+        let handle: u64 = {
+            let bytes = penta_counter_new(5, wire.as_ptr(), wire.len() as u64).into_bytes();
+            u64::from_le_bytes(bytes.try_into().unwrap())
+        };
+        assert_eq!(live_counters(), before + 1);
+        assert_eq!(penta_counter_value(handle), 5);
+        assert_eq!(penta_counter_add(handle, 2), 7);
+        penta_counter_release(handle);
+        assert_eq!(live_counters(), before);
     }
 
     #[test]

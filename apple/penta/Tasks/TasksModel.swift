@@ -399,8 +399,9 @@ final class TasksModel {
             bookmarks.tagRenamed(from: old, to: new)
         }
         return
-            (try? penta.renameTag(
-                tasks: store, notes: notes.store, bookmarks: bookmarks.store, old: old, new: new)) != nil
+            (try? notes.store.withHandle {
+                try penta.renameTag(tasks: store, notes: $0, bookmarks: bookmarks.store, old: old, new: new)
+            }) != nil
     }
 
     /// Resets a Tag's Relevance to 0, which puts it after the Tags used since.

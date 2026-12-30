@@ -23,10 +23,28 @@
 //! | record | its fields in the order of declaration |
 //! | enum, error | `u32` index of the variant in the order of declaration, then its fields |
 //!
+//! | object | `u64` handle |
+//!
 //! The functions of the core get `string` and `bytes` parameters borrowed from
 //! the buffer, also in optionals and lists, so that long ones are not copied.
+//!
+//! # Objects
+//!
+//! An object is an `Arc<T>` of the core, which Swift holds as a handle: the
+//! address of the `Arc`'s value, counted as one reference. An object that
+//! crosses to Swift, as a result, in a field or in a list, is a new reference
+//! (the `Arc` is cloned), which Swift gives up with the object's release
+//! function, from `deinit`, exactly once. An object that Swift passes is
+//! cloned by the core if it keeps it. A method works on the object as it is,
+//! without counting. Swift keeps every object it passed, and the one a method
+//! is called on, alive until the call returns, so that no reference can go in
+//! the meantime; this is the only promise that the memory safety of a handle
+//! rests on, along with the handle being one the core gave.
 
+use std::mem::ManuallyDrop;
+use std::ops::Deref;
 use std::slice;
+use std::sync::Arc;
 
 /// A buffer of bytes that crosses the boundary: what a `Vec<u8>` is made of.
 #[repr(C)]
@@ -60,6 +78,44 @@ impl Buffer {
 #[unsafe(no_mangle)]
 pub extern "C" fn penta_buffer_free(buffer: Buffer) {
     drop(buffer.into_bytes());
+}
+
+/// The object that a handle stands for, for the time of a call, without a
+/// reference of its own.
+pub struct Borrowed<T>(ManuallyDrop<Arc<T>>);
+
+impl<T> Deref for Borrowed<T> {
+    type Target = T;
+
+    fn deref(&self) -> &T {
+        &self.0
+    }
+}
+
+/// The object of `handle`, which Swift keeps alive for the call.
+pub fn borrow<T>(handle: u64) -> Borrowed<T> {
+    // SAFETY: a handle is made by `Encode for Arc<T>`, from an `Arc<T>` of the
+    // type that its object declares, and Swift gives it up only once, after the
+    // call that borrows it. `ManuallyDrop` keeps the borrow from giving up a reference.
+    Borrowed(ManuallyDrop::new(unsafe {
+        Arc::from_raw(handle as usize as *const T)
+    }))
+}
+
+/// A reference of its own to the object of `handle`, which Swift keeps alive for the call.
+pub fn share<T>(handle: u64) -> Arc<T> {
+    Arc::clone(&borrow::<T>(handle).0)
+}
+
+/// The handle of a new reference to `object`, for the client to give up with `release`.
+pub fn handle_of<T>(object: &Arc<T>) -> u64 {
+    Arc::into_raw(Arc::clone(object)) as usize as u64
+}
+
+/// Gives up the reference that Swift held; it calls this exactly once for each handle it got.
+pub fn release<T>(handle: u64) {
+    // SAFETY: see `borrow`; this is the one time that the reference is given up.
+    drop(unsafe { Arc::from_raw(handle as usize as *const T) });
 }
 
 /// What is wrong with bytes that don't decode.
@@ -313,6 +369,19 @@ impl<'a> Decode<'a> for &'a [u8] {
     fn decode(reader: &mut Reader<'a>) -> Result<Self, Malformed> {
         let length = reader.length()?;
         reader.take(length)
+    }
+}
+
+/// A new reference, for Swift to give up.
+impl<T> Encode for Arc<T> {
+    fn encode(&self, writer: &mut Writer) {
+        handle_of(self).encode(writer);
+    }
+}
+
+impl<'a, T> Decode<'a> for Arc<T> {
+    fn decode(reader: &mut Reader<'a>) -> Result<Self, Malformed> {
+        Ok(share(reader.read()?))
     }
 }
 

@@ -2,6 +2,7 @@
 //! Contexts as the user types. The rules live in `penta-command-menu`.
 
 use crate::bookmarks::BookmarkStore;
+use crate::bridge;
 use crate::notes::NoteStore;
 use crate::tasks::{TaskQuickAdd, TaskStore};
 use penta_command_menu::{
@@ -247,15 +248,17 @@ struct Inputs {
 
 #[uniffi::export]
 impl CommandSearch {
-    /// Searches the stores for what is typed in `field`, over what `opened` says.
+    /// Searches the stores for what is typed in `field`, over what `opened` says;
+    /// `notes` is the handle of a `NoteStore` (see `bridge`).
     #[uniffi::constructor]
     pub fn start(
         tasks: Arc<TaskStore>,
-        notes: Arc<NoteStore>,
+        notes: u64,
         bookmarks: Arc<BookmarkStore>,
         opened: CommandOpened,
         field: &TaskQuickAdd,
     ) -> Result<Self, CommandMenuError> {
+        let notes = bridge::object(notes);
         let inputs = Inputs {
             drawings: (opened.drawings.into_iter())
                 .map(|d| Drawing {
@@ -388,7 +391,7 @@ mod tests {
         let open = |folder: &str| dir.join(folder).to_string_lossy().into_owned();
         (
             Arc::new(TaskStore::open(open("Tasks")).unwrap()),
-            Arc::new(NoteStore::open(open("Notes")).unwrap()),
+            Arc::new(NoteStore::open(&open("Notes")).unwrap()),
             Arc::new(BookmarkStore::open(open("Bookmarks")).unwrap()),
         )
     }
@@ -425,7 +428,14 @@ mod tests {
             recent,
             drawing_open: false,
         };
-        let search = CommandSearch::start(tasks, notes, bookmarks, opened, &typed(text)).unwrap();
+        let search = CommandSearch::start(
+            tasks,
+            bridge::Lent::new(&notes).handle(),
+            bookmarks,
+            opened,
+            &typed(text),
+        )
+        .unwrap();
         while search.step(10) {}
         search
     }
@@ -437,9 +447,7 @@ mod tests {
             .create("Budget call".into(), 4, vec![], None, String::new())
             .unwrap();
         let note = notes.create(vec![]).unwrap();
-        notes
-            .edit(note.id.clone(), "Plans".into(), "the budget for May".into())
-            .unwrap();
+        notes.edit(&note.id, "Plans", "the budget for May").unwrap();
         let drawings = vec![CommandDrawing {
             id: "d1".into(),
             name: "Budget sketch".into(),
@@ -455,8 +463,14 @@ mod tests {
             recent: vec![],
             drawing_open: false,
         };
-        let search =
-            CommandSearch::start(tasks, notes, bookmarks, opened, &typed("budget")).unwrap();
+        let search = CommandSearch::start(
+            tasks,
+            bridge::Lent::new(&notes).handle(),
+            bookmarks,
+            opened,
+            &typed("budget"),
+        )
+        .unwrap();
         while search.step(10) {}
 
         assert_eq!(
@@ -507,8 +521,14 @@ mod tests {
                 recent: vec![],
                 drawing_open,
             };
-            let search =
-                CommandSearch::start(tasks, notes, bookmarks, opened, &typed("save")).unwrap();
+            let search = CommandSearch::start(
+                tasks,
+                bridge::Lent::new(&notes).handle(),
+                bookmarks,
+                opened,
+                &typed("save"),
+            )
+            .unwrap();
             (search.rows().into_iter())
                 .filter_map(|row| match row {
                     CommandRow::Command { action, .. } => Some(action),

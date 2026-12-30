@@ -197,6 +197,110 @@ func errors() throws {
     expectThrows(Failure.notFound) { _ = try failNumber(ok: false) }
 }
 
+/// Objects: lifetimes, identity, constructors that throw, and use from many threads.
+func objects() throws {
+    let counter = Counter.new(start: 5, name: "five")
+    expectEqual(counter.value, 5)
+    expectEqual(counter.name, "five")
+    expectEqual(counter.add(by: 3), 8)
+    expectEqual(counter.value, 8)
+    try counter.require(ok: true)
+    expectThrows(Failure.invalid(message: "five", code: 3)) { try counter.require(ok: false) }
+
+    // A constructor may throw, and then there is no object.
+    let before = liveCounters()
+    expectThrows(Failure.invalid(message: "negative", code: -4)) { _ = try Counter.checked(start: -4) }
+    expectEqual(try Counter.checked(start: 0).name, "checked")
+    expectEqual(liveCounters(), before)
+
+    // Lifetimes: an object lives while Swift or Rust holds a reference, and no longer.
+    expectEqual(liveCounters(), before)
+    var kept: Counter? = Counter.new(start: 1, name: "kept")
+    let shelf = Shelf.new()
+    shelf.put(counter: kept!)
+    expectEqual(liveCounters(), before + 1)
+    kept = nil
+    expectEqual(liveCounters(), before + 1)  // Rust still holds it
+    expectEqual(shelf.at(index: 0)?.name, "kept")
+    expectEqual(shelf.count, 1)
+    shelf.clear()
+    expectEqual(liveCounters(), before)
+    var dropped: Counter? = Counter.new(start: 1, name: "dropped")
+    expectEqual(liveCounters(), before + 1)
+    expectEqual(dropped?.name, "dropped")
+    dropped = nil
+    expectEqual(liveCounters(), before)
+
+    // Identity: the same object comes back as the same handle, others differ.
+    let other = Counter.new(start: 5, name: "five")
+    shelf.put(counter: counter)
+    shelf.put(counter: counter)
+    shelf.put(counter: other)
+    expectEqual(shelf.at(index: 0), counter)
+    expectEqual(shelf.at(index: 1), counter)
+    expect(shelf.at(index: 2) != counter, "another object")
+    expectEqual(Set(shelf.all()).count, 2)
+    expect(counter.isSame(other: shelf.at(index: 0)!), "the same object")
+    expect(!counter.isSame(other: other), "an equal one is not the same")
+    expect(shelf.at(index: 3) == nil, "no object past the end")
+    expectEqual(shelf.all(), [counter, counter, other])
+    shelf.clear()
+
+    // Objects as arguments, results, fields and in optionals and lists.
+    let merged = counter.merged(other: other, name: "both")
+    expectEqual(merged.value, 13)
+    expectEqual(merged.name, "both")
+    let tagged = echoTagged(v: Tagged(label: "日本", counter: counter))
+    expectEqual(tagged.label, "日本")
+    expectEqual(tagged, Tagged(label: "日本", counter: counter))
+    let echoed = echoCounters(v: [counter, nil, other])
+    expectEqual(echoed, [counter, nil, other])
+    expectEqual(echoCounters(v: []).count, 0)
+    expectEqual(total(counters: [counter, other, merged]), 8 + 5 + 13)
+    let made = counters(count: 100)
+    expectEqual(made.map(\.value), Array(0..<100).map(Int64.init))
+    expectEqual(made[42].name, "42")
+    expectEqual(total(counters: made), 4950)
+
+    // Many threads share one object, and give up their references on any thread.
+    let shared = Counter.new(start: 0, name: "shared")
+    DispatchQueue.concurrentPerform(iterations: 64) { _ in
+        let mine = shared
+        for _ in 0..<1000 { _ = mine.add(by: 1) }
+    }
+    expectEqual(shared.value, 64_000)
+    let held = Shelf.new()
+    DispatchQueue.concurrentPerform(iterations: 64) { index in
+        let own = Counter.new(start: Int64(index), name: "own")
+        held.put(counter: own)
+        _ = held.at(index: 0)?.add(by: 1)
+        _ = held.all().count
+    }
+    expectEqual(held.count, 64)
+    held.clear()
+    // Alive besides `counter`: other, merged, shared and the made ones.
+    expectEqual(liveCounters(), before + 3 + UInt64(made.count))
+
+    // The last reference of Swift goes while a call is still in Rust.
+    let slowResult = SlowResult()
+    let slow = Thread { slowResult.finish(Counter.new(start: 41, name: "slow").slowValue(millis: 100)) }
+    slow.start()
+    slowResult.wait()
+    expectEqual(slowResult.value, 41)
+}
+
+final class SlowResult: @unchecked Sendable {
+    private let done = DispatchSemaphore(value: 0)
+    private(set) var value: Int64 = 0
+
+    func finish(_ value: Int64) {
+        self.value = value
+        done.signal()
+    }
+
+    func wait() { done.wait() }
+}
+
 func reading() {
     func read<T>(_ bytes: [UInt8], _ body: (inout WireReader) throws -> T) throws -> T {
         try bytes.withUnsafeBytes {
@@ -245,8 +349,10 @@ nested()
 optionals()
 mixedParameters()
 try errors()
+try objects()
 reading()
-large()
+// The sanitizer of threads is slow with the 50 MB values, and they have no threads.
+if !CommandLine.arguments.contains("--quick") { large() }
 // Also the paths that throw: Swift frees the buffer, whatever it holds.
 for _ in 0..<10_000 {
     _ = try? failUnless(ok: false, message: "message")

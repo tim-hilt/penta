@@ -1,0 +1,79 @@
+// The Notes (ADR-0007); the rules live in `penta_notes`.
+
+/// Why the Notes couldn't be read or saved.
+error NotesError = crate::notes::NotesError {
+    Failed { message: string },
+}
+
+/// A Note's Title and Body as typed, see `penta_notes::Note`.
+record Note = penta_notes::Note {
+    id: string,
+    title: string,
+    body: string,
+    /// In the order they were added.
+    tags: [string],
+}
+
+/// A Note as one row of the list, see `penta_notes::Row` (named apart from
+/// the Tasks' rows).
+record ListedNote = penta_notes::Row {
+    id: string,
+    title: string,
+    /// The Body's line to show when the Title is empty; format it like a Title.
+    preview: string,
+    /// UTC ISO 8601.
+    updated: string,
+    tags: [string],
+}
+
+/// The Notes in a folder, see `penta_notes::Notes`.
+object NoteStore = crate::notes::NoteStore {
+    /// Opens the Notes in the folder `root`, creating it if needed.
+    constructor open(root: string) throws NotesError
+
+    /// Saves a new Note, empty but for the valid `tags` to start with.
+    fn create(self, tags: [string]) -> Note throws NotesError
+
+    fn read(self, id: string) -> Note throws NotesError
+
+    /// Sets the Title and Body as typed and bumps `updated`.
+    fn edit(self, id: string, title: string, body: string) -> Note throws NotesError
+
+    /// Sets the Note's Tags to exactly these, in one write; refuses an invalid
+    /// Tag, saving nothing. New Tags join the Tags file.
+    fn set_tags(self, id: string, tags: [string]) -> Note throws NotesError
+
+    /// Takes the Tag off every Note, for Delete a Tag.
+    fn remove_tag_everywhere(self, tag: string) throws NotesError
+
+    fn delete(self, id: string) throws NotesError
+
+    /// Keeps `bytes`, a PNG, JPEG, GIF, WebP, MP4 or MOV, beside the Note; the reference for its Body.
+    fn add_attachment(self, id: string, bytes: bytes) -> string throws NotesError
+
+    /// Like `add_attachment`, for the file at `path`: copied, never read into memory (a long
+    /// Video).
+    fn add_attachment_file(self, id: string, path: string) -> string throws NotesError
+
+    /// Where the Attachment `reference` names is, to play it as a file; `None` if it
+    /// isn't on this Device.
+    fn attachment_file(self, reference: string) -> string?
+
+    /// The bytes of the Attachment `reference` names beside the Note.
+    fn read_attachment(self, id: string, reference: string) -> bytes throws NotesError
+
+    /// Deletes those of the `references` beside the Note that no Note shows any more; for leaving it.
+    fn release_attachments(self, id: string, references: [string]) throws NotesError
+
+    /// Deletes the Note if its Title and Body are empty; for leaving it.
+    fn discard_if_empty(self, id: string) throws NotesError
+
+    /// Every Note, newest `updated` first.
+    fn notes(self) -> [ListedNote] throws NotesError
+
+    /// The Notes carrying exactly the Tag, newest `updated` first.
+    fn notes_tagged(self, tag: string) -> [ListedNote] throws NotesError
+
+    /// The Tags some Note carries, by Relevance.
+    fn tags_in_use(self) -> [string] throws NotesError
+}

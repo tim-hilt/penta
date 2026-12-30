@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Usage: scripts/bindings-test.sh [test|bench]   (normally via `make bindings-test` / `make bindings-bench`)
 # The Swift backend of the bindings generator (ADR-0049) outside the app. `test`
-# round-trips the values of crates/bindings-test/interface between Rust and Swift
-# under Address Sanitizer, and checks that nothing leaks. `bench` compares the
+# round-trips the values and objects of crates/bindings-test/interface between Rust
+# and Swift under Address Sanitizer, and again without the large values under
+# Thread Sanitizer, and checks that nothing leaks. `bench` compares the
 # generated bindings with those of `uniffi` for small values, long strings and
 # large lists of records, and fails if ours are more than 10 % slower.
 set -euo pipefail
@@ -43,6 +44,11 @@ if [ "$mode" = test ]; then
   # Rust's allocator is the system's, so the sanitizer sees its buffers too.
   # Leaks are counted by the test itself: LeakSanitizer is not there for arm64 macOS.
   "$out/test"
+  swiftc "${flags[@]}" -Onone -sanitize=thread -o "$out/test-threads" \
+    "$crate/swift/test/main.swift" "$out/pentaBindings.swift" \
+    -L "$lib" -lpenta_bindings_test
+  # Rust's code is not instrumented, so it is only the Swift side that is watched.
+  "$out/test-threads" --quick
 else
   target/release/uniffi-bindgen generate --language swift --metadata-no-deps \
     --out-dir "$out" "$lib/libpenta_bindings_test.a"

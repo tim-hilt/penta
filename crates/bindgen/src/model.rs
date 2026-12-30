@@ -47,6 +47,8 @@ pub enum Type {
     /// By the name it is declared with.
     Record(String),
     Enum(String),
+    /// A reference counted object of the core, by the name it is declared with.
+    Object(String),
 }
 
 impl Type {
@@ -116,6 +118,36 @@ impl Function {
     }
 }
 
+/// What a member of an object is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MemberKind {
+    /// Called on the type; the core's function gives the object (or fails to).
+    Constructor,
+    Method,
+    /// A method without parameters that reads like a property.
+    Getter,
+}
+
+/// A member of an object. Its function's `rust` is the name of the core's
+/// function or method alone, without the object's path. A constructor `returns`
+/// its object, and `throws` if it may fail.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Member {
+    pub kind: MemberKind,
+    pub function: Function,
+}
+
+/// A reference counted object. `rust` is the path of the core's type, which
+/// must be `Send + Sync`; constructors are its associated functions, methods
+/// and getters take `&self`, and all take owned values, as functions do.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Object {
+    pub docs: String,
+    pub name: String,
+    pub rust: String,
+    pub members: Vec<Member>,
+}
+
 /// Everything the interface files declare, in the order of the files (by name)
 /// and of the declarations in them, so that output is deterministic.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -123,16 +155,60 @@ pub struct Interface {
     pub records: Vec<Record>,
     pub enums: Vec<Enumeration>,
     pub errors: Vec<Enumeration>,
+    pub objects: Vec<Object>,
     pub functions: Vec<Function>,
 }
 
 impl Interface {
-    /// The path of the core's type that the record or enum `name` stands for.
+    /// The path of the core's type that the record, enum, error or object `name` stands for.
     pub fn rust_path(&self, name: &str) -> &str {
         let records = self.records.iter().map(|r| (&r.name, &r.rust));
         let enums = (self.enums.iter().chain(&self.errors)).map(|e| (&e.name, &e.rust));
-        (records.chain(enums).find(|(declared, _)| *declared == name))
-            .map(|(_, rust)| rust.as_str())
-            .expect("the checker resolved every type")
+        let objects = self.objects.iter().map(|o| (&o.name, &o.rust));
+        (records
+            .chain(enums)
+            .chain(objects)
+            .find(|(declared, _)| *declared == name))
+        .map(|(_, rust)| rust.as_str())
+        .expect("the checker resolved every type")
+    }
+
+    /// Whether a value of `ty` holds an object, however deep: records and enums
+    /// are searched through their fields.
+    pub fn holds_object(&self, ty: &Type) -> bool {
+        self.holds_object_seen(ty, &mut Vec::new())
+    }
+
+    fn holds_object_seen<'a>(&'a self, ty: &'a Type, seen: &mut Vec<&'a str>) -> bool {
+        match ty {
+            Type::Scalar(_) | Type::String | Type::Bytes => false,
+            Type::Object(_) => true,
+            Type::Optional(inner) | Type::List(inner) => self.holds_object_seen(inner, seen),
+            Type::Record(name) | Type::Enum(name) => {
+                // Enums may hold their own kind: each is searched once.
+                if seen.contains(&name.as_str()) {
+                    return false;
+                }
+                seen.push(name);
+                let fields: Vec<&Field> = match ty {
+                    Type::Record(_) => self
+                        .records
+                        .iter()
+                        .filter(|r| r.name == *name)
+                        .flat_map(|r| &r.fields)
+                        .collect(),
+                    _ => self
+                        .enums
+                        .iter()
+                        .filter(|e| e.name == *name)
+                        .flat_map(|e| &e.variants)
+                        .flat_map(|v| &v.fields)
+                        .collect(),
+                };
+                fields
+                    .into_iter()
+                    .any(|f| self.holds_object_seen(&f.ty, seen))
+            }
+        }
     }
 }

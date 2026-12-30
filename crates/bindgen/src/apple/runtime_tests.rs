@@ -124,3 +124,35 @@ fn a_buffer_gives_its_bytes_back() {
     assert_eq!(Writer::new().finish().into_bytes(), Vec::<u8>::new());
     assert_eq!(Buffer::of(vec![1, 2]).into_bytes(), [1, 2]);
 }
+
+#[test]
+fn an_object_crosses_as_a_handle_that_counts_a_reference_until_released() {
+    let object = std::sync::Arc::new(5u32);
+    let bytes = written(&object);
+    assert_eq!(bytes.len(), 8);
+    assert_eq!(std::sync::Arc::strong_count(&object), 2);
+    let handle = u64::from_le_bytes(bytes.try_into().unwrap());
+    // Borrowing counts nothing, and sharing one.
+    assert_eq!(*borrow::<u32>(handle), 5);
+    assert_eq!(std::sync::Arc::strong_count(&object), 2);
+    let shared = share::<u32>(handle);
+    assert!(std::sync::Arc::ptr_eq(&shared, &object));
+    assert_eq!(std::sync::Arc::strong_count(&object), 3);
+    drop(shared);
+    release::<u32>(handle);
+    assert_eq!(std::sync::Arc::strong_count(&object), 1);
+}
+
+#[test]
+fn an_object_that_is_read_is_a_reference_of_its_own() {
+    let object = std::sync::Arc::new(String::from("kept"));
+    let bytes = written(&object);
+    let mut reader = Reader::new(&bytes);
+    let read: std::sync::Arc<String> = reader.read().unwrap();
+    assert!(std::sync::Arc::ptr_eq(&read, &object));
+    assert_eq!(std::sync::Arc::strong_count(&object), 3);
+    drop(read);
+    // The reference of the handle is Swift's, given up by its release.
+    release::<String>(u64::from_le_bytes(bytes.try_into().unwrap()));
+    assert_eq!(std::sync::Arc::strong_count(&object), 1);
+}

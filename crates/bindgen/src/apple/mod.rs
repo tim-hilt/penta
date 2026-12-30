@@ -24,7 +24,7 @@ pub use header::{c_header, module_map};
 pub use rust::rust_glue;
 pub use swift::swift;
 
-use crate::model::{Interface, Scalar, Type};
+use crate::model::{Function, Interface, Member, MemberKind, Object, Scalar, Type};
 
 /// Prefix of every C name, so that they cannot clash with the other bindings' or the system's.
 const C_PREFIX: &str = "penta_";
@@ -35,6 +35,77 @@ pub const MODULE: &str = "pentaBindingsFFI";
 /// The C name of a function.
 fn c_function(name: &str) -> String {
     format!("{C_PREFIX}{name}")
+}
+
+/// `SomeName` as `some_name`.
+fn snake_case(name: &str) -> String {
+    let mut out = String::new();
+    for (index, c) in name.char_indices() {
+        if c.is_ascii_uppercase() {
+            if index > 0 {
+                out.push('_');
+            }
+            out.push(c.to_ascii_lowercase());
+        } else {
+            out.push(c);
+        }
+    }
+    out
+}
+
+/// A function that the C side exports: a free function, or a member of an
+/// object, which also gets the object's handle. All of them are called the
+/// same way, so the three outputs share this view.
+struct Export<'a> {
+    /// The name of the C function.
+    c_name: String,
+    function: &'a Function,
+    /// For a member: its object and what it is.
+    member: Option<(&'a Object, MemberKind)>,
+}
+
+impl Export<'_> {
+    /// Whether the call is on an existing object: the handle comes first.
+    fn takes_handle(&self) -> bool {
+        matches!(
+            self.member,
+            Some((_, MemberKind::Method | MemberKind::Getter))
+        )
+    }
+
+    /// What crosses as it is: the handle, then the scalar parameters.
+    fn scalar_params(&self) -> Vec<(String, Scalar)> {
+        let handle = self
+            .takes_handle()
+            .then(|| ("handle".to_owned(), Scalar::U64));
+        let scalars = (self.function.params.iter()).filter_map(|p| match p.ty {
+            Type::Scalar(scalar) => Some((p.name.clone(), scalar)),
+            _ => None,
+        });
+        handle.into_iter().chain(scalars).collect()
+    }
+}
+
+/// Every function of the interface that the C side exports, free ones first.
+fn exports(interface: &Interface) -> Vec<Export<'_>> {
+    let free = (interface.functions.iter()).map(|function| Export {
+        c_name: c_function(&function.name),
+        function,
+        member: None,
+    });
+    let members = interface.objects.iter().flat_map(|object| {
+        (object.members.iter()).map(move |Member { kind, function }| Export {
+            c_name: c_function(&format!("{}_{}", snake_case(&object.name), function.name)),
+            function,
+            member: Some((object, *kind)),
+        })
+    });
+    free.chain(members).collect()
+}
+
+/// The C function that gives up a handle of the object.
+fn release_function(object: &Object) -> String {
+    c_function(&format!("{}_release", snake_case(&object.name)))
 }
 
 /// `some_name` as `someName`.
@@ -117,7 +188,7 @@ fn swift_type(ty: &Type) -> String {
         Type::Bytes => "Data".to_owned(),
         Type::Optional(inner) => format!("{}?", swift_type(inner)),
         Type::List(inner) => format!("[{}]", swift_type(inner)),
-        Type::Record(name) | Type::Enum(name) => name.clone(),
+        Type::Record(name) | Type::Enum(name) | Type::Object(name) => name.clone(),
     }
 }
 
@@ -130,6 +201,7 @@ fn rust_type(interface: &Interface, ty: &Type) -> String {
         Type::Optional(inner) => format!("Option<{}>", rust_type(interface, inner)),
         Type::List(inner) => format!("Vec<{}>", rust_type(interface, inner)),
         Type::Record(name) | Type::Enum(name) => interface.rust_path(name).to_owned(),
+        Type::Object(name) => format!("std::sync::Arc<{}>", interface.rust_path(name)),
     }
 }
 
@@ -154,7 +226,17 @@ mod tests {
                       fn count() -> u64 = core::count
                       fn name(data: bytes) -> string throws Failure = core::name
                       fn check(ok: bool) throws Failure = core::check
-                      fn flag(a: u8, ok: bool) -> bool throws Failure = core::flag";
+                      fn flag(a: u8, ok: bool) -> bool throws Failure = core::flag
+                      /// A store.\nobject Store = core::Store {
+                          constructor open(path: string) throws Failure
+                          constructor empty() = blank
+                          /// Merges.\nfn merge(self, other: Store, more: [Store?]) -> Store throws Failure
+                          fn clear(self, n: u8)
+                          get size: u64 = len
+                          get label: string
+                      }
+                      record Shelf = core::Shelf { store: Store }
+                      fn adopt(shelf: Shelf, n: u8) = core::adopt";
         let (items, errors) = parser::parse("t.bind", source);
         assert!(errors.is_empty(), "{errors:?}");
         check::check(&[check::File {
@@ -183,7 +265,18 @@ mod tests {
             c_header(&interface),
             swift(&interface),
         ];
-        for name in ["move_point", "reset", "count", "name", "check", "flag"] {
+        for name in [
+            "move_point",
+            "reset",
+            "count",
+            "name",
+            "check",
+            "flag",
+            "store_open",
+            "store_merge",
+            "store_size",
+            "store_release",
+        ] {
             for text in &all {
                 assert!(
                     text.contains(name) || text.contains(&camel_case(name)),
@@ -215,6 +308,61 @@ mod tests {
         ] {
             assert!(header.contains(declaration), "{declaration}\n{header}");
         }
+    }
+
+    #[test]
+    fn an_object_is_a_handle_that_members_get_first() {
+        let header = c_header(&interface());
+        for declaration in [
+            "void penta_store_release(uint64_t handle);",
+            "penta_Buffer penta_store_open(const uint8_t *, uint64_t);",
+            "penta_Buffer penta_store_empty(void);",
+            "penta_Buffer penta_store_merge(uint64_t handle, const uint8_t *, uint64_t);",
+            "void penta_store_clear(uint64_t handle, uint8_t n);",
+            "uint64_t penta_store_size(uint64_t handle);",
+            "penta_Buffer penta_store_label(uint64_t handle);",
+        ] {
+            assert!(header.contains(declaration), "{declaration}\n{header}");
+        }
+    }
+
+    #[test]
+    fn rust_glue_shares_objects_and_requires_them_to_be_send_and_sync() {
+        let rust = rust_glue(&interface());
+        for line in [
+            "assert_send_sync::<core::Store>();",
+            "runtime::release::<core::Store>(handle);",
+            "let __value: Result<std::sync::Arc<core::Store>, core::Failure> = core::Store::open(path).map(std::sync::Arc::new);",
+            "let __value: std::sync::Arc<core::Store> = std::sync::Arc::new(core::Store::blank());",
+            "let __self = runtime::borrow::<core::Store>(handle);",
+            "let more: Vec<Option<std::sync::Arc<core::Store>>> = __args.arg();",
+            "let __value: u64 = __self.len();",
+            "let core::Shelf { store } = self;",
+        ] {
+            assert!(rust.contains(line), "{line}\n{rust}");
+        }
+    }
+
+    #[test]
+    fn swift_objects_give_up_their_handle_and_keep_what_a_call_passes_alive() {
+        let swift = swift(&interface());
+        for line in [
+            "final class Store: Handled, Equatable, Hashable, @unchecked Sendable {",
+            "lhs.handle == rhs.handle",
+            "penta_store_release(handle)",
+            "static func open(path: String) throws -> Store {",
+            "static func empty() -> Store {",
+            "func merge(other: Store, more: [Store?]) throws -> Store {",
+            "return try withExtendedLifetime((self, other, more)) { try takeThrowing(__writer.withBytes { penta_store_merge(handle, $0, $1) }, Failure.self) }",
+            "withExtendedLifetime(self) { penta_store_clear(handle, n) }",
+            "var size: UInt64 {",
+            "var label: String {",
+            "extension Store: Wire {",
+            "withExtendedLifetime(shelf) { __writer.withBytes { penta_adopt(n, $0, $1) } }",
+        ] {
+            assert!(swift.contains(line), "{line}\n{swift}");
+        }
+        assert!(swift.contains("/// Merges."));
     }
 
     #[test]
