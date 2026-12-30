@@ -318,10 +318,15 @@ name = "penta-base"
 version = "0.1.0"
 
 [[package]]
+name = "penta-bindgen"
+version = "0.1.0"
+
+[[package]]
 name = "penta-bindings"
 version = "0.1.0"
 dependencies = [
  "penta-base",
+ "penta-bindgen",
  "penta-bookmarks",
  "penta-books",
  "penta-cli",

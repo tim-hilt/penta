@@ -4,8 +4,9 @@
 # (arm64) and packages the static libraries into
 #   apple/Generated/pentaCoreFFI.xcframework
 # next to the generated Swift bindings
-#   apple/Generated/pentaCore.swift
-# Both are build artefacts (git-ignored) that the Xcode project links/compiles.
+#   apple/Generated/pentaCore.swift     (uniffi)
+#   apple/Generated/pentaBindings.swift (penta-bindgen, ADR-0049)
+# All are build artefacts (git-ignored) that the Xcode project links/compiles.
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -41,9 +42,14 @@ sed -E -e 's/^( *)(public|open) /\1/' -e 's/^( *)(required|convenience|static) p
   "$out/pentaCore.swift" >"$out/pentaCore.internal.swift"
 mv "$out/pentaCore.internal.swift" "$out/pentaCore.swift"
 
-# xcodebuild expects the module map to be called module.modulemap.
+# Our own generator: the C header with its module map and the Swift of
+# crates/bindings/interface. The Rust glue is made by the crate's build.
+cargo run --locked --quiet -p penta-bindgen -- crates/bindings/interface "$out"
+
+# xcodebuild expects one module map, called module.modulemap, for both modules.
 mv "$out"/*FFI.h "$out/headers/"
-mv "$out"/*FFI.modulemap "$out/headers/module.modulemap"
+cat "$out"/*FFI.modulemap >"$out/headers/module.modulemap"
+rm "$out"/*FFI.modulemap
 
 args=()
 for t in "${targets[@]}"; do

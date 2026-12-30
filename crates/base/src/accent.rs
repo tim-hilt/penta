@@ -5,6 +5,11 @@
 /// Forest green, the Accent Color until the user picks one.
 pub const DEFAULT: u32 = 0x2D6A4F;
 
+/// [`DEFAULT`], for the bindings, which call functions.
+pub fn default_accent() -> u32 {
+    DEFAULT
+}
+
 /// The Accent Color as one mode shows it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Shades {

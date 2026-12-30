@@ -1,0 +1,14 @@
+# The bindings generator (ADR-0049): reads interface files, writes the Rust, C and Swift glue.
+# No dependencies, so that building the core needs no `cargo install` of a tool.
+[package]
+name = "penta-bindgen"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lib]
+name = "penta_bindgen"
+
+[[bin]]
+name = "penta-bindgen"
+path = "src/main.rs"

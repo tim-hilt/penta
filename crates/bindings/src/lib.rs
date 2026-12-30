@@ -3,7 +3,6 @@
 //! `penta-*` crates. This root holds what the modules share: errors, the text
 //! measurer port and Item IDs.
 
-mod accent;
 mod bookmarks;
 mod books;
 mod cli;
@@ -16,6 +15,12 @@ mod notes;
 mod pictures;
 mod tasks;
 mod transport;
+
+/// What `penta-bindgen` generates from `interface/` (ADR-0049); its `extern "C"`
+/// functions are linked by name.
+mod generated {
+    include!(concat!(env!("OUT_DIR"), "/generated.rs"));
+}
 
 use std::fmt;
 use std::sync::Arc;
@@ -82,5 +87,22 @@ pub(crate) struct Measurer(Arc<dyn TextMeasurer>);
 impl penta_drawing::TextMeasurer for Measurer {
     fn line_width(&self, text: &str, font: penta_drawing::Font, font_size: f64) -> f64 {
         self.0.line_width(text.to_owned(), font, font_size)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::generated::*;
+    use penta_base::accent;
+
+    #[test]
+    fn generated_functions_pass_numbers_booleans_and_records_through() {
+        assert_eq!(penta_default_accent(), accent::DEFAULT);
+        for dark in [false, true] {
+            let shades = accent::shades(0xFFCC00, dark);
+            let through = penta_accent_shades(0xFFCC00, dark);
+            let through = accent::Shades::from(through);
+            assert_eq!(through, shades);
+        }
     }
 }

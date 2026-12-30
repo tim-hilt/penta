@@ -1,0 +1,66 @@
+//! The bindings generator (ADR-0049): interface files in, glue out.
+//!
+//! The stages are apart: [`lexer`] makes tokens, [`parser`] declarations
+//! ([`syntax`]), [`check`] the [`model`] that a backend such as [`apple`]
+//! reads. Every stage reports problems as [`Diagnostic`]s that name file, line
+//! and column, and goes on to find the next ones.
+
+pub mod apple;
+pub mod check;
+pub mod diagnostic;
+pub mod lexer;
+pub mod model;
+pub mod parser;
+pub mod syntax;
+
+use std::path::Path;
+use std::process::exit;
+use std::{fmt, fs};
+
+pub use diagnostic::Diagnostic;
+pub use model::Interface;
+
+/// The extension of interface files.
+const EXTENSION: &str = "bind";
+
+/// Reads, parses and checks every interface file in `dir`, in the order of their names.
+pub fn load(dir: &Path) -> Result<Interface, Vec<Diagnostic>> {
+    let unreadable = |path: &dyn fmt::Display, error: std::io::Error| {
+        vec![Diagnostic::new(
+            &path.to_string(),
+            Default::default(),
+            error.to_string(),
+        )]
+    };
+    let mut paths: Vec<_> = fs::read_dir(dir)
+        .map_err(|e| unreadable(&dir.display(), e))?
+        .filter_map(|entry| entry.ok().map(|entry| entry.path()))
+        .filter(|path| path.extension().is_some_and(|e| e == EXTENSION))
+        .collect();
+    paths.sort();
+    let mut files = Vec::new();
+    let mut errors = Vec::new();
+    for path in paths {
+        let name = path.display().to_string();
+        let source = fs::read_to_string(&path).map_err(|e| unreadable(&name, e))?;
+        let (items, found) = parser::parse(&name, &source);
+        errors.extend(found);
+        files.push(check::File { name, items });
+    }
+    if !errors.is_empty() {
+        return Err(errors);
+    }
+    check::check(&files)
+}
+
+/// [`load`], and where it fails, every problem on stderr and exit code 1: the
+/// way both of the generator's callers, `penta-bindings`' build and the
+/// command, want to end.
+pub fn load_or_exit(dir: &Path) -> Interface {
+    load(dir).unwrap_or_else(|errors| {
+        for error in errors {
+            eprintln!("error: {error}");
+        }
+        exit(1)
+    })
+}
