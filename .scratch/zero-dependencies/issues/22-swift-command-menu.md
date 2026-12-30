@@ -7,7 +7,7 @@ Spec: .scratch/zero-dependencies/spec.md
 
 **Blocked by:** 21
 
-**Status:** in-review
+**Status:** done
 
 - [x] All of the Command Menu moves; its `uniffi` declarations and mirrors are gone
 - [x] The bridge from ticket 17 and its tests are removed; no trace of it is left

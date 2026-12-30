@@ -7,7 +7,7 @@ Spec: .scratch/zero-dependencies/spec.md
 
 **Blocked by:** 16
 
-**Status:** in-review
+**Status:** done
 
 - [x] These functions and their types move; their `uniffi` declarations and mirrors are gone, except types the Editor still shares, which are marked for ticket 26
 - [x] Large Drawings and PNGs cross with no more copies than today

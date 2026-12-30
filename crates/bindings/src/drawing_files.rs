@@ -35,26 +35,9 @@ pub fn import_image(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use penta_drawing::{Editor, Embedded, ExportScope};
 
     const DRAWING: &[u8] = br#"{"type":"excalidraw","elements":[
         {"id":"a","type":"rectangle","x":10,"y":20,"width":30,"height":40}]}"#;
-
-    #[test]
-    fn the_drawing_of_a_scope_goes_into_a_png_and_comes_out() {
-        let drawing = Editor::new().drawing_of(ExportScope::Scene).unwrap();
-        let mut png = b"\x89PNG\r\n\x1a\n".to_vec();
-        // IEND with its CRC.
-        png.extend_from_slice(b"\0\0\0\0IEND\xaeB`\x82");
-
-        let image_file = penta_drawing::embed_drawing(&png, &drawing).unwrap();
-
-        assert!(matches!(
-            penta_drawing::extract_drawing(&image_file),
-            Some(Embedded::Compressed(bytes)) if bytes == drawing
-        ));
-        assert!(penta_drawing::embed_drawing(b"no png", &drawing).is_none());
-    }
 
     #[test]
     fn a_drawing_is_the_same_drawing_as_itself_and_nothing_that_is_none() {

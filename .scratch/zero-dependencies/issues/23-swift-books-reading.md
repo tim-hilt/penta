@@ -7,7 +7,7 @@ Spec: .scratch/zero-dependencies/spec.md
 
 **Blocked by:** 18
 
-**Status:** in-review
+**Status:** done
 
 - [x] The text, search, EPUB, Table of Contents and jump history objects, their callbacks and types move; their `uniffi` declarations and mirrors are gone
 - [x] Types that the Library shares are declared once; what `uniffi` still needs until the next ticket is marked and goes there

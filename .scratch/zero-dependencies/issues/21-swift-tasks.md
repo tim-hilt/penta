@@ -7,7 +7,7 @@ Spec: .scratch/zero-dependencies/spec.md
 
 **Blocked by:** 17, 19, 20
 
-**Status:** in-review
+**Status:** done
 
 - [x] All of Tasks moves, including renaming a Tag across Tasks, Notes and Bookmarks, which now takes the stores directly; the `uniffi` declarations and mirrors are gone
 - [x] The bridge remains only for the Command Menu
