@@ -21,9 +21,7 @@ use crate::markup::EpubPosition;
 use crate::percent::decode as percent_decode;
 use crate::progress::Place;
 use penta_base::inflate::inflate;
-use quick_xml::XmlVersion;
-use quick_xml::events::{BytesRef, BytesStart, Event};
-use quick_xml::reader::Reader;
+use penta_base::xml::{self, Element, Name, Reader};
 use std::borrow::Cow;
 use std::collections::HashMap;
 use std::fmt;
@@ -160,10 +158,10 @@ impl Epub {
         let dir = directory_of(item);
         let mut found = None;
         let _ = read_xml(&xhtml, |event| {
-            let (Event::Start(tag) | Event::Empty(tag)) = event else {
+            let (Node::Start(tag) | Node::Empty(tag)) = event else {
                 return ControlFlow::Continue(());
             };
-            let source = match tag.local_name().as_ref() {
+            let source = match tag.name.local() {
                 "img" => attribute(tag, "src"),
                 "image" => attribute(tag, "href"),
                 _ => None,
@@ -496,7 +494,7 @@ impl Package {
         let (mut spine, mut cover_id) = (Vec::new(), None);
         read_xml(opf, |event| {
             match event {
-                Event::Start(tag) | Event::Empty(tag) => match tag.local_name().as_ref() {
+                Node::Start(tag) | Node::Empty(tag) => match tag.name.local() {
                     "title" if title.is_none() => (reading, text) = (Reading::Title, String::new()),
                     "creator" => (reading, text) = (Reading::Creator, String::new()),
                     "meta" => {
@@ -530,9 +528,8 @@ impl Package {
                     "itemref" => spine.extend(attribute(tag, "idref")),
                     _ => {}
                 },
-                Event::Text(t) if reading != Reading::Nothing => text.push_str(&t.xml10_content()),
-                Event::CData(t) if reading != Reading::Nothing => text.push_str(&t.xml10_content()),
-                Event::End(_) => {
+                Node::Text(t) if reading != Reading::Nothing => t.push_to(&mut text),
+                Node::End(_) => {
                     let finished = std::mem::take(&mut text);
                     let finished = finished.trim();
                     match std::mem::replace(&mut reading, Reading::Nothing) {
@@ -583,8 +580,8 @@ impl Package {
 fn package_path(container: &[u8]) -> Option<String> {
     let mut path = None;
     let _ = read_xml(container, |event| {
-        if let Event::Start(tag) | Event::Empty(tag) = event
-            && tag.local_name().as_ref() == "rootfile"
+        if let Node::Start(tag) | Node::Empty(tag) = event
+            && tag.name.local() == "rootfile"
         {
             path = attribute(tag, "full-path");
             return ControlFlow::Break(());
@@ -604,8 +601,8 @@ fn encrypts_content(encryption: &[u8]) -> bool {
     let mut encrypted = false;
     // A file that can't be read is no promise of encrypted content.
     let _ = read_xml(encryption, |event| {
-        if let Event::Start(tag) | Event::Empty(tag) = event
-            && tag.local_name().as_ref() == "EncryptionMethod"
+        if let Node::Start(tag) | Node::Empty(tag) = event
+            && tag.name.local() == "EncryptionMethod"
         {
             let algorithm = attribute(tag, "Algorithm").unwrap_or_default();
             encrypted |= !FONT_OBFUSCATION.contains(&algorithm.as_str());
@@ -624,14 +621,12 @@ fn scan(xhtml: &[u8]) -> (String, HashMap<String, u64>) {
     let (mut units, mut counted) = (0u64, 0);
     let _ = read_xml(xhtml, |event| {
         match event {
-            Event::Start(tag) if tag.local_name().as_ref() == "body" => in_body = true,
-            Event::End(tag) if tag.local_name().as_ref() == "body" => in_body = false,
-            Event::Text(t) if in_body => text.push_str(&t.xml10_content()),
-            Event::CData(t) if in_body => text.push_str(&t.xml10_content()),
-            Event::GeneralRef(r) if in_body => text.extend(entity(r)),
+            Node::Start(tag) if tag.name.local() == "body" => in_body = true,
+            Node::End(name) if name.local() == "body" => in_body = false,
+            Node::Text(t) if in_body => t.push_to(&mut text),
             _ => {}
         }
-        if let (true, Event::Start(tag) | Event::Empty(tag)) = (in_body, event) {
+        if let (true, Node::Start(tag) | Node::Empty(tag)) = (in_body, event) {
             for name in ["id", "name"] {
                 if let Some(anchor) = attribute(tag, name) {
                     units += text[counted..].encode_utf16().count() as u64;
@@ -643,16 +638,6 @@ fn scan(xhtml: &[u8]) -> (String, HashMap<String, u64>) {
         ControlFlow::Continue(())
     });
     (text, anchors)
-}
-
-/// The character an entity or character reference stands for: XML's and
-/// HTML 4's entities (such as `&nbsp;`); none for any other.
-fn entity(reference: &BytesRef<'_>) -> Option<char> {
-    match (reference.resolve_char_ref(), &**reference) {
-        (Ok(Some(c)), _) => Some(c),
-        (_, "apos") => Some('\''),
-        (_, name) => entities::html(name),
-    }
 }
 
 /// An entry of a Table of Contents as the nav or NCX gives it.
@@ -678,15 +663,9 @@ impl Outline {
     }
 
     /// Adds title text to the innermost open entry.
-    fn text(&mut self, text: &str) {
+    fn text(&mut self, text: Text<'_>) {
         if let Some(entry) = self.open.last_mut() {
-            entry.title.push_str(text);
-        }
-    }
-
-    fn character(&mut self, character: Option<char>) {
-        if let Some(character) = character {
-            self.text(character.encode_utf8(&mut [0; 4]));
+            text.push_to(&mut entry.title);
         }
     }
 
@@ -712,22 +691,20 @@ fn nav_outline(xhtml: &[u8]) -> Vec<Outlined> {
     let (mut outline, mut in_toc) = (Outline::default(), false);
     let _ = read_xml(xhtml, |event| {
         match event {
-            Event::Start(tag) if !in_toc && tag.local_name().as_ref() == "nav" => {
+            Node::Start(tag) if !in_toc && tag.name.local() == "nav" => {
                 in_toc = attribute(tag, "type")
                     .is_some_and(|t| t.split_whitespace().any(|t| t == "toc"));
             }
-            Event::End(tag) if in_toc && tag.local_name().as_ref() == "nav" => {
+            Node::End(name) if in_toc && name.local() == "nav" => {
                 return ControlFlow::Break(());
             }
-            Event::Start(tag) if in_toc => match tag.local_name().as_ref() {
+            Node::Start(tag) if in_toc => match tag.name.local() {
                 "li" => outline.begin(),
                 "a" => outline.link(attribute(tag, "href")),
                 _ => {}
             },
-            Event::End(tag) if in_toc && tag.local_name().as_ref() == "li" => outline.end(),
-            Event::Text(t) if in_toc => outline.text(&t.xml10_content()),
-            Event::CData(t) if in_toc => outline.text(&t.xml10_content()),
-            Event::GeneralRef(r) if in_toc => outline.character(entity(r)),
+            Node::End(name) if in_toc && name.local() == "li" => outline.end(),
+            Node::Text(t) if in_toc => outline.text(t),
             _ => {}
         }
         ControlFlow::Continue(())
@@ -741,23 +718,21 @@ fn ncx_outline(xml: &[u8]) -> Vec<Outlined> {
     let (mut outline, mut in_label) = (Outline::default(), false);
     let _ = read_xml(xml, |event| {
         match event {
-            Event::Start(tag) => match tag.local_name().as_ref() {
+            Node::Start(tag) => match tag.name.local() {
                 "navPoint" => outline.begin(),
                 "navLabel" => in_label = true,
                 "content" => outline.link(attribute(tag, "src")),
                 _ => {}
             },
-            Event::Empty(tag) if tag.local_name().as_ref() == "content" => {
+            Node::Empty(tag) if tag.name.local() == "content" => {
                 outline.link(attribute(tag, "src"));
             }
-            Event::End(tag) => match tag.local_name().as_ref() {
+            Node::End(name) => match name.local() {
                 "navPoint" => outline.end(),
                 "navLabel" => in_label = false,
                 _ => {}
             },
-            Event::Text(t) if in_label => outline.text(&t.xml10_content()),
-            Event::CData(t) if in_label => outline.text(&t.xml10_content()),
-            Event::GeneralRef(r) if in_label => outline.character(entity(r)),
+            Node::Text(t) if in_label => outline.text(t),
             _ => {}
         }
         ControlFlow::Continue(())
@@ -765,27 +740,74 @@ fn ncx_outline(xml: &[u8]) -> Vec<Outlined> {
     outline.done
 }
 
-/// Calls `visit` with each event of the XML in `bytes` until it breaks. Err if
-/// the XML isn't well-formed, after `visit` saw everything before.
-fn read_xml(bytes: &[u8], mut visit: impl FnMut(&Event<'_>) -> ControlFlow<()>) -> Result<(), ()> {
-    let text = String::from_utf8_lossy(bytes);
-    let mut reader = Reader::from_str(text.trim_start_matches('\u{feff}'));
-    loop {
-        match reader.read_event().map_err(|_| ())? {
-            Event::Eof => return Ok(()),
-            event if visit(&event).is_break() => return Ok(()),
-            _ => {}
+/// What an EPUB's XML is made of, for what Books reads of it. Where XML says
+/// well-formed and the web views say otherwise, the web views win (see
+/// `text`): the XML parser's [`Text`] and references are one kind of node here.
+#[derive(Clone, Copy)]
+enum Node<'a> {
+    Start(Element<'a>),
+    Empty(Element<'a>),
+    End(Name<'a>),
+    Text(Text<'a>),
+}
+
+/// Character data, references resolved.
+#[derive(Clone, Copy)]
+enum Text<'a> {
+    Str(&'a str),
+    Char(char),
+}
+
+impl Text<'_> {
+    /// Appends the text with line breaks normalized to `\n`, as XML does.
+    fn push_to(&self, out: &mut String) {
+        match *self {
+            Self::Char(c) => out.push(c),
+            Self::Str(s) if !s.contains('\r') => out.push_str(s),
+            Self::Str(s) => {
+                let mut chars = s.chars().peekable();
+                while let Some(c) = chars.next() {
+                    if c == '\r' {
+                        chars.next_if_eq(&'\n');
+                        out.push('\n');
+                    } else {
+                        out.push(c);
+                    }
+                }
+            }
         }
     }
 }
 
+/// Calls `visit` with each node of the XML in `bytes` until it breaks. Err if
+/// the XML isn't well-formed, after `visit` saw everything before. Bytes that
+/// aren't UTF-8 become U+FFFD; byte order marks are skipped; an entity that is
+/// neither XML's nor HTML 4's (such as one a DTD declares) has no text.
+fn read_xml(bytes: &[u8], mut visit: impl FnMut(Node<'_>) -> ControlFlow<()>) -> Result<(), ()> {
+    let text = String::from_utf8_lossy(bytes);
+    for event in Reader::lenient(text.trim_start_matches('\u{feff}')) {
+        let node = match event.map_err(|_| ())? {
+            xml::Event::Start(element) => Node::Start(element),
+            xml::Event::Empty(element) => Node::Empty(element),
+            xml::Event::End(name) => Node::End(name),
+            xml::Event::Text(t) | xml::Event::CData(t) => Node::Text(Text::Str(t)),
+            xml::Event::Char(c) => Node::Text(Text::Char(c)),
+            xml::Event::Entity(name) => match entities::html(name) {
+                Some(c) => Node::Text(Text::Char(c)),
+                None => continue,
+            },
+            _ => continue,
+        };
+        if visit(node).is_break() {
+            break;
+        }
+    }
+    Ok(())
+}
+
 /// The value of attribute `name`, whatever its namespace prefix.
-fn attribute(tag: &BytesStart<'_>, name: &str) -> Option<String> {
-    tag.attributes()
-        .flatten()
-        .find(|a| a.key.local_name().as_ref() == name)
-        .and_then(|a| a.normalized_value(XmlVersion::Implicit1_0).ok())
-        .map(Cow::into_owned)
+fn attribute(tag: Element<'_>, name: &str) -> Option<String> {
+    tag.attribute(name).map(Cow::into_owned)
 }
 
 /// The zip folder of the entry `path`, without the trailing slash.
@@ -1414,6 +1436,48 @@ mod tests {
         assert_eq!(epub.text(0).as_deref(), Some("Hiab&é\u{a0}'"));
         assert_eq!(epub.text(1).as_deref(), Some("<x>😀"));
         assert_eq!(epub.text(2), None);
+    }
+
+    #[test]
+    fn sloppy_xhtml_reads_as_web_views_read_it() {
+        let book = Fixture::new("").chapters(&[
+            // Bad references are no text; line breaks are normalized.
+            "<p>1&#xZZ;&#0;&;&a b;2&bogus;&Alpha;\r\n3\r4</p>",
+            // Attributes: unquoted and valueless ones are left out, none needs a space before it.
+            "<p hidden>a</p><p id=x>b</p><p id=\"k\"title=\"<\">c</p><p id=\"a\nb\">d</p>",
+            "<p>x</p><br/ ><p>y</p>< p>z<3>w",
+        ]);
+        let epub = open(&book.bytes()).unwrap();
+
+        assert_eq!(epub.text(0).as_deref(), Some("12Α\n3\n4"));
+        assert_eq!(epub.text(1).as_deref(), Some("abcd"));
+        let anchors = &epub.item(1).unwrap().anchors;
+        assert_eq!(anchors.get("k"), Some(&2));
+        assert_eq!(anchors.get("a b"), Some(&3));
+        assert_eq!(anchors.len(), 2);
+        assert_eq!(epub.text(2).as_deref(), Some("xyzw"));
+    }
+
+    #[test]
+    fn a_byte_order_mark_and_invalid_utf8_are_no_problem() {
+        let xhtml = b"\xEF\xBB\xBF<html><body><p>a\xFFb</p></body></html>";
+        let book = Fixture::new("").file("OEBPS/text/chapter0.xhtml", xhtml);
+        // Named twice, the last entry of the zip wins.
+        assert_eq!(
+            open(&book.bytes()).unwrap().text(0).as_deref(),
+            Some("a\u{fffd}b")
+        );
+    }
+
+    #[test]
+    fn the_package_reads_references_in_its_text() {
+        let epub = open(&Fixture::new("<dc:creator>A &amp; B&nbsp;C</dc:creator>").bytes());
+        assert_eq!(epub.unwrap().author(), Some("A & B\u{a0}C"));
+        let fixed = r#"<meta property="rendition:layout">pre&#45;paginated</meta>"#;
+        assert_eq!(
+            open(&Fixture::new(fixed).bytes()).err(),
+            Some(Error::FixedLayout)
+        );
     }
 
     #[test]

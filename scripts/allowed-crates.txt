@@ -61,7 +61,6 @@ percent-encoding
 pkg-config
 plain
 proc-macro2
-quick-xml
 quote
 r-efi
 ring

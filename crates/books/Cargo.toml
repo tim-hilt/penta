@@ -6,7 +6,5 @@ edition.workspace = true
 publish.workspace = true
 
 [dependencies]
-# JSON, SHA-256, the random generator, Unicode decomposition and inflate.
+# JSON, SHA-256, the random generator, Unicode decomposition, inflate and XML.
 penta-base = { path = "../base" }
-# Reads the XML of an EPUB.
-quick-xml = "0.42"

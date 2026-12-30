@@ -5,6 +5,20 @@
 //! included: no entity declared in one is expanded and nothing external is ever
 //! loaded, so `&name;` of such an entity reaches the caller as [`Event::Entity`].
 //!
+//! [`Reader::new`] is strict: it reads what WebDAV servers send. [`Reader::lenient`]
+//! is for what publishers write, XHTML that browsers accept. It forgives
+//! - an attribute that is malformed (no value, no quotes, a reference that
+//!   isn't XML's in its value): it is left out, and `<` in a value or no space
+//!   before an attribute is fine;
+//! - a tag with no valid name (`< p>`, `<3>`): it is skipped;
+//! - a `&name;` that is no reference (`&;`, `&#xZZ;`, `&a b;`): it is an
+//!   [`Event::Entity`], to be ignored;
+//! - an XML declaration with malformed pseudo-attributes.
+//!
+//! A `&` with no `;` after it, an unclosed or mismatched tag and nesting beyond
+//! [`MAX_DEPTH`] are errors in both. Attribute values are normalized as XML says: a tab or
+//! a line break becomes a space, a reference to one stays.
+//!
 //! ```
 //! # use penta_base::xml::{Event, Reader};
 //! let mut text = String::new();
@@ -89,6 +103,7 @@ pub struct Element<'a> {
     pub name: Name<'a>,
     /// The text after the name, checked when the element was read.
     attributes: &'a str,
+    lenient: bool,
 }
 
 impl<'a> Element<'a> {
@@ -97,6 +112,7 @@ impl<'a> Element<'a> {
         Attributes {
             src: self.attributes,
             pos: 0,
+            lenient: self.lenient,
         }
     }
 
@@ -139,9 +155,11 @@ pub struct Reader<'a> {
     pos: usize,
     open: Vec<Name<'a>>,
     done: bool,
+    lenient: bool,
 }
 
 impl<'a> Reader<'a> {
+    /// A strict reader of `src`.
     pub fn new(src: &'a str) -> Self {
         let src = src.strip_prefix('\u{feff}').unwrap_or(src);
         Self {
@@ -149,6 +167,15 @@ impl<'a> Reader<'a> {
             pos: 0,
             open: Vec::new(),
             done: false,
+            lenient: false,
+        }
+    }
+
+    /// A reader of `src` that forgives what the module docs list.
+    pub fn lenient(src: &'a str) -> Self {
+        Self {
+            lenient: true,
+            ..Self::new(src)
         }
     }
 
@@ -177,7 +204,10 @@ impl<'a> Reader<'a> {
                     }
                 }
                 _ => {
-                    let end = find_any(rest, 0, b"<&").unwrap_or(rest.len());
+                    let end = rest
+                        .bytes()
+                        .position(|b| b == b'<' || b == b'&')
+                        .unwrap_or(rest.len());
                     self.pos += end;
                     return Ok(Some(Event::Text(&rest[..end])));
                 }
@@ -187,7 +217,7 @@ impl<'a> Reader<'a> {
 
     fn reference(&mut self) -> Result<Event<'a>, Error> {
         let at = self.pos;
-        match reference(self.src, at) {
+        match reference(self.src, at, self.lenient) {
             Ok((resolved, end)) => {
                 self.pos = end;
                 Ok(match resolved {
@@ -223,7 +253,7 @@ impl<'a> Reader<'a> {
         if rest.starts_with("</") {
             return self.end_tag(at).map(Some);
         }
-        self.start_tag(at).map(Some)
+        self.start_tag(at)
     }
 
     fn locate(
@@ -254,10 +284,13 @@ impl<'a> Reader<'a> {
         let element = Element {
             name: Name(target),
             attributes: &inner[target_len..],
+            lenient: self.lenient,
         };
-        for attribute in checked_attributes(inner, target_len, base) {
-            if let Err(problem) = attribute {
-                return self.fail(problem);
+        if !self.lenient {
+            for attribute in checked_attributes(inner, target_len, base) {
+                if let Err(problem) = attribute {
+                    return self.fail(problem);
+                }
             }
         }
         Ok(Event::Declaration(element))
@@ -283,36 +316,48 @@ impl<'a> Reader<'a> {
         Ok(Event::End(open))
     }
 
-    fn start_tag(&mut self, at: usize) -> Result<Event<'a>, Error> {
+    /// The event of the start tag at `at`, none for a lenient reader's skipped one.
+    fn start_tag(&mut self, at: usize) -> Result<Option<Event<'a>>, Error> {
         let name_start = at + 1;
         let name_len = name_length(self.src, name_start);
         if let Err(problem) = check_name(self.src, name_start, name_len) {
-            return self.fail(problem);
+            if !self.lenient {
+                return self.fail(problem);
+            }
+            return match lenient_tag_end(self.src, name_start) {
+                Some((_, end)) => {
+                    self.pos = end;
+                    Ok(None)
+                }
+                None => self.error(at, "a tag is never finished"),
+            };
         }
         let name = Name(&self.src[name_start..name_start + name_len]);
         let attributes_start = name_start + name_len;
-        let mut pos = attributes_start;
-        let (empty, end) = loop {
-            match next_attribute(self.src, pos) {
-                Ok(Step::Attribute(_, next)) => pos = next,
-                Ok(Step::Close { empty, end }) => break (empty, end),
-                Ok(Step::Eof) => return self.error(at, "a tag is never finished"),
-                Err(problem) => return self.fail(problem),
-            }
+        let tag_end = if self.lenient {
+            Ok(lenient_tag_end(self.src, attributes_start))
+        } else {
+            strict_tag_end(self.src, attributes_start)
+        };
+        let (empty, end) = match tag_end {
+            Ok(Some(close)) => close,
+            Ok(None) => return self.error(at, "a tag is never finished"),
+            Err(problem) => return self.fail(problem),
         };
         let element = Element {
             name,
             attributes: &self.src[attributes_start..end - if empty { 2 } else { 1 }],
+            lenient: self.lenient,
         };
         self.pos = end;
         if empty {
-            return Ok(Event::Empty(element));
+            return Ok(Some(Event::Empty(element)));
         }
         if self.open.len() >= MAX_DEPTH {
             return self.error(at, "elements are nested too deeply");
         }
         self.open.push(name);
-        Ok(Event::Start(element))
+        Ok(Some(Event::Start(element)))
     }
 }
 
@@ -333,19 +378,23 @@ impl<'a> Iterator for Reader<'a> {
 pub struct Attributes<'a> {
     src: &'a str,
     pos: usize,
+    lenient: bool,
 }
 
 impl<'a> Iterator for Attributes<'a> {
     type Item = Attribute<'a>;
 
     fn next(&mut self) -> Option<Attribute<'a>> {
-        // The reader checked the text; it ends here on anything else.
-        match next_attribute(self.src, self.pos) {
-            Ok(Step::Attribute(attribute, next)) => {
-                self.pos = next;
-                Some(attribute)
+        // A strict reader checked the text; it ends here on anything else.
+        loop {
+            match next_attribute(self.src, self.pos, self.lenient) {
+                Ok(Step::Attribute(attribute, next)) => {
+                    self.pos = next;
+                    return Some(attribute);
+                }
+                Err(_) if self.lenient => self.pos = skip_token(self.src, self.pos),
+                _ => return None,
             }
-            _ => None,
         }
     }
 }
@@ -396,8 +445,60 @@ fn check_name(src: &str, at: usize, len: usize) -> Result<(), Problem> {
     }
 }
 
+/// Where the start tag whose attributes begin at `from` ends, strictly: every
+/// attribute is checked. None if the input ends first.
+fn strict_tag_end(src: &str, from: usize) -> Result<Option<(bool, usize)>, Problem> {
+    let mut pos = from;
+    loop {
+        match next_attribute(src, pos, false)? {
+            Step::Attribute(_, next) => pos = next,
+            Step::Close { empty, end } => return Ok(Some((empty, end))),
+            Step::Eof => return Ok(None),
+        }
+    }
+}
+
+/// Where the start tag whose attributes begin at `from` ends, leniently: the
+/// first `>` outside quotes, an attribute being no concern of the tag's.
+fn lenient_tag_end(src: &str, from: usize) -> Option<(bool, usize)> {
+    let bytes = src.as_bytes();
+    let mut pos = from;
+    while let Some(&b) = bytes.get(pos) {
+        match b {
+            b'"' | b'\'' => pos += bytes[pos + 1..].iter().position(|&q| q == b)? + 2,
+            b'>' => return Some((bytes[from..pos].ends_with(b"/"), pos + 1)),
+            _ => pos += 1,
+        }
+    }
+    None
+}
+
+/// The offset after the malformed attribute at `pos`: where white space
+/// outside quotes comes next.
+fn skip_token(src: &str, pos: usize) -> usize {
+    let bytes = src.as_bytes();
+    let mut at = pos;
+    while bytes.get(at).is_some_and(|&b| is_space(b)) {
+        at += 1;
+    }
+    let start = at;
+    while let Some(&b) = bytes.get(at) {
+        match b {
+            b'"' | b'\'' => match bytes[at + 1..].iter().position(|&q| q == b) {
+                Some(len) => at += len + 2,
+                None => return bytes.len(),
+            },
+            b if is_space(b) && at > start => break,
+            _ => at += 1,
+        }
+    }
+    at
+}
+
 /// The attribute or the end of the tag after `pos`, skipping white space.
-fn next_attribute(src: &str, mut pos: usize) -> Result<Step<'_>, Problem> {
+/// Leniently, a missing separator and `<` are fine; the caller skips an attribute
+/// that is an error.
+fn next_attribute(src: &str, mut pos: usize, lenient: bool) -> Result<Step<'_>, Problem> {
     let bytes = src.as_bytes();
     let skip = |mut at: usize| {
         while bytes.get(at).is_some_and(|&b| is_space(b)) {
@@ -443,14 +544,15 @@ fn next_attribute(src: &str, mut pos: usize) -> Result<Step<'_>, Problem> {
         return Err((quote_at, "an attribute value is never closed"));
     };
     let raw = &src[value_start..value_start + len];
-    if raw.contains('<') {
+    if raw.contains('<') && !lenient {
         return Err((value_start, "'<' must be escaped in an attribute value"));
     }
-    let value = unescape(raw).map_err(|(at, m)| (value_start + at, m))?;
+    let value = unescape(raw, lenient).map_err(|(at, m)| (value_start + at, m))?;
     let end = value_start + len + 1;
-    if bytes
-        .get(end)
-        .is_some_and(|&b| !is_space(b) && b != b'>' && b != b'/')
+    if !lenient
+        && bytes
+            .get(end)
+            .is_some_and(|&b| !is_space(b) && b != b'>' && b != b'/')
     {
         return Err((end, "attributes must be separated by white space"));
     }
@@ -469,7 +571,7 @@ fn checked_attributes(
         if done {
             return None;
         }
-        match next_attribute(inner, pos) {
+        match next_attribute(inner, pos, false) {
             Ok(Step::Attribute(_, next)) => {
                 pos = next;
                 Some(Ok(()))
@@ -486,43 +588,71 @@ fn checked_attributes(
     })
 }
 
-/// The text of `raw` with references resolved; unknown entities are dropped.
-fn unescape(raw: &str) -> Result<Cow<'_, str>, Problem> {
-    let Some(first) = raw.find('&') else {
+/// The text of `raw` as an attribute value: references resolved, a tab or line
+/// break that is no reference a space. Strictly, an entity that isn't
+/// predefined is dropped; leniently, it is an error, which leaves the attribute out.
+fn unescape(raw: &str, lenient: bool) -> Result<Cow<'_, str>, Problem> {
+    if !raw
+        .bytes()
+        .any(|b| matches!(b, b'&' | b'\t' | b'\r' | b'\n'))
+    {
         return Ok(Cow::Borrowed(raw));
-    };
+    }
     let mut out = String::with_capacity(raw.len());
-    out.push_str(&raw[..first]);
-    let mut pos = first;
+    let mut pos = 0;
     while pos < raw.len() {
-        match find_any(raw, pos, b"&") {
-            Some(amp) => {
-                out.push_str(&raw[pos..amp]);
-                let (resolved, end) = reference(raw, amp)?;
-                if let Resolved::Char(c) = resolved {
-                    out.push(c);
+        let Some(special) = find_any(raw, pos, b"&\t\r\n") else {
+            out.push_str(&raw[pos..]);
+            break;
+        };
+        out.push_str(&raw[pos..special]);
+        pos = special + 1;
+        match raw.as_bytes()[special] {
+            b'&' => {
+                let (resolved, end) = reference(raw, special, lenient)?;
+                match resolved {
+                    Resolved::Char(c) => out.push(c),
+                    Resolved::Entity(_) if lenient => {
+                        return Err((special, "an entity is not XML's"));
+                    }
+                    Resolved::Entity(_) => {}
                 }
                 pos = end;
             }
-            None => {
-                out.push_str(&raw[pos..]);
-                break;
+            b'\r' => {
+                out.push(' ');
+                pos += usize::from(raw.as_bytes().get(pos) == Some(&b'\n'));
             }
+            _ => out.push(' '),
         }
     }
     Ok(Cow::Owned(out))
 }
 
-/// The reference at `at` (an `&`) and the offset after it.
-fn reference(src: &str, at: usize) -> Result<(Resolved<'_>, usize), Problem> {
+/// The reference at `at` (an `&`) and the offset after it. Leniently, a `;`
+/// ends it even if what lies between isn't a reference; that is an entity.
+fn reference(src: &str, at: usize, lenient: bool) -> Result<(Resolved<'_>, usize), Problem> {
     let body = &src.as_bytes()[at + 1..];
-    let Some(len) = body.iter().take(MAX_REFERENCE + 1).position(|&b| b == b';') else {
+    let stops: &[u8] = if lenient { b";<&" } else { b";" };
+    let len = body
+        .iter()
+        .take(MAX_REFERENCE + 1)
+        .position(|b| stops.contains(b))
+        .filter(|&len| body[len] == b';');
+    let Some(len) = len else {
         return Err((at, "'&' starts no reference; write '&amp;'"));
     };
     let name = &src[at + 1..at + 1 + len];
     let end = at + len + 2;
+    let unresolved = |message| {
+        if lenient {
+            Ok((Resolved::Entity(name), end))
+        } else {
+            Err((at, message))
+        }
+    };
     if name.is_empty() {
-        return Err((at, "a reference has no name"));
+        return unresolved("a reference has no name");
     }
     if let Some(number) = name.strip_prefix('#') {
         let (digits, radix) = match number.strip_prefix('x') {
@@ -535,12 +665,13 @@ fn reference(src: &str, at: usize) -> Result<(Resolved<'_>, usize), Problem> {
             .filter(|_| valid)
             .and_then(char::from_u32)
             .filter(|&c| c != '\0');
-        return c
-            .map(|c| (Resolved::Char(c), end))
-            .ok_or((at, "a character reference is not a character"));
+        return match c {
+            Some(c) => Ok((Resolved::Char(c), end)),
+            None => unresolved("a character reference is not a character"),
+        };
     }
     if name.bytes().any(|b| is_space(b) || b"<&\"'".contains(&b)) {
-        return Err((at, "'&' starts no reference; write '&amp;'"));
+        return unresolved("'&' starts no reference; write '&amp;'");
     }
     let predefined = match name {
         "amp" => Some('&'),
@@ -787,6 +918,82 @@ mod tests {
         ] {
             assert_eq!(error(src), message, "{src}");
         }
+    }
+
+    /// The events of a lenient reader as short strings.
+    fn lenient(src: &str) -> Result<Vec<String>, Error> {
+        Reader::lenient(src)
+            .map(|e| {
+                e.map(|e| match e {
+                    Event::Start(x) | Event::Empty(x) => {
+                        format!("<{} {}", x.name.qualified(), attrs(&x))
+                            .trim_end()
+                            .to_owned()
+                    }
+                    Event::Text(t) => format!("text {t:?}"),
+                    Event::Char(c) => format!("char {c:?}"),
+                    Event::Entity(n) => format!("entity {n:?}"),
+                    other => format!("{other:?}"),
+                })
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_lenient_reader_leaves_out_malformed_attributes_and_keeps_the_rest() {
+        assert_eq!(
+            lenient("<p hidden a=1 b=\"<\"c='2' d = \"3\" e=\"&bogus;\" f=\"&#0;\" g=/>").unwrap(),
+            ["<p b=\"<\" c=\"2\" d=\"3\""]
+        );
+        assert!(events("<p hidden/>").is_err());
+        assert_eq!(lenient("<p a='>' b=\"/>\"/>x").unwrap().len(), 2);
+    }
+
+    #[test]
+    fn a_lenient_reader_makes_entities_of_what_is_no_reference() {
+        assert_eq!(
+            lenient("<a>&;&#xZZ;&#0;&a b;&amp;&#65;&e;</a>").unwrap()[1..8],
+            [
+                "entity \"\"",
+                "entity \"#xZZ\"",
+                "entity \"#0\"",
+                "entity \"a b\"",
+                "char '&'",
+                "char 'A'",
+                "entity \"e\"",
+            ]
+        );
+        // A `&` with no `;` is an error still, and one that a tag follows.
+        assert!(lenient("<a>a & b</a>").is_err());
+        assert!(lenient("<a>&a<b>;</b></a>").is_err());
+    }
+
+    #[test]
+    fn a_lenient_reader_skips_tags_without_a_name_and_malformed_declarations() {
+        assert_eq!(
+            lenient("<?xml version=1.0?><a>1< p>2<3>3<>4</a>").unwrap()[1..],
+            [
+                "<a",
+                "text \"1\"",
+                "text \"2\"",
+                "text \"3\"",
+                "text \"4\"",
+                "End(Name(\"a\"))"
+            ]
+        );
+        assert!(events("<a>< p></a>").is_err());
+        // The skipped tag ends at the first `>`, here the end tag's.
+        assert!(lenient("<a>< p</a>").is_err());
+        assert!(lenient("<a><b></a>").is_err());
+    }
+
+    #[test]
+    fn attribute_values_are_normalized() {
+        let mut reader = Reader::new("<a x=\"1\t2\r\n3\n4\r5&#10;6&#9;7\"/>");
+        let Some(Ok(Event::Empty(element))) = reader.next() else {
+            panic!("no empty element");
+        };
+        assert_eq!(element.attribute("x").unwrap(), "1 2 3 4 5\n6\t7");
     }
 
     #[test]
