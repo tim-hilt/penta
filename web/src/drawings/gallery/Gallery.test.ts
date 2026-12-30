@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { type Core, Tool, loadCore } from "../../core/Core";
-import { MemoryStorage } from "../../storage/MemoryStorage";
+import { FullStorage } from "../../storage/FullStorage";
 import { makeTestTypefaces } from "../testing/TestTypefaces";
 import { drag } from "../testing/Gestures";
 import { DrawingStore } from "./DrawingStore";
@@ -24,10 +24,10 @@ const emptyDrawing = () => {
   return saved;
 };
 
-let storage: MemoryStorage;
+let storage: FullStorage;
 let store: DrawingStore;
 beforeEach(() => {
-  storage = new MemoryStorage();
+  storage = new FullStorage();
   store = new DrawingStore(storage, core);
 });
 
@@ -182,6 +182,79 @@ describe("opening and leaving", () => {
     expect(gallery.open).toBeUndefined();
     expect(gallery.failure).toBeDefined();
     expect(await store.open("broken")).toEqual(bytes("not json"));
+  });
+});
+
+describe("leaving a Drawing that cannot be saved", () => {
+  let gallery: Gallery;
+  let id: string;
+  beforeEach(async () => {
+    await store.save(emptyDrawing(), "other");
+    gallery = await start();
+    await gallery.createDrawing("full");
+    id = gallery.openId!;
+    const { editor } = gallery.open!;
+    editor.setTool(Tool.Rectangle);
+    drag(editor, [
+      [10, 10],
+      [100, 60],
+    ]);
+    storage.full = true;
+  });
+
+  const savedElements = async (name: string) => {
+    const editor = core.makeEditor();
+    editor.load(await store.open(name));
+    const count = editor.elementCount();
+    editor.free();
+    return count;
+  };
+
+  it("tells the user, and shows the changes when it is opened again", async () => {
+    await gallery.close();
+    expect(gallery.open).toBeUndefined();
+    expect(gallery.failure).toContain("“full”");
+
+    await gallery.openDrawing(id);
+    expect(gallery.open?.editor.elementCount()).toBe(1);
+
+    storage.full = false;
+    await gallery.close();
+    expect(await savedElements("full")).toBe(1);
+  });
+
+  it("keeps the changes too if another Drawing is opened, and saves them once there is space", async () => {
+    await gallery.openDrawing(gallery.drawings.find(({ name }) => name === "other")!.id);
+    expect(gallery.open?.name).toBe("other");
+
+    storage.full = false;
+    await gallery.reload();
+    expect(await savedElements("full")).toBe(1);
+    // It is let go of then: opening reads the file again.
+    await gallery.openDrawing(id);
+    expect(gallery.open?.editor.elementCount()).toBe(1);
+  });
+
+  it("does not bring it back once it is deleted, here or by Sync", async () => {
+    await gallery.close();
+    await gallery.deleteDrawing("full");
+    storage.full = false;
+    await gallery.reload();
+    expect(names(gallery)).toEqual(["other"]);
+
+    await gallery.createDrawing("synced");
+    gallery.open!.editor.setTool(Tool.Rectangle);
+    drag(gallery.open!.editor, [
+      [10, 10],
+      [100, 60],
+    ]);
+    storage.full = true;
+    await gallery.close();
+    await storage.remove("Drawings/synced.excalidraw");
+    await gallery.syncDidChange(["synced"]);
+    storage.full = false;
+    await gallery.reload();
+    expect(names(gallery)).toEqual(["other"]);
   });
 });
 

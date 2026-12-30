@@ -32,6 +32,9 @@ final class DrawingsModel {
 
     private struct WeakDrawing { weak var drawing: OpenDrawing? }
 
+    /// The Drawings left whose changes could not be saved (the disk is full), which only these hold.
+    @ObservationIgnored private var unsaved: [OpenDrawing] = []
+
     /// Called when a Drawing changed on this Device (made, saved, renamed,
     /// deleted here or outside the app), so that Cloud Backing can Sync.
     @ObservationIgnored var onLocalChange: (() -> Void)?
@@ -63,6 +66,9 @@ final class DrawingsModel {
     }
 
     func reload() {
+        let left = unsaved
+        unsaved = []
+        unsaved += left.filter { !letGo($0) }
         let listed = (try? store.list()) ?? []
         if listed != drawings {
             drawings = listed
@@ -97,8 +103,9 @@ final class DrawingsModel {
     /// The name of the Drawing with the Item ID `id` (an `Entry.id`), if there is one.
     func name(forItemID id: String) -> String? { try? store.name(forItemID: id) }
 
-    /// Opens the Drawing `name`, for a Window to show.
+    /// Opens the Drawing `name`, for a Window to show; one left with changes that could not be saved has them still.
     func open(name: String) throws -> OpenDrawing {
+        if let index = unsaved.firstIndex(where: { $0.name == name }) { return unsaved.remove(at: index) }
         let drawing = try OpenDrawing(name: name, store: store)
         drawing.onSaved = { [weak self] in self?.onLocalChange?() }
         opened.append(WeakDrawing(drawing: drawing))
@@ -141,11 +148,20 @@ final class DrawingsModel {
         reload()
     }
 
-    /// Saves the Drawing and lists the Drawings again; it is no longer open.
-    func close(_ drawing: OpenDrawing) {
-        drawing.close()
-        opened.removeAll { $0.drawing == nil || $0.drawing === drawing }
+    /// Saves the Drawing and lists the Drawings again; it is no longer open. False if its changes could
+    /// not be saved: they are kept, and saved with a later `reload`.
+    func close(_ drawing: OpenDrawing) -> Bool {
+        let isSaved = letGo(drawing)
+        if !isSaved { unsaved.append(drawing) }
         reload()
+        return isSaved
+    }
+
+    /// Saves the Drawing, which no Window shows, and forgets it; whether it was saved.
+    private func letGo(_ drawing: OpenDrawing) -> Bool {
+        guard drawing.close() else { return false }
+        opened.removeAll { $0.drawing == nil || $0.drawing === drawing }
+        return true
     }
 
     /// The Image File of the whole Drawing, for share and Save a Copy…, made without opening it. A

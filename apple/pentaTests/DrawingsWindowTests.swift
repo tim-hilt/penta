@@ -33,14 +33,7 @@ import Testing
         let window = makeWindow()
         window.createDrawing()
         let drawing = try #require(window.open)
-        drawing.editor.setTool(tool: .rectangle)
-        for (phase, x) in [(PointerPhase.down, 10.0), (.move, 90), (.up, 90)] {
-            drawing.editor.pointer(
-                event: PointerEvent(
-                    id: 0, phase: phase, x: x, y: x, kind: .mouse, button: .primary, pressure: 0.5, timestamp: 0,
-                    modifiers: Modifiers(shift: false, ctrl: false, alt: false, meta: false)))
-        }
-        drawing.editorDidChange()
+        draw(in: drawing)
 
         window.close()
 
@@ -49,6 +42,78 @@ import Testing
         let saved = Editor()
         try saved.load(bytes: store.open(drawing.name))
         #expect(saved.elementCount() == 1)
+    }
+
+    /// Draws a rectangle in `drawing`.
+    private func draw(in drawing: OpenDrawing) {
+        drawing.editor.setTool(tool: .rectangle)
+        for (phase, x) in [(PointerPhase.down, 10.0), (.move, 90), (.up, 90)] {
+            drawing.editor.pointer(
+                event: PointerEvent(
+                    id: 0, phase: phase, x: x, y: x, kind: .mouse, button: .primary, pressure: 0.5, timestamp: 0,
+                    modifiers: Modifiers(shift: false, ctrl: false, alt: false, meta: false)))
+        }
+        drawing.editorDidChange()
+    }
+
+    /// Whether files can be written into the Drawings folder; a full disk refuses them as this does.
+    private func setWritable(_ writable: Bool) throws {
+        try FileManager.default.setAttributes(
+            [.posixPermissions: writable ? 0o755 : 0o555], ofItemAtPath: store.directory.path)
+    }
+
+    private func savedElements(_ name: String) throws -> UInt64 {
+        let saved = Editor()
+        try saved.load(bytes: store.open(name))
+        return saved.elementCount()
+    }
+
+    @Test func aDrawingThatCannotBeSavedKeepsItsChangesAndTellsTheUser() throws {
+        let window = makeWindow()
+        window.createDrawing(named: "full")
+        draw(in: try #require(window.open))
+        try setWritable(false)
+        defer { try? setWritable(true) }
+
+        window.close()
+        #expect(window.open == nil)
+        #expect(window.failure?.contains("“full”") == true)
+
+        window.openDrawing(itemID: window.model.drawings[0].id)
+        #expect(window.open?.editor.elementCount() == 1)
+        window.close()
+
+        try setWritable(true)
+        window.model.reload()
+        #expect(try savedElements("full") == 1)
+    }
+
+    @Test func aDrawingThatCouldNotBeSavedStaysDeleted() throws {
+        let window = makeWindow()
+        window.createDrawing(named: "full")
+        draw(in: try #require(window.open))
+        try setWritable(false)
+        defer { try? setWritable(true) }
+        window.close()
+        try setWritable(true)
+
+        // By Sync or in Files, before the changes are tried again.
+        try FileManager.default.removeItem(at: store.directory.appending(path: "full.excalidraw"))
+        window.model.reload()
+
+        #expect(window.model.drawings.isEmpty)
+    }
+
+    @Test func openingAnotherDrawingSavesTheOneOpenBefore() throws {
+        try store.save(Data(contentsOf: SampleDrawing.url), as: "sample")
+        let window = makeWindow()
+        window.createDrawing(named: "first")
+        draw(in: try #require(window.open))
+
+        window.openDrawing(itemID: try #require(window.model.drawings.first { $0.name == "sample" }?.id))
+
+        #expect(window.open?.name == "sample")
+        #expect(try savedElements("first") == 1)
     }
 
     @Test func goingBackFromAnEmptyDrawingRemovesItFromTheGallery() {

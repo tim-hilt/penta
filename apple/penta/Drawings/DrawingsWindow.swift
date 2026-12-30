@@ -120,6 +120,7 @@ final class DrawingsWindow {
     func openDrawing(itemID id: String) {
         attempt("Could not open the Drawing.") {
             guard let name = model.name(forItemID: id) else { throw CocoaError(.fileNoSuchFile) }
+            if open?.name == name { return }
             show(try model.open(name: name))
         }
     }
@@ -131,6 +132,7 @@ final class DrawingsWindow {
     }
 
     private func show(_ drawing: OpenDrawing) {
+        if open !== drawing { close() }
         // Deleted outside the app: back to the Gallery, without saving.
         drawing.onDeleted = { [weak self, weak drawing] in
             guard let self, open === drawing else { return }
@@ -142,8 +144,14 @@ final class DrawingsWindow {
 
     /// Saves the open Drawing and returns to the Gallery.
     func close() {
-        if let open { model.close(open) }
+        guard let drawing = open else { return }
         open = nil
+        if !model.close(drawing) {
+            failure = String(
+                localized:
+                    "“\(drawing.name)” could not be saved. Its changes are kept until you quit Penta, and saved once there is space."
+            )
+        }
     }
 
     func dismissFailure() { failure = nil }

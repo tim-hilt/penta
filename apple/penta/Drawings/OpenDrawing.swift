@@ -166,13 +166,17 @@ final class OpenDrawing {
     /// everything is saved. An empty Scene is not worth a file: it is not
     /// saved, and a file that exists is removed, also if the Drawing was
     /// emptied just now. Nothing is written after that.
-    func close() {
+    ///
+    /// False if the changes could not be saved (the disk is full): the Drawing
+    /// holds them still, and can be closed again.
+    @discardableResult
+    func close() -> Bool {
         editor.commitText()
         pendingSave?.cancel()
         pendingSave = nil
         // Brings in what changed outside first, so that a Scene that is only
         // empty here is not taken for an empty Drawing.
-        guard syncWithFile() != .deleted else { return }
+        guard syncWithFile() != .deleted else { return true }
         if editor.elementCount() == 0 {
             try? store.delete(name)
             savedStamp = nil
@@ -181,6 +185,7 @@ final class OpenDrawing {
         } else {
             saveNow()
         }
+        return isDeleted || !hasUnsavedChanges
     }
 
     /// Saves unsaved changes and the viewport now and drops the delayed save.

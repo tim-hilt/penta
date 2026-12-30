@@ -148,6 +148,7 @@ export async function startApp(
   };
   // A write that failed (storage full) is tried again with the next change, and here.
   const persist = () => {
+    void gallery.persist();
     tasks.persist();
     notes.persist();
     bookmarks.persist();
@@ -176,10 +177,7 @@ async function startCloudBacking(
   cloud.setVisible(document.visibilityState === "visible");
   cloud.setOnline(navigator.onLine);
   store.onLocalChange = () => cloud.localChange();
-  cloud.onSynced((names) => {
-    // The open Drawing takes what Sync did to it before the Gallery lists again.
-    void (gallery.open?.syncDidChange(names) ?? Promise.resolve()).then(() => gallery.reload());
-  });
+  cloud.onSynced((names) => void gallery.syncDidChange(names));
   document.addEventListener("visibilitychange", () =>
     cloud.setVisible(document.visibilityState === "visible"),
   );

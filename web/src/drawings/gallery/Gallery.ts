@@ -25,6 +25,10 @@ export class Gallery {
   onChange: () => void = () => {};
   /** Counts what was asked to be shown, so that only the last is. */
   private requests = 0;
+  /** The Drawings left whose changes could not be saved (storage full), which only these hold. */
+  private unsaved: OpenDrawing[] = [];
+  /** The attempts to save them: each waits for the one before. */
+  private saving: Promise<void> = Promise.resolve();
 
   private constructor(
     private readonly store: DrawingStore,
@@ -49,6 +53,7 @@ export class Gallery {
 
   /** Lists the Drawings again, dropping the ties of those that are gone (deleted here or by Sync). */
   async reload(): Promise<void> {
+    await this.persist();
     const diskFiles = this.options.diskFiles;
     // Read before listing: a tie made meanwhile is never taken for one of a gone Drawing.
     const tied = (await diskFiles?.fileNames()) ?? new Map<string, string>();
@@ -63,6 +68,46 @@ export class Gallery {
     }
     this.diskFileNames = tied;
     this.onChange();
+  }
+
+  /** Tries again to save the Drawings that were left and could not be. */
+  persist(): Promise<void> {
+    this.saving = this.saving.then(async () => {
+      const left = this.unsaved;
+      this.unsaved = [];
+      for (const drawing of left) await this.letGo(drawing);
+    });
+    return this.saving;
+  }
+
+  /** Saves the Drawing, which is no longer shown, and frees it; keeps it if that fails. Whether it was saved. */
+  private async letGo(drawing: OpenDrawing): Promise<boolean> {
+    const saved = await drawing.close();
+    if (saved) drawing.editor.free();
+    else this.unsaved.push(drawing);
+    return saved;
+  }
+
+  /** Leaves the Drawing that was shown, and tells the user if it could not be saved. */
+  private async leave(drawing: OpenDrawing): Promise<void> {
+    // The Canvas they were for is gone.
+    drawing.onMerged = drawing.onDiskFileChange = drawing.onDeleted = undefined;
+    if (!(await this.letGo(drawing))) {
+      this.failure = `“${drawing.name}” could not be saved. Its changes are kept until you close this page, and saved once there is space.`;
+    }
+    await this.reload();
+  }
+
+  /** Sync wrote or deleted the files of the Drawings `names`: those held here take that in before the Drawings are listed again. */
+  async syncDidChange(names: string[]): Promise<void> {
+    await this.tellHeld(names, this.open);
+    await this.reload();
+  }
+
+  /** Tells the Drawings left unsaved, and `open`, that the files of `names` changed. */
+  private async tellHeld(names: string[], open?: OpenDrawing): Promise<void> {
+    await this.saving;
+    for (const drawing of [open, ...this.unsaved]) await drawing?.syncDidChange(names);
   }
 
   /** Makes a new empty Drawing, named `name` (made distinct if taken) or, if blank, by the date, and opens it. */
@@ -118,6 +163,7 @@ export class Gallery {
   renameDrawing(name: string, newName: string): Promise<void> {
     return this.attempt(`Could not rename “${name}”.`, async () => {
       await this.store.rename(name, newName);
+      await this.tellHeld([name, newName]);
       await this.reload();
     });
   }
@@ -133,6 +179,7 @@ export class Gallery {
   deleteDrawing(name: string): Promise<void> {
     return this.attempt(`Could not delete “${name}”.`, async () => {
       await this.store.delete(name);
+      await this.tellHeld([name]);
       await this.reload();
     });
   }
@@ -162,9 +209,7 @@ export class Gallery {
     this.openId = undefined;
     // Whoever shows the Drawing lets go of its editor before that is freed.
     this.onChange();
-    await drawing.close();
-    drawing.editor.free();
-    await this.reload();
+    await this.leave(drawing);
   }
 
   dismissFailure(): void {
@@ -177,7 +222,10 @@ export class Gallery {
     // Saved first, as `name` may be the one open.
     await this.open?.saveNow();
     if (request !== this.requests || this.open?.name === name) return;
-    const drawing = await OpenDrawing.open(name, this.store, this.core, this.options);
+    await this.saving;
+    const held = this.unsaved.find((drawing) => drawing.name === name);
+    this.unsaved = this.unsaved.filter((drawing) => drawing !== held);
+    const drawing = held ?? (await OpenDrawing.open(name, this.store, this.core, this.options));
     // Deleted by Sync: back to the Gallery, without saving.
     drawing.onDeleted = () => {
       if (this.open !== drawing) return;
@@ -187,15 +235,16 @@ export class Gallery {
       drawing.editor.free();
     };
     const itemId = id ?? (await this.store.list()).find((entry) => entry.name === name)?.id;
-    if (request !== this.requests) return drawing.editor.free();
+    if (request !== this.requests) {
+      if (held) this.unsaved.push(held);
+      else drawing.editor.free();
+      return;
+    }
     const previous = this.open;
     this.openId = itemId;
     this.open = drawing;
     this.onChange();
-    if (!previous) return;
-    await previous.close();
-    previous.editor.free();
-    await this.reload();
+    if (previous) await this.leave(previous);
   }
 
   private async attempt(message: string, work: () => Promise<void>): Promise<void> {

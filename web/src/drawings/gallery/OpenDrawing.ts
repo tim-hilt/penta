@@ -251,14 +251,23 @@ export class OpenDrawing {
    * editing). An empty Scene (with what Sync wrote taken in) is not worth a
    * file: it is not saved, and a file that exists is removed, also if the
    * Drawing was emptied just now. Nothing is written after that.
+   *
+   * False if the changes could not be saved: the Drawing is not left then, holds them, and can be
+   * closed again.
    */
-  close(): Promise<void> {
-    if (this.closed || this.deleted) return this.writes;
-    this.editor.commitText();
-    this.stopTimer();
-    const writes = this.enqueue(this.saveViewport(), () => this.saveScene());
-    this.closed = true;
-    return writes;
+  async close(): Promise<boolean> {
+    if (!this.closed && !this.deleted) {
+      this.editor.commitText();
+      this.stopTimer();
+      const writes = this.enqueue(this.saveViewport(), () => this.saveScene());
+      this.closed = true;
+      // Whatever failed, what counts is whether the changes are in the file.
+      await writes.catch(() => {});
+      this.closed = this.deleted || !this.hasUnsavedChanges;
+      return this.closed;
+    }
+    await this.writes;
+    return true;
   }
 
   private get hasUnsavedChanges(): boolean {
