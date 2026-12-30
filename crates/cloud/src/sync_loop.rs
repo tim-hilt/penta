@@ -154,7 +154,11 @@ impl Drop for SyncLoop {
     fn drop(&mut self) {
         self.shared.cancel.store(true, Relaxed);
         self.shared.wake.notify_all();
-        if let Some(thread) = self.thread.take() {
+        // A callback of the observer may drop the loop on its own thread, which
+        // cannot wait for itself: that thread ends right after the callback.
+        if let Some(thread) = self.thread.take()
+            && thread.thread().id() != thread::current().id()
+        {
             let _ = thread.join();
         }
     }
@@ -494,5 +498,42 @@ mod tests {
         eventually(|| started.load(Relaxed));
         drop(sync); // joins: returns only once the transfer stopped
         assert!(!drawings.0.join("Big.excalidraw").exists());
+    }
+
+    /// Drops the loop from within its own callback.
+    struct DropsTheLoop {
+        sync: Mutex<Option<SyncLoop>>,
+        dropped: AtomicBool,
+    }
+
+    impl Observer for DropsTheLoop {
+        fn changed(&self, _: &str, _: Vec<String>) {}
+        fn progress(&self, _: Option<Progress>) {}
+        fn status(&self, _: Status) {
+            // Taken out first, so that the lock is not held while dropping.
+            let sync = self.sync.lock().unwrap().take();
+            drop(sync);
+            self.dropped.store(true, Relaxed);
+        }
+    }
+
+    #[test]
+    fn a_callback_can_drop_the_loop_it_is_called_from() {
+        let (cloud, drawings, state) = (Scratch::new("c"), Scratch::new("d"), Scratch::new("s"));
+        let storage = Arc::new(DirStorage::open(&cloud.0).unwrap());
+        let observer = Arc::new(DropsTheLoop {
+            sync: Mutex::new(None),
+            dropped: AtomicBool::new(false),
+        });
+        // The loop may tell before it is stored: hold the lock until it is.
+        let mut slot = observer.sync.lock().unwrap();
+        *slot = Some(SyncLoop::start(
+            vec![drawings_folder(&drawings, &state, storage)],
+            fast(),
+            observer.clone(),
+        ));
+        drop(slot);
+
+        eventually(|| observer.dropped.load(Relaxed));
     }
 }

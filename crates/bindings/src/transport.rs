@@ -1,6 +1,6 @@
 //! The client's HTTP sender (ADR-0012, ADR-0048): `URLSession` on Apple
-//! platforms implements `HttpTransport`, and `TransportSender` plugs it into
-//! `penta-cloud`'s `HttpSender`. The client keeps the promises of that
+//! platforms implements `HttpTransport` (`interface/cloud.bind`), and
+//! `TransportSender` plugs it into `penta-cloud`'s `HttpSender`. The client keeps the promises of that
 //! interface (timeouts, redirects, no cookies or cache, https certificates
 //! judged by the system); this only translates.
 //!
@@ -17,14 +17,14 @@ use penta_cloud::HttpSender;
 use penta_cloud::webdav_protocol::{Body, HttpAnswer, HttpRequest};
 
 /// A request header.
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HttpHeader {
     pub name: String,
     pub value: String,
 }
 
 /// What to send; the client must refuse any URL that is not https.
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TransportRequest {
     pub method: String,
     pub url: String,
@@ -35,7 +35,7 @@ pub struct TransportRequest {
 }
 
 /// Any answer, whatever its status.
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TransportAnswer {
     pub status: u16,
     pub headers: Vec<HttpHeader>,
@@ -44,7 +44,7 @@ pub struct TransportAnswer {
 }
 
 /// Why no answer arrived.
-#[derive(Debug, Clone, PartialEq, Eq, uniffi::Error)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TransportError {
     /// The Device has no network.
     Offline,
@@ -63,16 +63,7 @@ impl std::fmt::Display for TransportError {
     }
 }
 
-impl From<uniffi::UnexpectedUniFFICallbackError> for TransportError {
-    fn from(error: uniffi::UnexpectedUniFFICallbackError) -> Self {
-        Self::Failed {
-            reason: error.reason,
-        }
-    }
-}
-
 /// Sends one request over the network, blocking its caller's thread.
-#[uniffi::export(with_foreign)]
 pub trait HttpTransport: Send + Sync {
     /// Called from the threads of Connect and Sync, never the main thread, and
     /// possibly from several at once.
@@ -84,34 +75,40 @@ pub(crate) struct TransportSender(pub Arc<dyn HttpTransport>);
 
 impl HttpSender for TransportSender {
     fn send(&self, request: &HttpRequest) -> io::Result<HttpAnswer> {
-        let answer = self
-            .0
-            .send(TransportRequest {
-                method: request.method.to_owned(),
-                url: request.url.clone(),
-                headers: request
-                    .headers
-                    .iter()
-                    .map(|(name, value)| HttpHeader {
-                        name: (*name).to_owned(),
-                        value: value.clone(),
-                    })
-                    .collect(),
-                body: request.body.clone(),
-                follow_redirects: request.follow_redirects,
-            })
-            .map_err(io::Error::from)?;
-        let body = open_spooled(Path::new(&answer.body_file))?;
-        Ok(HttpAnswer {
-            status: answer.status,
-            headers: answer
-                .headers
-                .into_iter()
-                .map(|h| (h.name, h.value))
-                .collect(),
-            body: Body::new(body),
-        })
+        send_with(request, |request| self.0.send(request))
     }
+}
+
+/// Sends `request` with `send`, the client's, and opens the answer's spooled body.
+pub(crate) fn send_with(
+    request: &HttpRequest,
+    send: impl FnOnce(TransportRequest) -> Result<TransportAnswer, TransportError>,
+) -> io::Result<HttpAnswer> {
+    let answer = send(TransportRequest {
+        method: request.method.to_owned(),
+        url: request.url.clone(),
+        headers: request
+            .headers
+            .iter()
+            .map(|(name, value)| HttpHeader {
+                name: (*name).to_owned(),
+                value: value.clone(),
+            })
+            .collect(),
+        body: request.body.clone(),
+        follow_redirects: request.follow_redirects,
+    })
+    .map_err(io::Error::from)?;
+    let body = open_spooled(Path::new(&answer.body_file))?;
+    Ok(HttpAnswer {
+        status: answer.status,
+        headers: answer
+            .headers
+            .into_iter()
+            .map(|h| (h.name, h.value))
+            .collect(),
+        body: Body::new(body),
+    })
 }
 
 impl From<TransportError> for io::Error {

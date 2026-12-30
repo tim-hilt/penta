@@ -55,19 +55,19 @@ extension ConnectError {
     /// What Settings says next to the form.
     var message: String {
         switch self {
-        case .WrongCredentials: "Wrong username or password"
-        case .Unreachable: "Server not reachable, or its certificate is not trusted"
-        case .NotHttps: "URL must start with https://, so your password never travels in plain text"
-        case .NotWebDav: "Not a WebDAV server"
-        case .ICloudDriveUnavailable: "Turn on iCloud Drive in Settings"
+        case .wrongCredentials: "Wrong username or password"
+        case .unreachable: "Server not reachable, or its certificate is not trusted"
+        case .notHttps: "URL must start with https://, so your password never travels in plain text"
+        case .notWebDav: "Not a WebDAV server"
+        case .iCloudDriveUnavailable: "Turn on iCloud Drive in Settings"
         // Without the paid iCloud capability the app can't tell whether iCloud
         // Drive is on (`ubiquityIdentityToken` is always nil); when it is off,
         // the picker doesn't offer it.
-        case .WrongFolder:
+        case .wrongFolder:
             "Pick iCloud Drive itself, not a folder in it, so your Drawings end up in iCloud Drive/penta. If iCloud Drive is missing, turn it on in Settings."
-        case .UnsupportedAccount: "Work and school accounts are not supported. Use a personal Microsoft account."
-        case .AccessDenied: "Access denied"
-        case .SignInFailed: "Sign-in failed. Try again."
+        case .unsupportedAccount: "Work and school accounts are not supported. Use a personal Microsoft account."
+        case .accessDenied: "Access denied"
+        case .signInFailed: "Sign-in failed. Try again."
         }
     }
 }
@@ -292,7 +292,7 @@ final class CloudBackingModel {
     /// Shows the sign-in page at `url` and returns the redirect it ends with.
     /// Nil if the user closed the page, which is nothing to report.
     private func redirect(fromSignInPage url: String, callbackScheme: String) async throws -> URL? {
-        guard let page = URL(string: url) else { throw ConnectError.SignInFailed }
+        guard let page = URL(string: url) else { throw ConnectError.signInFailed }
         do {
             return try await showSignInPage(page, callbackScheme)
         } catch is CancellationError {

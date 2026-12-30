@@ -65,18 +65,22 @@ final class URLSessionSender: HttpTransport, @unchecked Sendable {
 
     deinit { session.finishTasksAndInvalidate() }
 
-    func send(request: TransportRequest) throws -> TransportAnswer {
+    func send(request: TransportRequest) throws(TransportError) -> TransportAnswer {
         #if DEBUG
             precondition(!Thread.isMainThread, "URLSessionSender blocks: call it off the main thread")
         #endif
         guard let url = URL(string: request.url), url.scheme?.lowercased() == "https" else {
-            throw TransportError.Refused(reason: "\(request.url) is not an https URL")
+            throw .refused(reason: "\(request.url) is not an https URL")
         }
         var urlRequest = URLRequest(url: url)
         urlRequest.httpMethod = request.method
         for header in request.headers { urlRequest.setValue(header.value, forHTTPHeaderField: header.name) }
 
-        try FileManager.default.createDirectory(at: spool, withIntermediateDirectories: true)
+        do {
+            try FileManager.default.createDirectory(at: spool, withIntermediateDirectories: true)
+        } catch {
+            throw .failed(reason: error.localizedDescription)
+        }
         let file = spool.appending(path: UUID().uuidString)
         let exchange = try Exchange(
             file: file, origin: Origins.key(url), reached: reached, followsRedirects: request.followRedirects,
@@ -155,13 +159,13 @@ private final class Exchange: NSObject, URLSessionDataDelegate, @unchecked Senda
     init(
         file: URL, origin: String, reached: Origins, followsRedirects: Bool, anchors: [SecCertificate],
         connectTimeout: TimeInterval
-    ) throws {
+    ) throws(TransportError) {
         let path = file.path(percentEncoded: false)
         guard FileManager.default.createFile(atPath: path, contents: nil),
             let output = FileHandle(forWritingAtPath: path)
         else {
             try? FileManager.default.removeItem(at: file)
-            throw TransportError.Failed(reason: "cannot write to the temporary folder")
+            throw .failed(reason: "cannot write to the temporary folder")
         }
         self.file = file
         self.output = output
@@ -187,14 +191,14 @@ private final class Exchange: NSObject, URLSessionDataDelegate, @unchecked Senda
     }
 
     /// Waits for the outcome. The file stays only for an answer.
-    func finish() throws -> TransportAnswer {
+    func finish() throws(TransportError) -> TransportAnswer {
         done.wait()
         try? output.close()
         defer { SpoolFiles.remove(file) }
-        do {
-            if let refusal = locked({ refusal }) { throw TransportError.Refused(reason: refusal) }
+        do throws(TransportError) {
+            if let refusal = locked({ refusal }) { throw .refused(reason: refusal) }
             if let failure = locked({ failure }) { throw TransportError(failure, timedOut: locked { timedOut }) }
-            guard let response = locked({ response }) else { throw TransportError.Failed(reason: "no answer") }
+            guard let response = locked({ response }) else { throw .failed(reason: "no answer") }
             let headers = response.allHeaderFields.compactMap { name, value -> HttpHeader? in
                 guard let name = name as? String, let value = value as? String else { return nil }
                 return HttpHeader(name: name, value: value)
@@ -300,9 +304,9 @@ extension TransportError {
     /// sender itself gave up on connecting.
     init(_ error: Error, timedOut: Bool) {
         switch (error as? URLError)?.code {
-        case _ where timedOut, .timedOut: self = .TimedOut
-        case .notConnectedToInternet, .dataNotAllowed, .internationalRoamingOff: self = .Offline
-        default: self = .Failed(reason: error.localizedDescription)
+        case _ where timedOut, .timedOut: self = .timedOut
+        case .notConnectedToInternet, .dataNotAllowed, .internationalRoamingOff: self = .offline
+        default: self = .failed(reason: error.localizedDescription)
         }
     }
 }

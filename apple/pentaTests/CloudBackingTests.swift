@@ -58,7 +58,7 @@ import Testing
     }
 
     @Test func aFailedConnectKeepsNothing() async {
-        let cloud = model(checking: { _, _, _ in throw ConnectError.WrongCredentials })
+        let cloud = model(checking: { _, _, _ in throw ConnectError.wrongCredentials })
 
         await #expect(throws: ConnectError.self) {
             try await cloud.connect(url: "https://dav.example.com", username: "me", password: "wrong")
@@ -110,12 +110,12 @@ import Testing
 
     @Test func everyFailureHasItsOwnMessage() {
         let messages = [
-            ConnectError.WrongCredentials, .Unreachable, .NotHttps, .NotWebDav, .ICloudDriveUnavailable, .WrongFolder,
-            .AccessDenied, .SignInFailed, .UnsupportedAccount,
+            ConnectError.wrongCredentials, .unreachable, .notHttps, .notWebDav, .iCloudDriveUnavailable, .wrongFolder,
+            .accessDenied, .signInFailed, .unsupportedAccount,
         ].map(\.message)
 
         #expect(Set(messages).count == 9)
-        #expect(ConnectError.AccessDenied.message == "Access denied")
+        #expect(ConnectError.accessDenied.message == "Access denied")
     }
 
     // MARK: Google Drive
@@ -205,7 +205,7 @@ import Testing
     }
 
     @Test func workAndSchoolAccountsAreRefusedWithNotSupported() {
-        #expect(ConnectError.UnsupportedAccount.message.contains("not supported"))
+        #expect(ConnectError.unsupportedAccount.message.contains("not supported"))
     }
 
     @Test func aFullOneDriveIsNamedInTheStatusText() {
@@ -239,14 +239,14 @@ import Testing
         let other = try fakeICloudRoot(named: "Documents")
         let cloud = model()
 
-        await #expect(throws: ConnectError.WrongFolder) { try await cloud.connectICloudDrive(granted: other) }
+        await #expect(throws: ConnectError.wrongFolder) { try await cloud.connectICloudDrive(granted: other) }
 
         #expect(cloud.connection == nil)
         #expect(credentials.loadBookmark() == nil)
     }
 
     @Test func pickingAnotherFolderSaysToTurnOnICloudDriveIfItIsMissing() {
-        #expect(ConnectError.WrongFolder.message.contains("turn it on in Settings"))
+        #expect(ConnectError.wrongFolder.message.contains("turn it on in Settings"))
     }
 
     /// The Highlight Colors show in the Books and the Bookmarks (ADR-0034).
@@ -343,7 +343,7 @@ import Testing
 
     @Test func reconnectingWithRefusedCredentialsKeepsTheOldOnes() async throws {
         try await model().connect(url: "https://dav.example.com", username: "me", password: "old")
-        let cloud = model(checking: { _, _, _ in throw ConnectError.WrongCredentials })
+        let cloud = model(checking: { _, _, _ in throw ConnectError.wrongCredentials })
 
         await #expect(throws: ConnectError.self) { try await cloud.reconnect(password: "wrong") }
 

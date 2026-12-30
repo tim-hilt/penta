@@ -37,9 +37,9 @@ import Testing
         deinit { try? FileManager.default.removeItem(at: root) }
 
         var sends: Int { lock.withLock { sent } }
-        func send(request: CliRequest) throws(CliSendError) -> CliAnswer {
+        func send(request: TransportRequest) throws(TransportError) -> TransportAnswer {
             lock.withLock { sent += 1 }
-            return try sender.send(forCLI: request)
+            return try sender.send(request: request)
         }
         func tasksFolder() -> String { root.appending(path: "Tasks").path() }
         func syncStateFolder() -> String { root.appending(path: "Sync").path() }
@@ -62,10 +62,10 @@ import Testing
     }
 
     @Test func theAppSendsForTheCLIThroughItsSenderWithItsRules() {
-        let request = CliRequest(
+        let request = TransportRequest(
             method: "GET", url: "http://dav.example.com/", headers: [], body: Data(), followRedirects: false)
 
-        #expect(throws: CliSendError.refused(reason: "http://dav.example.com/ is not an https URL")) {
+        #expect(throws: TransportError.refused(reason: "http://dav.example.com/ is not an https URL")) {
             try AppCliHost().send(request: request)
         }
     }

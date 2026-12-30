@@ -45,7 +45,7 @@ import Testing
         let fake = try FakeGoogleDrive().start()
         let signIn = try GoogleDriveSignIn.start(clientId: FakeGoogleDrive.clientID, transport: transport(fake))
 
-        #expect(throws: ConnectError.AccessDenied) {
+        #expect(throws: ConnectError.accessDenied) {
             try signIn.finish(redirect: fake.browser(signIn.url(), consent: false))
         }
         #expect(fake.seen.isEmpty)

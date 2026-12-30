@@ -15,46 +15,6 @@ record CliOutput = crate::cli::CliOutput {
     stderr: bytes,
 }
 
-// What the host sends HTTP with. These are the transport types that `uniffi` binds for
-// the Cloud, under names of their own for as long as both bindings are in the app;
-// ticket 27 gives the Cloud the generated ones, and these their plain names.
-
-/// A request header.
-record CliHeader = crate::transport::HttpHeader {
-    name: string,
-    value: string,
-}
-
-/// What to send; the host must refuse any URL that is not https.
-record CliRequest = crate::transport::TransportRequest {
-    method: string,
-    url: string,
-    headers: [CliHeader],
-    body: bytes,
-    /// Whether a redirect is followed. If not, the 3xx answer is returned.
-    follow_redirects: bool,
-}
-
-/// Any answer, whatever its status.
-record CliAnswer = crate::transport::TransportAnswer {
-    status: u16,
-    headers: [CliHeader],
-    /// A file with the body, which the core opens and removes at once.
-    body_file: string,
-}
-
-/// Why no answer arrived.
-error CliSendError = crate::transport::TransportError {
-    /// The Device has no network.
-    Offline,
-    /// Connecting took over 10 s, or the answer over 30 s to begin.
-    TimedOut,
-    /// A redirect the host refused: to a URL that is not https.
-    Refused { reason: string },
-    /// Anything else: an unknown host, an untrusted certificate, a lost connection.
-    Failed { reason: string },
-}
-
 /// What the CLI needs of the platform; implemented by the app over its own
 /// folders and credentials. See [`penta_cli::Host`].
 callback CliHost = crate::cli::CliHost {
@@ -70,7 +30,7 @@ callback CliHost = crate::cli::CliHost {
     /// Sends a request with the app's one sender, blocking the caller's thread.
     /// Called only by a command that talks to a server, so that any other need
     /// not create it, and possibly from several threads at once.
-    fn send(request: CliRequest) -> CliAnswer throws CliSendError
+    fn send(request: TransportRequest) -> TransportAnswer throws TransportError
     /// False if the account could not be kept.
     fn save_account(account: CliAccount) -> bool
     /// Forgets the account; fine if there is none.

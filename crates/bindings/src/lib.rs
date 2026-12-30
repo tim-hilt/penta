@@ -1,5 +1,4 @@
-//! The surface of the core for the Apple app (ADR-0007, ADR-0049): `uniffi` for what is still bound by it
-//! (Cloud Backing), the rest generated from `interface/`; the logic itself lives in the `penta-*`
+//! The surface of the core for the Apple app (ADR-0007, ADR-0049): generated from `interface/`; the logic itself lives in the `penta-*`
 //! crates. This root holds what the modules share: errors and the text measurer port.
 
 mod bookmarks;

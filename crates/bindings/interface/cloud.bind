@@ -1,0 +1,263 @@
+// Cloud Backing and Sync (ADR-0012, ADR-0048); the logic lives in `penta_cloud`.
+
+/// Why Connecting to a Cloud Provider failed; the client words the message.
+error ConnectError = penta_cloud::ConnectError {
+    /// WebDAV: the server rejected the username or password.
+    WrongCredentials,
+    /// No answer: wrong host, no network, an untrusted certificate or a
+    /// server that is down.
+    Unreachable,
+    /// WebDAV: the URL doesn't start with `https://`.
+    NotHttps,
+    /// WebDAV: the server answers, but not as a WebDAV server.
+    NotWebDav,
+    /// iCloud Drive: it is off, or the Device is not signed in.
+    ICloudDriveUnavailable,
+    /// iCloud Drive: the folder granted is not iCloud Drive's root.
+    WrongFolder,
+    /// OAuth: the user refused consent on the sign-in page.
+    AccessDenied,
+    /// OAuth: the sign-in did not go through.
+    SignInFailed,
+    /// OneDrive: a work or school account, which is not supported.
+    UnsupportedAccount,
+}
+
+/// A request header.
+record HttpHeader = crate::transport::HttpHeader {
+    name: string,
+    value: string,
+}
+
+/// What to send; the client must refuse any URL that is not https.
+record TransportRequest = crate::transport::TransportRequest {
+    method: string,
+    url: string,
+    headers: [HttpHeader],
+    body: bytes,
+    /// Whether a redirect is followed. If not, the 3xx answer is returned.
+    follow_redirects: bool,
+}
+
+/// Any answer, whatever its status.
+record TransportAnswer = crate::transport::TransportAnswer {
+    status: u16,
+    headers: [HttpHeader],
+    /// A file with the body, which the core opens and removes at once.
+    body_file: string,
+}
+
+/// Why no answer arrived.
+error TransportError = crate::transport::TransportError {
+    /// The Device has no network.
+    Offline,
+    /// Connecting took over 10 s, or the answer over 30 s to begin.
+    TimedOut,
+    /// A redirect the client refused: to a URL that is not https.
+    Refused { reason: string },
+    /// Anything else: an unknown host, an untrusted certificate, a lost
+    /// connection.
+    Failed { reason: string },
+}
+
+/// Sends one request over the network, blocking its caller's thread.
+callback HttpTransport = crate::transport::HttpTransport {
+    /// Called from the threads of Connect and Sync, never the main thread, and
+    /// possibly from several at once.
+    fn send(request: TransportRequest) -> TransportAnswer throws TransportError
+}
+
+/// Connects to the WebDAV server at `url` as `username` with `password`, which
+/// checks the server and creates the `penta` folder under `url`, and the
+/// folders of Drawings, Books, Bookmarks, Tasks, Notes, Tags, Colors and Filters in it, if they are missing. Blocks while it talks to the
+/// server, so call it off the main thread. Keeps nothing: the client keeps the credentials.
+fn connect_webdav(url: string, username: string, password: string, transport: HttpTransport) throws ConnectError = crate::cloud::connect_webdav
+
+/// Connects to iCloud Drive through `granted_directory`, the folder the user
+/// picked: it must be iCloud Drive's root. Creates `penta` in it if
+/// missing and returns its path, which `CloudSync.startIcloudDrive` Syncs
+/// with. The client must have access to the folder while this and Sync run.
+fn connect_icloud_drive(granted_directory: string) -> string throws ConnectError = crate::cloud::connect_icloud_drive
+
+/// The account signed in to.
+record GoogleDriveAccount = penta_cloud::gdrive::Account {
+    /// To keep in the keychain; Sync resumes from it.
+    refresh_token: string,
+    /// For the user to see.
+    email: string,
+}
+
+/// A Google Drive sign-in under way. The client shows `url` in the system's
+/// web authentication session, listening for `callback_scheme`, and hands the
+/// redirect it ends with to `finish`. If the user cancels the page, drop this
+/// and do nothing else.
+object GoogleDriveSignIn = crate::cloud::GoogleDriveSignIn {
+    /// Starts signing in with the app's Google OAuth client `client_id`.
+    constructor start(client_id: string, transport: HttpTransport) throws ConnectError
+
+    /// The sign-in page.
+    fn url(self) -> string
+
+    /// The URL scheme the page redirects to.
+    fn callback_scheme(self) -> string
+
+    /// Finishes with the `redirect` URL the page ended at: creates
+    /// `My Drive/penta` if missing. Refused consent is
+    /// `AccessDenied`. Blocks while it talks to Google, so call it off the
+    /// main thread. Keeps nothing: the client keeps the refresh token.
+    fn finish(self, redirect: string) -> GoogleDriveAccount throws ConnectError
+}
+
+/// The account signed in to.
+record OneDriveAccount = penta_cloud::onedrive::Account {
+    /// To keep in the keychain; Sync resumes from it.
+    refresh_token: string,
+    /// For the user to see.
+    email: string,
+}
+
+/// A OneDrive sign-in under way. The client shows `url` in the system's
+/// web authentication session, listening for `callback_scheme`, and hands the
+/// redirect it ends with to `finish`. If the user cancels the page, drop this
+/// and do nothing else.
+object OneDriveSignIn = crate::cloud::OneDriveSignIn {
+    /// Starts signing in with the app's Microsoft OAuth client `client_id`.
+    constructor start(client_id: string, transport: HttpTransport) throws ConnectError
+
+    /// The sign-in page.
+    fn url(self) -> string
+
+    /// The URL scheme the page redirects to.
+    fn callback_scheme(self) -> string
+
+    /// Finishes with the `redirect` URL the page ended at: creates
+    /// `Apps/penta`. Refused consent is `AccessDenied`, a work or school
+    /// account `UnsupportedAccount`. Blocks while it talks to Microsoft, so
+    /// call it off the main thread. Keeps nothing: the client keeps the
+    /// refresh token.
+    fn finish(self, redirect: string) -> OneDriveAccount throws ConnectError
+}
+
+/// Hears of a refresh token that replaced the one Sync was started with.
+callback TokenObserver = crate::cloud::TokenObserver {
+    /// Keep `token` in the keychain instead of the old one. Called on a
+    /// thread of the Sync loop.
+    fn refresh_token_rotated(token: string)
+}
+
+/// Asks the system to download files that are in iCloud Drive only.
+callback Downloader = crate::cloud::Downloader {
+    /// Start downloading the file at `path`, which does not exist on the
+    /// Device yet. Must not block.
+    fn download(path: string)
+}
+
+/// A list the client refreshes when Sync changes files.
+enum SyncContext = penta_cloud::folders::Context {
+    Drawings,
+    Books,
+    Bookmarks,
+    Tasks,
+    Notes,
+}
+
+/// What Cloud Backing is doing.
+enum SyncStatus = penta_cloud::Status {
+    UpToDate,
+    Syncing,
+    Offline,
+    /// The cloud rejected the credentials: Reconnect.
+    AccessLost,
+    /// The cloud is full: nothing is uploaded, downloads go on.
+    Full,
+}
+
+/// Hears what Sync did to the Context folders. Called on a thread of the Sync
+/// loop, not the main thread; the loop waits for each call, so it must not wait
+/// for the thread that stops Sync.
+callback SyncObserver = crate::cloud::SyncObserver {
+    /// Sync wrote or deleted files that `context` shows: its list should read
+    /// again. `names` are the Items' (without extension for Drawings, Tasks
+    /// and Notes; with it for Books and Bookmarks, except the
+    /// Bookmarks' ids, which stand for the Bookmark itself; a rename is the old
+    /// name and the new one). A change can tell several Contexts.
+    fn changed(context: SyncContext, names: [string])
+    /// Items are being transferred: `done` of `total`. `total` is 0 once
+    /// the step is over.
+    fn progress(done: u32, total: u32)
+    /// The status changed.
+    fn status(status: SyncStatus)
+}
+
+/// Why Sync could not start.
+error SyncStartError = crate::cloud::SyncStartError {
+    /// The WebDAV URL doesn't start with `https://`.
+    NotHttps,
+    /// The folder for the Sync state could not be made.
+    StateUnavailable,
+    /// iCloud Drive's folder cannot be opened: the grant is lost.
+    AccessLost,
+}
+
+/// The folders Sync works in on this Device.
+record SyncDirectories = crate::cloud::SyncDirectories {
+    /// Holds the Context folders (`Drawings`, `Books`, `Tasks`, ...), which
+    /// Sync creates if missing.
+    root: string,
+    /// What Sync remembers: outside the Context folders, never Synced itself.
+    state: string,
+}
+
+/// Sync between the Context folders and a Cloud Provider, running until this
+/// object is released. Releasing it cancels a step that is running. Nothing
+/// runs while the app is in the background.
+object CloudSync = crate::cloud::CloudSync {
+    /// Starts Syncing the Context folders in `directories.root` with the WebDAV
+    /// server, remembering what was Synced in `directories.state`, which must be
+    /// outside them. Contacts nobody before returning, so it works offline; the
+    /// first step runs at once.
+    constructor start_webdav(url: string, username: string, password: string, directories: SyncDirectories, transport: HttpTransport, observer: SyncObserver) throws SyncStartError
+
+    /// Starts Syncing like `start_webdav`, with the `penta` folder
+    /// that `connect_icloud_drive` returned. The client must have access to it
+    /// (security scope) as long as this object lives.
+    constructor start_icloud_drive(folder: string, downloader: Downloader, directories: SyncDirectories, observer: SyncObserver) throws SyncStartError
+
+    /// Starts Syncing like `start_webdav`, with `My Drive/penta` of
+    /// the Google account that `GoogleDriveSignIn.finish` returned the
+    /// `refresh_token` of.
+    constructor start_google_drive(client_id: string, refresh_token: string, tokens: TokenObserver, transport: HttpTransport, directories: SyncDirectories, observer: SyncObserver) throws SyncStartError
+
+    /// Starts Syncing like `start_webdav`, with `Apps/penta` of the
+    /// OneDrive account that `OneDriveSignIn.finish` returned the
+    /// `refresh_token` of.
+    constructor start_one_drive(client_id: string, refresh_token: string, tokens: TokenObserver, transport: HttpTransport, directories: SyncDirectories, observer: SyncObserver) throws SyncStartError
+
+    /// The app came to the front: Sync at once.
+    fn came_to_front(self)
+
+    /// The app went to the background: nothing runs until it is back.
+    fn went_to_background(self)
+
+    /// An Item changed on this Device: Sync a few seconds after the last
+    /// change.
+    fn local_change(self)
+
+    /// The Device lost its connection or has it back. Offline nothing runs;
+    /// back online Syncs at once.
+    fn set_online(self, online: bool)
+
+    /// The user Reconnected with new credentials: Sync resumes where it
+    /// stopped. If the server rejects them too, the status is `AccessLost`
+    /// again.
+    fn reconnect_one_drive(self, client_id: string, refresh_token: string, tokens: TokenObserver, transport: HttpTransport)
+
+    /// Like `reconnect_one_drive`, for Google Drive.
+    fn reconnect_google_drive(self, client_id: string, refresh_token: string, tokens: TokenObserver, transport: HttpTransport)
+
+    /// Like `reconnect_one_drive`, for WebDAV.
+    fn reconnect_webdav(self, url: string, username: string, password: string, transport: HttpTransport) throws SyncStartError
+}
+
+/// Forgets what was Synced (Disconnect). Release the `CloudSync` first.
+fn forget_sync_state(state_directory: string) = crate::cloud::forget_sync_state

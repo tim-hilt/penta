@@ -7,10 +7,9 @@ use std::sync::Arc;
 
 use penta_cli::Account;
 use penta_cloud::HttpSender;
+use penta_cloud::webdav_protocol::{HttpAnswer, HttpRequest};
 
-use crate::transport::{
-    HttpTransport, TransportAnswer, TransportError, TransportRequest, TransportSender,
-};
+use crate::transport::{TransportAnswer, TransportError, TransportRequest, send_with};
 
 /// What the CLI needs of the platform; implemented by the app over its own
 /// folders and credentials (the callback `CliHost` of `interface/cli.bind`).
@@ -100,9 +99,7 @@ impl penta_cli::Host for ForeignHost {
     }
 
     fn sender(&self) -> Arc<dyn HttpSender> {
-        Arc::new(TransportSender(Arc::new(HostTransport(Arc::clone(
-            &self.0,
-        )))))
+        Arc::new(HostSender(Arc::clone(&self.0)))
     }
 
     fn clear_account(&self) -> io::Result<()> {
@@ -111,13 +108,12 @@ impl penta_cli::Host for ForeignHost {
     }
 }
 
-/// The host's `send` as the transport that `TransportSender` turns into an
-/// `HttpSender`; goes with the `uniffi` transport (ticket 27).
-struct HostTransport(Arc<dyn CliHost>);
+/// Sends with the host's `send`.
+struct HostSender(Arc<dyn CliHost>);
 
-impl HttpTransport for HostTransport {
-    fn send(&self, request: TransportRequest) -> Result<TransportAnswer, TransportError> {
-        self.0.send(request)
+impl HttpSender for HostSender {
+    fn send(&self, request: &HttpRequest) -> io::Result<HttpAnswer> {
+        send_with(request, |request| self.0.send(request))
     }
 }
 

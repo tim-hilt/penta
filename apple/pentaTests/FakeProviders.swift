@@ -12,7 +12,7 @@ final class LocalTransport: HttpTransport, @unchecked Sendable {
         (self.port, self.sender) = (port, sender)
     }
 
-    func send(request: TransportRequest) throws -> TransportAnswer {
+    func send(request: TransportRequest) throws(TransportError) -> TransportAnswer {
         var local = request
         if var url = URLComponents(string: request.url) {
             (url.host, url.port) = ("localhost", Int(port))

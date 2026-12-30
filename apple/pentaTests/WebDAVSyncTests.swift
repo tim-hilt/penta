@@ -35,7 +35,7 @@
         @Test(.enabled(if: rclone != nil)) func wrongCredentialsAreToldApart() throws {
             let server = try RcloneServer()
 
-            #expect(throws: ConnectError.WrongCredentials) {
+            #expect(throws: ConnectError.wrongCredentials) {
                 try connectWebdav(url: server.url, username: RcloneServer.user, password: "wrong", transport: sender())
             }
         }
@@ -45,7 +45,7 @@
             let url = server.url
             server.stop()
 
-            #expect(throws: ConnectError.Unreachable) {
+            #expect(throws: ConnectError.unreachable) {
                 try connectWebdav(
                     url: url, username: RcloneServer.user, password: RcloneServer.password, transport: sender())
             }
@@ -54,7 +54,7 @@
         @Test(.enabled(if: rclone != nil)) func anUntrustedCertificateIsUnreachableAndNothingIsSent() throws {
             let server = try RcloneServer()
 
-            #expect(throws: ConnectError.Unreachable) {
+            #expect(throws: ConnectError.unreachable) {
                 try connectWebdav(
                     url: server.url, username: RcloneServer.user, password: RcloneServer.password,
                     transport: URLSessionSender())
@@ -63,7 +63,7 @@
         }
 
         @Test(.enabled(if: rclone != nil)) func anHttpUrlIsRefusedBeforeAnyRequest() throws {
-            #expect(throws: ConnectError.NotHttps) {
+            #expect(throws: ConnectError.notHttps) {
                 try connectWebdav(
                     url: "http://127.0.0.1:1", username: "u", password: "p", transport: sender())
             }

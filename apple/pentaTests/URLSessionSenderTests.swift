@@ -41,10 +41,10 @@ import Testing
 
     private func kind(_ error: TransportError?) -> String {
         switch error {
-        case .Offline: "Offline"
-        case .TimedOut: "TimedOut"
-        case .Refused: "Refused"
-        case .Failed: "Failed"
+        case .offline: "Offline"
+        case .timedOut: "TimedOut"
+        case .refused: "Refused"
+        case .failed: "Failed"
         case nil: "none"
         }
     }
@@ -231,11 +231,11 @@ import Testing
     }
 
     @Test func noNetworkIsOffline() {
-        #expect(TransportError(URLError(.notConnectedToInternet), timedOut: false) == .Offline)
-        #expect(TransportError(URLError(.dataNotAllowed), timedOut: false) == .Offline)
-        #expect(TransportError(URLError(.timedOut), timedOut: false) == .TimedOut)
-        #expect(TransportError(URLError(.cancelled), timedOut: true) == .TimedOut)
-        #expect(TransportError(URLError(.cannotFindHost), timedOut: false) != .Offline)
+        #expect(TransportError(URLError(.notConnectedToInternet), timedOut: false) == .offline)
+        #expect(TransportError(URLError(.dataNotAllowed), timedOut: false) == .offline)
+        #expect(TransportError(URLError(.timedOut), timedOut: false) == .timedOut)
+        #expect(TransportError(URLError(.cancelled), timedOut: true) == .timedOut)
+        #expect(TransportError(URLError(.cannotFindHost), timedOut: false) != .offline)
     }
 
     // MARK: Certificates

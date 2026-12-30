@@ -1,4 +1,4 @@
-//! Cloud Backing and Sync (ADR-0012) of the UniFFI library: sign-in, Connect,
+//! Cloud Backing and Sync (ADR-0012, `interface/cloud.bind`): sign-in, Connect,
 //! the Sync loop and its observer. The logic lives in `penta-cloud`.
 
 use std::convert::Infallible;
@@ -13,20 +13,6 @@ use penta_cloud::{
     Status, Storage, SyncFolder, SyncLoop, SyncState, Timing, WebDavStorage,
 };
 
-/// Why Connecting to a Cloud Provider failed; the client words the message.
-#[uniffi::remote(Error)]
-pub enum ConnectError {
-    WrongCredentials,
-    Unreachable,
-    NotHttps,
-    NotWebDav,
-    ICloudDriveUnavailable,
-    WrongFolder,
-    AccessDenied,
-    SignInFailed,
-    UnsupportedAccount,
-}
-
 /// What a Cloud Provider sends its HTTP with: the client's `transport`.
 fn sender(transport: &Arc<dyn HttpTransport>) -> Arc<dyn HttpSender> {
     Arc::new(TransportSender(transport.clone()))
@@ -36,16 +22,15 @@ fn sender(transport: &Arc<dyn HttpTransport>) -> Arc<dyn HttpSender> {
 /// checks the server and creates the `penta` folder under `url`, and the
 /// folders of Drawings, Books, Bookmarks, Tasks, Notes, Tags, Colors and Filters in it, if they are missing. Blocks while it talks to the
 /// server, so call it off the main thread. Keeps nothing: the client keeps the credentials.
-#[uniffi::export]
 pub fn connect_webdav(
-    url: String,
-    username: String,
-    password: String,
+    url: &str,
+    username: &str,
+    password: &str,
     transport: Arc<dyn HttpTransport>,
 ) -> Result<(), ConnectError> {
     let sender = sender(&transport);
     for folder in folders::cloud_folders() {
-        WebDavStorage::connect(&url, &username, &password, folder, sender.clone())?;
+        WebDavStorage::connect(url, username, password, folder, sender.clone())?;
     }
     Ok(())
 }
@@ -54,8 +39,7 @@ pub fn connect_webdav(
 /// picked: it must be iCloud Drive's root. Creates `penta` in it if
 /// missing and returns its path, which `CloudSync::start_icloud_drive` Syncs
 /// with. The client must have access to the folder while this and Sync run.
-#[uniffi::export]
-pub fn connect_icloud_drive(granted_directory: String) -> Result<String, ConnectError> {
+pub fn connect_icloud_drive(granted_directory: &str) -> Result<String, ConnectError> {
     penta_cloud::icloud::connect(granted_directory.as_ref())
         .map(|folder| folder.to_string_lossy().into_owned())
 }
@@ -64,36 +48,21 @@ pub fn connect_icloud_drive(granted_directory: String) -> Result<String, Connect
 /// web authentication session, listening for `callback_scheme`, and hands the
 /// redirect it ends with to `finish`. If the user cancels the page, drop this
 /// and do nothing else.
-#[derive(uniffi::Object)]
 pub struct GoogleDriveSignIn {
     sign_in: Mutex<Option<penta_cloud::gdrive::SignIn>>,
     url: String,
     callback_scheme: String,
 }
 
-/// The account signed in to.
-#[derive(Debug, uniffi::Record)]
-pub struct GoogleDriveAccount {
-    /// To keep in the keychain; Sync resumes from it.
-    pub refresh_token: String,
-    /// For the user to see.
-    pub email: String,
-}
-
-#[uniffi::export]
 impl GoogleDriveSignIn {
     /// Starts signing in with the app's Google OAuth client `client_id`.
-    #[uniffi::constructor]
-    pub fn start(
-        client_id: String,
-        transport: Arc<dyn HttpTransport>,
-    ) -> Result<Arc<Self>, ConnectError> {
-        let sign_in = penta_cloud::gdrive::SignIn::start(&client_id, sender(&transport))?;
-        Ok(Arc::new(Self {
+    pub fn start(client_id: &str, transport: Arc<dyn HttpTransport>) -> Result<Self, ConnectError> {
+        let sign_in = penta_cloud::gdrive::SignIn::start(client_id, sender(&transport))?;
+        Ok(Self {
             url: sign_in.url().to_owned(),
             callback_scheme: sign_in.callback_scheme(),
             sign_in: Mutex::new(Some(sign_in)),
-        }))
+        })
     }
 
     /// The sign-in page.
@@ -110,18 +79,14 @@ impl GoogleDriveSignIn {
     /// `My Drive/penta` if missing. Refused consent is
     /// `AccessDenied`. Blocks while it talks to Google, so call it off the
     /// main thread. Keeps nothing: the client keeps the refresh token.
-    pub fn finish(&self, redirect: String) -> Result<GoogleDriveAccount, ConnectError> {
+    pub fn finish(&self, redirect: &str) -> Result<penta_cloud::gdrive::Account, ConnectError> {
         let sign_in = self
             .sign_in
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .take()
             .ok_or(ConnectError::SignInFailed)?;
-        let account = sign_in.finish(&redirect)?;
-        Ok(GoogleDriveAccount {
-            refresh_token: account.refresh_token,
-            email: account.email,
-        })
+        sign_in.finish(redirect)
     }
 }
 
@@ -129,36 +94,21 @@ impl GoogleDriveSignIn {
 /// web authentication session, listening for `callback_scheme`, and hands the
 /// redirect it ends with to `finish`. If the user cancels the page, drop this
 /// and do nothing else.
-#[derive(uniffi::Object)]
 pub struct OneDriveSignIn {
     sign_in: Mutex<Option<penta_cloud::onedrive::SignIn>>,
     url: String,
     callback_scheme: String,
 }
 
-/// The account signed in to.
-#[derive(Debug, uniffi::Record)]
-pub struct OneDriveAccount {
-    /// To keep in the keychain; Sync resumes from it.
-    pub refresh_token: String,
-    /// For the user to see.
-    pub email: String,
-}
-
-#[uniffi::export]
 impl OneDriveSignIn {
     /// Starts signing in with the app's Microsoft OAuth client `client_id`.
-    #[uniffi::constructor]
-    pub fn start(
-        client_id: String,
-        transport: Arc<dyn HttpTransport>,
-    ) -> Result<Arc<Self>, ConnectError> {
-        let sign_in = penta_cloud::onedrive::SignIn::start(&client_id, sender(&transport))?;
-        Ok(Arc::new(Self {
+    pub fn start(client_id: &str, transport: Arc<dyn HttpTransport>) -> Result<Self, ConnectError> {
+        let sign_in = penta_cloud::onedrive::SignIn::start(client_id, sender(&transport))?;
+        Ok(Self {
             url: sign_in.url().to_owned(),
             callback_scheme: sign_in.callback_scheme(),
             sign_in: Mutex::new(Some(sign_in)),
-        }))
+        })
     }
 
     /// The sign-in page.
@@ -175,23 +125,18 @@ impl OneDriveSignIn {
     /// `Apps/penta`. Refused consent is
     /// `AccessDenied`, a work or school account `UnsupportedAccount`. Blocks while it talks to Microsoft, so call it off the
     /// main thread. Keeps nothing: the client keeps the refresh token.
-    pub fn finish(&self, redirect: String) -> Result<OneDriveAccount, ConnectError> {
+    pub fn finish(&self, redirect: &str) -> Result<penta_cloud::onedrive::Account, ConnectError> {
         let sign_in = self
             .sign_in
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .take()
             .ok_or(ConnectError::SignInFailed)?;
-        let account = sign_in.finish(&redirect)?;
-        Ok(OneDriveAccount {
-            refresh_token: account.refresh_token,
-            email: account.email,
-        })
+        sign_in.finish(redirect)
     }
 }
 
 /// Hears of a refresh token that replaced the one Sync was started with.
-#[uniffi::export(with_foreign)]
 pub trait TokenObserver: Send + Sync {
     /// Keep `token` in the keychain instead of the old one. Called on a
     /// thread of the Sync loop.
@@ -231,7 +176,6 @@ fn one_drive_storage(
 }
 
 /// Asks the system to download files that are in iCloud Drive only.
-#[uniffi::export(with_foreign)]
 pub trait Downloader: Send + Sync {
     /// Start downloading the file at `path`, which does not exist on the
     /// Device yet. Must not block.
@@ -252,7 +196,6 @@ fn icloud_storage(
 }
 
 /// Hears what Sync did to the Context folders.
-#[uniffi::export(with_foreign)]
 pub trait SyncObserver: Send + Sync {
     /// Sync wrote or deleted files that `context` shows: its list should read
     /// again. `names` are the Items' (without extension for Drawings, Tasks
@@ -260,61 +203,14 @@ pub trait SyncObserver: Send + Sync {
     /// Bookmarks' ids, which stand for the Bookmark itself; a rename is the old
     /// name and the new one). A change can tell several Contexts. Called on a
     /// thread of the Sync loop, not the main thread.
-    fn changed(&self, context: SyncContext, names: Vec<String>);
+    fn changed(&self, context: folders::Context, names: Vec<String>);
 
     /// Items are being transferred: `done` of `total`. `total` is 0 once
     /// the step is over. Also on the Sync loop's thread.
     fn progress(&self, done: u32, total: u32);
 
     /// The status changed.
-    fn status(&self, status: SyncStatus);
-}
-
-/// A list the client refreshes when Sync changes files.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
-pub enum SyncContext {
-    Drawings,
-    Books,
-    Bookmarks,
-    Tasks,
-    Notes,
-}
-
-impl From<folders::Context> for SyncContext {
-    fn from(context: folders::Context) -> Self {
-        use folders::Context as C;
-        match context {
-            C::Drawings => Self::Drawings,
-            C::Books => Self::Books,
-            C::Bookmarks => Self::Bookmarks,
-            C::Tasks => Self::Tasks,
-            C::Notes => Self::Notes,
-        }
-    }
-}
-
-/// What Cloud Backing is doing.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
-pub enum SyncStatus {
-    UpToDate,
-    Syncing,
-    Offline,
-    /// The cloud rejected the credentials: Reconnect.
-    AccessLost,
-    /// The cloud is full: nothing is uploaded, downloads go on.
-    Full,
-}
-
-impl From<Status> for SyncStatus {
-    fn from(status: Status) -> Self {
-        match status {
-            Status::UpToDate => Self::UpToDate,
-            Status::Syncing => Self::Syncing,
-            Status::Offline => Self::Offline,
-            Status::AccessLost => Self::AccessLost,
-            Status::Full => Self::Full,
-        }
-    }
+    fn status(&self, status: Status);
 }
 
 /// Hands what the loop does to the foreign observer.
@@ -323,7 +219,7 @@ struct ForeignObserver(Arc<dyn SyncObserver>);
 impl Observer for ForeignObserver {
     fn changed(&self, folder: &str, names: Vec<String>) {
         for &context in folders::tells(folder) {
-            self.0.changed(context.into(), names.clone());
+            self.0.changed(context, names.clone());
         }
     }
     fn progress(&self, progress: Option<Progress>) {
@@ -331,12 +227,12 @@ impl Observer for ForeignObserver {
         self.0.progress(done, total);
     }
     fn status(&self, status: Status) {
-        self.0.status(status.into());
+        self.0.status(status);
     }
 }
 
 /// Why Sync could not start.
-#[derive(Debug, uniffi::Error)]
+#[derive(Debug)]
 pub enum SyncStartError {
     /// The WebDAV URL doesn't start with `https://`.
     NotHttps,
@@ -353,7 +249,7 @@ impl fmt::Display for SyncStartError {
 }
 
 /// The folders Sync works in on this Device.
-#[derive(Debug, uniffi::Record)]
+#[derive(Debug)]
 pub struct SyncDirectories {
     /// Holds the Context folders (`Drawings`, `Books`, `Tasks`, ...), which
     /// Sync creates if missing.
@@ -365,28 +261,25 @@ pub struct SyncDirectories {
 /// Sync between the Context folders and a Cloud Provider, running until this
 /// object is released. Releasing it cancels a step that is running. Nothing
 /// runs while the app is in the background.
-#[derive(uniffi::Object)]
 pub struct CloudSync {
     sync_loop: SyncLoop,
 }
 
-#[uniffi::export]
 impl CloudSync {
     /// Starts Syncing the Drawings in `drawings_directory` with the WebDAV
     /// server, remembering what was Synced in `state_directory`, which must be
     /// outside the Drawings folder. Contacts nobody before returning, so it
     /// works offline; the first step runs at once.
-    #[uniffi::constructor]
     pub fn start_webdav(
-        url: String,
-        username: String,
-        password: String,
+        url: &str,
+        username: &str,
+        password: &str,
         directories: SyncDirectories,
         transport: Arc<dyn HttpTransport>,
         observer: Arc<dyn SyncObserver>,
-    ) -> Result<Arc<Self>, SyncStartError> {
+    ) -> Result<Self, SyncStartError> {
         let storages = folders::open_storages(|folder| {
-            webdav_storage(&url, &username, &password, folder, &transport)
+            webdav_storage(url, username, password, folder, &transport)
         })?;
         Self::start_contexts(directories, storages, observer)
     }
@@ -394,15 +287,14 @@ impl CloudSync {
     /// Starts Syncing like `start_webdav`, with the `penta` folder
     /// that `connect_icloud_drive` returned. The client must have access to it
     /// (security scope) as long as this object lives.
-    #[uniffi::constructor]
     pub fn start_icloud_drive(
-        folder: String,
+        folder: &str,
         downloader: Arc<dyn Downloader>,
         directories: SyncDirectories,
         observer: Arc<dyn SyncObserver>,
-    ) -> Result<Arc<Self>, SyncStartError> {
+    ) -> Result<Self, SyncStartError> {
         let storages = folders::open_storages(|context| {
-            Ok(icloud_storage(&folder, context, downloader.clone())?)
+            Ok(icloud_storage(folder, context, downloader.clone())?)
         })?;
         Self::start_contexts(directories, storages, observer)
     }
@@ -410,19 +302,18 @@ impl CloudSync {
     /// Starts Syncing like `start_webdav`, with `My Drive/penta` of
     /// the Google account that `GoogleDriveSignIn::finish` returned the
     /// `refresh_token` of.
-    #[uniffi::constructor]
     pub fn start_google_drive(
-        client_id: String,
-        refresh_token: String,
+        client_id: &str,
+        refresh_token: &str,
         tokens: Arc<dyn TokenObserver>,
         transport: Arc<dyn HttpTransport>,
         directories: SyncDirectories,
         observer: Arc<dyn SyncObserver>,
-    ) -> Result<Arc<Self>, SyncStartError> {
+    ) -> Result<Self, SyncStartError> {
         let storages = folders::open_storages(|folder| {
             Ok(google_drive_storage(
-                &client_id,
-                &refresh_token,
+                client_id,
+                refresh_token,
                 folder,
                 tokens.clone(),
                 &transport,
@@ -434,19 +325,18 @@ impl CloudSync {
     /// Starts Syncing like `start_webdav`, with `Apps/penta` of the
     /// OneDrive account that `OneDriveSignIn::finish` returned the
     /// `refresh_token` of.
-    #[uniffi::constructor]
     pub fn start_one_drive(
-        client_id: String,
-        refresh_token: String,
+        client_id: &str,
+        refresh_token: &str,
         tokens: Arc<dyn TokenObserver>,
         transport: Arc<dyn HttpTransport>,
         directories: SyncDirectories,
         observer: Arc<dyn SyncObserver>,
-    ) -> Result<Arc<Self>, SyncStartError> {
+    ) -> Result<Self, SyncStartError> {
         let storages = folders::open_storages(|folder| {
             Ok(one_drive_storage(
-                &client_id,
-                &refresh_token,
+                client_id,
+                refresh_token,
                 folder,
                 tokens.clone(),
                 &transport,
@@ -482,15 +372,15 @@ impl CloudSync {
     /// again.
     pub fn reconnect_one_drive(
         &self,
-        client_id: String,
-        refresh_token: String,
+        client_id: &str,
+        refresh_token: &str,
         tokens: Arc<dyn TokenObserver>,
         transport: Arc<dyn HttpTransport>,
     ) {
         let Ok(storages) = folders::open_storages(|folder| {
             Ok::<_, Infallible>(one_drive_storage(
-                &client_id,
-                &refresh_token,
+                client_id,
+                refresh_token,
                 folder,
                 tokens.clone(),
                 &transport,
@@ -502,15 +392,15 @@ impl CloudSync {
     /// Like `reconnect_one_drive`, for Google Drive.
     pub fn reconnect_google_drive(
         &self,
-        client_id: String,
-        refresh_token: String,
+        client_id: &str,
+        refresh_token: &str,
         tokens: Arc<dyn TokenObserver>,
         transport: Arc<dyn HttpTransport>,
     ) {
         let Ok(storages) = folders::open_storages(|folder| {
             Ok::<_, Infallible>(google_drive_storage(
-                &client_id,
-                &refresh_token,
+                client_id,
+                refresh_token,
                 folder,
                 tokens.clone(),
                 &transport,
@@ -522,13 +412,13 @@ impl CloudSync {
     /// Like `reconnect_one_drive`, for WebDAV.
     pub fn reconnect_webdav(
         &self,
-        url: String,
-        username: String,
-        password: String,
+        url: &str,
+        username: &str,
+        password: &str,
         transport: Arc<dyn HttpTransport>,
     ) -> Result<(), SyncStartError> {
         let storages = folders::open_storages(|folder| {
-            webdav_storage(&url, &username, &password, folder, &transport)
+            webdav_storage(url, username, password, folder, &transport)
         })?;
         self.sync_loop.reconnect(storages);
         Ok(())
@@ -556,7 +446,7 @@ impl CloudSync {
         directories: SyncDirectories,
         storages: Vec<Arc<dyn Storage>>,
         observer: Arc<dyn SyncObserver>,
-    ) -> Result<Arc<Self>, SyncStartError> {
+    ) -> Result<Self, SyncStartError> {
         let (root, state_root) = (Path::new(&directories.root), Path::new(&directories.state));
         let sync_folders = folders::FOLDERS
             .iter()
@@ -579,13 +469,12 @@ impl CloudSync {
             Timing::default(),
             Arc::new(ForeignObserver(observer)),
         );
-        Ok(Arc::new(Self { sync_loop }))
+        Ok(Self { sync_loop })
     }
 }
 
 /// Forgets what was Synced (Disconnect). Release the `CloudSync` first.
-#[uniffi::export]
-pub fn forget_sync_state(state_directory: String) {
+pub fn forget_sync_state(state_directory: &str) {
     let _ = SyncState::forget(state_directory.as_ref());
 }
 
@@ -605,13 +494,116 @@ mod tests {
 
     #[test]
     fn connecting_to_an_http_url_is_refused_before_any_request() {
-        let result = connect_webdav(
-            "http://example.com".into(),
-            "u".into(),
-            "p".into(),
-            Arc::new(Unreachable),
-        );
+        let result = connect_webdav("http://example.com", "u", "p", Arc::new(Unreachable));
 
         assert_eq!(result.unwrap_err(), ConnectError::NotHttps);
+    }
+
+    use std::sync::atomic::{AtomicBool, Ordering::SeqCst};
+    use std::sync::mpsc;
+    use std::thread::{self, ThreadId};
+    use std::time::Duration;
+
+    struct NoDownloads;
+
+    impl Downloader for NoDownloads {
+        fn download(&self, _: String) {}
+    }
+
+    /// Reports the thread of each status it is told, then waits for `go`.
+    struct Reports {
+        threads: mpsc::Sender<ThreadId>,
+        go: Mutex<mpsc::Receiver<()>>,
+    }
+
+    impl SyncObserver for Reports {
+        fn changed(&self, _: folders::Context, _: Vec<String>) {}
+        fn progress(&self, _: u32, _: u32) {}
+        fn status(&self, _: Status) {
+            self.threads.send(thread::current().id()).unwrap();
+            let _ = self.go.lock().unwrap().recv();
+        }
+    }
+
+    fn scratch(name: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!("penta-cloud-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    /// Syncs against a folder as iCloud Drive, so that a loop runs, with `observer`.
+    fn start(name: &str, observer: Arc<dyn SyncObserver>) -> CloudSync {
+        let dir = scratch(name);
+        CloudSync::start_icloud_drive(
+            dir.join("cloud").to_str().unwrap(),
+            Arc::new(NoDownloads),
+            SyncDirectories {
+                root: dir.join("root").to_string_lossy().into_owned(),
+                state: dir.join("state").to_string_lossy().into_owned(),
+            },
+            observer,
+        )
+        .unwrap_or_else(|e| panic!("{e}"))
+    }
+
+    #[test]
+    fn the_observer_is_called_from_the_loops_thread_and_stopping_waits_for_its_call() {
+        let (threads, heard) = mpsc::channel();
+        let (go, wait) = mpsc::channel();
+        let sync = start(
+            "stopping",
+            Arc::new(Reports {
+                threads,
+                go: Mutex::new(wait),
+            }),
+        );
+
+        // The first status comes from a thread of the loop, which then waits in the call.
+        let caller = heard.recv_timeout(Duration::from_secs(10)).unwrap();
+        assert_ne!(caller, thread::current().id());
+
+        // Stopping from another thread blocks until the call returns: no deadlock once it does.
+        let stopped = Arc::new(AtomicBool::new(false));
+        let stopper = {
+            let stopped = Arc::clone(&stopped);
+            thread::spawn(move || {
+                drop(sync);
+                stopped.store(true, SeqCst);
+            })
+        };
+        thread::sleep(Duration::from_millis(100));
+        assert!(!stopped.load(SeqCst), "stopped while a call was running");
+        drop(go);
+        stopper.join().unwrap();
+        assert!(stopped.load(SeqCst));
+    }
+
+    /// Stops the Sync it is told of from within its own call.
+    struct Stops(Mutex<Option<CloudSync>>, AtomicBool);
+
+    impl SyncObserver for Stops {
+        fn changed(&self, _: folders::Context, _: Vec<String>) {}
+        fn progress(&self, _: u32, _: u32) {}
+        fn status(&self, _: Status) {
+            drop(self.0.lock().unwrap().take());
+            self.1.store(true, SeqCst);
+        }
+    }
+
+    #[test]
+    fn a_call_of_the_observer_can_stop_sync() {
+        let observer = Arc::new(Stops(Mutex::new(None), AtomicBool::new(false)));
+        let mut slot = observer.0.lock().unwrap();
+        *slot = Some(start("self-stop", observer.clone()));
+        drop(slot);
+
+        for _ in 0..1000 {
+            if observer.1.load(SeqCst) {
+                return;
+            }
+            thread::sleep(Duration::from_millis(10));
+        }
+        panic!("Sync was not stopped");
     }
 }
