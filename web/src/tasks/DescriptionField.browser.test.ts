@@ -47,6 +47,16 @@ function paste(element: HTMLElement, text: string): boolean {
   return event.defaultPrevented;
 }
 
+/** Adds the app's CSS to the page; returns what takes it out again. */
+function addAppStyles(): () => void {
+  const sheet = document.createElement("style");
+  sheet.textContent = [...indexHtml.matchAll(/<style>([\s\S]*?)<\/style>/g)]
+    .map((m) => m[1])
+    .join("");
+  document.head.append(sheet);
+  return () => sheet.remove();
+}
+
 describe("DescriptionField", () => {
   it("turns the selected text into a link on pasting an address, and leaves other pastes alone", () => {
     const field = open("see here now");
@@ -108,7 +118,7 @@ describe("DescriptionField", () => {
 
   it("shows a fenced code block raw as a whole while the caret is inside it", async () => {
     const field = open("```\ncode\n```\n**x**");
-    // Both fence lines, each with its line break.
+    // Both fence lines, the opening one with its line break.
     const fence = () =>
       [...field.element.querySelectorAll(".md-fence .md-marker")].map((marker) => [
         marker.textContent,
@@ -117,14 +127,62 @@ describe("DescriptionField", () => {
     await moveTo(field, 6);
     expect(fence()).toEqual([
       ["```\n", true],
-      ["```\n", true],
+      ["```", true],
     ]);
     await moveTo(field, 15);
     expect(fence()).toEqual([
       ["```\n", false],
-      ["```\n", false],
+      ["```", false],
     ]);
   });
+
+  it("draws a fenced code block as one box as wide as the field, and keeps line breaks typed in it", async () => {
+    const removeStyles = addAppStyles();
+    try {
+      const field = open("");
+      await userEvent.keyboard("```rust{Enter}let a;{Enter}{Enter}b{Enter}```{Enter}after");
+      expect(field.value).toBe("```rust\nlet a;\n\nb\n```\nafter");
+      const fence = field.element.querySelector(".md-fence")!;
+      expect(fence.getClientRects()).toHaveLength(1);
+      const { paddingLeft, paddingRight } = getComputedStyle(field.element);
+      expect(fence.getBoundingClientRect().width).toBeCloseTo(
+        field.element.clientWidth - parseFloat(paddingLeft) - parseFloat(paddingRight),
+        0,
+      );
+      // A blank line after the block takes up a line, as elsewhere.
+      const gap = (text: string) => {
+        field.value = text;
+        const box = field.element.querySelector(".md-fence")!.getBoundingClientRect();
+        const after = document.createRange();
+        after.setStart(field.element.lastChild!, field.element.lastChild!.textContent!.length - 1);
+        after.setEnd(field.element.lastChild!, field.element.lastChild!.textContent!.length);
+        return after.getBoundingClientRect().top - box.bottom;
+      };
+      field.element.blur();
+      expect(gap("```\na\n```\nx")).toBeLessThan(10);
+      expect(gap("```\na\n```\n\nx")).toBeGreaterThan(15);
+    } finally {
+      removeStyles();
+    }
+  });
+
+  it.each(["```{Enter}", "```{Enter}a{Enter}"])(
+    "gives the last, empty line of an unclosed code block a line in its box: %s",
+    async (keys) => {
+      const removeStyles = addAppStyles();
+      try {
+        const field = open("");
+        const height = () =>
+          field.element.querySelector(".md-fence")!.getBoundingClientRect().height;
+        await userEvent.keyboard(keys);
+        const empty = height();
+        await userEvent.keyboard("b");
+        expect(empty).toBeCloseTo(height(), 0);
+      } finally {
+        removeStyles();
+      }
+    },
+  );
 
   it("opens a rendered link on a press, and leaves a raw one to edit", async () => {
     const opened: string[] = [];
@@ -156,11 +214,7 @@ describe("DescriptionField", () => {
   });
 
   it("draws a rendered link in the text's colour, underlined, with a pointer", async () => {
-    const sheet = document.createElement("style");
-    sheet.textContent = [...indexHtml.matchAll(/<style>([\s\S]*?)<\/style>/g)]
-      .map((m) => m[1])
-      .join("");
-    document.head.append(sheet);
+    const removeStyles = addAppStyles();
     try {
       const field = open("[a](https://example.com)\nplain");
       await moveTo(field, 28);
@@ -169,7 +223,7 @@ describe("DescriptionField", () => {
       expect(style.textDecorationLine).toBe("underline");
       expect(style.cursor).toBe("pointer");
     } finally {
-      sheet.remove();
+      removeStyles();
     }
   });
 

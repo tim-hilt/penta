@@ -50,14 +50,11 @@ export function descriptionNodes(
         marker(markerStart, markerEnd, shown);
         break;
       case Block.CodeFence:
-        // Each fence line's marker holds its line break, so hiding it hides the line.
-        ranges.push({
-          start,
-          end: Math.max(end, block.closingEnd),
-          element: make("span", "md-fence"),
-        });
+        // The opening marker holds its line break, so hiding it hides the line. The break
+        // after the closing one stays outside the box, where it ends the box's line.
+        ranges.push({ start, end, element: make("span", "md-fence") });
         marker(markerStart, markerEnd, shown);
-        marker(block.closingStart, block.closingEnd, shown);
+        marker(block.closingStart, end, shown);
         break;
       case Block.Image:
       case Block.Video: {

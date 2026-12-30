@@ -260,9 +260,13 @@ export class DescriptionField {
     if (key === this.drawn) return;
     this.drawn = key;
     const nodes = descriptionNodes(text, raw, this.attachments);
-    // A last line break shows only with something after it.
-    if (text.endsWith("\n")) nodes.push(document.createElement("br"));
     this.element.replaceChildren(...nodes);
+    // A last line break shows only with something after it, in the box of an unclosed code block.
+    if (text.endsWith("\n")) {
+      const last = this.element.lastElementChild;
+      const unclosed = last === this.element.lastChild && last?.matches(".md-fence");
+      (unclosed ? last! : this.element).append(document.createElement("br"));
+    }
     if (this.element.isConnected) hangListItems(this.element);
     if (caret !== undefined) placeCaret(this.element, caret);
   }

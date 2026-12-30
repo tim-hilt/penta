@@ -2338,6 +2338,15 @@
       .tasks-description .md-code {
         background: var(--subtle-fill);
       }
+      /* One box. Not `display: block`: Chrome then drops line breaks typed at its end. */
+      .tasks-description .md-fence {
+        display: inline-block;
+        box-sizing: border-box;
+        width: 100%;
+        padding: 8px 12px;
+        border-radius: 6px;
+        vertical-align: top;
+      }
       /* An Image line: its reference is hidden unless raw, the picture shows at most the editor's width. */
       .tasks-description .md-image:not(.md-shown) {
         font-size: 0;
