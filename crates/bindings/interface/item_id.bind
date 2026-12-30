@@ -1,0 +1,9 @@
+// Item IDs (ADR-0017); see `penta_base::item_id`.
+
+/// A new Item ID.
+fn new_item_id() -> string = crate::item_id::new
+
+/// The new Item IDs that Items need, given the ones they hold now, oldest
+/// first (`nil`: holds none): each entry is `nil` where the Item keeps its
+/// own, and the new Item ID where it has none or the same as an older Item.
+fn claim_item_ids(oldest_first: [string?]) -> [string?] = crate::item_id::claim

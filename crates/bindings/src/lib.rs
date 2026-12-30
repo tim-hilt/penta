@@ -1,7 +1,6 @@
-//! UniFFI surface of the core (ADR-0007). Foreign clients see exactly what is
-//! exported here, one module per concern; the logic itself lives in the
-//! `penta-*` crates. This root holds what the modules share: errors, the text
-//! measurer port and Item IDs.
+//! The surface of the core for the Apple app (ADR-0007, ADR-0049): `uniffi` for what is still bound by it, the
+//! rest generated from `interface/`; the logic itself lives in the `penta-*` crates. This root holds
+//! what the modules share: errors and the text measurer port.
 
 mod bookmarks;
 mod books;
@@ -11,6 +10,7 @@ mod cloud;
 mod command_menu;
 mod drawing;
 mod drawing_name;
+mod item_id;
 mod markdown;
 mod notes;
 mod pictures;
@@ -26,31 +26,7 @@ mod generated {
 use std::fmt;
 use std::sync::Arc;
 
-use penta_base::item_id::ItemId;
-use penta_base::random::Entropy;
-
 uniffi::setup_scaffolding!("pentaCore");
-
-/// A new Item ID.
-#[uniffi::export]
-pub fn new_item_id() -> String {
-    ItemId::new(&mut Entropy::from_system()).to_string()
-}
-
-/// The new Item IDs that Items need, given the ones they hold now, oldest
-/// first (`nil`: holds none): each entry is `nil` where the Item keeps its
-/// own, and the new Item ID where it has none or the same as an older Item.
-#[uniffi::export]
-pub fn claim_item_ids(oldest_first: Vec<Option<String>>) -> Vec<Option<String>> {
-    let held: Vec<&str> = oldest_first
-        .iter()
-        .map(|id| id.as_deref().unwrap_or(""))
-        .collect();
-    penta_base::item_id::claim(&held)
-        .into_iter()
-        .map(|id| id.map(|id| id.to_string()))
-        .collect()
-}
 
 /// Why a file could not be opened as a Drawing, in words fit for a user.
 #[derive(Debug, uniffi::Error)]
