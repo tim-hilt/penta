@@ -114,6 +114,8 @@ status_stop() {
 }
 
 trap '[[ -n $spinner_pid ]] && kill "$spinner_pid" 2>/dev/null' EXIT
+# A child that handles Ctrl-C itself must not make the loop carry on.
+trap 'exit 130' INT
 
 # Usage: gate_on_tests <what-just-ran>
 # The pre-commit hook skips the Apple tests, so the loops run them after every session.
@@ -199,7 +201,10 @@ await_quota() {
 run_pi() {
   local status=$1 model=$2 thinking=$3 session=$4 prompt=$5 code
   if [[ $session == "$resume_session" ]]; then
-    prompt="continue"
+    # With the prompt, as the interruption may have come before pi stored it.
+    prompt="Continue where you left off. The original request was:
+
+$prompt"
     resume_session=""
   fi
 
