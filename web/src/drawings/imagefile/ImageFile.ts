@@ -66,12 +66,12 @@ export async function readDrawing(
 ): Promise<Uint8Array | undefined> {
   const found = core.extractDrawing(bytes);
   let drawing = bytes;
-  if (found?.compressed) {
+  if (found?.tag === "Compressed") {
     try {
-      drawing = await pipe(found.bytes, new DecompressionStream("deflate"));
+      drawing = await pipe(found.field0, new DecompressionStream("deflate"));
     } catch {
       return undefined; // a broken chunk
     }
-  } else if (found) drawing = found.bytes;
+  } else if (found) drawing = found.field0;
   return core.isDrawing(drawing) ? drawing : undefined;
 }

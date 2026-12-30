@@ -191,8 +191,8 @@ export class DiskFiles {
         if (!file) return "keep";
         const app = await file.bytes();
         const result = this.core.exchangeWithDiskFile(app, disk, last);
-        ended = result.kind === "tieEnded";
-        if (result.kind !== "exchanged") return "keep";
+        ended = result.tag === "TieEnded";
+        if (result.tag !== "Exchanged") return "keep";
         kept = result.lastExchanged;
         toWrite = result.disk;
         return result.app ?? "keep";

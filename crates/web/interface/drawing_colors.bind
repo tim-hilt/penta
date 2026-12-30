@@ -1,0 +1,33 @@
+// The colours of Drawings: how Excalidraw shows them dark, and its palette; see `penta_drawing`,
+// mirroring `crates/bindings/interface/drawing_colors.bind`.
+
+/// How Excalidraw shows a CSS colour in its dark theme, for swatches; see
+/// `penta_drawing::dark_mode_color`.
+fn dark_mode_color(css: string) -> string = penta_drawing::dark_mode_color
+
+/// Which property a colour is picked for.
+enum ColorKind = penta_drawing::palette::ColorKind {
+    Stroke,
+    Background,
+}
+
+/// What to call a colour of the palette; see `penta_drawing::palette::ColorName`.
+record ColorName = penta_drawing::palette::ColorName {
+    name: string,
+    shade: u8?,
+}
+
+/// The five colours offered without opening the picker.
+fn palette_top_picks(kind: ColorKind) -> [string] = penta_drawing::palette::top_picks
+
+/// The colour picker's grid, row by row (3 rows of 5).
+fn palette_grid(kind: ColorKind) -> [string] = penta_drawing::palette::grid
+
+/// The five shades of the hue a colour belongs to; none outside the palette.
+fn palette_shades(color: string) -> [string]? = penta_drawing::palette::shades
+
+/// What to call a colour, in English; none outside the palette.
+fn palette_color_name(color: string) -> ColorName? = penta_drawing::palette::name
+
+/// The colour a typed hex code stands for; none if it is none.
+fn color_from_hex(input: string) -> string? = penta_drawing::palette::from_hex

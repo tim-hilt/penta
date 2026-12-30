@@ -7,7 +7,9 @@ export function displayColor(color: string, dark: boolean): string {
 
 /** What a screen reader reads for a colour: its name in the palette, else its hex code. */
 export function colorName(color: string): string {
-  return paletteColorName(color) ?? `Colour ${color.toLowerCase()}`;
+  const found = paletteColorName(color);
+  if (!found) return `Colour ${color.toLowerCase()}`;
+  return found.shade === undefined ? found.name : `${found.name}, shade ${found.shade}`;
 }
 
 /** Whether `color` draws nothing: `transparent`, anything that is no hex code, or a zero alpha. */

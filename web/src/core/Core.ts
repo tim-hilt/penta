@@ -77,7 +77,6 @@ import init, {
   typedQuery,
   areSameDrawing,
   claimItemIds,
-  DiskExchangeOutcome,
   drawingItemId,
   drawingFileName,
   drawingNames,
@@ -94,6 +93,8 @@ import init, {
   extractDrawing,
   isDrawing,
   newItemId,
+  type DiskExchange,
+  type EmbeddedDrawing,
   type InitInput,
   ViewportState,
   SyncFolder,
@@ -117,7 +118,9 @@ export type {
   CommandAction,
   CommandRow,
   Details,
+  DiskExchange,
   DownloadedImage,
+  EmbeddedDrawing,
   InlineSpan,
   LinkSpan,
   Palette,
@@ -381,22 +384,6 @@ export interface CoreMagnifyEvent {
 const modifierBits = ({ shift, ctrl, alt, meta }: Modifiers) =>
   (shift ? 1 : 0) | (ctrl ? 2 : 0) | (alt ? 4 : 0) | (meta ? 8 : 0);
 
-/** What one exchange of a Drawing with its Disk File decided (ADR-0040). */
-export type DiskExchange =
-  | {
-      kind: "exchanged";
-      /** The bytes the app copy becomes, `undefined` if it stays. */
-      app?: Uint8Array;
-      /** The bytes to write to the Disk File, `undefined` if nothing is. */
-      disk?: Uint8Array;
-      /** The state at this exchange, to keep for the next one. */
-      lastExchanged: Uint8Array;
-    }
-  /** The Disk File is gone. */
-  | { kind: "tieEnded" }
-  /** The Disk File is no Drawing: nothing is overwritten. */
-  | { kind: "notADrawing" };
-
 /** The wasm core, loaded. */
 export interface Core {
   memory: WebAssembly.Memory;
@@ -420,7 +407,7 @@ export interface Core {
   /** `png` with the zlib-deflated Drawing embedded (replacing one that is there); `undefined` if `png` is no PNG. */
   embedDrawing(png: Uint8Array, deflated: Uint8Array): Uint8Array | undefined;
   /** The Drawing embedded in `png`; `undefined` if there is none. */
-  extractDrawing(png: Uint8Array): { compressed: boolean; bytes: Uint8Array } | undefined;
+  extractDrawing(png: Uint8Array): EmbeddedDrawing | undefined;
   /** Whether `bytes` are a Drawing file. */
   isDrawing(bytes: Uint8Array): boolean;
   /** A new Item ID. */
@@ -464,29 +451,10 @@ export async function loadCore(
     areSameDrawing: (a, b) => areSameDrawing(a, b),
     drawingItemId: (bytes) => drawingItemId(bytes),
     drawingWithItemId: (bytes, itemId) => drawingWithItemId(bytes, itemId),
-    exchangeWithDiskFile: (app, disk, lastExchanged) => {
-      const result = exchangeWithDiskFile(app, disk, lastExchanged);
-      try {
-        if (result.outcome === DiskExchangeOutcome.TieEnded) return { kind: "tieEnded" };
-        if (result.outcome === DiskExchangeOutcome.NotADrawing) return { kind: "notADrawing" };
-        return {
-          kind: "exchanged",
-          app: result.app,
-          disk: result.disk,
-          lastExchanged: result.lastExchanged!,
-        };
-      } finally {
-        result.free();
-      }
-    },
+    exchangeWithDiskFile: (app, disk, lastExchanged) =>
+      exchangeWithDiskFile(app, disk, lastExchanged),
     embedDrawing: (png, deflated) => embedDrawing(png, deflated),
-    extractDrawing: (png) => {
-      const found = extractDrawing(png);
-      if (!found) return undefined;
-      const { compressed, bytes } = found;
-      found.free();
-      return { compressed, bytes };
-    },
+    extractDrawing: (png) => extractDrawing(png),
     isDrawing: (bytes) => isDrawing(bytes),
     newItemId: () => newItemId(),
     claimItemIds: (oldestFirst) => claimItemIds(oldestFirst),
