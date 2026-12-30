@@ -56,7 +56,7 @@ import Testing
         let window = try Window()
         window.links.navigation.selected = .notes
 
-        window.runner.run(.newTask(title: "Buy milk"), field: window.typed("Buy milk p1 @home"))
+        window.runner.run(.newTask("Buy milk"), field: window.typed("Buy milk p1 @home"))
 
         let task = try #require(window.links.tasks.tasks.first)
         #expect((task.title, task.priority, task.tags.map(\.name)) == ("Buy milk", 1, ["home"]))
@@ -69,7 +69,7 @@ import Testing
         window.links.navigation.selected = .notes
         let id = try #require(window.links.tasks.model.filters.last).id
 
-        window.runner.run(.filter(id: id), field: window.typed(""))
+        window.runner.run(.filter(id), field: window.typed(""))
 
         #expect(window.links.navigation.selected == .tasks)
         #expect(window.links.tasks.list == .filter(id))
@@ -78,7 +78,7 @@ import Testing
     @Test func anAppearanceCommandKeepsItForTheDevice() throws {
         let window = try Window()
 
-        window.runner.run(.appearance(appearance: .dark), field: window.typed(""))
+        window.runner.run(.appearance(.dark), field: window.typed(""))
 
         #expect(Appearance.stored(in: window.settings) == .dark)
     }
@@ -94,7 +94,7 @@ import Testing
         let window = try Window()
         window.links.navigation.selected = .notes
 
-        window.runner.run(.newTask(title: ""), field: window.typed(""))
+        window.runner.run(.newTask(""), field: window.typed(""))
 
         #expect(window.links.navigation.selected == .tasks)
         #expect(window.links.tasks.isAddingTask)
@@ -103,7 +103,7 @@ import Testing
 
     @Test func newNoteOpensANoteTitledFromTheText() throws {
         let window = try Window()
-        window.runner.run(.newNote(title: "Plans"), field: window.typed("Plans"))
+        window.runner.run(.newNote("Plans"), field: window.typed("Plans"))
 
         #expect(window.links.navigation.selected == .notes)
         let id = try #require(window.links.notes.openID)
@@ -112,12 +112,12 @@ import Testing
 
     @Test func newDrawingOpensADrawingNamedFromTheTextOrByDate() throws {
         let window = try Window()
-        window.runner.run(.newDrawing(name: "Floor plan"), field: window.typed("Floor plan"))
+        window.runner.run(.newDrawing("Floor plan"), field: window.typed("Floor plan"))
         #expect(window.links.navigation.selected == .drawings)
         #expect(window.links.drawings.open?.name == "Floor plan")
 
         window.links.drawings.close()
-        window.runner.run(.newDrawing(name: ""), field: window.typed(""))
+        window.runner.run(.newDrawing(""), field: window.typed(""))
         #expect(window.links.drawings.open?.name.hasPrefix("Untitled") == true)
     }
 
@@ -146,7 +146,7 @@ import Testing
         window.runner.run(.saveACopy, field: window.typed(""))
         #expect(window.links.drawings.picking == nil)
 
-        window.runner.run(.newDrawing(name: "Plan"), field: window.typed(""))
+        window.runner.run(.newDrawing("Plan"), field: window.typed(""))
         window.runner.run(.saveAs, field: window.typed(""))
         #expect(window.links.drawings.picking == .saveAs)
         window.runner.run(.saveACopy, field: window.typed(""))
@@ -155,7 +155,7 @@ import Testing
 
     @Test func goToSwitchesContextAndSettingsOpensSettings() throws {
         let window = try Window()
-        window.runner.run(.goTo(context: .bookmarks), field: window.typed(""))
+        window.runner.run(.goTo(.bookmarks), field: window.typed(""))
         #expect(window.links.navigation.selected == .bookmarks)
 
         window.runner.run(.settings, field: window.typed(""))

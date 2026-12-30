@@ -254,21 +254,3 @@ extension CommandAppearance {
         }
     }
 }
-
-extension CommandSearch {
-    /// `start` over the objects themselves, which `start` takes by their handles until the
-    /// Command Menu has the generated bindings too.
-    static func start(
-        tasks: TaskStore, notes: NoteStore, bookmarks: BookmarkStore, opened: CommandOpened, field: TaskQuickAdd
-    ) throws -> CommandSearch {
-        try tasks.withHandle { tasks in
-            try notes.withHandle { notes in
-                try bookmarks.withHandle { bookmarks in
-                    try field.withHandle { field in
-                        try start(tasks: tasks, notes: notes, bookmarks: bookmarks, opened: opened, field: field)
-                    }
-                }
-            }
-        }
-    }
-}

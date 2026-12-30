@@ -134,7 +134,6 @@ const RESERVED: &[&str] = &[
     "Double",
     "Error",
     "Float",
-    "Handled",
     "Int8",
     "Int16",
     "Int32",

@@ -4,7 +4,6 @@
 
 mod bookmarks;
 mod books;
-mod bridge;
 mod cli;
 mod cloud;
 mod command_menu;

@@ -14,7 +14,7 @@ Supersedes the choice of UniFFI in ADR-0007 and of `wasm-bindgen` in ADR-0014; t
 
 **Build.** The Rust glue is made by `build.rs` of `penta-bindings` into `OUT_DIR`, so `cargo build` and `cargo test` need no step before them. `make core-apple` runs the command for the header, module map and Swift in `apple/Generated` (git-ignored), only when a source changed; output is deterministic.
 
-**Coexistence.** The glue of both generators is in one static library, and both modules are in one XCFramework (one `module.modulemap` declares `pentaCoreFFI` and `pentaBindingsFFI`). Symbols differ (`penta_…` against `uniffi_…`), so it links, as the Accent Color shows. Swift keeps its names, types and documentation, as internal declarations, so callers don't change and the Share extension stays small. What `uniffi` still binds gets an object of the generator by its handle through one bridge (`crates/bindings/src/bridge.rs` and `Handled.withHandle` in Swift), which goes with the last such function (ticket 22).
+**Coexistence.** The glue of both generators is in one static library, and both modules are in one XCFramework (one `module.modulemap` declares `pentaCoreFFI` and `pentaBindingsFFI`). Symbols differ (`penta_…` against `uniffi_…`), so it links, as the Accent Color shows. Swift keeps its names, types and documentation, as internal declarations, so callers don't change and the Share extension stays small.
 
 ## Considered Options
 

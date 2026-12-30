@@ -142,7 +142,7 @@ import Testing
             Issue.record("a Command")
             return
         }
-        #expect(action == .newTask(title: ""))
+        #expect(action == .newTask(""))
     }
 
     @Test func booksAreFoundByTitleFileNameAndAuthor() async throws {

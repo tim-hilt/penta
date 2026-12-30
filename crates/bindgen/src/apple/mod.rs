@@ -366,7 +366,7 @@ mod tests {
     fn swift_objects_give_up_their_handle_and_keep_what_a_call_passes_alive() {
         let swift = swift(&interface());
         for line in [
-            "final class Store: Handled, Equatable, Hashable, @unchecked Sendable {",
+            "final class Store: Equatable, Hashable, @unchecked Sendable {",
             "lhs.handle == rhs.handle",
             "penta_store_release(handle)",
             "static func open(path: String) throws -> Store {",

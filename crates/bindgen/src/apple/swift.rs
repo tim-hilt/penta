@@ -163,7 +163,7 @@ fn class_of(interface: &Interface, object: &Object) -> String {
     let name = &object.name;
     let mut out = doc_comment(&object.docs, "");
     out.push_str(&format!(
-        "final class {name}: Handled, Equatable, Hashable, @unchecked Sendable {{\n\
+        "final class {name}: Equatable, Hashable, @unchecked Sendable {{\n\
          \x20   /// The reference to the core's object that this holds, given up in `deinit`.\n\
          \x20   let handle: UInt64\n\n\
          \x20   /// Takes over a reference that the core gave.\n\
