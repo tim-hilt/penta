@@ -10,9 +10,19 @@ Bundled in `apple/penta/Resources/Fonts` (web: `web/fonts`, which also holds Hac
 
 ## Hack
 
-Unchanged from the `Hack-v3.003-ttf.zip` release of
+From the `Hack-v3.003-ttf.zip` release of
 <https://github.com/source-foundry/Hack> (`ttf/Hack-Regular.ttf`; the licence is its
-`LICENSE.md`). Only Regular is bundled: `CodeFont`
+`LICENSE.md`), without the hinting and glyph names, which neither Apple's platforms nor our
+own outline reader use: every glyph, width and metric is the release's (164 kB instead of 309).
+
+```sh
+python3 -m venv /tmp/fvenv && /tmp/fvenv/bin/pip install fonttools
+/tmp/fvenv/bin/pyftsubset <release>/ttf/Hack-Regular.ttf --output-file=Hack-Regular.ttf \
+  --unicodes='*' --glyphs='*' --layout-features='*' --name-IDs='*' --notdef-outline \
+  --no-hinting --no-glyph-names --drop-tables+=TTFA,DSIG
+```
+
+Only Regular is bundled: `CodeFont`
 (`Tasks/CodeFont.swift`) registers it with the process, sizes it to the x-height of the
 text font around it (about 95 % next to San Francisco) and synthesises bold and
 italic: with stroke and obliqueness in attributed strings, and with its `Renderer` in
